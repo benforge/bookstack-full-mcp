@@ -17,6 +17,8 @@ This project is in early development. It is not ready for use.
 The development tools have their own Composer lock file.
 They do not use the production dependencies of BookStack.
 
+Run the Composer commands from the root of the repository.
+
 ```sh
 composer install
 composer check
