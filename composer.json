@@ -1,0 +1,51 @@
+{
+    "name": "benforge/bookstack-full-mcp",
+    "description": "Full MCP server for BookStack",
+    "type": "library",
+    "license": "AGPL-3.0-only",
+    "require": {
+        "php": "^8.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "BookStackFullMcp\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "BookStackFullMcp\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": true,
+            "pestphp/pest-plugin": true
+        },
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "scripts": {
+        "check": [
+            "@composer validate --no-interaction",
+            "@composer audit --no-interaction",
+            "@test",
+            "@analyse",
+            "@rector",
+            "@deps"
+        ],
+        "test": "pest",
+        "analyse": "phpstan analyse --no-progress",
+        "rector": "rector process --dry-run --no-progress-bar",
+        "deps": "composer-dependency-analyser",
+        "insights": "phpinsights analyse src tests --no-interaction"
+    },
+    "require-dev": {
+        "nunomaduro/phpinsights": "^2.15",
+        "pestphp/pest": "^5.5",
+        "phpstan/phpstan": "^2.4",
+        "phpstan/phpstan-deprecation-rules": "^2.0",
+        "phpstan/phpstan-strict-rules": "^2.1",
+        "rector/rector": "^2.9",
+        "shipmonk/composer-dependency-analyser": "^1.8"
+    }
+}
