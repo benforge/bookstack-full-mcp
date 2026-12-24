@@ -9,6 +9,12 @@ use BookStackFullMcp\Tools\ToolRegistry;
 use Illuminate\Container\Container;
 use Illuminate\Http\Request;
 use Laravel\Mcp\Server as McpServer;
+use Laravel\Mcp\Server\Methods\CallTool;
+use Laravel\Mcp\Server\Methods\Discover;
+use Laravel\Mcp\Server\Methods\Initialize;
+use Laravel\Mcp\Server\Methods\Listen;
+use Laravel\Mcp\Server\Methods\ListTools;
+use Laravel\Mcp\Server\Methods\Ping;
 use Laravel\Mcp\Server\Transport\HttpTransport;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -27,6 +33,20 @@ final class Server extends McpServer
 
     protected array $capabilities = [
         self::CAPABILITY_TOOLS => ['listChanged' => false],
+    ];
+
+    /**
+     * The methods of the declared capabilities and of the protocol only. Laravel MCP
+     * also maps the methods of the prompts, resources and completions capabilities.
+     * The module does not declare them, so these methods answer "Method not found".
+     */
+    protected array $methods = [
+        'tools/list' => ListTools::class,
+        'tools/call' => CallTool::class,
+        'server/discover' => Discover::class,
+        'initialize' => Initialize::class,
+        'ping' => Ping::class,
+        'subscriptions/listen' => Listen::class,
     ];
 
     protected function boot(): void

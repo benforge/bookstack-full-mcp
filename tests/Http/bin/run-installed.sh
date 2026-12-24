@@ -2,7 +2,8 @@
 # Runs the HTTP checks against the installed module in one route cache mode.
 #
 # 1. Makes a private work folder (mode 0700) for this run only.
-# 2. Builds the instance in this folder with setup.sh, then runs the HTTP suite.
+# 2. Builds the instance in this folder with setup.sh, then runs the HTTP suite,
+#    or the command after "--" instead.
 # 3. On exit, also after a failure or a signal, stops the processes of the
 #    run and waits until they are gone, then removes the folder. Other
 #    processes and folders stay as they are, also if they name the folder.
@@ -14,8 +15,10 @@
 # The exit code is the exit code of the step that failed, 128 + the signal
 # number after a signal, or 1 if the cleanup failed.
 #
-# Usage: tests/Http/bin/run-installed.sh <0|1> [--without-module]
+# Usage: tests/Http/bin/run-installed.sh <0|1> [--without-module] [-- <command>...]
 #   0 runs without the route cache, 1 with it. --without-module goes to setup.sh.
+#   The command runs from the repository on the ready instance, with the
+#   variables below. Its processes are processes of the run.
 #
 # Environment:
 #   HTTP_TEST_WORK      Parent folder of the work folder (default TMPDIR, else /tmp).
@@ -26,9 +29,15 @@ set -euo pipefail
 
 case "${1:-}" in
     0 | 1) mode=$1 ;;
-    *) echo "Usage: run-installed.sh <0|1> [--without-module]" >&2; exit 2 ;;
+    *) echo "Usage: run-installed.sh <0|1> [--without-module] [-- <command>...]" >&2; exit 2 ;;
 esac
 shift
+setup_args=()
+while [ $# -gt 0 ] && [ "$1" != -- ]; do
+    setup_args+=("$1")
+    shift
+done
+[ $# -eq 0 ] || shift
 
 repo=$(cd "$(dirname "$0")/../../.." && pwd)
 pest_php=${HTTP_TEST_PEST_PHP:-php}
@@ -99,7 +108,11 @@ run_step() {
 echo "Work folder: $root"
 echo "Route cache mode: $mode"
 export HTTP_TEST_ROOT=$root HTTP_TEST_ROUTE_CACHE=$mode HTTP_TEST_FIXTURES=$root/run/fixtures.json
-run_step "$repo/tests/Http/bin/setup.sh" "$@"
-echo "Pest PHP: $("$pest_php" -r 'echo PHP_VERSION;')"
+run_step "$repo/tests/Http/bin/setup.sh" "${setup_args[@]}"
 cd "$repo"
-run_step "$pest_php" vendor/bin/pest -c phpunit.http.xml --colors=never
+if [ $# -gt 0 ]; then
+    run_step "$@"
+else
+    echo "Pest PHP: $("$pest_php" -r 'echo PHP_VERSION;')"
+    run_step "$pest_php" vendor/bin/pest -c phpunit.http.xml --colors=never
+fi

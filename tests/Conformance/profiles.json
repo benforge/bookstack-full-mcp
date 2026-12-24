@@ -1,0 +1,202 @@
+{
+    "2026-07-28": {
+        "server": {
+            "run": {
+                "server-stateless": {
+                    "expect": "pass",
+                    "ignore": {
+                        "sep-2575-server-rejects-undeclared-capability": "Needs the tool test_missing_capability of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                        "sep-2575-missing-capability-http-400": "Needs the tool test_missing_capability of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                        "sep-2575-http-server-no-independent-requests-on-stream": "Needs the tool test_streaming_elicitation of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                        "sep-2575-server-no-log-without-loglevel": "Needs the tool test_logging_tool of the reference server of the suite. The module exposes only the tools of its closed catalog."
+                    }
+                },
+                "tools-list": {
+                    "expect": "pass"
+                },
+                "server-sse-multiple-streams": {
+                    "expect": "pass"
+                },
+                "dns-rebinding-protection": {
+                    "expect": "pass"
+                },
+                "caching": {
+                    "expect": "pass",
+                    "ignore": {
+                        "sep-2549-prompts-list-caching-hints": "The module declares only the tools capability and answers -32601 to this method. The suite 0.2.0 calls it without reading the capabilities.",
+                        "sep-2549-resources-list-caching-hints": "The module declares only the tools capability and answers -32601 to this method. The suite 0.2.0 calls it without reading the capabilities.",
+                        "sep-2549-resources-templates-list-caching-hints": "The module declares only the tools capability and answers -32601 to this method. The suite 0.2.0 calls it without reading the capabilities."
+                    }
+                },
+                "http-header-validation": {
+                    "expect": "pass"
+                }
+            },
+            "not_applicable": {
+                "completion-complete": "The module does not declare the completions capability.",
+                "tools-call-simple-text": "Needs the tool test_simple_text of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-image": "Needs the tool test_image_content of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-audio": "Needs the tool test_audio_content of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-embedded-resource": "Needs the tool test_embedded_resource of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-mixed-content": "Needs the tool test_multiple_content_types of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-error": "Needs the tool test_error_handling of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-with-progress": "Needs the tool test_tool_with_progress of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "json-schema-2020-12": "Needs the tool json_schema_2020_12_tool of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "resources-list": "The module does not declare the resources capability.",
+                "resources-read-text": "The module does not declare the resources capability.",
+                "resources-read-binary": "The module does not declare the resources capability.",
+                "resources-templates-read": "The module does not declare the resources capability.",
+                "sep-2164-resource-not-found": "The module does not declare the resources capability.",
+                "prompts-list": "The module does not declare the prompts capability.",
+                "prompts-get-simple": "The module does not declare the prompts capability.",
+                "prompts-get-with-args": "The module does not declare the prompts capability.",
+                "prompts-get-embedded-resource": "The module does not declare the prompts capability.",
+                "prompts-get-with-image": "The module does not declare the prompts capability.",
+                "http-custom-header-server-validation": "Needs a tool with x-mcp-header parameters (SEP-2243). The tools of the module have none.",
+                "input-required-result-basic-elicitation": "Needs the tools of the reference server that ask the client for input (SEP-2322). The tools of the module do not ask for input.",
+                "input-required-result-basic-sampling": "Needs the tools of the reference server that ask the client for input (SEP-2322). The tools of the module do not ask for input.",
+                "input-required-result-basic-list-roots": "Needs the tools of the reference server that ask the client for input (SEP-2322). The tools of the module do not ask for input.",
+                "input-required-result-request-state": "Needs the tools of the reference server that ask the client for input (SEP-2322). The tools of the module do not ask for input.",
+                "input-required-result-multiple-input-requests": "Needs the tools of the reference server that ask the client for input (SEP-2322). The tools of the module do not ask for input.",
+                "input-required-result-multi-round": "Needs the tools of the reference server that ask the client for input (SEP-2322). The tools of the module do not ask for input.",
+                "input-required-result-missing-input-response": "Needs the tools of the reference server that ask the client for input (SEP-2322). The tools of the module do not ask for input.",
+                "input-required-result-non-tool-request": "Needs the tools of the reference server that ask the client for input (SEP-2322). The tools of the module do not ask for input.",
+                "input-required-result-result-type": "Needs the tools of the reference server that ask the client for input (SEP-2322). The tools of the module do not ask for input.",
+                "input-required-result-unsupported-methods": "Needs the tools of the reference server that ask the client for input (SEP-2322). The tools of the module do not ask for input.",
+                "input-required-result-tampered-state": "Needs the tools of the reference server that ask the client for input (SEP-2322). The tools of the module do not ask for input.",
+                "input-required-result-capability-check": "Needs the tools of the reference server that ask the client for input (SEP-2322). The tools of the module do not ask for input.",
+                "input-required-result-ignore-extra-params": "Needs the tools of the reference server that ask the client for input (SEP-2322). The tools of the module do not ask for input.",
+                "input-required-result-validate-input": "Needs the tools of the reference server that ask the client for input (SEP-2322). The tools of the module do not ask for input."
+            }
+        },
+        "authorization": {
+            "run": {
+                "authorization-server-metadata-endpoint": {
+                    "expect": "pass"
+                }
+            },
+            "not_applicable": {
+                "authorization-code-grant": "Needs a person who signs in to BookStack in a browser. The HTTP checks of tests/Http cover the authorization code flow with PKCE of the module."
+            }
+        }
+    },
+    "2025-11-25": {
+        "server": {
+            "run": {
+                "server-initialize": {
+                    "expect": "pass"
+                },
+                "server-session-lifecycle": {
+                    "expect": "skip",
+                    "reason": "The module is stateless and gives no Mcp-Session-Id. The suite needs a session for this scenario and reports no passed check."
+                },
+                "ping": {
+                    "expect": "pass"
+                },
+                "tools-list": {
+                    "expect": "pass"
+                },
+                "server-sse-multiple-streams": {
+                    "expect": "skip",
+                    "reason": "The module is stateless and gives no Mcp-Session-Id. The suite needs a session for this scenario and reports no passed check."
+                },
+                "dns-rebinding-protection": {
+                    "expect": "pass"
+                }
+            },
+            "not_applicable": {
+                "logging-set-level": "The module does not declare the logging capability.",
+                "completion-complete": "The module does not declare the completions capability.",
+                "tools-call-simple-text": "Needs the tool test_simple_text of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-image": "Needs the tool test_image_content of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-audio": "Needs the tool test_audio_content of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-embedded-resource": "Needs the tool test_embedded_resource of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-mixed-content": "Needs the tool test_multiple_content_types of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-with-logging": "Needs the tool test_tool_with_logging of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-error": "Needs the tool test_error_handling of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-with-progress": "Needs the tool test_tool_with_progress of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-sampling": "Needs the tool test_sampling of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-elicitation": "Needs the tool test_elicitation of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "json-schema-2020-12": "Needs the tool json_schema_2020_12_tool of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "elicitation-sep1034-defaults": "Needs the tool test_elicitation_sep1034_defaults of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "server-sse-polling": "Needs the tool test_reconnection of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "elicitation-sep1330-enums": "Needs the tool test_elicitation_sep1330_enums of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "resources-list": "The module does not declare the resources capability.",
+                "resources-read-text": "The module does not declare the resources capability.",
+                "resources-read-binary": "The module does not declare the resources capability.",
+                "resources-templates-read": "The module does not declare the resources capability.",
+                "resources-subscribe": "The module does not declare the resources capability.",
+                "resources-unsubscribe": "The module does not declare the resources capability.",
+                "prompts-list": "The module does not declare the prompts capability.",
+                "prompts-get-simple": "The module does not declare the prompts capability.",
+                "prompts-get-with-args": "The module does not declare the prompts capability.",
+                "prompts-get-embedded-resource": "The module does not declare the prompts capability.",
+                "prompts-get-with-image": "The module does not declare the prompts capability."
+            }
+        },
+        "authorization": {
+            "run": {
+                "authorization-server-metadata-endpoint": {
+                    "expect": "pass"
+                }
+            },
+            "not_applicable": {
+                "authorization-code-grant": "Needs a person who signs in to BookStack in a browser. The HTTP checks of tests/Http cover the authorization code flow with PKCE of the module."
+            }
+        }
+    },
+    "2025-06-18": {
+        "server": {
+            "run": {
+                "server-initialize": {
+                    "expect": "pass"
+                },
+                "server-session-lifecycle": {
+                    "expect": "skip",
+                    "reason": "The module is stateless and gives no Mcp-Session-Id. The suite needs a session for this scenario and reports no passed check."
+                },
+                "ping": {
+                    "expect": "pass"
+                },
+                "tools-list": {
+                    "expect": "pass"
+                }
+            },
+            "not_applicable": {
+                "logging-set-level": "The module does not declare the logging capability.",
+                "completion-complete": "The module does not declare the completions capability.",
+                "tools-call-simple-text": "Needs the tool test_simple_text of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-image": "Needs the tool test_image_content of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-audio": "Needs the tool test_audio_content of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-embedded-resource": "Needs the tool test_embedded_resource of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-mixed-content": "Needs the tool test_multiple_content_types of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-with-logging": "Needs the tool test_tool_with_logging of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-error": "Needs the tool test_error_handling of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-with-progress": "Needs the tool test_tool_with_progress of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-sampling": "Needs the tool test_sampling of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "tools-call-elicitation": "Needs the tool test_elicitation of the reference server of the suite. The module exposes only the tools of its closed catalog.",
+                "resources-list": "The module does not declare the resources capability.",
+                "resources-read-text": "The module does not declare the resources capability.",
+                "resources-read-binary": "The module does not declare the resources capability.",
+                "resources-templates-read": "The module does not declare the resources capability.",
+                "resources-subscribe": "The module does not declare the resources capability.",
+                "resources-unsubscribe": "The module does not declare the resources capability.",
+                "prompts-list": "The module does not declare the prompts capability.",
+                "prompts-get-simple": "The module does not declare the prompts capability.",
+                "prompts-get-with-args": "The module does not declare the prompts capability.",
+                "prompts-get-embedded-resource": "The module does not declare the prompts capability.",
+                "prompts-get-with-image": "The module does not declare the prompts capability."
+            }
+        },
+        "authorization": {
+            "run": {
+                "authorization-server-metadata-endpoint": {
+                    "expect": "pass"
+                }
+            },
+            "not_applicable": {
+                "authorization-code-grant": "Needs a person who signs in to BookStack in a browser. The HTTP checks of tests/Http cover the authorization code flow with PKCE of the module."
+            }
+        }
+    }
+}

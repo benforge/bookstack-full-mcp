@@ -154,6 +154,25 @@ failure_without_module() {
     echo "Failure of the installed path propagated: exit code $status."
 }
 
+# A command after "--" runs instead of Pest, on the ready instance, with the
+# fixtures of the run. Its exit code goes to the caller, and its processes stop.
+custom_command() {
+    local log="$parent/command.log" status=0
+    # shellcheck disable=SC2016 # The command expands the variables itself.
+    "$runner" 0 -- bash -c 'php -r "sleep(600);" & echo "Command child: $!"; test -s "$HTTP_TEST_FIXTURES" && echo "Command fixtures: ok"; exit 7' \
+        > "$log" 2>&1 || status=$?
+    tail -n 4 "$log"
+    [ "$status" = 7 ] || { echo "Expected exit code 7 of the command, got $status." >&2; exit 1; }
+    grep -F 'module=1 route_cache=0' "$log"
+    grep -Fx 'Command fixtures: ok' "$log"
+    ! grep -F 'Pest PHP:' "$log" || { echo 'Pest ran instead of the command.' >&2; exit 1; }
+    local child
+    child=$(sed -n 's/^Command child: //p' "$log")
+    [ -n "$child" ] && [ ! -d "/proc/$child" ] || { echo "The child $child of the command still runs." >&2; exit 1; }
+    check_cleanup "$(work_folder "$log")"
+    echo "Command ran instead of Pest: exit code $status, child $child stopped."
+}
+
 # A process of the run that does not name the work folder stops before the
 # runner removes the folder.
 stop_in_setup() {
@@ -205,7 +224,7 @@ stop_in_checks() {
 }
 
 failed=0
-for scenario in unknown_mode failure_without_module stop_in_setup observer_stays stop_in_checks; do
+for scenario in unknown_mode failure_without_module custom_command stop_in_setup observer_stays stop_in_checks; do
     echo "== $scenario"
     # A subshell in the background keeps "set -e" for the scenario.
     ( "$scenario" ) &

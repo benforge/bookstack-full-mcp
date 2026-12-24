@@ -82,8 +82,16 @@ The processes of the run are the processes that have `BSFM_HTTP_RUN` in their en
 Other processes stay, also if they name the folder.
 Its exit code is not 0 if the setup or a check fails.
 
+`tests/Http/bin/run-installed.sh 0 -- <command>` runs the command instead of Pest, on the ready instance.
+
 The `BookStack host` workflow runs both modes on PHP 8.3, 8.4 and 8.5 for each pull request and each push to `main`.
 Pest runs on PHP 8.5. BookStack and the module run on the PHP version of the job.
+
+### MCP conformance
+
+The `MCP conformance` workflow runs the official MCP conformance suite against the installed module,
+in one job for each profile: 2026-07-28, 2025-11-25 and 2025-06-18.
+See [MCP conformance](docs/conformance.md).
 
 ## License
 

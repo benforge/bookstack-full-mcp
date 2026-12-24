@@ -65,8 +65,10 @@ final class Mcp
             'Mcp-Method' => $method,
         ];
 
-        if (isset($params['name']) && is_string($params['name'])) {
-            $headers += ['Mcp-Name' => $params['name']];
+        // The Mcp-Name header gives the name, or the URI of resources/read.
+        $name = $method === 'resources/read' ? ($params['uri'] ?? null) : ($params['name'] ?? null);
+        if (is_string($name)) {
+            $headers += ['Mcp-Name' => $name];
         }
 
         if ($token !== null) {
