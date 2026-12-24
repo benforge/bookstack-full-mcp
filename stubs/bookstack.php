@@ -13,10 +13,16 @@ namespace BookStack\Permissions {
     }
 }
 
+namespace BookStack\App {
+    class Model extends \Illuminate\Database\Eloquent\Model
+    {
+    }
+}
+
 namespace BookStack\Users\Models {
+    use BookStack\App\Model;
     use BookStack\Permissions\Permission;
     use Illuminate\Contracts\Auth\Authenticatable as AuthenticatableContract;
-    use Illuminate\Database\Eloquent\Model;
 
     /**
      * @property int $id
@@ -83,8 +89,12 @@ namespace BookStack\Theming {
 }
 
 namespace BookStack\Facades {
-    use Illuminate\Console\Command;
+    use Symfony\Component\Console\Command\Command;
 
+    /**
+     * The facade of BookStack\Theming\ThemeService. The host declares these
+     * methods on the service.
+     */
     class Theme
     {
         public static function listen(string $event, callable $action): void
