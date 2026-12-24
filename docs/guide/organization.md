@@ -1,6 +1,6 @@
 # Manage books and shelves
 
-Use the BookStack tools to list, read, create, change, and delete books and shelves.
+Use the BookStack tools to list, read, create, change, and delete books and shelves, and to export books.
 
 Ask your client to list the tools of the BookStack server. Use the tool catalog for the arguments of each operation.
 BookStack checks the permissions of your account on each call.
@@ -25,6 +25,22 @@ To set tags when you create or change a book, shelf, chapter, or page, give a li
 
 Each tag needs a name. You can omit its value.
 On a change, the list replaces all tags. Omit `tags` to keep them, or give an empty list to remove them.
+
+## Export a book
+
+Give the book ID to one of these tools: `bookstack_books_export_html`, `bookstack_books_export_pdf`,
+`bookstack_books_export_plaintext`, `bookstack_books_export_markdown`, or `bookstack_books_export_zip`.
+
+```json
+{"id": BOOK_ID}
+```
+
+The account must be able to view the book, and its role must have **Export content**.
+The export contains only the chapters and pages of the book that the account can view.
+When the book does not exist or the account cannot view it, the tool error gives `BookStack returned HTTP 404`.
+When the role does not have **Export content**, the tool error gives `BookStack returned HTTP 403`.
+A book export can be larger than the export limit of the server.
+To save the file, or to export a large book, see [Retrieve an export](pages.md#retrieve-an-export).
 
 ## Delete a book or shelf
 

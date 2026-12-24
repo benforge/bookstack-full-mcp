@@ -38,6 +38,7 @@ See [Set tags](organization.md#set-tags) to add, change, or remove tags on a pag
 
 ## Retrieve an export
 
+These steps apply to the exports of a page, a [chapter](chapters.md#export-a-chapter), and a [book](organization.md#export-a-book).
 HTML, plain text, and Markdown return the export as text in the MCP tool result.
 If your client exposes the result, save the text as `.html`, `.txt`, or `.md`.
 
@@ -52,7 +53,8 @@ Use the original object with all four fields.
 | `base64` | File bytes encoded in Base64 |
 
 Run this command in the private folder that holds `export.json`. It needs Python 3.
-It checks the size and SHA-256 before it writes a new file.
+It checks the size and SHA-256 before it writes `export.pdf` or `export.zip`.
+It does not replace a file that has the same name. Move or rename the file before the next export.
 Open the resulting PDF in a PDF viewer or list the ZIP contents in your archive tool.
 
 ```sh
@@ -74,9 +76,9 @@ data = base64.b64decode(export["base64"], validate=True)
 if len(data) != export["size"] or hashlib.sha256(data).hexdigest() != export["sha256"]:
     raise SystemExit("Export size or SHA-256 does not match")
 
-with Path("page" + suffix).open("xb") as target:
+with Path("export" + suffix).open("xb") as target:
     target.write(data)
-print("Saved page" + suffix)
+print("Saved export" + suffix)
 PY
 ```
 
@@ -84,5 +86,5 @@ The server allows up to 1,048,576 bytes per export before Base64 encoding.
 BookStack generates the export before the module checks this limit.
 A client can have a smaller result limit or omit the raw tool result.
 The module provides the result in the MCP response. File attachments and protected download links are unavailable in 0.1.
-If your client cannot expose all the data, use the export menu on the page in BookStack with the same account.
+If your client cannot expose all the data, use the export menu of the page, chapter, or book in BookStack with the same account.
 See [BookStack export formats](https://www.bookstackapp.com/docs/user/export-import/#exporting).

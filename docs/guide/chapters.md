@@ -1,6 +1,6 @@
 # Manage chapters and move content
 
-Use the chapter tools to list, read, create, change, and delete chapters, and to move pages and chapters.
+Use the chapter tools to list, read, create, change, delete, and export chapters, and to move pages and chapters.
 Each call uses your BookStack account. All tools need `mcp:read` and **Access system API**.
 To use the write tools, also grant `mcp:write`. See [write consent](connect.md#choose-write-access).
 
@@ -22,6 +22,7 @@ The account must have these content permissions:
 - To delete a chapter: view and delete the chapter.
 - To move a page: update and delete the page, and create pages in the new chapter or book.
 - To move a chapter: update and delete the chapter, and create chapters in the new book.
+- To export a chapter: view the chapter. The role must also have **Export content**.
 
 See [roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-permissions/).
 
@@ -46,6 +47,20 @@ See [Set tags](organization.md#set-tags) to change or remove tags.
 
 `bookstack_chapters_delete` sends the chapter and all its pages to the BookStack recycle bin, as one deletion.
 Restore the chapter there to get its pages back.
+
+## Export a chapter
+
+Give the chapter ID to one of these tools: `bookstack_chapters_export_html`, `bookstack_chapters_export_pdf`,
+`bookstack_chapters_export_plaintext`, `bookstack_chapters_export_markdown`, or `bookstack_chapters_export_zip`.
+
+```json
+{"id": CHAPTER_ID}
+```
+
+The export contains only the pages of the chapter that the account can view.
+When the chapter does not exist or the account cannot view it, the tool error gives `BookStack returned HTTP 404`.
+When the role does not have **Export content**, the tool error gives `BookStack returned HTTP 403`.
+To save the file, see [Retrieve an export](pages.md#retrieve-an-export).
 
 ## Move a page or a chapter
 

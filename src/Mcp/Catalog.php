@@ -90,11 +90,7 @@ final class Catalog
                     'id' => $schema->integer()->description('The page ID.')->required(),
                 ],
             ),
-            self::pageExport(ExportFormat::Html, 'HTML'),
-            self::pageExport(ExportFormat::Markdown, 'Markdown'),
-            self::pageExport(ExportFormat::Pdf, 'PDF'),
-            self::pageExport(ExportFormat::PlainText, 'plain text'),
-            self::pageExport(ExportFormat::Zip, 'ZIP'),
+            ...self::exports('pages', 'page', 'Export one BookStack page'),
             new CatalogEntry(
                 new Operation('bookstack_chapters_list', 'GET', 'chapters'),
                 'List chapters',
@@ -158,7 +154,9 @@ final class Catalog
                     'id' => $schema->integer()->description('The chapter ID.')->required(),
                 ],
             ),
+            ...self::exports('chapters', 'chapter', 'Export one BookStack chapter and its visible pages'),
             ...self::organizationEntries('books', 'book'),
+            ...self::exports('books', 'book', 'Export one BookStack book with its visible chapters and pages'),
             ...self::organizationEntries('shelves', 'shelf'),
             new CatalogEntry(
                 new Operation('bookstack_search', 'GET', 'search'),
@@ -293,19 +291,34 @@ final class Catalog
         ])->withoutAdditionalProperties())->description('On an update, this list replaces all tags. Omit this argument to keep the tags.');
     }
 
-    private static function pageExport(ExportFormat $format, string $label): CatalogEntry
+    /**
+     * The five native exports of a page, a chapter or a book.
+     *
+     * @param 'pages'|'chapters'|'books' $path
+     * @param 'page'|'chapter'|'book' $entity
+     * @return list<CatalogEntry>
+     */
+    private static function exports(string $path, string $entity, string $action): array
     {
-        return new CatalogEntry(
-            new Operation('bookstack_pages_export_' . $format->value, 'GET', 'pages/{id}/export/' . $format->value, $format),
-            'Export a page as ' . $label,
-            'Export one BookStack page as ' . $label . ' with the rights of the signed-in account.',
+        $labels = [
+            [ExportFormat::Html, 'HTML'],
+            [ExportFormat::Markdown, 'Markdown'],
+            [ExportFormat::Pdf, 'PDF'],
+            [ExportFormat::PlainText, 'plain text'],
+            [ExportFormat::Zip, 'ZIP'],
+        ];
+
+        return array_map(static fn (array $label): CatalogEntry => new CatalogEntry(
+            new Operation('bookstack_' . $path . '_export_' . $label[0]->value, 'GET', $path . '/{id}/export/' . $label[0]->value, $label[0]),
+            'Export a ' . $entity . ' as ' . $label[1],
+            $action . ' as ' . $label[1] . ' with the rights of the signed-in account.',
             Scopes::READ,
             readOnly: true,
             destructive: false,
             schema: static fn (JsonSchema $schema): array => [
-                'id' => $schema->integer()->description('The page ID.')->required(),
+                'id' => $schema->integer()->description('The ' . $entity . ' ID.')->required(),
             ],
-        );
+        ), $labels);
     }
 
     public static function find(string $toolName): ?CatalogEntry
