@@ -9,6 +9,7 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Handler\StreamHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Stream;
 use GuzzleHttp\RequestOptions;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -18,7 +19,8 @@ use RuntimeException;
  * then as a Client ID Metadata Document over HTTPS.
  *
  * The document is fetched only from an allowed origin, with TLS checks, no
- * redirect, a short timeout and a size limit that applies to each read.
+ * redirect, a short timeout and a size limit that applies to each read. Each
+ * read of the body gets only the time left before the response deadline.
  */
 final class ClientResolver
 {
@@ -63,25 +65,40 @@ final class ClientResolver
                 // With the stream handler, this timeout applies to the
                 // connection and to each read of the response. The reads of
                 // the headers have no total limit, so a slow server of an
-                // allowed origin can make them take longer. The reads of the
-                // body stop at $deadline.
+                // allowed origin can make them take longer. Each read of the
+                // body gets only the time left before $deadline.
                 RequestOptions::TIMEOUT => self::TIMEOUT_SECONDS,
                 RequestOptions::READ_TIMEOUT => self::TIMEOUT_SECONDS,
                 RequestOptions::HEADERS => ['Accept' => 'application/json'],
                 RequestOptions::STREAM => true,
+                // The body stays the stream of the connection, so the timeout
+                // of each read applies to the socket. A compressed body is
+                // not decoded and is refused as invalid JSON.
+                RequestOptions::DECODE_CONTENT => false,
             ]);
         } catch (GuzzleException $exception) {
             return $this->refuse($clientId, 'the metadata document cannot be fetched: ' . $exception->getMessage());
         }
 
-        $stream = $response->getBody();
+        $connection = $response->getBody()->detach();
+
+        if (!is_resource($connection)) {
+            return $this->refuse($clientId, 'the metadata document cannot be read: the response has no connection stream');
+        }
+
+        $stream = new Stream($connection);
+        $setReadTimeout = static fn (float $seconds): bool => stream_set_timeout(
+            $connection,
+            (int) $seconds,
+            (int) ceil(fmod($seconds, 1) * 1_000_000),
+        );
 
         try {
             if ($response->getStatusCode() !== 200) {
                 return $this->refuse($clientId, 'the metadata document has another status than 200');
             }
 
-            return ClientMetadataDocument::parse($clientId, MetadataBody::read($stream, self::MAX_BYTES, $deadline));
+            return ClientMetadataDocument::parse($clientId, MetadataBody::read($stream, self::MAX_BYTES, $deadline, $setReadTimeout));
         } catch (InvalidClientMetadata $exception) {
             return $this->refuse($clientId, $exception->getMessage());
         } catch (RuntimeException $exception) {
