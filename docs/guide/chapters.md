@@ -50,17 +50,19 @@ Restore the chapter there to get its pages back.
 
 ## Export a chapter
 
-Give the chapter ID to one of these tools: `bookstack_chapters_export_html`, `bookstack_chapters_export_pdf`,
-`bookstack_chapters_export_plaintext`, `bookstack_chapters_export_markdown`, or `bookstack_chapters_export_zip`.
+In the tool list, find the chapter export tool of the format that you want. See [Find the tools](#find-the-tools).
+Give it the chapter ID:
 
 ```json
 {"id": CHAPTER_ID}
 ```
 
+Replace `CHAPTER_ID` with the ID of the chapter.
+
 The export contains only the pages of the chapter that the account can view.
 When the chapter does not exist or the account cannot view it, the tool error gives `BookStack returned HTTP 404`.
 When the role does not have **Export content**, the tool error gives `BookStack returned HTTP 403`.
-To save the file, see [Retrieve an export](pages.md#retrieve-an-export).
+To get the file, see [Retrieve an export](pages.md#retrieve-an-export).
 
 ## Move a page or a chapter
 

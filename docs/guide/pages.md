@@ -38,53 +38,18 @@ See [Set tags](organization.md#set-tags) to add, change, or remove tags on a pag
 
 ## Retrieve an export
 
-These steps apply to the exports of a page, a [chapter](chapters.md#export-a-chapter), and a [book](organization.md#export-a-book).
-HTML, plain text, and Markdown return the export as text in the MCP tool result.
-If your client exposes the result, save the text as `.html`, `.txt`, or `.md`.
+Use these steps for the export of a page, a [chapter](chapters.md#export-a-chapter), or a [book](organization.md#export-a-book).
 
-For PDF and ZIP, copy the `structuredContent` object from the raw MCP result into a private file named `export.json`.
-Use the original object with all four fields.
+HTML, plain text, and Markdown exports come as text in the tool result. Ask the client to save the text in a file.
 
-| Field | Value |
-| --- | --- |
-| `mimeType` | `application/pdf` or `application/zip` |
-| `size` | Byte count before Base64 encoding |
-| `sha256` | Hexadecimal SHA-256 of the file bytes |
-| `base64` | File bytes encoded in Base64 |
+To get a PDF or ZIP file, use the export menu of BookStack:
 
-Run this command in the private folder that holds `export.json`. It needs Python 3.
-It checks the size and SHA-256 before it writes `export.pdf` or `export.zip`.
-It does not replace a file that has the same name. Move or rename the file before the next export.
-Open the resulting PDF in a PDF viewer or list the ZIP contents in your archive tool.
+1. In a web browser, sign in to BookStack with an account that can view the item. The role of the account must have **Export content**.
+2. Open the page, the chapter, or the book.
+3. Select **Export**, then select **PDF File** or **Portable ZIP**.
 
-```sh
-python3 - <<'PY'
-import base64
-import hashlib
-import json
-from pathlib import Path
+The browser downloads the file. The file contains only the content that the account can view.
 
-with Path("export.json").open() as source:
-    export = json.load(source)
-
-suffixes = {"application/pdf": ".pdf", "application/zip": ".zip"}
-suffix = suffixes.get(export["mimeType"])
-if suffix is None:
-    raise SystemExit("Unexpected export type")
-
-data = base64.b64decode(export["base64"], validate=True)
-if len(data) != export["size"] or hashlib.sha256(data).hexdigest() != export["sha256"]:
-    raise SystemExit("Export size or SHA-256 does not match")
-
-with Path("export" + suffix).open("xb") as target:
-    target.write(data)
-print("Saved export" + suffix)
-PY
-```
-
-The server allows up to 1,048,576 bytes per export before Base64 encoding.
-BookStack generates the export before the module checks this limit.
-A client can have a smaller result limit or omit the raw tool result.
-The module provides the result in the MCP response. File attachments and protected download links are unavailable in 0.1.
-If your client cannot expose all the data, use the export menu of the page, chapter, or book in BookStack with the same account.
+The PDF and ZIP tools give the file in Base64 in the `structuredContent` of the tool result.
+The server returns an export of 1,048,576 bytes or less. For a larger export, use the export menu.
 See [BookStack export formats](https://www.bookstackapp.com/docs/user/export-import/#exporting).

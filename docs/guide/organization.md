@@ -28,19 +28,21 @@ On a change, the list replaces all tags. Omit `tags` to keep them, or give an em
 
 ## Export a book
 
-Give the book ID to one of these tools: `bookstack_books_export_html`, `bookstack_books_export_pdf`,
-`bookstack_books_export_plaintext`, `bookstack_books_export_markdown`, or `bookstack_books_export_zip`.
+In the tool list of the server, find the book export tool of the format that you want.
+The names of the book export tools start with `bookstack_books_export_`. Give the tool the book ID:
 
 ```json
 {"id": BOOK_ID}
 ```
+
+Replace `BOOK_ID` with the ID of the book.
 
 The account must be able to view the book, and its role must have **Export content**.
 The export contains only the chapters and pages of the book that the account can view.
 When the book does not exist or the account cannot view it, the tool error gives `BookStack returned HTTP 404`.
 When the role does not have **Export content**, the tool error gives `BookStack returned HTTP 403`.
 A book export can be larger than the export limit of the server.
-To save the file, or to export a large book, see [Retrieve an export](pages.md#retrieve-an-export).
+To get the file, or to export a large book, see [Retrieve an export](pages.md#retrieve-an-export).
 
 ## Delete a book or shelf
 
