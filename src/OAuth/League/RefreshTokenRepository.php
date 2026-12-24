@@ -10,8 +10,10 @@ use League\OAuth2\Server\Entities\RefreshTokenEntityInterface;
 use League\OAuth2\Server\Repositories\RefreshTokenRepositoryInterface;
 
 /**
- * Stores the fingerprint of each new refresh token with the resource of its
- * grant. RefreshTokenGrant consumes a token through GrantStore, in one step.
+ * Stores the fingerprint of each new refresh token with the resource and the
+ * authorization of its grant. A rotation keeps the authorization of the old
+ * token. A code exchange starts a new authorization. RefreshTokenGrant
+ * consumes a token through GrantStore, in one step.
  */
 final readonly class RefreshTokenRepository implements RefreshTokenRepositoryInterface
 {
@@ -28,12 +30,15 @@ final readonly class RefreshTokenRepository implements RefreshTokenRepositoryInt
     public function persistNewRefreshToken(RefreshTokenEntityInterface $refreshTokenEntity): void
     {
         $accessToken = $refreshTokenEntity->getAccessToken();
+        $userId = (int) $accessToken->getUserIdentifier();
+        $clientId = $accessToken->getClient()->getIdentifier();
 
         $this->store->storeRefreshToken(
             $refreshTokenEntity->getIdentifier(),
             $accessToken->getIdentifier(),
-            (int) $accessToken->getUserIdentifier(),
-            $accessToken->getClient()->getIdentifier(),
+            $this->context->authorization ?? $this->store->newAuthorization($userId, $clientId),
+            $userId,
+            $clientId,
             Scopes::names($accessToken->getScopes()),
             $this->context->require(),
             $refreshTokenEntity->getExpiryDateTime(),

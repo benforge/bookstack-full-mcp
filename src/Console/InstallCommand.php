@@ -14,7 +14,8 @@ use Illuminate\Console\Command;
 /**
  * The explicit and idempotent install step of the module. It creates what is
  * missing and keeps what exists: the data folder, the settings, the
- * encryption key and the tables. Run it after each install or upgrade.
+ * encryption key and the tables. It also brings the tables of an earlier
+ * version up to date. Run it after each install or upgrade.
  */
 final class InstallCommand extends Command
 {
@@ -40,8 +41,14 @@ final class InstallCommand extends Command
 
         $this->report('encryption key', $data->createOnce(DataFolder::ENCRYPTION_KEY, Key::createNewRandomKey()->saveToAsciiSafeString()));
 
-        foreach (Schema::install() as $table => $created) {
-            $this->report('table ' . $table, $created);
+        foreach (Schema::install() as $item => $created) {
+            $this->report($item, $created);
+        }
+
+        $linked = Schema::linkEarlierRefreshTokens();
+
+        if ($linked > 0) {
+            $this->line(sprintf('linked %d refresh tokens of an earlier version to authorizations', $linked));
         }
 
         return self::SUCCESS;
