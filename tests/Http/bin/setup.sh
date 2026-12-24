@@ -18,6 +18,12 @@
 #                           origin, whose certificate the instance does not trust
 #                           (default 8445).
 #   HTTP_TEST_ROUTE_CACHE   Set to 1 to cache the routes before the server starts.
+#   HTTP_TEST_MODULE_ZIP    Module ZIP to install, for example the release ZIP of
+#                           scripts/build-release.php. By default, setup.sh builds
+#                           the module for the instance.
+#   HTTP_TEST_MODULE_ZIP_SHA256
+#                           Expected SHA-256 of HTTP_TEST_MODULE_ZIP. When the ZIP has
+#                           another SHA-256, setup.sh stops before it changes anything.
 #   HTTP_TEST_TABLE_PREFIX  Table prefix of the instance (default bsfm_http_). Only the
 #                           tables with this prefix are dropped, so other tables of the
 #                           schema stay as they are.
@@ -56,6 +62,18 @@ for variable in DB_DATABASE DB_USERNAME DB_PASSWORD; do
 done
 export DB_DATABASE DB_USERNAME
 [ -f "$base/vendor/autoload.php" ] || { echo "Install BookStack v26.12.1 in $base first." >&2; exit 2; }
+
+module_zip=${HTTP_TEST_MODULE_ZIP:-}
+if [ "$with_module" = 1 ] && [ -n "$module_zip" ]; then
+    [ -f "$module_zip" ] || { echo "No module ZIP at $module_zip." >&2; exit 2; }
+    module_zip="$(cd "$(dirname "$module_zip")" && pwd -P)/$(basename "$module_zip")"
+    zip_sha256=$(sha256sum "$module_zip" | cut -d' ' -f1)
+    if [ -n "${HTTP_TEST_MODULE_ZIP_SHA256:-}" ] && [ "$zip_sha256" != "$HTTP_TEST_MODULE_ZIP_SHA256" ]; then
+        echo "The module ZIP $(basename "$module_zip") does not have the expected SHA-256." >&2
+        exit 2
+    fi
+    echo "Module ZIP: $(basename "$module_zip"), SHA-256 $zip_sha256"
+fi
 
 stop_pid() {
     if [ -f "$1" ]; then
@@ -105,16 +123,20 @@ cd "$instance"
 php artisan migrate --force
 
 if [ "$with_module" = 1 ]; then
-    rm -rf "$build"
-    php "$repo/scripts/build-module.php" "$instance" "$build/bookstack-full-mcp"
-    # Check the module packages against the real platform of the instance.
-    (cd "$build/bookstack-full-mcp" && composer check-platform-reqs --no-dev)
-    zip_file="$run/bookstack-full-mcp.zip"
-    rm -f "$zip_file"
-    php "$bin/zip-folder.php" "$build/bookstack-full-mcp" "$zip_file"
+    zip_file=$module_zip
+    if [ -z "$zip_file" ]; then
+        rm -rf "$build"
+        php "$repo/scripts/build-module.php" "$instance" "$build/bookstack-full-mcp"
+        zip_file="$run/bookstack-full-mcp.zip"
+        rm -f "$zip_file"
+        php "$repo/scripts/zip-folder.php" "$build/bookstack-full-mcp" "$zip_file"
+    fi
+    php "$repo/scripts/check-module-zip.php" "$zip_file"
 
     # The installer asks to confirm the install of a local file.
     printf 'yes\n' | php artisan bookstack:install-module "$zip_file"
+    # Check the module packages against the real platform of the instance.
+    (cd "$instance/themes/bsfm-http-tests/modules/bookstack-full-mcp" && composer check-platform-reqs --no-dev)
     tables_before=$(php "$bin/drop-tables.php" "$prefix" --list-module-tables)
     first_install=$(php artisan bookstack-full-mcp:install)
     php "$bin/write-settings.php" "$instance" "https://127.0.0.1:$cimd_port" "https://127.0.0.1:$untrusted_port"
