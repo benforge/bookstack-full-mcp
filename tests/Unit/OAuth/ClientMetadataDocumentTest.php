@@ -8,7 +8,7 @@ use BookStackFullMcp\OAuth\InvalidClientMetadata;
 const CLIENT_ID = 'https://client.example.test/oauth/client.json';
 
 /**
- * @param array<string, mixed> $changes a null value removes the field
+ * @param array<array-key, mixed> $changes a null value removes the field
  */
 function clientDocument(array $changes = []): string
 {
