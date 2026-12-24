@@ -44,6 +44,18 @@ namespace BookStack\Users\Models {
     }
 }
 
+namespace BookStack\Entities\Models {
+    use BookStack\App\Model;
+
+    class Page extends Model
+    {
+        public function getUrl(string $path = ''): string
+        {
+            return '';
+        }
+    }
+}
+
 namespace BookStack\Access {
     use BookStack\Users\Models\User;
 
