@@ -18,9 +18,27 @@ use RuntimeException;
  * The reader checks the deadline again after each read, so a read that ends
  * after the deadline makes the reader refuse the document, also when this
  * read reaches the end of the stream.
+ *
+ * The client asks for the document without a content coding, so the size
+ * limit and the timeout apply to the bytes of the connection. A body with a
+ * content coding is refused before the client reads it.
  */
 final class MetadataBody
 {
+    /**
+     * @param string $contentEncoding the Content-Encoding header of the response, or an empty string
+     *
+     * @throws InvalidClientMetadata when the response has a content coding
+     */
+    public static function checkContentCoding(string $contentEncoding): void
+    {
+        $coding = trim($contentEncoding);
+
+        if ($coding !== '') {
+            throw InvalidClientMetadata::because(sprintf('the document has the content coding "%s", but the client asks for none (Accept-Encoding: identity)', $coding));
+        }
+    }
+
     /**
      * @param float                 $deadline       the time, as from microtime(true), after which the client stops reading
      * @param callable(float): bool $setReadTimeout applies a timeout in seconds to the next read of the stream,

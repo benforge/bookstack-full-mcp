@@ -21,6 +21,8 @@ use RuntimeException;
  * The document is fetched only from an allowed origin, with TLS checks, no
  * redirect, a short timeout and a size limit that applies to each read. Each
  * read of the body gets only the time left before the response deadline.
+ * The client asks for the document without a content coding and refuses a
+ * response with a content coding.
  */
 final class ClientResolver
 {
@@ -69,11 +71,13 @@ final class ClientResolver
                 // body gets only the time left before $deadline.
                 RequestOptions::TIMEOUT => self::TIMEOUT_SECONDS,
                 RequestOptions::READ_TIMEOUT => self::TIMEOUT_SECONDS,
-                RequestOptions::HEADERS => ['Accept' => 'application/json'],
+                // Without Accept-Encoding, the server may use any content
+                // coding (RFC 9110, section 12.5.3). Identity asks for none.
+                RequestOptions::HEADERS => ['Accept' => 'application/json', 'Accept-Encoding' => 'identity'],
                 RequestOptions::STREAM => true,
                 // The body stays the stream of the connection, so the timeout
-                // of each read applies to the socket. A compressed body is
-                // not decoded and is refused as invalid JSON.
+                // of each read applies to the socket. A string value would
+                // make Guzzle decode the body, so the header is set above.
                 RequestOptions::DECODE_CONTENT => false,
             ]);
         } catch (GuzzleException $exception) {
@@ -97,6 +101,8 @@ final class ClientResolver
             if ($response->getStatusCode() !== 200) {
                 return $this->refuse($clientId, 'the metadata document has another status than 200');
             }
+
+            MetadataBody::checkContentCoding($response->getHeaderLine('Content-Encoding'));
 
             return ClientMetadataDocument::parse($clientId, MetadataBody::read($stream, self::MAX_BYTES, $deadline, $setReadTimeout));
         } catch (InvalidClientMetadata $exception) {
