@@ -177,12 +177,13 @@ def run(work: Path, name: str, profile: str, changes: dict) -> tuple:
     return result, rows
 
 
-def expect_failure(work: Path, name: str, profile: str, leg: str, scenario: str, report, code: int, *details: str) -> None:
+def expect_failure(work: Path, name: str, profile: str, leg: str, scenario: str, report, code: int, *details: str, verdict=None) -> None:
     result, rows = run(work, name, profile, {(leg, scenario): (report, code)})
     row = rows.get((leg, scenario))
-    if result.returncode == 0 or row is None or row[1] != "FAIL" or not all(detail in row[2] for detail in details):
+    if result.returncode == 0 or row is None or row[1] != "FAIL" or not all(detail in row[2] for detail in details) \
+            or verdict not in (None, row[0]):
         raise SystemExit(
-            f"{name}: expected a failed control for {leg} {scenario} with {details} and a nonzero exit code, "
+            f"{name}: expected a failed control {verdict} for {leg} {scenario} with {details} and a nonzero exit code, "
             f"got exit code {result.returncode} and row {row}.\n{result.stdout}{result.stderr}"
         )
     print(f"{name}: exit code {result.returncode}, | {leg} | {scenario} | {' | '.join(row)} |")
@@ -212,6 +213,18 @@ with tempfile.TemporaryDirectory(prefix="conformance-runner.") as work_name:
     ]
     expect_failure(work, "ignored-failures-without-exit-code-1", "2026-07-28", "server", "server-stateless", ignored, 0, "exit code 0")
     expect_failure(work, "killed-without-report", "2025-11-25", "server", "ping", None, 137, "137")
+
+    expect_failure(work, "empty-check", "2025-06-18", "server", "server-session-lifecycle", [{}], 0,
+                   "exit code 0", "Check 1 of the report has no id.", verdict="invalid report")
+    expect_failure(work, "unknown-status", "2025-11-25", "server", "server-sse-multiple-streams",
+                   [{"id": "server-sse-multiple-streams-session", "status": "PENDING"}], 0,
+                   "Check 1 of the report has no known status.", verdict="invalid report")
+    expect_failure(work, "no-json", "2025-06-18", "server", "tools-list", "not json", 0,
+                   "The report is not a JSON list of checks.", verdict="invalid report")
+    expect_failure(work, "check-instead-of-list", "2026-07-28", "server", "tools-list", {"id": "tools-list", "status": "SUCCESS"}, 0,
+                   "The report is not a JSON list of checks.", verdict="invalid report")
+    expect_failure(work, "no-skip-signal", "2025-06-18", "server", "server-session-lifecycle",
+                   [{"id": "server-session-lifecycle-note", "status": "INFO"}], 0, "no skip signal", verdict="inconclusive")
 
     leftovers = [path for path in work.iterdir() if processes_of(path)]
     if leftovers:

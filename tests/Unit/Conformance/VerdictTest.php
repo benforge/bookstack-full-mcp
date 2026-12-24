@@ -51,7 +51,7 @@ function conformanceCodes(): array
 }
 
 /**
- * @param array<string, list<array<array-key, mixed>>> $results
+ * @param array<string, mixed> $results
  * @param array<array-key, mixed> $leg
  * @param list<string> $listed
  * @param array<string, int>|null $codes
@@ -170,9 +170,54 @@ it('reads the exit code of each scenario that the runner recorded', function ():
     expect(Verdict::codes($output))->toBe(['tools-list' => 0, 'server-stateless' => 1, 'ping' => 137]);
 });
 
+it('fails a required scenario with an incomplete report', function (mixed $report, string $problem): void {
+    $results = conformanceResults();
+    $results['server-session-lifecycle'] = $report;
+    $rows = conformanceRows($results);
+
+    expect($rows['server-session-lifecycle']['verdict'])->toBe('invalid report')
+        ->and($rows['server-session-lifecycle']['ok'])->toBeFalse()
+        ->and($rows['server-session-lifecycle']['detail'])->toContain('exit code 0')->toContain($problem);
+})->with([
+    'an empty check' => [[[]], 'Check 1 of the report has no id.'],
+    'a check without a status' => [[conformanceCheck('server-session-lifecycle-skipped', 'INFO'), ['id' => 'next']], 'Check 2 of the report has no known status.'],
+    'a check with an unknown status' => [[conformanceCheck('server-session-lifecycle-skipped', 'PENDING')], 'Check 1 of the report has no known status.'],
+    'a check without an id' => [[['status' => 'INFO']], 'Check 1 of the report has no id.'],
+    'a check with an empty id' => [[conformanceCheck('', 'INFO')], 'Check 1 of the report has no id.'],
+    'a check that is not an object' => [['server-session-lifecycle-skipped'], 'Check 1 of the report is not an object.'],
+    'a check instead of a list' => [conformanceCheck('server-session-lifecycle-skipped', 'INFO'), 'The report is not a JSON list of checks.'],
+    'no JSON' => [null, 'The report is not a JSON list of checks.'],
+]);
+
+it('accepts a skipped scenario only with the skip signal of the suite', function (array $checks): void {
+    $results = conformanceResults();
+    $results['server-session-lifecycle'] = $checks;
+    $rows = conformanceRows($results);
+
+    expect($rows['server-session-lifecycle']['verdict'])->toBe('inconclusive')
+        ->and($rows['server-session-lifecycle']['ok'])->toBeFalse()
+        ->and($rows['server-session-lifecycle']['detail'])->toContain('no skip signal');
+})->with([
+    'another check' => [[conformanceCheck('server-session-lifecycle-note', 'INFO')]],
+    'the signal with another status' => [[conformanceCheck('server-session-lifecycle-skipped', 'WARNING')]],
+    'the signal of another scenario' => [[conformanceCheck('server-sse-multiple-streams-session', 'WARNING')]],
+    'the signal and another check' => [[conformanceCheck('server-session-lifecycle-skipped', 'INFO'), conformanceCheck('hint', 'WARNING')]],
+]);
+
+it('accepts the skip signals of the pinned suite', function (string $scenario, array $checks): void {
+    $leg = ['run' => [$scenario => ['expect' => 'skip', 'reason' => 'The module is stateless.']], 'not_applicable' => []];
+    $rows = conformanceRows([$scenario => $checks], $leg, [$scenario], [$scenario => 0]);
+
+    expect([$rows[$scenario]['verdict'], $rows[$scenario]['ok']])->toBe(['skipped', true]);
+})->with([
+    'session lifecycle on a stateless server' => ['server-session-lifecycle', [conformanceCheck('server-session-lifecycle-skipped', 'INFO')]],
+    'multiple SSE streams without a session' => ['server-sse-multiple-streams', [conformanceCheck('server-sse-multiple-streams-session', 'WARNING')]],
+    'checks that the suite skipped' => ['caching', [conformanceCheck('caching-a', 'SKIPPED'), conformanceCheck('caching-b', 'SKIPPED')]],
+]);
+
 it('does not count a skipped scenario as a success', function (): void {
     $results = conformanceResults();
-    $results['tools-list'] = [conformanceCheck('tools-list', 'SKIPPED'), conformanceCheck('note', 'INFO'), conformanceCheck('hint', 'WARNING')];
+    $results['tools-list'] = [conformanceCheck('tools-list', 'SKIPPED')];
     $results['server-session-lifecycle'] = [conformanceCheck('server-session-lifecycle', 'SUCCESS')];
     $rows = conformanceRows($results);
 
@@ -214,6 +259,21 @@ it('reads one checks file for each scenario folder of the suite', function (): v
             ['id' => 'tools-list', 'status' => 'SUCCESS'],
             ['id' => 'wire-schema-valid', 'status' => 'SUCCESS'],
         ]);
+});
+
+it('keeps an incomplete checks file as it is', function (): void {
+    $results = Verdict::results(__DIR__ . '/results-invalid', 'server-');
+
+    expect($results)->toBe(['caching' => ['id' => 'caching', 'status' => 'SUCCESS'], 'ping' => null, 'tools-list' => [[]]]);
+
+    $leg = ['run' => ['caching' => ['expect' => 'pass'], 'ping' => ['expect' => 'pass'], 'tools-list' => ['expect' => 'pass']], 'not_applicable' => []];
+    $rows = conformanceRows($results, $leg, ['caching', 'ping', 'tools-list'], ['caching' => 0, 'ping' => 0, 'tools-list' => 0]);
+
+    expect(array_map(static fn (array $row): array => [$row['verdict'], $row['ok']], $rows))->toBe([
+        'caching' => ['invalid report', false],
+        'ping' => ['invalid report', false],
+        'tools-list' => ['invalid report', false],
+    ]);
 });
 
 it('writes one table row for each scenario of the profile', function (): void {
