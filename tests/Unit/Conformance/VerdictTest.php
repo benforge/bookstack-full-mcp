@@ -41,16 +41,27 @@ function conformanceJson(string $file): array
 const CONFORMANCE_LISTED = ['tools-list', 'server-stateless', 'server-session-lifecycle', 'prompts-get-simple'];
 
 /**
- * @param array<string, list<array<array-key, mixed>>> $results
+ * The exit codes of the suite that agree with conformanceResults(): 1 when a check fails.
+ *
+ * @return array<string, int>
+ */
+function conformanceCodes(): array
+{
+    return ['tools-list' => 0, 'server-stateless' => 1, 'server-session-lifecycle' => 0];
+}
+
+/**
+ * @param array<string, mixed> $results
  * @param array<array-key, mixed> $leg
  * @param list<string> $listed
+ * @param array<string, int>|null $codes
  * @return array<string, array{verdict: string, ok: bool, detail: string}>
  */
-function conformanceRows(array $results, array $leg = [], array $listed = CONFORMANCE_LISTED): array
+function conformanceRows(array $results, array $leg = [], array $listed = CONFORMANCE_LISTED, ?array $codes = null): array
 {
     $rows = [];
 
-    foreach (Verdict::judge($leg === [] ? conformanceLeg() : $leg, $listed, $results) as $row) {
+    foreach (Verdict::judge($leg === [] ? conformanceLeg() : $leg, $listed, $results, $codes ?? conformanceCodes()) as $row) {
         $rows[$row['scenario']] = ['verdict' => $row['verdict'], 'ok' => $row['ok'], 'detail' => $row['detail']];
     }
 
@@ -111,6 +122,53 @@ it('fails when the verdict of a required scenario is missing', function (array $
     'no result folder' => [[]],
     'no checks' => [['empty']],
 ]);
+
+it('fails a required scenario when the exit code of the suite does not agree with its report', function (string $scenario, int $code): void {
+    $codes = conformanceCodes();
+    $codes[$scenario] = $code;
+    $rows = conformanceRows(conformanceResults(), codes: $codes);
+
+    expect($rows[$scenario]['verdict'])->toBe('failed')
+        ->and($rows[$scenario]['ok'])->toBeFalse()
+        ->and($rows[$scenario]['detail'])->toContain(sprintf('exit code %d', $code));
+})->with([
+    'killed after a passed report' => ['tools-list', 137],
+    'error after a passed report' => ['tools-list', 1],
+    'usage error after a skipped report' => ['server-session-lifecycle', 2],
+    'success with failed ignored checks' => ['server-stateless', 0],
+]);
+
+it('fails a required scenario without an exit code, also without a report', function (bool $report): void {
+    $results = conformanceResults();
+    $codes = conformanceCodes();
+    unset($codes['tools-list']);
+
+    if (!$report) {
+        unset($results['tools-list']);
+    }
+
+    $rows = conformanceRows($results, codes: $codes);
+
+    expect($rows['tools-list']['ok'])->toBeFalse()
+        ->and($rows['tools-list']['detail'])->toContain('no exit code');
+})->with(['with a report' => [true], 'without a report' => [false]]);
+
+it('shows the exit code of each required scenario, also without a report', function (): void {
+    $results = conformanceResults();
+    unset($results['tools-list']);
+    $rows = conformanceRows($results, codes: ['tools-list' => 137] + conformanceCodes());
+
+    expect($rows['tools-list']['verdict'])->toBe('missing')
+        ->and($rows['tools-list']['detail'])->toContain('exit code 137')
+        ->and($rows['server-stateless']['detail'])->toContain('exit code 1')
+        ->and($rows['server-session-lifecycle']['detail'])->toContain('exit code 0');
+});
+
+it('reads the exit code of each scenario that the runner recorded', function (): void {
+    $output = "tools-list 0\nserver-stateless 1\nping 137\nnot a line\ncaching x\n";
+
+    expect(Verdict::codes($output))->toBe(['tools-list' => 0, 'server-stateless' => 1, 'ping' => 137]);
+});
 
 it('does not count a skipped scenario as a success', function (): void {
     $results = conformanceResults();
