@@ -13,5 +13,6 @@ final readonly class Operation
         public string $toolName,
         public string $method,
         public string $path,
+        public ?ExportFormat $exportFormat = null,
     ) {}
 }

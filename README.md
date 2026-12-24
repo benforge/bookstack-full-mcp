@@ -27,6 +27,23 @@ The module gets each document with these limits:
 
 The module logs the reason of each refused client.
 
+## Page exports
+
+The five `bookstack_pages_export_*` tools take a page ID. BookStack checks the account's export and page view rights on each call.
+HTML, plain text, and Markdown return text. PDF and ZIP return these fields in `structuredContent`.
+
+| Field | Value |
+| --- | --- |
+| `mimeType` | `application/pdf` or `application/zip` |
+| `size` | Byte count before Base64 encoding |
+| `sha256` | Hexadecimal SHA-256 of the file bytes |
+| `base64` | File data as Base64 |
+
+Decode `base64` and check the size and SHA-256 before you save a file.
+The tools accept exports up to 1,048,576 bytes before encoding.
+BookStack generates the export before the module checks this limit.
+The MCP response is private and uses `no-store`.
+
 ## Development
 
 The development tools have their own Composer lock file.

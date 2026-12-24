@@ -68,6 +68,10 @@ final readonly class RoutingGateway implements BookStackGateway
         try {
             $guard->setUser($identity->user);
             $response = $internalRouter->dispatch($inner);
+
+            if ($operation->exportFormat !== null && $response->getStatusCode() === 200) {
+                return new GatewayResult(200, ExportTransfer::read($response));
+            }
         } finally {
             if ($previousUser === null) {
                 $guard->forgetUser();

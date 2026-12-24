@@ -6,6 +6,7 @@ use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
+use BookStackFullMcp\Tests\Http\Support\Script;
 
 dataset('page export formats', [
     'html' => ['html', null],
@@ -33,7 +34,7 @@ it('returns the native page export in a private tool result', function (string $
     if ($mime === null) {
         $actual = Json::string($result, 'result.content.0.text');
         // BookStack assigns a fresh CSP nonce to each HTML response.
-        $normalize = static fn (string $body): ?string => preg_replace("/'nonce-[A-Za-z0-9+\\/=_-]+'/", "'nonce-test'", $body);
+        $normalize = static fn (string $body): ?string => preg_replace('/(?<=&#039;nonce-)[A-Za-z0-9]+(?=&#039;)/', 'test', $body);
 
         expect($format === 'html' ? $normalize($actual) : $actual)
             ->toBe($format === 'html' ? $normalize($native->body) : $native->body);
@@ -57,7 +58,7 @@ it('returns the native page export in a private tool result', function (string $
     }
 })->with('page export formats');
 
-/** @return array<string, mixed> */
+/** @return array<array-key, mixed> */
 function exportZipEntries(string $bytes, string $folder): array
 {
     $file = tempnam($folder, 'export-');
@@ -65,22 +66,16 @@ function exportZipEntries(string $bytes, string $folder): array
         throw new RuntimeException('Cannot create an export test file.');
     }
 
-    $zip = new ZipArchive();
     try {
         expect(file_put_contents($file, $bytes))->toBe(strlen($bytes));
-        expect($zip->open($file, ZipArchive::CHECKCONS))->toBeTrue();
-        try {
-            expect($zip->numFiles)->toBe(2)
-                ->and($zip->locateName('files/'))->not->toBeFalse();
-            $data = json_decode((string) $zip->getFromName('data.json'), true, flags: JSON_THROW_ON_ERROR);
-            $metadata = is_array($data) ? Json::array($data, 'page') : [];
-            expect($metadata['name'] ?? null)->toBe('Writer only test page');
+        $data = json_decode(Script::run('inspect-export-zip.php', [$file]), true, flags: JSON_THROW_ON_ERROR);
+        $data = is_array($data) ? $data : [];
+        expect(Json::get($data, 'page.name'))->toBe('Writer only test page');
 
-            // Compare the page entry. ZIP timestamps and exported_at depend on the clock.
-            return $metadata;
-        } finally {
-            $zip->close();
-        }
+        // BookStack assigns a fresh export date, and ZIP entries have timestamps.
+        unset($data['exported_at']);
+
+        return $data;
     } finally {
         unlink($file);
     }
@@ -119,10 +114,10 @@ it('refuses an export when the account can see the page but has no export permis
 it('enforces the export byte limit', function (string $format, int $extraBytes, bool $allowed): void {
     $fixtures = Fixtures::get();
     $token = OAuth::token('writer', OAuth::READ)->accessToken;
-    $limit = 262144;
+    $limit = 1048576;
     $name = 'Bounded export test page';
     $text = $format === 'zip'
-        ? base64_encode(random_bytes($limit + $extraBytes))
+        ? base64_encode(random_bytes($limit + 8192))
         : str_repeat('x', $limit - strlen($name) - 2 + $extraBytes);
     $page = $fixtures->nativeApi('POST', 'pages', [
         'book_id' => $fixtures->bookId(),
@@ -145,12 +140,12 @@ it('enforces the export byte limit', function (string $format, int $extraBytes, 
         expect(Json::get($mcp, 'result.isError'))->toBe(!$allowed)
             ->and(Json::get($mcp, 'result.structuredContent'))->toBeNull()
             ->and(Json::get($mcp, 'result.content.0.text'))
-            ->toBe($allowed ? $native->body : 'The BookStack export exceeds 262144 bytes.');
+            ->toBe($allowed ? $native->body : 'The BookStack export exceeds 1048576 bytes.');
     } finally {
         expect($fixtures->nativeApi('DELETE', "pages/$id")->status)->toBe(204);
     }
 })->with([
     'at the limit' => ['plaintext', 0, true],
     'one byte above the limit' => ['plaintext', 1, false],
-    'ZIP above the limit' => ['zip', 8192, false],
+    'ZIP above the limit' => ['zip', 0, false],
 ]);

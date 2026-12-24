@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Mcp;
 
+use BookStackFullMcp\BookStack\ExportTransferFailed;
 use BookStackFullMcp\BookStack\GatewayResult;
 use BookStackFullMcp\BookStack\Identity;
 use BookStackFullMcp\Tools\ToolRegistry;
@@ -101,7 +102,11 @@ final class CatalogTool extends Tool
             return Response::error($refusal);
         }
 
-        $result = $this->registry->call($this->name(), $arguments);
+        try {
+            $result = $this->registry->call($this->name(), $arguments);
+        } catch (ExportTransferFailed $exception) {
+            return Response::error($exception->getMessage());
+        }
 
         if (!$result instanceof GatewayResult) {
             throw new LogicException('The BookStack gateway returned no result.');
@@ -109,6 +114,18 @@ final class CatalogTool extends Tool
 
         if ($result->status >= 400) {
             return Response::error(sprintf('BookStack returned HTTP %d: %s', $result->status, $result->message()));
+        }
+
+        $mimeType = $this->entry->operation->exportFormat?->binaryMimeType();
+
+        if ($mimeType !== null && is_string($result->data)) {
+            return Response::make(Response::text('Decode the base64 field in structuredContent to save the export.'))
+                ->withStructuredContent([
+                    'mimeType' => $mimeType,
+                    'size' => strlen($result->data),
+                    'sha256' => hash('sha256', $result->data),
+                    'base64' => base64_encode($result->data),
+                ]);
         }
 
         if (is_array($result->data) && $result->data !== []) {

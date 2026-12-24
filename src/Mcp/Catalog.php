@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BookStackFullMcp\Mcp;
 
 use BookStackFullMcp\OAuth\Scopes;
+use BookStackFullMcp\Tools\ExportFormat;
 use BookStackFullMcp\Tools\Operation;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 
@@ -84,6 +85,11 @@ final class Catalog
                     'id' => $schema->integer()->description('The page ID.')->required(),
                 ],
             ),
+            self::pageExport(ExportFormat::Html, 'HTML'),
+            self::pageExport(ExportFormat::Markdown, 'Markdown'),
+            self::pageExport(ExportFormat::Pdf, 'PDF'),
+            self::pageExport(ExportFormat::PlainText, 'plain text'),
+            self::pageExport(ExportFormat::Zip, 'ZIP'),
             new CatalogEntry(
                 new Operation('bookstack_search', 'GET', 'search'),
                 'Search BookStack',
@@ -98,6 +104,21 @@ final class Catalog
                 ],
             ),
         ];
+    }
+
+    private static function pageExport(ExportFormat $format, string $label): CatalogEntry
+    {
+        return new CatalogEntry(
+            new Operation('bookstack_pages_export_' . $format->value, 'GET', 'pages/{id}/export/' . $format->value, $format),
+            'Export a page as ' . $label,
+            'Export one BookStack page as ' . $label . ' with the rights of the signed-in account.',
+            Scopes::READ,
+            readOnly: true,
+            destructive: false,
+            schema: static fn (JsonSchema $schema): array => [
+                'id' => $schema->integer()->description('The page ID.')->required(),
+            ],
+        );
     }
 
     public static function find(string $toolName): ?CatalogEntry
