@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\Http\Support\Client;
 use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
+use BookStackFullMcp\Tests\Http\Support\Http;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
 use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
@@ -104,29 +106,117 @@ it('rotates the refresh token, keeps the scopes and refuses the old pair', funct
     $tokens = OAuth::issue('writer', OAuth::WRITE);
 
     $first = OAuth::refresh($tokens->refreshToken);
-    $reuse = OAuth::refresh($tokens->refreshToken);
     $rotated = TokenSet::from($first->json());
+    $callAfterRotation = Mcp::initialize($rotated->accessToken, Mcp::CURRENT)->status;
+    $second = OAuth::refresh($rotated->refreshToken);
+    $next = TokenSet::from($second->json());
 
     expect($first->status)->toBe(200)
         ->and($rotated->scope)->toBe(OAuth::WRITE)
         ->and($rotated->refreshToken)->not->toBe($tokens->refreshToken)
         ->and($rotated->accessToken)->not->toBe($tokens->accessToken)
-        ->and($reuse->status)->toBe(400)
-        ->and(Json::get($reuse->json(), 'error'))->toBe('invalid_grant')
         ->and(Mcp::initialize($tokens->accessToken, Mcp::CURRENT)->status)->toBe(401)
-        ->and(Mcp::initialize($rotated->accessToken, Mcp::CURRENT)->status)->toBe(200);
+        ->and($callAfterRotation)->toBe(200)
+        ->and($second->status)->toBe(200)
+        ->and($next->scope)->toBe(OAuth::WRITE)
+        ->and(Mcp::initialize($rotated->accessToken, Mcp::CURRENT)->status)->toBe(401)
+        ->and(Mcp::initialize($next->accessToken, Mcp::CURRENT)->status)->toBe(200);
 });
 
-it('rotates a refresh token once when several requests use it at the same time', function (): void {
+/**
+ * The tokens of the authorization are no longer usable: the client must ask
+ * for consent again.
+ */
+function expectRevokedAuthorization(TokenSet $tokens, ?Client $client = null): void
+{
+    $refresh = OAuth::refresh($tokens->refreshToken, $client === null ? [] : ['client_id' => $client->id]);
+
+    expect(Mcp::initialize($tokens->accessToken, Mcp::CURRENT)->status)->toBe(401)
+        ->and($refresh->status)->toBe(400)
+        ->and(Json::get($refresh->json(), 'error'))->toBe('invalid_grant');
+}
+
+/**
+ * The tokens of the authorization still work. Returns the rotated tokens.
+ */
+function expectUsableAuthorization(TokenSet $tokens, ?Client $client = null): TokenSet
+{
+    $call = Mcp::initialize($tokens->accessToken, Mcp::CURRENT);
+    $refresh = OAuth::refresh($tokens->refreshToken, $client === null ? [] : ['client_id' => $client->id]);
+
+    expect($call->status)->toBe(200)
+        ->and($refresh->status)->toBe(200);
+
+    return TokenSet::from($refresh->json());
+}
+
+it('revokes the authorization when a replaced refresh token comes back, and keeps the other authorizations', function (): void {
+    $replaced = OAuth::issue('writer', OAuth::WRITE);
+    $otherAuthorization = OAuth::issue('writer', OAuth::WRITE);
+    $otherAccount = OAuth::issue('second', OAuth::READ);
+    $active = TokenSet::from(OAuth::refresh($replaced->refreshToken)->json());
+
+    $replay = OAuth::refresh($replaced->refreshToken);
+
+    expect($replay->status)->toBe(400)
+        ->and(Json::get($replay->json(), 'error'))->toBe('invalid_grant')
+        ->and(Database::rows('full_mcp_refresh_tokens', ['fingerprint' => hash('sha256', $active->refreshToken), 'revoked' => 1]))->toHaveCount(1)
+        ->and(Database::rows('full_mcp_access_tokens', ['fingerprint' => hash('sha256', $active->accessToken), 'revoked' => 1]))->toHaveCount(1);
+    expectRevokedAuthorization($active);
+    expectUsableAuthorization($otherAuthorization);
+    expectUsableAuthorization($otherAccount);
+
+    // A new consent gives a new authorization that works.
+    expectUsableAuthorization(OAuth::issue('writer', OAuth::WRITE));
+});
+
+it('keeps the authorization when another client presents its replaced refresh token', function (): void {
+    $replaced = OAuth::issue('writer', OAuth::READ);
+    $active = TokenSet::from(OAuth::refresh($replaced->refreshToken)->json());
+
+    $replay = OAuth::refresh($replaced->refreshToken, ['client_id' => Fixtures::get()->preregisteredClient()->id]);
+
+    expect($replay->status)->toBe(400)
+        ->and(Json::get($replay->json(), 'error'))->toBe('invalid_grant');
+    expectUsableAuthorization($active);
+});
+
+it('rotates a refresh token once when several requests use it at the same time, then revokes the authorization', function (): void {
     $tokens = OAuth::issue('writer', OAuth::WRITE);
+    $otherAuthorization = OAuth::issue('writer', OAuth::WRITE);
     $responses = OAuth::race(OAuth::refreshFields($tokens->refreshToken), 6);
     $winners = array_values(array_filter($responses, static fn (HttpResponse $response): bool => $response->status === 200));
     $rotated = TokenSet::from($winners[0]->json());
 
+    // The requests after the first one present a replaced refresh token.
     expect(httpStatuses($responses))->toBe([200, 400, 400, 400, 400, 400])
         ->and($rotated->scope)->toBe(OAuth::WRITE)
-        ->and(Database::rows('full_mcp_refresh_tokens', ['fingerprint' => hash('sha256', $rotated->refreshToken), 'revoked' => 0]))->toHaveCount(1)
-        ->and(OAuth::refresh($rotated->refreshToken)->status)->toBe(200);
+        ->and(Database::rows('full_mcp_refresh_tokens', ['fingerprint' => hash('sha256', $rotated->refreshToken), 'revoked' => 1]))->toHaveCount(1);
+    expectRevokedAuthorization($rotated);
+    expectUsableAuthorization($otherAuthorization);
+});
+
+it('leaves no usable token when a replay and the rotation of the active refresh token run at the same time', function (): void {
+    $otherAuthorization = OAuth::issue('writer', OAuth::READ);
+    $request = static fn (string $token): array => ['POST', OAuth::endpoint('token_endpoint'), ['Accept' => 'application/json'], OAuth::refreshFields($token)];
+
+    for ($round = 0; $round < 3; ++$round) {
+        $replaced = OAuth::issue('writer', OAuth::READ);
+        $active = TokenSet::from(OAuth::refresh($replaced->refreshToken)->json());
+
+        [$replay, $rotation] = Http::parallel([$request($replaced->refreshToken), $request($active->refreshToken)]);
+
+        expect($replay->status)->toBe(400)
+            ->and(Json::get($replay->json(), 'error'))->toBe('invalid_grant')
+            ->and($rotation->status)->toBeIn([200, 400]);
+        expectRevokedAuthorization($active);
+
+        if ($rotation->status === 200) {
+            expectRevokedAuthorization(TokenSet::from($rotation->json()));
+        }
+    }
+
+    expectUsableAuthorization($otherAuthorization);
 });
 
 it('keeps at most the granted scopes on refresh', function (): void {
@@ -204,4 +294,32 @@ it('keeps a token that another client asks to revoke', function (): void {
 
 it('answers 200 to the revocation of an unknown token', function (): void {
     expect(OAuth::revoke('not-a-token', 'access_token')->status)->toBe(200);
+});
+
+it('links the refresh tokens from before the upgrade to authorizations and treats their replay safely', function (): void {
+    $client = Fixtures::get()->preregisteredClient();
+    $replaced = OAuth::issue('reader', OAuth::READ, $client);
+    $active = TokenSet::from(OAuth::refresh($replaced->refreshToken, ['client_id' => $client->id])->json());
+    $otherAccount = OAuth::issue('owner', OAuth::READ, $client);
+
+    // The tables as an earlier version of the module left them.
+    Script::run('legacy-refresh-schema.php', [Fixtures::get()->instancePath()]);
+    $install = Script::run('install-step.sh', [Fixtures::get()->instancePath()]);
+
+    expect($install)->toContain('created table full_mcp_authorizations')
+        ->toContain('created column full_mcp_refresh_tokens.authorization_id')
+        ->toContain('linked')
+        ->and(Database::dump('full_mcp_refresh_tokens'))->not->toContain('"authorization_id":null');
+
+    // An active refresh token from before the upgrade keeps working.
+    $otherAccount = expectUsableAuthorization($otherAccount, $client);
+
+    $replay = OAuth::refresh($replaced->refreshToken, ['client_id' => $client->id]);
+
+    expect($replay->status)->toBe(400)
+        ->and(Json::get($replay->json(), 'error'))->toBe('invalid_grant');
+    expectRevokedAuthorization($active, $client);
+    expectUsableAuthorization($otherAccount, $client);
+    expect(Script::run('install-step.sh', [Fixtures::get()->instancePath()]))->not->toContain('created')
+        ->not->toContain('linked');
 });
