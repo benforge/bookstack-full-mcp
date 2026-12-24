@@ -1,0 +1,99 @@
+# MCP conformance
+
+The `MCP conformance` workflow runs the official MCP conformance suite against the installed module.
+It runs for each pull request and each push to `main`, in one job for each profile:
+
+- `2026-07-28`, with `server/discover` and no handshake.
+- `2025-11-25`, with `initialize`.
+- `2025-06-18`, with `initialize`, for Codex.
+
+Each job builds a disposable BookStack v26.12.1 instance with test accounts and test content, on PHP 8.5.
+It runs the suite, then writes a table with one verdict for each scenario to the job summary.
+
+## The pinned suite
+
+`tests/Conformance/package.json` pins `@modelcontextprotocol/conformance` 0.2.0.
+`tests/Conformance/package-lock.json` pins the suite and its dependencies with their integrity hashes.
+The workflow installs them with `npm ci --ignore-scripts`.
+
+Before the pin, we examined these sources:
+
+- The npm release 0.2.0 has the integrity `sha512-Z9uY8+/QmyzxQ48gC5dof0gsg3GVwbyOVF2AHe2GmHFzFLaRpz926sPqRkhjAJ9V6rMkqn76U/cnhgHSFKeXGg==` and an SLSA provenance attestation.
+- Its `gitHead` is `42652fa94e5797dab97380c765564ecb2d4ccbbe`. The tag `v0.2.0` of [modelcontextprotocol/conformance](https://github.com/modelcontextprotocol/conformance) points to the same commit.
+- We read the server scenarios, the authorization server scenarios and the requirement sets of this commit.
+
+A change of the pinned version is a change to review. The weekly check of the latest version starts in 0.2.
+
+## Verdicts
+
+`tests/Conformance/profiles.json` gives a decision for each scenario that the suite lists for a profile:
+
+- `run` scenarios are required. `expect: pass` needs at least one passed check and no failed check.
+  `expect: skip` needs no passed check and no failed check. The reason tells why the suite cannot check the module.
+- `ignore` names a check of a required scenario that the suite cannot run on the module, with its reason.
+  If an ignored check passes, the control fails, so that the entry goes away.
+- `not_applicable` scenarios do not run. Each one has its reason.
+
+The table gives one of these verdicts: `passed`, `skipped`, `failed`, `missing`, `not applicable`, `unclassified` or `unknown`.
+A skipped scenario is not a success. The job fails in these cases:
+
+- A required scenario fails, or it gives another verdict than its expected verdict.
+- A required scenario has no checks (`missing`).
+- The suite lists a scenario without a decision (`unclassified`), or a decision names a scenario that the suite does not list (`unknown`).
+
+## How the job reaches the module
+
+In server mode, the suite sends no access token, and it has no option to send one.
+The MCP endpoint of the module needs a token.
+`tests/Conformance/bin/token.php` gets a token with the `mcp:read` scope for the test account `writer`, through the OAuth flow of the module.
+`tests/Conformance/bin/relay.php` adds this token to each request of the suite.
+It keeps the method, the path, the body and the other headers, also `Host` and `Origin`.
+The token stays in a private file of the run. The relay never writes it to a log.
+
+The authorization server leg sends its requests to the module directly.
+
+## Scenarios that do not apply
+
+The reasons are in `tests/Conformance/profiles.json`. In short:
+
+- Many scenarios call tools of the reference server of the suite, for example `test_simple_text` or `test_missing_capability`.
+  The module exposes only the tools of its closed catalog.
+- The module declares only the `tools` capability. The scenarios for `prompts`, `resources`, `logging` and `completions` do not apply.
+- The `input-required-result-*` scenarios need tools that ask the client for input. The tools of the module do not.
+- The module is stateless and gives no `Mcp-Session-Id`. With the handshake profiles, `server-session-lifecycle` and, for 2025-11-25, `server-sse-multiple-streams` report no passed check. Their expected verdict is `skipped`.
+- `authorization-code-grant` needs a person who signs in to BookStack in a browser. The HTTP checks in `tests/Http` cover the authorization code flow with PKCE.
+
+## OAuth capabilities that are not available yet
+
+The authorization server metadata of the module shows what it supports:
+the authorization code grant with PKCE S256, the refresh token grant, public clients (`none`),
+Client ID Metadata Documents, revocation and the `iss` parameter of RFC 9207.
+These capabilities are not available. The suite has scenarios for some of them, but these scenarios do not test an MCP server:
+
+| Capability | State |
+| --- | --- |
+| Dynamic Client Registration | Not available. The scoping puts it after CIMD and pre-registration. |
+| Confidential clients (`client_secret_basic`, `client_secret_post`) | Not available. The module accepts public clients with PKCE only. |
+| Client credentials and JWT bearer grants, workload identity | Not available. They are extensions of the suite. |
+| DPoP (RFC 9449) | Not available. The authorization server scenario `dpop` is in the draft revision only. |
+| Enterprise-managed authorization | Not available. It is an extension of the suite. |
+
+## Limits of the suite 0.2.0
+
+- Server mode cannot send an access token. The relay is necessary.
+- The suite marks a check that it cannot run as a failure, for example "Not testable: server does not list the diagnostic tool". `ignore` holds these checks with their reason.
+- The suite has requirement sets for 2025-11-25 and 2026-07-28 only. The job runs 2025-06-18 with `--spec-version 2025-06-18`.
+  The suite says that its 2025-11-25 set is a reconstruction from release 0.2.0-alpha.10.
+- `dns-rebinding-protection` is for servers on localhost without authentication. The module has authentication. The scenario passes through the relay, because the relay keeps `Host` and `Origin`.
+
+## Run it on a local instance
+
+Install the suite, then run one profile through the runner of the installed module:
+
+```sh
+(cd tests/Conformance && npm ci --ignore-scripts)
+CONFORMANCE_PROFILE=2026-07-28 tests/Http/bin/run-installed.sh 0 -- tests/Conformance/bin/run.sh
+```
+
+The runner needs the environment of `tests/Http/bin/setup.sh`.
+`CONFORMANCE_PORT` sets the port of the relay (default 8046).
