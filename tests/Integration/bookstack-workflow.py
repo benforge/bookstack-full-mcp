@@ -34,6 +34,17 @@ php_setup = next(step for step in steps if step.get("uses", "").startswith("shiv
 if php_setup["with"]["php-version"] != "${{ matrix.php }}":
     raise SystemExit("Expected setup-php to use each matrix version.")
 
+composer_workflow_path = workflow_path.with_name("composer.yml")
+composer_workflow = yaml.load(composer_workflow_path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+composer_setup = next(
+    step for step in composer_workflow["jobs"]["check"]["steps"]
+    if step.get("uses", "").startswith("shivammathur/setup-php@")
+)
+expected_composer = composer_setup["with"]["tools"]
+bookstack_composer = php_setup["with"].get("tools", "")
+if not re.fullmatch(r"composer:\d+\.\d+\.\d+", expected_composer) or bookstack_composer != expected_composer:
+    raise SystemExit(f"Expected {expected_composer} from composer.yml, got {bookstack_composer} in bookstack.yml.")
+
 scripts = [step["run"] for step in steps if "run" in step]
 for script in scripts:
     subprocess.run(["bash", "-n"], input=script, text=True, check=True)
