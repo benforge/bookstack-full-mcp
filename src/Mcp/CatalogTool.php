@@ -125,7 +125,8 @@ final class CatalogTool extends Tool
             // export, not the bytes. BookStack checks the browser session again.
             $page = is_int($arguments['id'] ?? null) ? Page::query()->find($arguments['id']) : null;
 
-            if (!$page instanceof Page) {
+            // A draft has no native web export route.
+            if (!$page instanceof Page || $page->draft) {
                 return Response::error('BookStack has no export link for this page.');
             }
 
