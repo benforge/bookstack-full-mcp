@@ -22,17 +22,24 @@ FORM_TYPES = {"markdown", "input", "textarea", "dropdown", "checkboxes"}
 PREREQUISITES = {
     "PHP": "https://www.php.net/manual/en/install.php",
     "Composer": "https://getcomposer.org/download/",
-    "Python 3": "https://www.python.org/downloads/",
+    "Python": "https://www.python.org/downloads/",
     "PyYAML": "https://pyyaml.org/wiki/PyYAMLDocumentation",
     "zizmor": "https://docs.zizmor.sh/installation/",
+    "curl": "https://curl.se/download.html",
 }
+PYTHON_MINIMUM = "Python 3.10 or later"
+CONFORMANCE_RUNNER = "`tests/Integration/conformance-runner.py`"
 INTEGRATION = ROOT / "tests/Integration"
 CHECK_GROUPS = ("Standalone checks", "Checks with a host or a test environment")
 FORK_DOCUMENTS = (
     "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows"
     "#workflows-in-forked-repositories",
     "https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks",
+    "https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features"
+    "/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository"
+    "#controlling-changes-from-forks-to-workflows-in-public-repositories",
 )
+FORK_SETTING = "**Require approval for all external contributors**"
 INTERNAL_DATA = re.compile(r"paperclip|dev factory|codefactory|dropbox|/home/", re.I)
 
 
@@ -83,6 +90,14 @@ class ContributionGuide(TestCase):
         self.assertIn(f"PHP {harness_php_version()}", setup)
         self.assertIn("`composer check-platform-reqs --lock`", setup)
         self.assertIn("`.github/workflows/zizmor.yml`", setup)
+        self.assertIn(PYTHON_MINIMUM, setup)
+
+    def test_gives_the_system_that_the_conformance_runner_needs(self):
+        setup = self.sections["Set up"]
+        line = next((line for line in setup.splitlines() if CONFORMANCE_RUNNER in line), "")
+        for detail in (f"[curl]({PREREQUISITES['curl']})", "Linux", "`/proc`"):
+            with self.subTest(detail=detail):
+                self.assertIn(detail, line)
 
     def test_separates_standalone_checks_from_checks_with_an_environment(self):
         groups = subsections(self.guide)
@@ -105,6 +120,15 @@ class ContributionGuide(TestCase):
             with self.subTest(url=url):
                 self.assertIn(f"]({url})", forks)
         self.assertNotIn("before CI runs it", self.guide)
+
+    def test_gives_the_effect_of_the_approval_setting_as_a_condition(self):
+        forks = self.sections["Pull requests from forks"]
+        rule = next((paragraph for paragraph in forks.split("\n\n") if FORK_SETTING in paragraph), "")
+        for detail in (f"If the {FORK_SETTING} setting is on", "external contributor", "write access",
+                       "contributed before"):
+            with self.subTest(detail=detail):
+                self.assertIn(detail, rule)
+        self.assertNotRegex(forks, r"(?i)this repository (uses|requires|has)")
 
     def test_asks_for_the_four_versions_and_the_private_channel(self):
         bug = self.sections["Report a bug"]
