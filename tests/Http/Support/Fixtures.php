@@ -176,6 +176,15 @@ final class Fixtures
         return Json::int($this->data, 'chapter_id');
     }
 
+    /**
+     * A book or a chapter that only the admin sees: "book" or "chapter".
+     * The hidden chapter is in the book of bookId().
+     */
+    public function hiddenParentId(string $type): int
+    {
+        return Json::int($this->data, 'hidden.' . $type);
+    }
+
     public function pageId(string $page): int
     {
         return Json::int($this->data, 'pages.' . $page);

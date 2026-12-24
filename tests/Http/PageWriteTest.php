@@ -361,6 +361,50 @@ it('refuses the writes of an account without the BookStack right as REST does, w
         ->and(httpDrafts('reader'))->toBe([]);
 });
 
+it('refuses a page creation in a hidden book and under a hidden chapter as REST does, without a page, a draft, an event or a disclosure', function (): void {
+    $fixtures = Fixtures::get();
+    $writer = $fixtures->userId('writer');
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $suffix = bin2hex(random_bytes(4));
+    $cases = [
+        'book' => ['books/', 'book_id', ['html' => '<p>Refused.</p>']],
+        'chapter' => ['chapters/', 'chapter_id', ['markdown' => 'Refused.']],
+    ];
+
+    foreach ($cases as $type => [$path, $field, $content]) {
+        $parent = $fixtures->hiddenParentId($type);
+        $parentName = Json::string($fixtures->nativeApi('GET', $path . $parent)->json(), 'name');
+        $pagesIn = static fn (): int => Json::int($fixtures->nativeApi('GET', 'pages?' . http_build_query([
+            'filter' => [$field => $parent],
+            'count' => 1,
+        ]))->json(), 'total');
+        $pagesBefore = $pagesIn();
+        $drafts = httpDrafts('writer');
+        $creates = httpCreateCount($writer);
+        $names = ['mcp' => sprintf('MCP hidden %s %s', $type, $suffix), 'rest' => sprintf('REST hidden %s %s', $type, $suffix)];
+        $input = [$field => $parent] + $content;
+
+        $mcp = Mcp::callTool($token, 'bookstack_pages_create', $input + ['name' => $names['mcp']]);
+        $rest = $fixtures->nativeAs('writer', 'POST', 'pages', $input + ['name' => $names['rest']]);
+        $result = httpWriteResult($mcp);
+
+        expect(Json::get($result, 'isError'))->toBeTrue($type)
+            ->and(Json::get($result, 'structuredContent'))->toBeNull()
+            ->and(Json::string($result, 'content.0.text'))
+            ->toBe('BookStack returned HTTP 404: ' . Json::string($rest->json(), 'error.message'))
+            ->and($mcp->body)->not->toContain($parentName)
+            ->and($mcp->body)->not->toContain($suffix)
+            ->and($rest->status)->toBe(404, $type)
+            ->and(httpPagesNamed($names['mcp']))->toBe(0)
+            ->and(httpPagesNamed($names['rest']))->toBe(0)
+            ->and($pagesIn())->toBe($pagesBefore)
+            ->and(httpDrafts('writer'))->toBe($drafts)
+            ->and(httpCreateCount($writer))->toBe($creates)
+            // The writer does not see the parent, so BookStack does not find it.
+            ->and($fixtures->nativeReadAs('writer', $path . $parent)->status)->toBe(404, $type);
+    }
+});
+
 it('leaves the same state as REST after a failed native publication of the draft', function (): void {
     $fixtures = Fixtures::get();
     $writer = $fixtures->userId('writer');

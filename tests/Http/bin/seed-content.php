@@ -80,11 +80,20 @@ $writerOnly = api($baseUrl, $adminToken, 'POST', 'pages', [
     'html' => '<p>Visible to the HTTP Writer role only.</p>',
 ]);
 
+// Only the admin sees the hidden book and the hidden chapter of the visible book.
+$hiddenBook = api($baseUrl, $adminToken, 'POST', 'books', ['name' => 'HTTP Checks Hidden Book']);
+$hiddenChapter = api($baseUrl, $adminToken, 'POST', 'chapters', ['book_id' => $book['id'], 'name' => 'HTTP Checks Hidden Chapter']);
+
 $none = ['view' => false, 'create' => false, 'update' => false, 'delete' => false];
 api($baseUrl, $adminToken, 'PUT', 'content-permissions/page/' . $writerOnly['id'], [
     'fallback_permissions' => ['inheriting' => false] + $none,
     'role_permissions' => [['role_id' => $roles['writer'], 'view' => true] + $none],
 ]);
+foreach (['book' => $hiddenBook['id'], 'chapter' => $hiddenChapter['id']] as $type => $id) {
+    api($baseUrl, $adminToken, 'PUT', 'content-permissions/' . $type . '/' . $id, [
+        'fallback_permissions' => ['inheriting' => false] + $none,
+    ]);
+}
 
 $fixtures = [
     'base_url' => $baseUrl,
@@ -113,6 +122,7 @@ $fixtures = [
     'book_id' => $book['id'],
     'second_book_id' => $secondBook['id'],
     'chapter_id' => $chapter['id'],
+    'hidden' => ['book' => $hiddenBook['id'], 'chapter' => $hiddenChapter['id']],
     'pages' => ['shared' => $shared['id'], 'writer_only' => $writerOnly['id']],
 ];
 
@@ -120,4 +130,4 @@ $umask = umask(0077);
 file_put_contents($output, json_encode($fixtures, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 umask($umask);
 
-echo 'Seeded 4 roles, 4 accounts, 2 books, 1 chapter and 2 pages. Fixtures written to a private file.' . PHP_EOL;
+echo 'Seeded 4 roles, 4 accounts, 3 books, 2 chapters and 2 pages. Fixtures written to a private file.' . PHP_EOL;
