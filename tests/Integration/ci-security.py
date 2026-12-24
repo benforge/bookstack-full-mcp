@@ -1,0 +1,260 @@
+"""Check the zizmor workflow, the Dependabot configuration and the action pins.
+
+Set ZIZMOR to the zizmor executable, or put zizmor on PATH. GH_TOKEN enables
+the online audits. Without it, zizmor runs its offline audits only. The local
+runs use the persona and the collection options of the zizmor workflow.
+"""
+
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from unittest import TestCase, main
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOWS = ROOT / ".github/workflows"
+ZIZMOR_WORKFLOW = WORKFLOWS / "zizmor.yml"
+DEPENDABOT = ROOT / ".github/dependabot.yml"
+CONFORMANCE = WORKFLOWS / "conformance.yml"
+ZIZMOR_CONFIGURATIONS = ["zizmor.yml", "zizmor.yaml", ".github/zizmor.yml", ".github/zizmor.yaml"]
+ADHOC_IGNORE = "# zizmor: ignore[adhoc-packages]"
+WATCHED_PATHS = [".github/workflows/**", ".github/dependabot.yml"]
+FULL_SHA_PIN = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+
+UNSAFE_WORKFLOW = """\
+name: Unsafe fixture
+on:
+  pull_request_target:
+permissions: write-all
+jobs:
+  greet:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "${{ github.event.pull_request.title }}"
+"""
+
+VALID_WORKFLOW = """\
+name: Valid fixture
+on:
+  push:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - run: echo checked
+"""
+
+UNREADABLE_DEPENDABOT = """\
+version: 2
+updates: [
+"""
+
+ADHOC_WORKFLOW = """\
+name: Ad hoc fixture
+on:
+  push:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - run: npm install --ignore-scripts left-pad
+"""
+
+UNSAFE_DEPENDABOT = """\
+version: 2
+updates:
+  - package-ecosystem: composer
+    directory: /
+    schedule:
+      interval: weekly
+    insecure-external-code-execution: allow
+"""
+
+
+def load(path):
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+
+
+def zizmor_action():
+    steps = load(ZIZMOR_WORKFLOW)["jobs"]["zizmor"]["steps"]
+    return next(step for step in steps if step.get("uses", "").startswith("zizmorcore/zizmor-action@"))
+
+
+def zizmor(target):
+    executable = os.environ.get("ZIZMOR") or shutil.which("zizmor")
+    if not executable:
+        raise AssertionError("zizmor is not available. Set ZIZMOR or put zizmor on PATH.")
+    # The same options as action.sh of the pinned action, from the inputs of the workflow.
+    inputs = zizmor_action().get("with", {})
+    command = [executable, "--color=never", f"--persona={inputs.get('persona', 'regular')}",
+               f"--collect={inputs.get('collect', 'default')}"]
+    if inputs.get("strict-collection") == "true":
+        command.append("--strict-collection")
+    if not os.environ.get("GH_TOKEN") or inputs.get("online-audits", "true") != "true":
+        command.append("--no-online-audits")
+    return subprocess.run(command + ["--", str(target)], capture_output=True, text=True, check=False)
+
+
+def write_fixtures(folder, fixtures):
+    for name, content in fixtures.items():
+        path = Path(folder) / ".github" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+
+class ZizmorWorkflow(TestCase):
+    def setUp(self):
+        self.assertTrue(ZIZMOR_WORKFLOW.is_file(), "Missing .github/workflows/zizmor.yml")
+        self.workflow = load(ZIZMOR_WORKFLOW)
+
+    def test_runs_when_a_workflow_or_the_dependabot_configuration_changes(self):
+        events = self.workflow["on"]
+        self.assertEqual(sorted(events), ["pull_request", "push"])
+        self.assertEqual(events["pull_request"], {"paths": WATCHED_PATHS})
+        self.assertEqual(events["push"], {"branches": ["main"], "paths": WATCHED_PATHS})
+
+    def test_has_no_permission_except_reading_contents(self):
+        self.assertEqual(self.workflow["permissions"], {})
+        jobs = self.workflow["jobs"]
+        self.assertEqual(list(jobs), ["zizmor"])
+        self.assertEqual(jobs["zizmor"]["permissions"], {"contents": "read"})
+
+    def test_fails_on_findings_with_an_exact_zizmor_version(self):
+        steps = self.workflow["jobs"]["zizmor"]["steps"]
+        checkout = next(step for step in steps if step.get("uses", "").startswith("actions/checkout@"))
+        self.assertEqual(checkout["with"]["persist-credentials"], "false")
+        action = next(step for step in steps if step.get("uses", "").startswith("zizmorcore/zizmor-action@"))
+        # Without Advanced Security, the action exits with the zizmor status.
+        self.assertEqual(action["with"]["advanced-security"], "false")
+        self.assertRegex(action["with"]["version"], r"^\d+\.\d+\.\d+$")
+
+
+class Workflows(TestCase):
+    def test_every_action_is_pinned_to_a_full_sha(self):
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            text = path.read_text(encoding="utf-8")
+            for line in re.findall(r"^\s*(?:-\s+)?uses:\s*(.+)$", text, re.M):
+                reference, _, comment = line.partition("#")
+                with self.subTest(file=path.name, uses=reference.strip()):
+                    self.assertRegex(reference.strip(), FULL_SHA_PIN)
+                    self.assertRegex(comment.strip(), r"^v?\d", "Expected the version after the SHA")
+
+    def test_every_job_has_read_access_at_most_and_no_privileged_trigger(self):
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            workflow = load(path)
+            with self.subTest(file=path.name):
+                self.assertFalse({"pull_request_target", "workflow_run"} & set(workflow["on"]))
+            for name, job in workflow["jobs"].items():
+                with self.subTest(file=path.name, job=name):
+                    permissions = job.get("permissions", workflow.get("permissions"))
+                    self.assertIsInstance(permissions, dict, "Expected explicit permissions for each job")
+                    self.assertEqual(set(permissions.values()) - {"read"}, set())
+
+
+class Dependabot(TestCase):
+    def setUp(self):
+        self.assertTrue(DEPENDABOT.is_file(), "Missing .github/dependabot.yml")
+        self.configuration = load(DEPENDABOT)
+        self.updates = {update["package-ecosystem"]: update for update in self.configuration["updates"]}
+
+    def test_groups_updates_by_ecosystem(self):
+        self.assertEqual(self.configuration["version"], "2")
+        self.assertEqual(sorted(self.updates), ["composer", "github-actions"])
+        for ecosystem, update in self.updates.items():
+            with self.subTest(ecosystem=ecosystem):
+                self.assertEqual(update["directory"], "/")
+                self.assertEqual(update["groups"], {ecosystem: {"patterns": ["*"]}})
+
+    def test_keeps_the_composer_constraints(self):
+        self.assertEqual(self.updates["composer"]["versioning-strategy"], "lockfile-only")
+
+
+class Zizmor(TestCase):
+    def test_passes_on_the_repository_files(self):
+        result = zizmor(ROOT)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_fails_on_fixtures_with_a_finding(self):
+        fixtures = {
+            "workflows/unsafe.yml": (UNSAFE_WORKFLOW, ["unpinned-uses", "template-injection"]),
+            "dependabot.yml": (UNSAFE_DEPENDABOT, ["dependabot-execution"]),
+        }
+        for name, (content, audits) in fixtures.items():
+            with self.subTest(fixture=name), tempfile.TemporaryDirectory() as folder:
+                write_fixtures(folder, {name: content})
+                result = zizmor(folder)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                for audit in audits:
+                    self.assertIn(f"[{audit}]", result.stdout)
+
+    def test_fails_on_an_unreadable_file_next_to_a_valid_workflow(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write_fixtures(folder, {"workflows/valid.yml": VALID_WORKFLOW})
+            result = zizmor(folder)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            write_fixtures(folder, {"dependabot.yml": UNREADABLE_DEPENDABOT})
+            result = zizmor(folder)
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+class AdhocPackagesException(TestCase):
+    """The weekly job tests the latest suite release on purpose, so no lock file applies.
+
+    conformance-workflow.py checks that this track runs on main only, from a
+    job with read access, and that the pinned track uses npm ci.
+    """
+
+    def setUp(self):
+        self.source = CONFORMANCE.read_text(encoding="utf-8")
+        steps = load(CONFORMANCE)["jobs"]["conformance"]["steps"]
+        self.step = next(step for step in steps if step.get("if") == "env.SUITE_TRACK == 'latest'")
+
+    def test_only_the_latest_suite_install_ignores_a_finding(self):
+        ignores = [(path.name, line.strip()) for path in sorted((ROOT / ".github").rglob("*.y*ml"))
+                   for line in path.read_text(encoding="utf-8").splitlines() if re.search(r"#\s*zizmor:", line)]
+        self.assertEqual(ignores, [("conformance.yml", f"run: | {ADHOC_IGNORE}")])
+        first_command = self.step["run"].splitlines()[0]
+        self.assertIn(f"{ADHOC_IGNORE}\n          {first_command}\n", self.source)
+        for name in ZIZMOR_CONFIGURATIONS:
+            with self.subTest(configuration=name):
+                self.assertFalse((ROOT / name).exists())
+        self.assertNotIn("config", zizmor_action()["with"])
+
+    def test_installs_the_selected_release_without_scripts_in_a_disposable_folder(self):
+        self.assertEqual(self.step["env"], {"SUITE_VERSION": "${{ needs.latest.outputs.version }}"})
+        self.assertNotIn("working-directory", self.step)
+        command = self.step["run"]
+        for detail in ('folder=$(mktemp -d "$RUNNER_TEMP/', "npm install --prefix \"$folder\"",
+                       "--ignore-scripts", "--save-exact",
+                       '"@modelcontextprotocol/conformance@$SUITE_VERSION"'):
+            with self.subTest(detail=detail):
+                self.assertIn(detail, command)
+
+    def test_other_findings_stay_active(self):
+        cases = {
+            "conformance.yml": (self.source.replace(f" {ADHOC_IGNORE}", ""), {}),
+            "adhoc.yml": (self.source, {"workflows/adhoc.yml": ADHOC_WORKFLOW}),
+        }
+        for flagged, (conformance, fixtures) in cases.items():
+            with self.subTest(flagged=flagged), tempfile.TemporaryDirectory() as folder:
+                shutil.copytree(ROOT / ".github", Path(folder) / ".github")
+                write_fixtures(folder, {"workflows/conformance.yml": conformance, **fixtures})
+                result = zizmor(folder)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("[adhoc-packages]", result.stdout)
+                self.assertIn(f"workflows/{flagged}", result.stdout)
+
+
+if __name__ == "__main__":
+    main()
