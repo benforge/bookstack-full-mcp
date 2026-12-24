@@ -120,3 +120,18 @@ it('keeps the read error when a read fails before the deadline', function (): vo
     expect(fn (): string => MetadataBody::read(new FailingStream(0), 5120, microtime(true) + 5, new TimeoutRecorder()))
         ->toThrow(RuntimeException::class, 'Unable to read from stream');
 });
+
+it('accepts a body without a content coding', function (): void {
+    expect(fn () => MetadataBody::checkContentCoding(''))->not->toThrow(Throwable::class);
+});
+
+it('refuses a body with a content coding, because the client asks for none', function (string $contentEncoding): void {
+    expect(fn () => MetadataBody::checkContentCoding($contentEncoding))
+        ->toThrow(InvalidClientMetadata::class, sprintf('the document has the content coding "%s", but the client asks for none (Accept-Encoding: identity)', $contentEncoding));
+})->with([
+    'gzip' => ['gzip'],
+    'deflate' => ['deflate'],
+    'gzip in upper case' => ['GZIP'],
+    'brotli' => ['br'],
+    'two codings' => ['gzip, identity'],
+]);

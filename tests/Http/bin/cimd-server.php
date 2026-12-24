@@ -17,9 +17,20 @@ declare(strict_types=1);
  * /slow-end.json        A valid public client whose body stops for 3 s, then 4 s before
  *                       its last bytes, without a declared size. The last read of the
  *                       client starts before the 5 s timeout and ends after it.
+ * /negotiated.json      A valid public client, sent with the gzip content coding when
+ *                       the request accepts gzip, else without a content coding. A
+ *                       request without Accept-Encoding accepts any coding (RFC 9110,
+ *                       section 12.5.3).
+ * /gzip.json            A valid public client, always sent with the gzip content coding.
+ * /deflate.json         A valid public client, always sent with the deflate content coding.
+ *
+ * Before a body with a content coding, the server waits up to 2 s for the
+ * client to close the connection. A client that refuses the coding from the
+ * headers closes it before the server sends the body.
  *
  * The server answers one connection at a time, which is enough for the checks.
  * For each request, it adds one JSON line to the transfer log: the path, the
+ * Accept-Encoding of the request, the content coding of the response, the
  * body bytes that the connection accepted, and whether the full body was sent.
  * A client that stops reading during the transfer leaves "complete" false.
  *
@@ -95,9 +106,46 @@ function oversized(): iterable
     yield '"}';
 }
 
+/**
+ * Whether an Accept-Encoding header accepts the gzip coding. A request without
+ * the header accepts any coding.
+ */
+function acceptsGzip(?string $acceptEncoding): bool
+{
+    if ($acceptEncoding === null) {
+        return true;
+    }
+
+    foreach (explode(',', $acceptEncoding) as $item) {
+        $parts = explode(';', $item, 2);
+
+        if (in_array(strtolower(trim($parts[0])), ['gzip', '*'], true)) {
+            return preg_match('/q\s*=\s*([0-9.]+)/', $parts[1] ?? '', $match) !== 1 || (float) $match[1] > 0;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Waits up to the given seconds for the client to close the connection.
+ *
+ * @param resource $connection
+ */
+function closedByClient($connection, int $seconds): bool
+{
+    $read = [$connection];
+    $write = null;
+    $except = null;
+
+    // The client sent its full request, so the connection becomes readable
+    // only when the client closes it.
+    return @stream_select($read, $write, $except, $seconds) === 1 && @fread($connection, 1) === '' && feof($connection);
+}
+
 $encode = static fn (array $document): string => json_encode($document, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
-/** @var array<string, array{body: callable(): iterable<string>, declared: bool}> $documents */
+/** @var array<string, array{body: callable(): iterable<string>, declared: bool, coding?: string}> $documents */
 $documents = [
     '/client.json' => ['body' => static fn (): array => [$encode($valid)], 'declared' => true],
     '/mismatch.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/client.json'] + $valid)], 'declared' => true],
@@ -111,6 +159,9 @@ $documents = [
     '/redirect-target.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/redirect.json'] + $valid)], 'declared' => true],
     '/slow-in-budget.json' => ['body' => static fn (): iterable => slow(['client_id' => $origin . '/slow-in-budget.json'] + $valid, [1]), 'declared' => false],
     '/slow-end.json' => ['body' => static fn (): iterable => slow(['client_id' => $origin . '/slow-end.json'] + $valid, [3, 4]), 'declared' => false],
+    '/negotiated.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/negotiated.json'] + $valid)], 'declared' => true, 'coding' => 'negotiated'],
+    '/gzip.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/gzip.json'] + $valid)], 'declared' => true, 'coding' => 'gzip'],
+    '/deflate.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/deflate.json'] + $valid)], 'declared' => true, 'coding' => 'deflate'],
 ];
 
 $context = stream_context_create(['ssl' => ['local_cert' => $certificate, 'local_pk' => $key]]);
@@ -152,9 +203,14 @@ while (true) {
 
     stream_set_timeout($connection, 5);
     $requestLine = (string) fgets($connection);
+    $acceptEncoding = null;
 
     while (($line = fgets($connection)) !== false && trim($line) !== '') {
-        // Skip the request headers.
+        $header = explode(':', $line, 2);
+
+        if (count($header) === 2 && strcasecmp(trim($header[0]), 'Accept-Encoding') === 0) {
+            $acceptEncoding = trim($header[1]);
+        }
     }
 
     $path = parse_url(explode(' ', $requestLine)[1] ?? '/', PHP_URL_PATH);
@@ -165,6 +221,8 @@ while (true) {
         fclose($connection);
         file_put_contents($transferLog, json_encode([
             'path' => $path,
+            'accept_encoding' => $acceptEncoding,
+            'content_encoding' => null,
             'declared_size' => true,
             'body_bytes_sent' => 0,
             'complete' => true,
@@ -186,6 +244,17 @@ while (true) {
     // sent while they are made, with their pauses.
     $chunks = $document['body']();
     $headers = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n";
+    $coding = $document['coding'] ?? null;
+
+    if ($coding === 'negotiated') {
+        $coding = acceptsGzip($acceptEncoding) ? 'gzip' : null;
+    }
+
+    if ($coding !== null) {
+        $json = implode('', [...$chunks]);
+        $chunks = [$coding === 'gzip' ? gzencode($json) : gzcompress($json)];
+        $headers .= "Content-Encoding: $coding\r\n";
+    }
 
     if ($document['declared']) {
         $chunks = [...$chunks];
@@ -194,6 +263,10 @@ while (true) {
 
     $complete = send($connection, $headers . "\r\n") === strlen($headers) + 2;
     $sent = 0;
+
+    if ($complete && $coding !== null && closedByClient($connection, 2)) {
+        $complete = false;
+    }
 
     foreach ($complete ? $chunks : [] as $chunk) {
         $written = send($connection, $chunk);
@@ -209,6 +282,8 @@ while (true) {
     fclose($connection);
     file_put_contents($transferLog, json_encode([
         'path' => $path,
+        'accept_encoding' => $acceptEncoding,
+        'content_encoding' => $coding,
         'declared_size' => $document['declared'],
         'body_bytes_sent' => $sent,
         'complete' => $complete,

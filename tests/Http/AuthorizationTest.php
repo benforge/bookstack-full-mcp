@@ -133,11 +133,11 @@ it('refuses client metadata that asks for a confidential client', function (): v
 });
 
 /**
- * The last transfer of a document by the HTTPS metadata server of the checks.
+ * The last log line of the HTTPS metadata server of the checks for a document.
  *
- * @return array{declared_size: bool, body_bytes_sent: int, complete: bool}
+ * @return array<mixed>
  */
-function httpLastCimdTransfer(string $document): array
+function httpLastCimdTransferLine(string $document): array
 {
     $lines = file(Fixtures::get()->runPath() . '/cimd-transfers.jsonl', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
     $found = null;
@@ -153,11 +153,36 @@ function httpLastCimdTransfer(string $document): array
     expect($found)->not->toBeNull('The metadata server has no transfer of ' . $document);
     assert(is_array($found));
 
+    return $found;
+}
+
+/**
+ * The last transfer of a document by the HTTPS metadata server of the checks.
+ *
+ * @return array{declared_size: bool, body_bytes_sent: int, complete: bool}
+ */
+function httpLastCimdTransfer(string $document): array
+{
+    $found = httpLastCimdTransferLine($document);
+
     return [
         'declared_size' => Json::get($found, 'declared_size') === true,
         'body_bytes_sent' => Json::int($found, 'body_bytes_sent'),
         'complete' => Json::get($found, 'complete') === true,
     ];
+}
+
+/**
+ * The Accept-Encoding of the last request for a document and the content
+ * coding of the response, as the HTTPS metadata server of the checks logs them.
+ *
+ * @return array{accept_encoding: mixed, content_encoding: mixed}
+ */
+function httpLastCimdCodings(string $document): array
+{
+    $found = httpLastCimdTransferLine($document);
+
+    return ['accept_encoding' => $found['accept_encoding'] ?? null, 'content_encoding' => $found['content_encoding'] ?? null];
 }
 
 /**
@@ -248,6 +273,29 @@ it('refuses client metadata whose last read starts before the response timeout a
     expect(httpLastRefusal('slow-end.json'))->toContain('the document takes longer than the response timeout')
         ->and($elapsed)->toBeGreaterThan(4.5)->toBeLessThan(6.5);
 });
+
+it('asks for client metadata without a content coding and reads it from an origin that also offers gzip', function (): void {
+    $response = httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('negotiated.json')]);
+
+    // The server sends gzip to a request that accepts it, and to a request
+    // without Accept-Encoding. It sends the plain JSON only for identity.
+    expect(httpLastCimdCodings('negotiated.json'))->toBe(['accept_encoding' => 'identity', 'content_encoding' => null])
+        ->and($response->status)->toBe(200)
+        ->and(Html::decisionForm($response->body, 'approve'))->not->toBeNull()
+        ->and(httpLastCimdTransfer('negotiated.json'))->toMatchArray(['complete' => true]);
+});
+
+it('refuses client metadata with a content coding and closes the connection before the body', function (string $coding): void {
+    $document = $coding . '.json';
+
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId($document)]));
+
+    // The server waits up to 2 s for the client to close the connection
+    // before it sends the body. The client closed it after the headers.
+    expect(httpLastRefusal($document))->toContain(sprintf('the document has the content coding \\"%s\\", but the client asks for none', $coding))
+        ->and(httpLastCimdCodings($document))->toBe(['accept_encoding' => 'identity', 'content_encoding' => $coding])
+        ->and(httpLastCimdTransfer($document))->toBe(['declared_size' => true, 'body_bytes_sent' => 0, 'complete' => false]);
+})->with(['gzip', 'deflate']);
 
 /**
  * The number of transfers of a document by the HTTPS metadata server of the checks.
