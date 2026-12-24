@@ -442,3 +442,25 @@ it('refuses invalid chapter inputs and missing parents as REST does, without a c
         ->and(httpChaptersNamed($refusedName))->toBe(0)
         ->and(httpChaptersNamed($refusedName . str_repeat('x', 256)))->toBe(0);
 });
+
+it('removes all tags of a chapter with an empty list, as REST does', function (): void {
+    $fixtures = Fixtures::get();
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $suffix = bin2hex(random_bytes(4));
+    $tagged = static fn (string $twin): int => Json::int($fixtures->nativeAs('writer', 'POST', 'chapters', [
+        'book_id' => $fixtures->bookId(),
+        'name' => sprintf('%s tagged chapter %s', $twin, $suffix),
+        'tags' => [['name' => 'Kind', 'value' => 'Test'], ['name' => 'Flag']],
+    ])->json(), 'id');
+    $ids = ['mcp' => $tagged('mcp'), 'rest' => $tagged('rest')];
+
+    $mcp = httpChapterResult(Mcp::callTool($token, 'bookstack_chapters_update', ['id' => $ids['mcp'], 'tags' => []]));
+    $rest = $fixtures->nativeAs('writer', 'PUT', 'chapters/' . $ids['rest'], ['tags' => []]);
+
+    expect(Json::get($mcp, 'isError'))->toBeFalse()
+        ->and($rest->status)->toBe(200)
+        ->and(Json::get($mcp, 'structuredContent.tags'))->toBe([])
+        ->and(Json::get($rest->json(), 'tags'))->toBe([])
+        ->and(httpChapterState($ids['mcp']))->toBe(httpChapterState($ids['rest']))
+        ->and(httpChapterState($ids['mcp'])['tags'])->toBe([]);
+});
