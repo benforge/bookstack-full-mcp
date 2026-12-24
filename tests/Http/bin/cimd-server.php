@@ -10,6 +10,15 @@ declare(strict_types=1);
  * /confidential.json    A client that asks for a secret-based authentication method.
  * /plain-http.json      A client that registers a plain HTTP redirect URI outside
  *                       loopback, next to its loopback redirect URI.
+ * /web.json             A valid public client, with the redirect URIs of /client.json.
+ *                       The settings do not list it as native.
+ * /web-https.json       A valid public client with an HTTPS redirect URI only. The
+ *                       settings do not list it as native.
+ * /self-native.json     A public client whose document says it is native, with a
+ *                       loopback redirect URI. The settings do not list it as native.
+ * /Client.json          A valid public client, with the redirect URIs of /client.json.
+ *                       Its client_id differs from the one of /client.json only by
+ *                       case. The settings do not list it as native.
  * /limit.json           A valid public client of exactly 5120 bytes, without a declared size.
  * /over-limit.json      The same document with one more byte, without a declared size.
  * /oversized.json       A body of 32 MiB, without a declared size.
@@ -159,6 +168,17 @@ $documents = [
         'client_id' => $origin . '/plain-http.json',
         'redirect_uris' => ['http://127.0.0.1/callback', 'http://client.example.test/callback'],
     ] + $valid)], 'declared' => true],
+    '/web.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/web.json'] + $valid)], 'declared' => true],
+    '/web-https.json' => ['body' => static fn (): array => [$encode([
+        'client_id' => $origin . '/web-https.json',
+        'redirect_uris' => ['https://client.example.test/callback'],
+    ] + $valid)], 'declared' => true],
+    '/self-native.json' => ['body' => static fn (): array => [$encode([
+        'client_id' => $origin . '/self-native.json',
+        'application_type' => 'native',
+        'redirect_uris' => ['http://127.0.0.1/callback'],
+    ] + $valid)], 'declared' => true],
+    '/Client.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/Client.json'] + $valid)], 'declared' => true],
     '/limit.json' => ['body' => static fn (): array => [padded(['client_id' => $origin . '/limit.json'] + $valid, LIMIT)], 'declared' => false],
     '/over-limit.json' => ['body' => static fn (): array => [padded(['client_id' => $origin . '/over-limit.json'] + $valid, LIMIT + 1)], 'declared' => false],
     '/oversized.json' => ['body' => oversized(...), 'declared' => false],

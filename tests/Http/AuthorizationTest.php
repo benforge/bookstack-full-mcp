@@ -124,7 +124,7 @@ it('refuses client metadata that is not served over HTTPS', function (): void {
     ]));
 });
 
-it('refuses client metadata with a plain HTTP redirect URI outside loopback, for each of its redirect URIs', function (string $redirectUri): void {
+it('refuses client metadata of a native client with a plain HTTP redirect URI outside loopback, for each of its redirect URIs', function (string $redirectUri): void {
     $client = new Client(Fixtures::get()->cimdClientId('plain-http.json'), $redirectUri);
 
     expectErrorPage(Browser::signedIn('writer')->get(httpAuthorizationRequest(OAuth::READ, $client)['url']));
@@ -132,6 +132,39 @@ it('refuses client metadata with a plain HTTP redirect URI outside loopback, for
 })->with([
     'the plain HTTP redirect URI' => ['http://client.example.test/callback'],
     'its loopback redirect URI' => ['http://127.0.0.1:53682/callback'],
+]);
+
+it('refuses the plain HTTP loopback exception to a client that the settings do not list as native, for each of its redirect URIs', function (string $document, string $redirectUri): void {
+    $client = new Client(Fixtures::get()->cimdClientId($document), $redirectUri);
+
+    expectErrorPage(Browser::signedIn('writer')->get(httpAuthorizationRequest(OAuth::READ, $client)['url']));
+    expect(httpLastRefusal($document))->toContain('redirect_uris');
+})->with([
+    'a web client, its loopback redirect URI' => ['web.json', 'http://127.0.0.1:53682/callback'],
+    'a web client, its exact loopback redirect URI' => ['web.json', 'http://127.0.0.1/callback'],
+    'a web client, its HTTPS redirect URI' => ['web.json', 'https://client.example.test/callback'],
+    'a document that says it is native' => ['self-native.json', 'http://127.0.0.1:53682/callback'],
+    'a client_id that differs from a native one only by case' => ['Client.json', 'http://127.0.0.1:53682/callback'],
+]);
+
+it('accepts the exact HTTPS redirect URI of a web client and refuses a loopback redirect URI for it', function (bool $preregistered, string $redirectUri, bool $accepted): void {
+    $client = $preregistered ? Fixtures::get()->webClient() : new Client(Fixtures::get()->cimdClientId('web-https.json'), $redirectUri);
+    $response = Browser::signedIn('writer')->get(httpAuthorizationRequest(OAuth::READ, $client->withRedirectUri($redirectUri))['url']);
+
+    if ($accepted) {
+        expect($response->status)->toBe(200)
+            ->and(Html::decisionForm($response->body, 'approve'))->not->toBeNull();
+
+        return;
+    }
+
+    expectErrorPage($response);
+})->with([
+    'client metadata, the exact HTTPS redirect URI' => [false, 'https://client.example.test/callback', true],
+    'client metadata, a loopback redirect URI' => [false, 'http://127.0.0.1:53682/callback', false],
+    'a preregistered client, the exact HTTPS redirect URI' => [true, 'https://client.example.test/callback', true],
+    'a preregistered client, the loopback redirect URI of the native client' => [true, 'http://localhost:49152/callback', false],
+    'a preregistered client, an exact loopback redirect URI' => [true, 'http://localhost/callback', false],
 ]);
 
 it('refuses client metadata whose client_id is not its own URL', function (): void {

@@ -5,21 +5,27 @@ declare(strict_types=1);
 use BookStackFullMcp\Module\InvalidSettings;
 use BookStackFullMcp\Module\Settings;
 
-it('has no metadata origin and no client by default', function (): void {
+it('has no metadata origin, no client and no native client by default', function (): void {
     $settings = Settings::defaults();
 
     expect($settings->clientMetadataOrigins)->toBe([])
         ->and($settings->client('anything'))->toBeNull()
+        ->and($settings->isNative('anything'))->toBeFalse()
+        ->and($settings->toArray()['native_client_ids'])->toBe([])
         ->and(Settings::fromArray($settings->toArray()))->toEqual($settings);
 });
 
-it('reads the metadata origins and the preregistered clients', function (): void {
+it('reads the metadata origins, the preregistered clients and the native clients', function (): void {
     $settings = Settings::fromArray([
         'client_metadata_origins' => ['https://claude.ai', 'https://127.0.0.1:8444'],
+        'native_client_ids' => ['my-client', 'https://claude.ai/oauth/native.json'],
         'clients' => [[
             'client_id' => 'my-client',
             'client_name' => 'My client',
             'redirect_uris' => ['http://localhost/callback'],
+        ], [
+            'client_id' => 'web-client',
+            'redirect_uris' => ['https://client.example.test/callback'],
         ]],
     ]);
     $client = $settings->client('my-client');
@@ -28,14 +34,28 @@ it('reads the metadata origins and the preregistered clients', function (): void
         ->and($client?->clientId)->toBe('my-client')
         ->and($client?->name)->toBe('My client')
         ->and($client?->redirectUris)->toBe(['http://localhost/callback'])
-        ->and($settings->client('other'))->toBeNull();
+        ->and($client?->native)->toBeTrue()
+        ->and($settings->client('web-client')?->native)->toBeFalse()
+        ->and($settings->client('other'))->toBeNull()
+        ->and($settings->isNative('my-client'))->toBeTrue()
+        ->and($settings->isNative('https://claude.ai/oauth/native.json'))->toBeTrue()
+        ->and($settings->isNative('MY-CLIENT'))->toBeFalse()
+        ->and($settings->isNative('web-client'))->toBeFalse()
+        ->and(Settings::fromArray($settings->toArray()))->toEqual($settings);
 });
 
-it('accepts preregistered HTTPS redirect URIs and plain HTTP only on the supported loopback hosts', function (): void {
+it('accepts HTTPS redirect URIs, and plain HTTP only on the supported loopback hosts of a native client', function (): void {
     $uris = ['https://client.example.test/cb', 'http://127.0.0.1/cb', 'http://[::1]:3118/cb', 'http://localhost/cb'];
-    $settings = Settings::fromArray(['client_metadata_origins' => [], 'clients' => [['client_id' => 'x', 'redirect_uris' => $uris]]]);
+    $settings = Settings::fromArray(['client_metadata_origins' => [], 'native_client_ids' => ['x'], 'clients' => [['client_id' => 'x', 'redirect_uris' => $uris]]]);
 
     expect($settings->client('x')?->redirectUris)->toBe($uris);
+});
+
+it('keeps the settings of an earlier version whose clients use only HTTPS redirect URIs', function (): void {
+    $settings = Settings::fromArray(['client_metadata_origins' => [], 'clients' => [['client_id' => 'x', 'redirect_uris' => ['https://client.example.test/cb']]]]);
+
+    expect($settings->client('x')?->redirectUris)->toBe(['https://client.example.test/cb'])
+        ->and($settings->isNative('x'))->toBeFalse();
 });
 
 it('refuses settings that it cannot apply safely', function (array $settings, string $reason): void {
@@ -45,13 +65,19 @@ it('refuses settings that it cannot apply safely', function (array $settings, st
     'an HTTP origin' => [['client_metadata_origins' => ['http://claude.ai'], 'clients' => []], 'client_metadata_origins'],
     'an origin with a path' => [['client_metadata_origins' => ['https://claude.ai/x'], 'clients' => []], 'client_metadata_origins'],
     'clients that are not a list' => [['client_metadata_origins' => [], 'clients' => 'x'], 'clients'],
-    'a client without an identifier' => [['client_metadata_origins' => [], 'clients' => [['client_name' => 'x', 'redirect_uris' => ['http://localhost/cb']]]], 'client_id'],
+    'native client IDs that are not a list' => [['client_metadata_origins' => [], 'native_client_ids' => 'x', 'clients' => []], 'native_client_ids'],
+    'an empty native client ID' => [['client_metadata_origins' => [], 'native_client_ids' => [''], 'clients' => []], 'native_client_ids'],
+    'a native client ID that is not a string' => [['client_metadata_origins' => [], 'native_client_ids' => [42], 'clients' => []], 'native_client_ids'],
+    'a client without an identifier' => [['client_metadata_origins' => [], 'clients' => [['client_name' => 'x', 'redirect_uris' => ['https://client.example.test/cb']]]], 'client_id'],
     'a client without a redirect URI' => [['client_metadata_origins' => [], 'clients' => [['client_id' => 'x', 'client_name' => 'x', 'redirect_uris' => []]]], 'redirect_uris'],
     'a client with a relative redirect URI' => [['client_metadata_origins' => [], 'clients' => [['client_id' => 'x', 'client_name' => 'x', 'redirect_uris' => ['/cb']]]], 'redirect_uris'],
-    'a client with a plain HTTP redirect URI outside loopback' => [['client_metadata_origins' => [], 'clients' => [['client_id' => 'x', 'client_name' => 'x', 'redirect_uris' => ['http://client.example.test/cb']]]], 'redirect_uris'],
-    'a client with a plain HTTP redirect URI next to a valid one' => [['client_metadata_origins' => [], 'clients' => [['client_id' => 'x', 'client_name' => 'x', 'redirect_uris' => ['http://localhost/cb', 'http://client.example.test/cb']]]], 'redirect_uris'],
+    'a native client with a plain HTTP redirect URI outside loopback' => [['client_metadata_origins' => [], 'native_client_ids' => ['x'], 'clients' => [['client_id' => 'x', 'client_name' => 'x', 'redirect_uris' => ['http://client.example.test/cb']]]], 'redirect_uris'],
+    'a native client with a plain HTTP redirect URI next to a valid one' => [['client_metadata_origins' => [], 'native_client_ids' => ['x'], 'clients' => [['client_id' => 'x', 'client_name' => 'x', 'redirect_uris' => ['http://localhost/cb', 'http://client.example.test/cb']]]], 'redirect_uris'],
+    'a client of an earlier version with a plain HTTP loopback redirect URI' => [['client_metadata_origins' => [], 'clients' => [['client_id' => 'x', 'client_name' => 'x', 'redirect_uris' => ['http://localhost/cb']]]], 'redirect_uris'],
+    'a web client with a plain HTTP loopback redirect URI' => [['client_metadata_origins' => [], 'native_client_ids' => ['y'], 'clients' => [['client_id' => 'x', 'client_name' => 'x', 'redirect_uris' => ['https://client.example.test/cb', 'http://127.0.0.1/cb']]]], 'redirect_uris'],
+    'a client qualified as native with another case' => [['client_metadata_origins' => [], 'native_client_ids' => ['X'], 'clients' => [['client_id' => 'x', 'client_name' => 'x', 'redirect_uris' => ['http://[::1]/cb']]]], 'redirect_uris'],
     'two clients with one identifier' => [['client_metadata_origins' => [], 'clients' => [
-        ['client_id' => 'x', 'client_name' => 'x', 'redirect_uris' => ['http://localhost/cb']],
-        ['client_id' => 'x', 'client_name' => 'y', 'redirect_uris' => ['http://localhost/cb']],
+        ['client_id' => 'x', 'client_name' => 'x', 'redirect_uris' => ['https://client.example.test/cb']],
+        ['client_id' => 'x', 'client_name' => 'y', 'redirect_uris' => ['https://client.example.test/cb']],
     ]], 'client_id'],
 ]);
