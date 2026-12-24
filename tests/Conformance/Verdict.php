@@ -90,7 +90,9 @@ final class Verdict
     /**
      * Reads the report of each scenario from the output folder of the suite.
      * Each scenario has the folder <prefix><scenario>-<timestamp> with checks.json.
-     * The report stays as it is. A file that is not JSON gives null.
+     * The report stays as it is: a JSON object stays an object, so that the
+     * verdict can tell a JSON list from an object with number keys. A file
+     * that is not JSON gives null.
      *
      * @return array<string, mixed>
      */
@@ -106,7 +108,7 @@ final class Verdict
                 continue;
             }
 
-            $results[$match[1]] = json_decode((string) file_get_contents($file), true);
+            $results[$match[1]] = json_decode((string) file_get_contents($file));
         }
 
         ksort($results);
@@ -117,7 +119,7 @@ final class Verdict
     /**
      * @param array<array-key, mixed> $leg The decisions for one leg of one profile.
      * @param list<string> $listed The scenarios that the suite lists for the profile.
-     * @param array<string, mixed> $results The reports of the scenarios that ran.
+     * @param array<string, mixed> $results The reports of the scenarios that ran, as results() gives them.
      * @param array<string, int> $codes The exit codes of the suite for each scenario that ran.
      * @return list<Row>
      */
@@ -269,6 +271,7 @@ final class Verdict
 
     /**
      * Gives the checks of a report, or the problem of an incomplete report.
+     * The report must be a JSON list, and each check a JSON object.
      *
      * @return list<Check>|string
      */
@@ -283,12 +286,13 @@ final class Verdict
         foreach ($report as $index => $check) {
             $number = $index + 1;
 
-            if (!is_array($check)) {
+            if (!$check instanceof \stdClass) {
                 return sprintf('Check %d of the report is not an object.', $number);
             }
 
-            $id = $check['id'] ?? null;
-            $status = $check['status'] ?? null;
+            $fields = get_object_vars($check);
+            $id = $fields['id'] ?? null;
+            $status = $fields['status'] ?? null;
 
             if (!is_string($id) || $id === '') {
                 return sprintf('Check %d of the report has no id.', $number);
