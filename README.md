@@ -78,6 +78,16 @@ Set `HTTP_TEST_ROUTE_CACHE=1` to run the same checks with the BookStack route ca
 `tests/Http/bin/setup.sh --without-module` builds the instance without the module: all checks must then fail.
 Run the setup again before each full run, because some checks remove rights from a test role.
 
+`tests/Http/bin/run-installed.sh 0` runs the setup and the checks in a new private folder, without the route cache.
+`tests/Http/bin/run-installed.sh 1` does the same with the route cache.
+The script makes its folder in `HTTP_TEST_WORK` (default `TMPDIR`).
+`HTTP_TEST_PEST_PHP` sets the PHP binary of Pest.
+When the script stops, also after a failure or a signal, it stops the processes of its folder and removes the folder.
+Its exit code is not 0 if the setup or a check fails.
+
+The `BookStack host` workflow runs both modes on PHP 8.3, 8.4 and 8.5 for each pull request and each push to `main`.
+Pest runs on PHP 8.5. BookStack and the module run on the PHP version of the job.
+
 ## License
 
 GNU Affero General Public License version 3 only (`AGPL-3.0-only`). See [LICENSE](LICENSE).
