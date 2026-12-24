@@ -39,8 +39,8 @@ $contentPermissions = [...$viewPermissions, 'page-create-all', 'page-update-all'
 
 $roles = [];
 foreach ([
-    'writer' => ['HTTP Writer', $contentPermissions],
-    'second' => ['HTTP Second', $contentPermissions],
+    'writer' => ['HTTP Writer', [...$contentPermissions, 'content-export']],
+    'second' => ['HTTP Second', [...$contentPermissions, 'content-export']],
     'revocable' => ['HTTP Revocable', $contentPermissions],
     // Sees the content but cannot create, update or delete a page.
     'reader' => ['HTTP Reader', $viewPermissions],

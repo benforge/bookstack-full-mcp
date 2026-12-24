@@ -16,7 +16,10 @@ final class McpController
 {
     public function post(Request $request): Response
     {
-        return Server::serve($request);
+        $response = Server::serve($request);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     }
 
     public function notAllowed(): Response

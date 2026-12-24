@@ -14,6 +14,11 @@ use BookStackFullMcp\Tests\Http\Support\OAuth;
 const HTTP_EXPECTED_TOOLS = [
     'bookstack_pages_create' => ['readOnlyHint' => false, 'destructiveHint' => false],
     'bookstack_pages_delete' => ['readOnlyHint' => false, 'destructiveHint' => true],
+    'bookstack_pages_export_html' => ['readOnlyHint' => true, 'destructiveHint' => false],
+    'bookstack_pages_export_markdown' => ['readOnlyHint' => true, 'destructiveHint' => false],
+    'bookstack_pages_export_pdf' => ['readOnlyHint' => true, 'destructiveHint' => false],
+    'bookstack_pages_export_plaintext' => ['readOnlyHint' => true, 'destructiveHint' => false],
+    'bookstack_pages_export_zip' => ['readOnlyHint' => true, 'destructiveHint' => false],
     'bookstack_pages_list' => ['readOnlyHint' => true, 'destructiveHint' => false],
     'bookstack_pages_read' => ['readOnlyHint' => true, 'destructiveHint' => false],
     'bookstack_pages_update' => ['readOnlyHint' => false, 'destructiveHint' => true],
@@ -138,6 +143,11 @@ it('publishes the same closed schemas in each profile', function (string $profil
     $expected = [
         'bookstack_pages_create' => [['book_id' => 'integer', 'chapter_id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string'], ['name']],
         'bookstack_pages_delete' => [['id' => 'integer'], ['id']],
+        'bookstack_pages_export_html' => [['id' => 'integer'], ['id']],
+        'bookstack_pages_export_markdown' => [['id' => 'integer'], ['id']],
+        'bookstack_pages_export_pdf' => [['id' => 'integer'], ['id']],
+        'bookstack_pages_export_plaintext' => [['id' => 'integer'], ['id']],
+        'bookstack_pages_export_zip' => [['id' => 'integer'], ['id']],
         'bookstack_pages_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
         'bookstack_pages_read' => [['id' => 'integer'], ['id']],
         'bookstack_pages_update' => [['id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string'], ['id']],

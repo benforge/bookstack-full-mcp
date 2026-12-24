@@ -8,9 +8,8 @@ declare(strict_types=1);
  * boots the application for each request, so the HTTP checks cannot show this.
  *
  * The probe boots the test instance once and dispatches an outer request to a
- * probe route. The route makes four internal page reads: as the first account,
- * as the second account, as the first account again, then a read that fails
- * after the router matched the internal route. After each call it compares the
+ * probe route. It reads a page with two accounts, streams a ZIP export, then
+ * forces a failure after the router matches a page read. After each call it compares the
  * container, router and guard state with the state before the calls. It also
  * counts the "request" rebinding callbacks of the container, so a callback
  * that each call adds would show. It prints the result as JSON.
@@ -23,6 +22,7 @@ declare(strict_types=1);
 use BookStack\Users\Models\User;
 use BookStackFullMcp\BookStack\Identity;
 use BookStackFullMcp\BookStack\RoutingGateway;
+use BookStackFullMcp\Mcp\Catalog;
 use BookStackFullMcp\Tools\Operation;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Http\Request;
@@ -106,6 +106,12 @@ $router->get('__routing-probe', static function () use ($app, $auth, $state, $co
         $unchanged['after ' . $label] = $compare($before, $state());
     }
 
+    $app->instance(Identity::class, new Identity($accounts['writer'], ['mcp:read']));
+    $zipOperation = Catalog::find('bookstack_pages_export_zip')?->operation;
+    $zip = $zipOperation === null ? null : $gateway->send($zipOperation, ['id' => (int) $pageId]);
+    $app->forgetInstance(Identity::class);
+    $unchanged['after ZIP'] = $compare($before, $state());
+
     $failInternalCall = true;
     $error = null;
     $app->instance(Identity::class, new Identity($accounts['writer'], ['mcp:read']));
@@ -119,7 +125,7 @@ $router->get('__routing-probe', static function () use ($app, $auth, $state, $co
     $app->forgetInstance(Identity::class);
     $unchanged['after error'] = $compare($before, $state());
 
-    return response()->json(['statuses' => $statuses, 'error' => $error, 'unchanged' => $unchanged]);
+    return response()->json(['statuses' => $statuses, 'zip' => $zip?->status, 'error' => $error, 'unchanged' => $unchanged]);
 });
 $router->getRoutes()->refreshNameLookups();
 
