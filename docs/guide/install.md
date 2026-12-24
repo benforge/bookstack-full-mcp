@@ -51,7 +51,8 @@ Configure at least one approved client before you attempt OAuth.
 
 Each redirect URI must use HTTPS and match exactly.
 Only a client in `native_client_ids` can also use plain HTTP on `127.0.0.1`, `[::1]`, or `localhost`.
-Its HTTP loopback callback can use a different port. The host, path, and query must match.
+Its HTTP loopback callback can use a different port. The scheme, host, path, and query must match character for character.
+A redirect URI must not contain a control character.
 The module refuses settings and client metadata with another redirect URI.
 
 Dynamic client registration is unavailable. Restart long-running application workers after you change settings.
