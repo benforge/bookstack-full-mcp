@@ -8,8 +8,12 @@ parameters:
         min: 80300
         max: 80599
     paths:
+        - module
         - src
         - tests
+    scanFiles:
+        # Signatures of the BookStack classes that the host provides.
+        - stubs/bookstack.php
     tmpDir: .phpstan.cache
     excludePaths:
         # Scripts that run on the test instance with its own autoloader.

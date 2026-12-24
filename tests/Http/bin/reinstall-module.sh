@@ -9,5 +9,6 @@ instance=${1:?usage: reinstall-module.sh <instance-path> <module-zip>}
 zip_file=${2:?usage: reinstall-module.sh <instance-path> <module-zip>}
 
 cd "$instance"
-printf 'Replace existing module\n' | php artisan bookstack:install-module "$zip_file"
+# The installer asks to confirm the install, then what to do with the existing module.
+printf 'yes\nReplace existing module\n' | php artisan bookstack:install-module "$zip_file"
 php artisan bookstack-full-mcp:install

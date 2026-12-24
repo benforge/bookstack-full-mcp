@@ -14,11 +14,11 @@
 #   HTTP_TEST_TABLE_PREFIX  Table prefix of the instance (default bsfm_http_). Only the
 #                           tables with this prefix are dropped, so other tables of the
 #                           schema stay as they are.
-#   DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME
-#                           Test schema (default 127.0.0.1, 3306, bookstack_full_mcp_test,
-#                           bookstack_full_mcp_test).
-#   DB_PASSWORD             Password of the test schema. It is read from the environment
-#                           only and is never written to a file.
+#   DB_HOST, DB_PORT        MySQL server of the test schema (default 127.0.0.1 and 3306).
+#   DB_DATABASE, DB_USERNAME
+#                           Test schema and its account. Required.
+#   DB_PASSWORD             Password of the test schema. Required. It is read from the
+#                           environment only and is never written to a file.
 set -euo pipefail
 
 with_module=1
@@ -41,11 +41,12 @@ build="$root/build"
 
 export DB_HOST=${DB_HOST:-127.0.0.1}
 export DB_PORT=${DB_PORT:-3306}
-export DB_DATABASE=${DB_DATABASE:-bookstack_full_mcp_test}
-export DB_USERNAME=${DB_USERNAME:-bookstack_full_mcp_test}
 export DB_TABLE_PREFIX=$prefix
 
-[ -n "${DB_PASSWORD:-}" ] || { echo 'DB_PASSWORD is not set.' >&2; exit 2; }
+for variable in DB_DATABASE DB_USERNAME DB_PASSWORD; do
+    [ -n "${!variable:-}" ] || { echo "$variable is not set." >&2; exit 2; }
+done
+export DB_DATABASE DB_USERNAME
 [ -f "$base/vendor/autoload.php" ] || { echo "Install BookStack v26.12.1 in $base first." >&2; exit 2; }
 
 stop_pid() {
@@ -95,7 +96,8 @@ if [ "$with_module" = 1 ]; then
     rm -f "$zip_file"
     php "$bin/zip-folder.php" "$build/bookstack-full-mcp" "$zip_file"
 
-    php artisan bookstack:install-module "$zip_file" --no-interaction
+    # The installer asks to confirm the install of a local file.
+    printf 'yes\n' | php artisan bookstack:install-module "$zip_file"
     tables_before=$(php "$bin/drop-tables.php" "$prefix" --list-module-tables)
     first_install=$(php artisan bookstack-full-mcp:install)
     php "$bin/write-settings.php" "$instance" "https://127.0.0.1:$cimd_port"

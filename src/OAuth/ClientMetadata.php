@@ -10,6 +10,7 @@ namespace BookStackFullMcp\OAuth;
 final readonly class ClientMetadata
 {
     /**
+     * @param non-empty-string $clientId
      * @param list<string> $redirectUris
      */
     public function __construct(

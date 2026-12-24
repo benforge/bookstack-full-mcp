@@ -7,6 +7,7 @@ use Rector\Config\RectorConfig;
 // withPhpSets() without arguments reads the PHP version from composer.json (^8.3).
 return RectorConfig::configure()
     ->withPaths([
+        __DIR__ . '/module',
         __DIR__ . '/src',
         __DIR__ . '/tests',
     ])

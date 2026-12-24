@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BookStackFullMcp\OAuth;
+
+use League\OAuth2\Server\Exception\OAuthServerException;
+
+/**
+ * The MCP resource (RFC 8707) that the current OAuth request is about.
+ */
+final class ResourceContext
+{
+    public ?string $resource = null;
+
+    /**
+     * @throws OAuthServerException
+     */
+    public function require(): string
+    {
+        return $this->resource ?? throw self::invalidTarget('The resource is unknown for this request.');
+    }
+
+    /**
+     * Keeps the resource of a stored grant, and refuses another resource.
+     *
+     * @throws OAuthServerException
+     */
+    public function bindTo(string $stored): void
+    {
+        if ($this->resource !== null && $this->resource !== $stored) {
+            throw self::invalidTarget('The resource does not match the grant.');
+        }
+
+        $this->resource = $stored;
+    }
+
+    public static function invalidTarget(string $hint): OAuthServerException
+    {
+        return new OAuthServerException('The requested resource is invalid.', 3, 'invalid_target', 400, $hint);
+    }
+}

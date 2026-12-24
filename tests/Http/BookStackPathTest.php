@@ -213,13 +213,15 @@ it('isolates two successive requests of distinct accounts', function (): void {
         ->and(Json::get($native, 'created_by.id'))->toBe($fixtures->userId('second'));
 });
 
-it('refuses arguments outside the closed schema of a tool, before any BookStack call', /** @param array<string, mixed> $arguments */ function (string $tool, array $arguments): void {
+it('refuses arguments outside the closed schema of a tool, before any BookStack call', function (string $tool, array $arguments): void {
     $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
     $name = 'Refused by the schema ' . bin2hex(random_bytes(4));
     $sent = [];
 
     foreach ($arguments as $key => $value) {
-        $sent[$key] = $value === 'NAME' ? $name : $value;
+        if (is_string($key)) {
+            $sent[$key] = $value === 'NAME' ? $name : $value;
+        }
     }
 
     $result = httpToolResult(Mcp::callTool($token, $tool, $sent));

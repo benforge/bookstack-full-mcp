@@ -37,6 +37,32 @@ It also runs `composer validate` and `composer audit`.
 
 `composer insights` runs PHP Insights. It is a measure only. It has no thresholds yet.
 
+### Module dependencies
+
+The `require` section of `composer.json` lists the production dependencies of the module.
+The BookStack host provides some of them, such as `laravel/framework` and `guzzlehttp/guzzle`.
+`scripts/build-module.php` builds the module folder for one BookStack host.
+Its vendor folder holds only the packages that the host does not provide, resolved for PHP 8.3.
+The lock file of the host does not change.
+The development tools in `require-dev` are never part of the module.
+
+### HTTP checks
+
+The HTTP checks in `tests/Http` run against a disposable BookStack v26.12.1 instance.
+They are not part of `composer check`.
+Install BookStack v26.12.1 with `composer install --no-dev` first.
+Set `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` for a test schema.
+The setup script drops and creates only the tables with its table prefix (`bsfm_http_` by default).
+
+```sh
+HTTP_TEST_BOOKSTACK=/path/to/bookstack tests/Http/bin/setup.sh
+vendor/bin/pest -c phpunit.http.xml
+```
+
+Set `HTTP_TEST_ROUTE_CACHE=1` to run the same checks with the BookStack route cache.
+`tests/Http/bin/setup.sh --without-module` builds the instance without the module: all checks must then fail.
+Run the setup again before each full run, because some checks remove rights from a test role.
+
 ## License
 
 GNU Affero General Public License version 3 only (`AGPL-3.0-only`). See [LICENSE](LICENSE).

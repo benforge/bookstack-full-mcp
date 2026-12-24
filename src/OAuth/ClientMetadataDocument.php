@@ -45,7 +45,7 @@ final class ClientMetadataDocument
             throw InvalidClientMetadata::because('the document is not a JSON object');
         }
 
-        if (($document['client_id'] ?? null) !== $clientId) {
+        if ($clientId === '' || ($document['client_id'] ?? null) !== $clientId) {
             throw InvalidClientMetadata::because('client_id is not the URL of the document');
         }
 

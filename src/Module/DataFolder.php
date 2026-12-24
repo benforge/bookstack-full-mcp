@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BookStackFullMcp\Module;
+
+use Defuse\Crypto\Key;
+use JsonException;
+
+/**
+ * The private data of the module: settings and encryption key.
+ *
+ * The folder is in the BookStack storage folder, outside the module folder,
+ * so the BookStack installer can replace the module and keep this data.
+ * Only the install command creates the files.
+ */
+final class DataFolder
+{
+    public const string SETTINGS = 'settings.json';
+
+    public const string ENCRYPTION_KEY = 'encryption.key';
+
+    private ?Settings $settings = null;
+
+    public function __construct(public readonly string $path) {}
+
+    public function file(string $name): string
+    {
+        return $this->path . '/' . $name;
+    }
+
+    /**
+     * @throws InvalidSettings
+     */
+    public function settings(): Settings
+    {
+        if ($this->settings instanceof Settings) {
+            return $this->settings;
+        }
+
+        $content = @file_get_contents($this->file(self::SETTINGS));
+
+        if (!is_string($content)) {
+            throw InvalidSettings::because('the settings file is missing; run "php artisan bookstack-full-mcp:install"');
+        }
+
+        try {
+            $settings = json_decode($content, true, flags: JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            throw InvalidSettings::because('the settings file is not valid JSON');
+        }
+
+        return $this->settings = Settings::fromArray(is_array($settings) ? $settings : []);
+    }
+
+    public function encryptionKey(): Key
+    {
+        $content = @file_get_contents($this->file(self::ENCRYPTION_KEY));
+
+        if (!is_string($content)) {
+            throw InvalidSettings::because('the encryption key is missing; run "php artisan bookstack-full-mcp:install"');
+        }
+
+        return Key::loadFromAsciiSafeString(trim($content));
+    }
+
+    /**
+     * Writes a private file once. An existing file stays as it is.
+     *
+     * @return bool true when the file was created
+     */
+    public function createOnce(string $name, string $content): bool
+    {
+        $file = $this->file($name);
+
+        if (is_file($file)) {
+            return false;
+        }
+
+        $umask = umask(0077);
+
+        try {
+            file_put_contents($file, $content, LOCK_EX);
+        } finally {
+            umask($umask);
+        }
+
+        return true;
+    }
+
+    /**
+     * @return bool true when the folder was created
+     */
+    public function createFolder(): bool
+    {
+        if (is_dir($this->path)) {
+            return false;
+        }
+
+        mkdir($this->path, 0700, true);
+        chmod($this->path, 0700);
+
+        return true;
+    }
+}
