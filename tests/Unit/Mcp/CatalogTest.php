@@ -6,7 +6,7 @@ use BookStackFullMcp\Mcp\Catalog;
 use BookStackFullMcp\Mcp\CatalogEntry;
 use BookStackFullMcp\OAuth\Scopes;
 
-it('maps the page cycle, exports and search tools to their native routes', function (): void {
+it('maps the page cycle, exports, chapter cycle and search tools to their native routes', function (): void {
     $entries = array_map(static fn (CatalogEntry $entry): array => [
         'tool' => $entry->operation->toolName,
         'route' => $entry->operation->method . ' ' . $entry->operation->path,
@@ -26,6 +26,11 @@ it('maps the page cycle, exports and search tools to their native routes', funct
         ['tool' => 'bookstack_pages_export_pdf', 'route' => 'GET pages/{id}/export/pdf', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_pages_export_plaintext', 'route' => 'GET pages/{id}/export/plaintext', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_pages_export_zip', 'route' => 'GET pages/{id}/export/zip', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_chapters_list', 'route' => 'GET chapters', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_chapters_read', 'route' => 'GET chapters/{id}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_chapters_create', 'route' => 'POST chapters', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => false],
+        ['tool' => 'bookstack_chapters_update', 'route' => 'PUT chapters/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_chapters_delete', 'route' => 'DELETE chapters/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
         ['tool' => 'bookstack_search', 'route' => 'GET search', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
     ]);
 });

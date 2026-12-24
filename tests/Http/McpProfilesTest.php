@@ -12,6 +12,11 @@ use BookStackFullMcp\Tests\Http\Support\OAuth;
  * The closed registry of the module, with the effect hints of each tool.
  */
 const HTTP_EXPECTED_TOOLS = [
+    'bookstack_chapters_create' => ['readOnlyHint' => false, 'destructiveHint' => false],
+    'bookstack_chapters_delete' => ['readOnlyHint' => false, 'destructiveHint' => true],
+    'bookstack_chapters_list' => ['readOnlyHint' => true, 'destructiveHint' => false],
+    'bookstack_chapters_read' => ['readOnlyHint' => true, 'destructiveHint' => false],
+    'bookstack_chapters_update' => ['readOnlyHint' => false, 'destructiveHint' => true],
     'bookstack_pages_create' => ['readOnlyHint' => false, 'destructiveHint' => false],
     'bookstack_pages_delete' => ['readOnlyHint' => false, 'destructiveHint' => true],
     'bookstack_pages_export_html' => ['readOnlyHint' => true, 'destructiveHint' => false],
@@ -100,6 +105,8 @@ it('negotiates the profile, ends the handshake, discovers the read tool and call
         ->toBe($profile === Mcp::MODERN ? null : [202, ''])
         ->and($tools->status)->toBe(200)
         ->and(httpToolHints($tools))->toBe(HTTP_EXPECTED_TOOLS)
+        // One page holds the whole catalog, also for a client that does not follow nextCursor.
+        ->and(Json::get($tools->json(), 'result.nextCursor'))->toBeNull()
         ->and($call->status)->toBe(200)
         ->and(Json::get($call->json(), 'result.isError'))->toBeFalse()
         ->and($native->status)->toBe(200)
@@ -185,8 +192,13 @@ it('publishes the same closed schemas in each profile', function (string $profil
         }
     }
 
-    // The page writes of milestone 0.1: no tags and no move, which come in 0.2.
+    // The page writes move a page, without tags. The chapter writes move a chapter and set its tags.
     $expected = [
+        'bookstack_chapters_create' => [['book_id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array'], ['book_id', 'name']],
+        'bookstack_chapters_delete' => [['id' => 'integer'], ['id']],
+        'bookstack_chapters_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
+        'bookstack_chapters_read' => [['id' => 'integer'], ['id']],
+        'bookstack_chapters_update' => [['id' => 'integer', 'book_id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array'], ['id']],
         'bookstack_pages_create' => [['book_id' => 'integer', 'chapter_id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string'], ['name']],
         'bookstack_pages_delete' => [['id' => 'integer'], ['id']],
         'bookstack_pages_export_html' => [['id' => 'integer'], ['id']],
@@ -196,7 +208,7 @@ it('publishes the same closed schemas in each profile', function (string $profil
         'bookstack_pages_export_zip' => [['id' => 'integer'], ['id']],
         'bookstack_pages_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
         'bookstack_pages_read' => [['id' => 'integer'], ['id']],
-        'bookstack_pages_update' => [['id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string'], ['id']],
+        'bookstack_pages_update' => [['id' => 'integer', 'book_id' => 'integer', 'chapter_id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string'], ['id']],
         'bookstack_search' => [['query' => 'string', 'page' => 'integer', 'count' => 'integer'], ['query']],
     ];
 
@@ -219,9 +231,25 @@ it('publishes the same closed schemas in each profile', function (string $profil
     expect([$createName['minLength'] ?? null, $createName['maxLength'] ?? null])->toBe([null, 255])
         ->and([$updateName['minLength'] ?? null, $updateName['maxLength'] ?? null])->toBe([1, 255]);
 
-    $filter = Json::array($schemas['bookstack_pages_list'] ?? [], 'properties.filter');
-    expect($filter['minProperties'] ?? null)->toBe(1)
-        ->and(Json::get($filter, 'additionalProperties.type'))->toBe(['string', 'number', 'boolean']);
+    // The native rules of the chapter fields.
+    foreach (['bookstack_chapters_create' => null, 'bookstack_chapters_update' => 1] as $tool => $minimum) {
+        $properties = Json::array($schemas[$tool] ?? [], 'properties');
+        $tags = Json::array($properties, 'tags.items');
+
+        expect([Json::get($properties, 'name.minLength'), Json::get($properties, 'name.maxLength')])->toBe([$minimum, 255])
+            ->and(Json::get($properties, 'description.maxLength'))->toBe(1900)
+            ->and(Json::get($properties, 'description_html.maxLength'))->toBe(2000)
+            ->and($tags['type'] ?? null)->toBe('object')
+            ->and($tags['additionalProperties'] ?? null)->toBeFalse()
+            ->and($tags['required'] ?? null)->toBe(['name'])
+            ->and([Json::get($tags, 'properties.name.type'), Json::get($tags, 'properties.value.type')])->toBe(['string', 'string']);
+    }
+
+    foreach (['bookstack_pages_list', 'bookstack_chapters_list'] as $tool) {
+        $filter = Json::array($schemas[$tool] ?? [], 'properties.filter');
+        expect($filter['minProperties'] ?? null)->toBe(1)
+            ->and(Json::get($filter, 'additionalProperties.type'))->toBe(['string', 'number', 'boolean']);
+    }
 })->with('profiles');
 
 it('matches a filtered page list with sort, count and offset for both accounts', function (string $profile): void {
@@ -318,20 +346,50 @@ it('refuses write arguments outside the closed schemas in each profile, before a
     $page = $fixtures->pageId('shared');
     $name = 'Refused write arguments ' . bin2hex(random_bytes(4));
     $before = $fixtures->nativeReadAs('writer', 'pages/' . $page)->json();
+    $chapterId = $fixtures->chapterId();
+    $chapterBefore = $fixtures->nativeReadAs('writer', 'chapters/' . $chapterId)->json();
     $create = ['book_id' => $fixtures->bookId(), 'name' => $name, 'html' => '<p>Refused.</p>'];
+    $chapter = ['book_id' => $fixtures->bookId(), 'name' => $name];
     $cases = [
         ['bookstack_pages_create', $create + ['tags' => [['name' => 'Kind', 'value' => 'Test']]], 'no "tags" argument'],
         ['bookstack_pages_create', $create + ['priority' => 1], 'no "priority" argument'],
         ['bookstack_pages_create', ['book_id' => (string) $fixtures->bookId()] + $create, 'must be of type integer'],
         ['bookstack_pages_create', ['book_id' => $fixtures->bookId(), 'html' => '<p>Refused.</p>'], '"name" argument is required'],
-        ['bookstack_pages_update', ['id' => $page, 'book_id' => $fixtures->secondBookId(), 'name' => $name], 'no "book_id" argument'],
-        ['bookstack_pages_update', ['id' => $page, 'chapter_id' => $fixtures->chapterId(), 'name' => $name], 'no "chapter_id" argument'],
+        ['bookstack_pages_update', ['id' => $page, 'book_id' => (string) $fixtures->secondBookId(), 'name' => $name], 'must be of type integer'],
+        ['bookstack_pages_update', ['id' => $page, 'chapter_id' => (string) $fixtures->chapterId(), 'name' => $name], 'must be of type integer'],
         ['bookstack_pages_update', ['id' => $page, 'tags' => [['name' => 'Kind']], 'name' => $name], 'no "tags" argument'],
+        ['bookstack_pages_update', ['id' => $page, 'priority' => 1, 'name' => $name], 'no "priority" argument'],
         ['bookstack_pages_update', ['id' => (string) $page, 'name' => $name], 'must be of type integer'],
         ['bookstack_pages_update', ['name' => $name], '"id" argument is required'],
         ['bookstack_pages_delete', ['id' => $page, 'name' => $name], 'no "name" argument'],
         ['bookstack_pages_delete', ['id' => (string) $page], 'must be of type integer'],
         ['bookstack_pages_delete', [], '"id" argument is required'],
+        ['bookstack_chapters_create', ['name' => $name], '"book_id" argument is required'],
+        ['bookstack_chapters_create', ['book_id' => $fixtures->bookId()], '"name" argument is required'],
+        ['bookstack_chapters_create', $chapter + ['priority' => 1], 'no "priority" argument'],
+        ['bookstack_chapters_create', $chapter + ['default_template_id' => 1], 'no "default_template_id" argument'],
+        ['bookstack_chapters_create', $chapter + ['description' => 1], 'must be of type string'],
+        ['bookstack_chapters_create', $chapter + ['tags' => ['name' => 'Kind']], 'must be of type array'],
+        ['bookstack_chapters_create', $chapter + ['tags' => 'Kind'], 'must be of type array'],
+        ['bookstack_chapters_create', $chapter + ['tags' => (object) []], 'must be of type array'],
+        ['bookstack_chapters_create', $chapter + ['tags' => (object) [['name' => 'Kind']]], 'must be of type array'],
+        ['bookstack_chapters_create', $chapter + ['tags' => [['value' => 'Test']]], '"tags" argument must be of type array with the items'],
+        ['bookstack_chapters_create', $chapter + ['tags' => [['name' => 'Kind', 'value' => 1]]], '"tags" argument must be of type array with the items'],
+        ['bookstack_chapters_create', $chapter + ['tags' => [['name' => 'Kind', 'order' => 1]]], '"tags" argument must be of type array with the items'],
+        ['bookstack_chapters_create', $chapter + ['tags' => [['Kind', 'Test']]], '"tags" argument must be of type array with the items'],
+        ['bookstack_chapters_create', $chapter + ['tags' => ['Kind']], '"tags" argument must be of type array with the items'],
+        ['bookstack_chapters_update', ['id' => $chapterId, 'book_id' => (string) $fixtures->bookId()], 'must be of type integer'],
+        ['bookstack_chapters_update', ['id' => $chapterId, 'tags' => [[]]], '"tags" argument must be of type array with the items'],
+        ['bookstack_chapters_update', ['id' => $chapterId, 'tags' => (object) []], 'must be of type array'],
+        ['bookstack_chapters_update', ['id' => $chapterId, 'tags' => (object) [['name' => 'Kind']]], 'must be of type array'],
+        ['bookstack_chapters_update', ['id' => $chapterId, 'priority' => 1], 'no "priority" argument'],
+        ['bookstack_chapters_update', ['name' => $name], '"id" argument is required'],
+        ['bookstack_chapters_delete', ['id' => $chapterId, 'name' => $name], 'no "name" argument'],
+        ['bookstack_chapters_delete', ['id' => (string) $chapterId], 'must be of type integer'],
+        ['bookstack_chapters_read', ['id' => $chapterId, 'count' => 1], 'no "count" argument'],
+        ['bookstack_chapters_list', ['filter' => []], 'must be of type object'],
+        ['bookstack_chapters_list', ['filter' => (object) []], 'must be of type object'],
+        ['bookstack_chapters_list', ['filter' => ['name' => ['nested']]], 'must be of type object'],
     ];
 
     foreach ($cases as [$tool, $arguments, $message]) {
@@ -344,8 +402,13 @@ it('refuses write arguments outside the closed schemas in each profile, before a
 
     $after = $fixtures->nativeReadAs('writer', 'pages/' . $page);
     $pages = $fixtures->nativeApi('GET', 'pages?' . http_build_query(['filter' => ['name' => $name]]));
+    $chapterAfter = $fixtures->nativeReadAs('writer', 'chapters/' . $chapterId);
+    $chapters = $fixtures->nativeApi('GET', 'chapters?' . http_build_query(['filter' => ['name' => $name]]));
 
     expect($after->status)->toBe(200)
         ->and($after->json())->toBe($before)
-        ->and(Json::get($pages->json(), 'total'))->toBe(0);
+        ->and(Json::get($pages->json(), 'total'))->toBe(0)
+        ->and($chapterAfter->status)->toBe(200)
+        ->and($chapterAfter->json())->toBe($chapterBefore)
+        ->and(Json::get($chapters->json(), 'total'))->toBe(0);
 })->with('profiles');

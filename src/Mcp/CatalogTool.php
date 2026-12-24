@@ -15,6 +15,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Tool;
 use LogicException;
+use stdClass;
 
 /**
  * Turns one catalog entry into a Laravel MCP tool. The registry sends the
@@ -25,6 +26,7 @@ final class CatalogTool extends Tool
     public function __construct(
         private readonly CatalogEntry $entry,
         private readonly ToolRegistry $registry,
+        private readonly JsonArguments $json,
     ) {}
 
     public function name(): string
@@ -95,7 +97,8 @@ final class CatalogTool extends Tool
             return Response::error('The token does not grant the ' . $this->entry->scope . ' scope.');
         }
 
-        $arguments = $request->all();
+        // The check reads the arguments as JSON gave them: {} is not [].
+        $arguments = $this->json->members();
         $refusal = $this->refuseArguments($arguments);
 
         if ($refusal !== null) {
@@ -103,7 +106,7 @@ final class CatalogTool extends Tool
         }
 
         try {
-            $result = $this->registry->call($this->name(), $arguments);
+            $result = $this->registry->call($this->name(), $request->all());
         } catch (ExportTransferFailed $exception) {
             return Response::error($exception->getMessage());
         }
@@ -140,7 +143,9 @@ final class CatalogTool extends Tool
 
     /**
      * The schema of the tool is closed: every argument must be declared, the
-     * required ones must be present, and each value must have its type.
+     * required ones must be present, and each value must have its type. The
+     * items of a list and the properties of an object follow their schema.
+     * A JSON object is a stdClass and a JSON list is a PHP list.
      *
      * @param array<array-key, mixed> $arguments
      */
@@ -160,38 +165,99 @@ final class CatalogTool extends Tool
             $property = $properties[$name] ?? null;
             $type = is_array($property) ? ($property['type'] ?? null) : null;
 
-            if ($type === null) {
+            if (!is_array($property) || !is_string($type)) {
                 return sprintf('The tool has no "%s" argument.', $name);
             }
 
-            $valid = match ($type) {
-                'integer' => is_int($value),
-                'string' => is_string($value),
-                'object' => self::isFilterMap($value),
-                default => false,
-            };
+            if (!self::hasType($value, $type)) {
+                return sprintf('The "%s" argument must be of type %s.', $name, $type);
+            }
 
-            if (!$valid) {
-                return sprintf('The "%s" argument must be of type %s.', $name, is_string($type) ? $type : 'unknown');
+            if (!self::matches($value, $property)) {
+                return sprintf('The "%s" argument must be of type %s with the items or properties of its schema.', $name, $type);
             }
         }
 
         return null;
     }
 
-    private static function isFilterMap(mixed $value): bool
+    /**
+     * @param array<array-key, mixed> $schema
+     */
+    private static function matches(mixed $value, array $schema): bool
     {
-        // The MCP decoder gives the same empty array for {} and [].
-        if (!is_array($value) || $value === []) {
+        if (!self::hasType($value, $schema['type'] ?? null)) {
             return false;
         }
 
-        foreach ($value as $key => $filter) {
-            if (!is_string($key) || !is_scalar($filter)) {
+        if (is_array($value)) {
+            $items = $schema['items'] ?? null;
+
+            if (!is_array($items)) {
+                return true;
+            }
+
+            foreach ($value as $item) {
+                if (!self::matches($item, $items)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        if (!$value instanceof stdClass) {
+            return true;
+        }
+
+        $value = get_object_vars($value);
+        $minimum = $schema['minProperties'] ?? 0;
+
+        if (is_int($minimum) && count($value) < $minimum) {
+            return false;
+        }
+
+        $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
+        $required = is_array($schema['required'] ?? null) ? $schema['required'] : [];
+        $additional = $schema['additionalProperties'] ?? true;
+
+        foreach ($required as $name) {
+            if ((is_string($name) || is_int($name)) && !array_key_exists($name, $value)) {
+                return false;
+            }
+        }
+
+        foreach ($value as $name => $item) {
+            $property = $properties[$name] ?? $additional;
+
+            if ($property === false || (is_array($property) && !self::matches($item, $property))) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private static function hasType(mixed $value, mixed $type): bool
+    {
+        if (is_array($type)) {
+            foreach ($type as $one) {
+                if (self::hasType($value, $one)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return match ($type) {
+            'integer' => is_int($value),
+            'number' => is_int($value) || is_float($value),
+            'string' => is_string($value),
+            'boolean' => is_bool($value),
+            'object' => $value instanceof stdClass,
+            'array' => is_array($value),
+            default => false,
+        };
     }
 }
