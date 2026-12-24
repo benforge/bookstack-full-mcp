@@ -193,7 +193,8 @@ it('fails a required scenario without the proof of a normal end of the suite', f
 
     expect($rows['server-stateless']['verdict'])->toBe('failed')
         ->and($rows['server-stateless']['ok'])->toBeFalse()
-        ->and($rows['server-stateless']['detail'])->toContain('Suite exit code 1.')->toContain($problem)->not->toContain('private diagnostic');
+        ->and($rows['server-stateless']['detail'])->toContain('Suite exit code 1.')->toContain($problem)
+        ->and(str_contains($rows['server-stateless']['detail'], 'private diagnostic'))->toBeFalse();
 })->with([
     'an error of the server leg after the report' => [
         "Results saved to results/server-stateless\nServer test error: Error: private diagnostic\n",

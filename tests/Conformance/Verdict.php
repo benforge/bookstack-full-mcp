@@ -19,6 +19,14 @@ namespace BookStackFullMcp\Tests\Conformance;
  * does not agree with the report, means that the run did not complete. Then
  * the control fails, also when the report seems valid.
  *
+ * The suite also exits with code 1 when its command line reports an error,
+ * also after it saved the report. Only its summary shows a normal end: after
+ * it saves the report, it prints "Test Results:" and one line
+ * "Passed: <passed>/<passed + failed>, <failed> failed, <warnings> warnings",
+ * then it exits. The control fails without this summary, when the summary does
+ * not agree with the report, and when the output has the error line of the
+ * command line. The table never shows the output of the suite.
+ *
  * @phpstan-type Check array{id: string, status: string}
  * @phpstan-type Row array{scenario: string, verdict: string, ok: bool, detail: string}
  */
@@ -56,6 +64,12 @@ final class Verdict
         'server-session-lifecycle' => ['server-session-lifecycle-skipped', 'INFO'],
         'server-sse-multiple-streams' => ['server-sse-multiple-streams-session', 'WARNING'],
     ];
+
+    /** The summary that the suite 0.2.0 prints at the normal end of a run for one scenario. */
+    private const string SUMMARY = '/^Test Results:\nPassed: (\d+)\/(\d+), (\d+) failed, (\d+) warnings$/m';
+
+    /** The line that the suite 0.2.0 prints when its command line for the server or the authorization server leg fails. */
+    private const string ERROR = '/^(?:Server|Authorization server) test error:/m';
 
     /**
      * Reads the scenario names from the output of "conformance list".
@@ -117,13 +131,34 @@ final class Verdict
     }
 
     /**
+     * Reads the output of the suite for each scenario of one leg. The runner
+     * writes it to <folder>/<leg>-<scenario>.log.
+     *
+     * @return array<string, string>
+     */
+    public static function outputs(string $folder, string $leg): array
+    {
+        $outputs = [];
+        $files = glob($folder . '/' . $leg . '-*.log');
+
+        foreach ($files === false ? [] : $files as $file) {
+            $outputs[substr(basename($file, '.log'), strlen($leg) + 1)] = (string) file_get_contents($file);
+        }
+
+        ksort($outputs);
+
+        return $outputs;
+    }
+
+    /**
      * @param array<array-key, mixed> $leg The decisions for one leg of one profile.
      * @param list<string> $listed The scenarios that the suite lists for the profile.
      * @param array<string, mixed> $results The reports of the scenarios that ran, as results() gives them.
      * @param array<string, int> $codes The exit codes of the suite for each scenario that ran.
+     * @param array<string, string> $outputs The output of the suite for each scenario that ran.
      * @return list<Row>
      */
-    public static function judge(array $leg, array $listed, array $results, array $codes): array
+    public static function judge(array $leg, array $listed, array $results, array $codes, array $outputs): array
     {
         $run = is_array($leg['run'] ?? null) ? $leg['run'] : [];
         $notApplicable = is_array($leg['not_applicable'] ?? null) ? $leg['not_applicable'] : [];
@@ -134,7 +169,7 @@ final class Verdict
             $report = $results[$scenario] ?? null;
 
             if (is_array($run[$scenario] ?? null)) {
-                $rows[] = self::required($scenario, $run[$scenario], $reported, $report, $codes[$scenario] ?? null);
+                $rows[] = self::required($scenario, $run[$scenario], $reported, $report, $codes[$scenario] ?? null, $outputs[$scenario] ?? null);
             } elseif (is_string($notApplicable[$scenario] ?? null)) {
                 $rows[] = self::row($scenario, self::NOT_APPLICABLE, true, $notApplicable[$scenario] . self::raw(self::checks($report)));
             } else {
@@ -181,7 +216,7 @@ final class Verdict
      * @param array<array-key, mixed> $entry
      * @return Row
      */
-    private static function required(string $scenario, array $entry, bool $reported, mixed $report, ?int $code): array
+    private static function required(string $scenario, array $entry, bool $reported, mixed $report, ?int $code, ?string $output): array
     {
         $expected = self::EXPECTED[is_string($entry['expect'] ?? null) ? $entry['expect'] : ''] ?? self::PASSED;
         $ignore = is_array($entry['ignore'] ?? null) ? $entry['ignore'] : [];
@@ -229,6 +264,12 @@ final class Verdict
                 $failures,
                 $agreed,
             );
+        }
+
+        $end = self::end($output, $checks);
+
+        if ($end !== null) {
+            $problems[] = $end;
         }
 
         if ($failed !== []) {
@@ -306,6 +347,38 @@ final class Verdict
         }
 
         return $checks;
+    }
+
+    /**
+     * Gives the problem when the output of the suite does not show a normal end
+     * of the run with this report, or null. The problem never quotes the output.
+     *
+     * @param list<Check> $checks
+     */
+    private static function end(?string $output, array $checks): ?string
+    {
+        if ($output === null) {
+            return 'The runner recorded no output of the suite.';
+        }
+
+        if (preg_match(self::ERROR, $output) === 1) {
+            return 'The suite reported an error of its command line.';
+        }
+
+        if (preg_match_all(self::SUMMARY, $output, $matches, PREG_SET_ORDER) !== 1) {
+            return 'The suite output has no proof of a normal end.';
+        }
+
+        $statuses = array_count_values(array_column($checks, 'status'));
+        $passed = $statuses['SUCCESS'] ?? 0;
+        $failed = $statuses['FAILURE'] ?? 0;
+        $summary = array_map(intval(...), array_slice($matches[0], 1));
+
+        if ($summary !== [$passed, $passed + $failed, $failed, $statuses['WARNING'] ?? 0]) {
+            return 'The summary of the suite does not agree with the report.';
+        }
+
+        return null;
     }
 
     /**

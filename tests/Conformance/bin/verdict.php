@@ -39,6 +39,7 @@ foreach (LEGS as $leg => $prefix) {
         Verdict::listed(is_string($listing) ? $listing : ''),
         Verdict::results($folder . '/' . $leg, $prefix),
         Verdict::codes(is_string($codes) ? $codes : ''),
+        Verdict::outputs($folder, $leg),
     );
 }
 
