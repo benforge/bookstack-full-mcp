@@ -10,5 +10,7 @@ return RectorConfig::configure()
         __DIR__ . '/src',
         __DIR__ . '/tests',
     ])
+    // Scripts that run on the test instance with its own autoloader.
+    ->withSkip([__DIR__ . '/tests/Http/bin'])
     ->withCache(__DIR__ . '/.rector.cache')
     ->withPhpSets();

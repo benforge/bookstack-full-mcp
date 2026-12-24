@@ -1,0 +1,221 @@
+<?php
+
+declare(strict_types=1);
+
+use BookStackFullMcp\Tests\Http\Support\Browser;
+use BookStackFullMcp\Tests\Http\Support\Client;
+use BookStackFullMcp\Tests\Http\Support\Fixtures;
+use BookStackFullMcp\Tests\Http\Support\HttpResponse;
+use BookStackFullMcp\Tests\Http\Support\Html;
+use BookStackFullMcp\Tests\Http\Support\Json;
+use BookStackFullMcp\Tests\Http\Support\OAuth;
+
+/**
+ * A refused authorization request issues no code. It may answer with an error
+ * page, or redirect to the redirect URI of the client with an error and the issuer.
+ */
+function expectRefusedAuthorization(HttpResponse $response, ?string $error = null, ?Client $client = null): void
+{
+    $client ??= Fixtures::get()->cimdClient();
+    $location = $response->header('Location');
+    $query = $response->locationQuery();
+
+    if ($location === null) {
+        expect($response->status)->toBeGreaterThanOrEqual(400)->toBeLessThan(500);
+
+        return;
+    }
+
+    expect($location)->toStartWith($client->redirectUri . '?')
+        ->and($query)->not->toHaveKey('code')
+        ->and($query['iss'] ?? null)->toBe(Fixtures::get()->baseUrl());
+
+    if ($error !== null) {
+        expect($query['error'] ?? null)->toBe($error);
+    }
+}
+
+/**
+ * An error page without a redirect: the server could not trust the client or its redirect URI.
+ */
+function expectErrorPage(HttpResponse $response): void
+{
+    expect($response->header('Location'))->toBeNull()
+        ->and($response->status)->toBeGreaterThanOrEqual(400)->toBeLessThan(500);
+}
+
+/**
+ * @return array{url: string, verifier: string, state: string}
+ */
+function httpAuthorizationRequest(string $scope = OAuth::READ, ?Client $client = null): array
+{
+    $pkce = OAuth::pkce();
+    $state = bin2hex(random_bytes(8));
+
+    return [
+        'url' => OAuth::authorizationUrl(['scope' => $scope, 'state' => $state, 'code_challenge' => $pkce['challenge']], $client),
+        'verifier' => $pkce['verifier'],
+        'state' => $state,
+    ];
+}
+
+/**
+ * @param array<string, string|null> $overrides
+ */
+function httpAuthorizationWith(array $overrides): HttpResponse
+{
+    return Browser::signedIn('writer')->get(OAuth::authorizationUrl($overrides + ['code_challenge' => OAuth::pkce()['challenge']]));
+}
+
+it('identifies a CIMD client served over HTTPS and returns the code with the state and the issuer', function (): void {
+    $client = Fixtures::get()->cimdClient();
+    $request = httpAuthorizationRequest();
+    $authorization = OAuth::authorize('writer', $request['url']);
+    $query = $authorization->response->locationQuery();
+
+    expect($client->id)->toStartWith('https://')
+        ->and($authorization->response->status)->toBe(302)
+        ->and($authorization->response->header('Location'))->toStartWith($client->redirectUri . '?')
+        ->and($query['code'] ?? null)->toBeString()
+        ->and($query['state'] ?? null)->toBe($request['state'])
+        ->and($query['iss'] ?? null)->toBe(Fixtures::get()->baseUrl())
+        ->and($authorization->consentPage)->toContain('BookStack Full MCP test client')->toContain('mcp:read');
+    expect($authorization->consentPage)->not->toContain('mcp:write');
+});
+
+it('identifies a preregistered client and accepts its localhost loopback redirect URI on another port', function (): void {
+    $client = Fixtures::get()->preregisteredClient();
+    $request = httpAuthorizationRequest(OAuth::READ, $client);
+    $authorization = OAuth::authorize('writer', $request['url']);
+    $code = OAuth::callback($authorization->response);
+    $exchange = OAuth::exchange($code, $request['verifier'], [], $client);
+
+    expect($client->redirectUri)->toStartWith('http://localhost:')
+        ->and($authorization->response->header('Location'))->toStartWith($client->redirectUri . '?')
+        ->and($authorization->consentPage)->toContain('BookStack Full MCP preregistered test client')
+        ->and($exchange->status)->toBe(200)
+        ->and(Json::get($exchange->json(), 'scope'))->toBe(OAuth::READ);
+});
+
+it('accepts any port on a loopback redirect URI and keeps the rest of the URI exact', function (string $redirectUri, bool $accepted): void {
+    $client = Fixtures::get()->cimdClient()->withRedirectUri($redirectUri);
+    $response = Browser::signedIn('writer')->get(httpAuthorizationRequest(OAuth::READ, $client)['url']);
+
+    if ($accepted) {
+        expect($response->status)->toBe(200)
+            ->and(Html::decisionForm($response->body, 'approve'))->not->toBeNull();
+
+        return;
+    }
+
+    expectErrorPage($response);
+})->with([
+    'another loopback port' => ['http://127.0.0.1:61001/callback', true],
+    'another loopback path' => ['http://127.0.0.1:61001/elsewhere', false],
+    'HTTPS on the loopback address' => ['https://127.0.0.1:61001/callback', false],
+    'the exact HTTPS redirect URI' => ['https://client.example.test/callback', true],
+    'another port on the HTTPS redirect URI' => ['https://client.example.test:8443/callback', false],
+    'an unregistered host' => ['https://attacker.example.test/callback', false],
+]);
+
+it('refuses client metadata that is not served over HTTPS', function (): void {
+    expectErrorPage(httpAuthorizationWith([
+        'client_id' => str_replace('https://', 'http://', Fixtures::get()->cimdClientId()),
+    ]));
+});
+
+it('refuses client metadata whose client_id is not its own URL', function (): void {
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('mismatch.json')]));
+});
+
+it('refuses client metadata that asks for a confidential client', function (): void {
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('confidential.json')]));
+});
+
+it('refuses client metadata from an origin outside the allow list', function (): void {
+    expectErrorPage(httpAuthorizationWith([
+        'client_id' => str_replace('127.0.0.1', 'localhost', Fixtures::get()->cimdClientId()),
+    ]));
+});
+
+it('refuses an unknown client that is neither a metadata URL nor preregistered', function (): void {
+    expectErrorPage(httpAuthorizationWith(['client_id' => 'unknown-client']));
+});
+
+it('refuses an authorization request without PKCE', function (): void {
+    expectRefusedAuthorization(Browser::signedIn('writer')->get(OAuth::authorizationUrl(['code_challenge_method' => null])));
+});
+
+it('refuses the plain PKCE method', function (): void {
+    expectRefusedAuthorization(httpAuthorizationWith([
+        'code_challenge' => OAuth::pkce()['verifier'],
+        'code_challenge_method' => 'plain',
+    ]));
+});
+
+it('refuses an authorization request without a resource or for an unknown resource', function (?string $resource): void {
+    expectRefusedAuthorization(httpAuthorizationWith(['resource' => $resource]));
+})->with([
+    'no resource' => [null],
+    'another resource' => ['https://other.example.test/mcp'],
+]);
+
+it('refuses a scope that the server does not publish', function (): void {
+    expectRefusedAuthorization(httpAuthorizationWith(['scope' => 'mcp:use']), 'invalid_scope');
+});
+
+it('returns access_denied with the state and the issuer when the user denies consent', function (): void {
+    $request = httpAuthorizationRequest();
+    $authorization = OAuth::authorize('writer', $request['url'], 'deny');
+
+    expect($authorization->response->status)->toBe(302);
+    expectRefusedAuthorization($authorization->response, 'access_denied');
+    expect($authorization->response->locationQuery()['state'] ?? null)->toBe($request['state']);
+});
+
+it('keeps the native CSRF protection on the consent form', function (): void {
+    $browser = Browser::signedIn('writer');
+    $page = $browser->get(httpAuthorizationRequest()['url']);
+    $form = Html::decisionForm($page->body, 'approve');
+
+    expect($page->status)->toBe(200)
+        ->and($form)->not->toBeNull();
+
+    if ($form !== null) {
+        expect($browser->submit($form->without('_token'))->status)->toBe(419);
+    }
+});
+
+it('asks an anonymous visitor to sign in to BookStack before consent', function (): void {
+    $response = Browser::anonymous()->get(httpAuthorizationRequest()['url']);
+
+    expect($response->status)->toBe(302)
+        ->and($response->header('Location'))->toBe(Fixtures::get()->baseUrl() . '/login');
+});
+
+/**
+ * The same authorization response with another "iss" value, or without "iss".
+ */
+function httpWithIssuer(HttpResponse $response, ?string $issuer): HttpResponse
+{
+    $query = $response->locationQuery();
+    unset($query['iss']);
+
+    if ($issuer !== null) {
+        $query['iss'] = $issuer;
+    }
+
+    $location = strtok((string) $response->header('Location'), '?') . '?' . http_build_query($query);
+
+    return new HttpResponse($response->status, ['location' => [$location]] + $response->headers, $response->body);
+}
+
+it('makes the test client accept the expected issuer and refuse another issuer at the redirect URI', function (): void {
+    $response = OAuth::authorize('writer', httpAuthorizationRequest()['url'])->response;
+    $code = $response->locationQuery()['code'] ?? '';
+
+    expect($code)->not->toBe('')
+        ->and(OAuth::callback($response))->toBe($code)
+        ->and(fn (): string => OAuth::callback(httpWithIssuer($response, 'http://127.0.0.1:8099')))->toThrow(RuntimeException::class, 'issuer')
+        ->and(fn (): string => OAuth::callback(httpWithIssuer($response, null)))->toThrow(RuntimeException::class, 'issuer');
+});

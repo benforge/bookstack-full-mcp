@@ -40,6 +40,7 @@
         "insights": "phpinsights analyse src tests --no-interaction"
     },
     "require-dev": {
+        "ext-pdo": "*",
         "nunomaduro/phpinsights": "^2.15",
         "pestphp/pest": "^5.5",
         "phpstan/phpstan": "^2.4",

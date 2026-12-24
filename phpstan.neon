@@ -11,3 +11,6 @@ parameters:
         - src
         - tests
     tmpDir: .phpstan.cache
+    excludePaths:
+        # Scripts that run on the test instance with its own autoloader.
+        - tests/Http/bin
