@@ -5,12 +5,14 @@ on:
     paths:
       - '.github/workflows/**'
       - '.github/dependabot.yml'
-  # A push audits each commit, so each candidate for main gets this required check.
   push:
     branches:
       - main
       # The branches of the candidates for main.
       - 'DEV-*'
+    paths:
+      - '.github/workflows/**'
+      - '.github/dependabot.yml'
 
 permissions: {}
 
