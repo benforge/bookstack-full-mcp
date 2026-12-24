@@ -40,16 +40,7 @@ Give these arguments to `bookstack_chapters_create`:
 
 Replace `BOOK_ID` with the ID of the book.
 
-## Change the tags of a chapter
-
-Give `tags` to `bookstack_chapters_update`. The list replaces all tags of the chapter:
-
-```json
-{"id": CHAPTER_ID, "tags": [{"name": "Topic", "value": "Upgrade"}]}
-```
-
-Replace `CHAPTER_ID` with the ID of the chapter.
-To remove all tags, give an empty list: `"tags": []`. To keep the tags, do not give `tags`.
+See [Set tags](organization.md#set-tags) to change or remove tags.
 
 ## Delete a chapter
 

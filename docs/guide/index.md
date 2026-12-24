@@ -7,6 +7,7 @@ Use a module ZIP supplied for testing. Record its source revision and SHA-256 be
 - [Connect your client and choose access](connect.md)
 - [Read, change, and export pages](pages.md)
 - [Manage chapters and move content](chapters.md)
+- [Manage books and shelves](organization.md)
 
 The installed module passes HTTP checks on BookStack v26.12.1 with PHP 8.3, 8.4, and 8.5.
 The CLI checks covered command syntax only.

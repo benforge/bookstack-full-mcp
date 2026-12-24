@@ -34,6 +34,8 @@ and [roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-per
 Use BookStack to inspect parents and the recycle bin. Restore sample pages there if you have permission.
 If a write times out, check the page in BookStack before you repeat the call.
 
+See [Set tags](organization.md#set-tags) to add, change, or remove tags on a page.
+
 ## Retrieve an export
 
 HTML, plain text, and Markdown return the export as text in the MCP tool result.

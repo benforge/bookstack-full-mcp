@@ -165,16 +165,18 @@ final class CatalogTool extends Tool
             $property = $properties[$name] ?? null;
             $type = is_array($property) ? ($property['type'] ?? null) : null;
 
-            if (!is_array($property) || !is_string($type)) {
+            if (!is_array($property) || (!is_string($type) && !is_array($type))) {
                 return sprintf('The tool has no "%s" argument.', $name);
             }
 
+            $typeLabel = is_string($type) ? $type : implode(' or ', array_filter($type, is_string(...)));
+
             if (!self::hasType($value, $type)) {
-                return sprintf('The "%s" argument must be of type %s.', $name, $type);
+                return sprintf('The "%s" argument must be of type %s.', $name, $typeLabel);
             }
 
             if (!self::matches($value, $property)) {
-                return sprintf('The "%s" argument must be of type %s with the items or properties of its schema.', $name, $type);
+                return sprintf('The "%s" argument must be of type %s with the items or properties of its schema.', $name, $typeLabel);
             }
         }
 
@@ -251,6 +253,7 @@ final class CatalogTool extends Tool
         }
 
         return match ($type) {
+            'null' => $value === null,
             'integer' => is_int($value),
             'number' => is_int($value) || is_float($value),
             'string' => is_string($value),
