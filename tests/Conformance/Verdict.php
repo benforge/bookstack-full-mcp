@@ -4,23 +4,22 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Tests\Conformance;
 
-use JsonException;
-
 /**
  * Gives one verdict for each scenario of the official MCP conformance suite in
  * one profile, from the decisions of tests/Conformance/profiles.json.
  *
  * A required scenario must give its expected verdict: "passed" when at least
- * one check passes and no check fails, "skipped" when no check passes and no
- * check fails. A missing result, a failed check that is not ignored, an ignored
- * check that passes, and a scenario without a decision make the control fail.
+ * one check passes and no check fails, "skipped" when each check is a skip
+ * signal of the suite. A missing or incomplete report, a failed check that is
+ * not ignored, an ignored check that passes, a report without a passed check
+ * or a skip signal, and a scenario without a decision make the control fail.
  *
  * The suite 0.2.0 exits with code 1 when a check of the scenario fails, and
  * with code 0 when no check fails. Another exit code, or an exit code that
  * does not agree with the report, means that the run did not complete. Then
  * the control fails, also when the report seems valid.
  *
- * @phpstan-type Check array<array-key, mixed>
+ * @phpstan-type Check array{id: string, status: string}
  * @phpstan-type Row array{scenario: string, verdict: string, ok: bool, detail: string}
  */
 final class Verdict
@@ -39,7 +38,24 @@ final class Verdict
 
     public const string UNKNOWN = 'unknown';
 
+    public const string INVALID = 'invalid report';
+
+    public const string INCONCLUSIVE = 'inconclusive';
+
     private const array EXPECTED = ['pass' => self::PASSED, 'skip' => self::SKIPPED];
+
+    /** The statuses of a check in the suite 0.2.0. */
+    private const array STATUSES = ['SUCCESS', 'FAILURE', 'WARNING', 'INFO', 'SKIPPED'];
+
+    /**
+     * The check that the suite 0.2.0 writes, alone, when the scenario cannot
+     * run on a server without sessions: [id, status]. A check with the status
+     * SKIPPED is also a skip signal.
+     */
+    private const array SKIP_SIGNALS = [
+        'server-session-lifecycle' => ['server-session-lifecycle-skipped', 'INFO'],
+        'server-sse-multiple-streams' => ['server-sse-multiple-streams-session', 'WARNING'],
+    ];
 
     /**
      * Reads the scenario names from the output of "conformance list".
@@ -72,12 +88,11 @@ final class Verdict
     }
 
     /**
-     * Reads the checks of each scenario from the output folder of the suite.
+     * Reads the report of each scenario from the output folder of the suite.
      * Each scenario has the folder <prefix><scenario>-<timestamp> with checks.json.
+     * The report stays as it is. A file that is not JSON gives null.
      *
-     * @return array<string, list<Check>>
-     *
-     * @throws JsonException
+     * @return array<string, mixed>
      */
     public static function results(string $folder, string $prefix): array
     {
@@ -91,8 +106,7 @@ final class Verdict
                 continue;
             }
 
-            $checks = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
-            $results[$match[1]] = is_array($checks) ? array_values(array_filter($checks, is_array(...))) : [];
+            $results[$match[1]] = json_decode((string) file_get_contents($file), true);
         }
 
         ksort($results);
@@ -103,7 +117,7 @@ final class Verdict
     /**
      * @param array<array-key, mixed> $leg The decisions for one leg of one profile.
      * @param list<string> $listed The scenarios that the suite lists for the profile.
-     * @param array<string, list<Check>> $results
+     * @param array<string, mixed> $results The reports of the scenarios that ran.
      * @param array<string, int> $codes The exit codes of the suite for each scenario that ran.
      * @return list<Row>
      */
@@ -114,12 +128,13 @@ final class Verdict
         $rows = [];
 
         foreach ($listed as $scenario) {
-            $checks = $results[$scenario] ?? null;
+            $reported = array_key_exists($scenario, $results);
+            $report = $results[$scenario] ?? null;
 
             if (is_array($run[$scenario] ?? null)) {
-                $rows[] = self::required($scenario, $run[$scenario], $checks, $codes[$scenario] ?? null);
+                $rows[] = self::required($scenario, $run[$scenario], $reported, $report, $codes[$scenario] ?? null);
             } elseif (is_string($notApplicable[$scenario] ?? null)) {
-                $rows[] = self::row($scenario, self::NOT_APPLICABLE, true, $notApplicable[$scenario] . self::raw($checks));
+                $rows[] = self::row($scenario, self::NOT_APPLICABLE, true, $notApplicable[$scenario] . self::raw(self::checks($report)));
             } else {
                 $rows[] = self::row($scenario, self::UNCLASSIFIED, false, 'The suite lists this scenario. Decide it in tests/Conformance/profiles.json.');
             }
@@ -162,28 +177,34 @@ final class Verdict
 
     /**
      * @param array<array-key, mixed> $entry
-     * @param list<Check>|null $checks
      * @return Row
      */
-    private static function required(string $scenario, array $entry, ?array $checks, ?int $code): array
+    private static function required(string $scenario, array $entry, bool $reported, mixed $report, ?int $code): array
     {
         $expected = self::EXPECTED[is_string($entry['expect'] ?? null) ? $entry['expect'] : ''] ?? self::PASSED;
         $ignore = is_array($entry['ignore'] ?? null) ? $entry['ignore'] : [];
         $exit = $code === null ? 'The runner recorded no exit code.' : sprintf('Suite exit code %d.', $code);
 
-        if ($checks === null || $checks === []) {
+        if (!$reported || $report === []) {
             return self::row($scenario, self::MISSING, false, $exit . ' The suite gave no checks for this scenario.');
+        }
+
+        $checks = self::checks($report);
+
+        if (is_string($checks)) {
+            return self::row($scenario, self::INVALID, false, $exit . ' ' . $checks);
         }
 
         $failed = [];
         $stale = [];
         $ignored = [];
+        $other = null;
         $count = ['SUCCESS' => 0, 'WARNING' => 0];
 
         foreach ($checks as $check) {
-            $id = is_string($check['id'] ?? null) ? $check['id'] : '?';
-            $status = is_string($check['status'] ?? null) ? $check['status'] : '?';
+            ['id' => $id, 'status' => $status] = $check;
             $reason = $ignore[$id] ?? null;
+            $other ??= self::isSkipSignal($scenario, $check) ? null : $id;
 
             if (is_string($reason) && $status === 'SUCCESS') {
                 $stale[$id] = $id;
@@ -197,7 +218,7 @@ final class Verdict
         }
 
         $problems = [];
-        $failures = count(array_filter($checks, static fn (array $check): bool => ($check['status'] ?? null) === 'FAILURE'));
+        $failures = count(array_filter($checks, static fn (array $check): bool => $check['status'] === 'FAILURE'));
         $agreed = $failures > 0 ? 1 : 0;
 
         if ($code !== $agreed) {
@@ -220,8 +241,16 @@ final class Verdict
             return self::row($scenario, self::FAILED, false, $exit . ' ' . implode(' ', $problems));
         }
 
-        $verdict = $count['SUCCESS'] > 0 ? self::PASSED : self::SKIPPED;
+        $verdict = match (true) {
+            $count['SUCCESS'] > 0 => self::PASSED,
+            $other === null => self::SKIPPED,
+            default => self::INCONCLUSIVE,
+        };
         $detail = sprintf('%s %d checks passed, %d warnings.', $exit, $count['SUCCESS'], $count['WARNING']);
+
+        if ($verdict === self::INCONCLUSIVE) {
+            $detail .= sprintf(' No check passed, and the check %s is no skip signal of the suite.', $other);
+        }
 
         if ($verdict === self::SKIPPED && is_string($entry['reason'] ?? null)) {
             $detail .= ' ' . $entry['reason'];
@@ -239,18 +268,60 @@ final class Verdict
     }
 
     /**
-     * @param list<Check>|null $checks
+     * Gives the checks of a report, or the problem of an incomplete report.
+     *
+     * @return list<Check>|string
      */
-    private static function raw(?array $checks): string
+    private static function checks(mixed $report): array|string
     {
-        if ($checks === null) {
+        if (!is_array($report) || !array_is_list($report)) {
+            return 'The report is not a JSON list of checks.';
+        }
+
+        $checks = [];
+
+        foreach ($report as $index => $check) {
+            $number = $index + 1;
+
+            if (!is_array($check)) {
+                return sprintf('Check %d of the report is not an object.', $number);
+            }
+
+            $id = $check['id'] ?? null;
+            $status = $check['status'] ?? null;
+
+            if (!is_string($id) || $id === '') {
+                return sprintf('Check %d of the report has no id.', $number);
+            }
+
+            if (!is_string($status) || !in_array($status, self::STATUSES, true)) {
+                return sprintf('Check %d of the report has no known status.', $number);
+            }
+
+            $checks[] = ['id' => $id, 'status' => $status];
+        }
+
+        return $checks;
+    }
+
+    /**
+     * @param Check $check
+     */
+    private static function isSkipSignal(string $scenario, array $check): bool
+    {
+        return $check['status'] === 'SKIPPED' || (self::SKIP_SIGNALS[$scenario] ?? null) === [$check['id'], $check['status']];
+    }
+
+    /**
+     * @param list<Check>|string $checks
+     */
+    private static function raw(array|string $checks): string
+    {
+        if (is_string($checks)) {
             return '';
         }
 
-        $statuses = array_count_values(array_map(
-            static fn (array $check): string => is_string($check['status'] ?? null) ? $check['status'] : '?',
-            $checks,
-        ));
+        $statuses = array_count_values(array_column($checks, 'status'));
 
         return sprintf(' Suite result for information: %d passed, %d failed.', $statuses['SUCCESS'] ?? 0, $statuses['FAILURE'] ?? 0);
     }
