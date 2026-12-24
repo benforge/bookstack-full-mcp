@@ -92,6 +92,7 @@ SESSION_DRIVER=file
 EOF
 
 mkdir -p "$instance/themes/bsfm-http-tests"
+cp "$bin/theme-functions.php" "$instance/themes/bsfm-http-tests/functions.php"
 
 php "$bin/drop-tables.php" "$prefix"
 
@@ -177,7 +178,7 @@ php -r 'echo "Instance PHP: ", PHP_VERSION, " (", PHP_OS_FAMILY, ")\n";'
 php "$bin/seed-content.php" "http://127.0.0.1:$port" "$run/admin-token.json" "$run/fixtures.json" \
     "https://127.0.0.1:$cimd_port" "$instance" "$run" "${HTTP_TEST_ROUTE_CACHE:-0}" "https://127.0.0.1:$untrusted_port"
 
-for account in writer second; do
+for account in writer second reader; do
     php "$bin/seed-token.php" "$instance" "$run/$account-token.json" "http-$account@example.test"
 done
 

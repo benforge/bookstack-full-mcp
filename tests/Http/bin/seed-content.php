@@ -34,14 +34,21 @@ function api(string $baseUrl, string $token, string $method, string $path, array
     return $status === 204 ? [] : json_decode($response, true, flags: JSON_THROW_ON_ERROR);
 }
 
-$contentPermissions = ['access-api', 'book-view-all', 'chapter-view-all', 'page-view-all', 'page-create-all', 'page-update-all'];
+$viewPermissions = ['access-api', 'book-view-all', 'chapter-view-all', 'page-view-all'];
+$contentPermissions = [...$viewPermissions, 'page-create-all', 'page-update-all', 'page-delete-all'];
 
 $roles = [];
-foreach (['writer' => 'HTTP Writer', 'second' => 'HTTP Second', 'revocable' => 'HTTP Revocable'] as $key => $name) {
+foreach ([
+    'writer' => ['HTTP Writer', $contentPermissions],
+    'second' => ['HTTP Second', $contentPermissions],
+    'revocable' => ['HTTP Revocable', $contentPermissions],
+    // Sees the content but cannot create, update or delete a page.
+    'reader' => ['HTTP Reader', $viewPermissions],
+] as $key => [$name, $permissions]) {
     $roles[$key] = api($baseUrl, $adminToken, 'POST', 'roles', [
         'display_name' => $name,
         'description' => 'Role of the BookStack Full MCP HTTP checks',
-        'permissions' => $contentPermissions,
+        'permissions' => $permissions,
     ])['id'];
 }
 
@@ -60,6 +67,8 @@ foreach ($roles as $key => $roleId) {
 }
 
 $book = api($baseUrl, $adminToken, 'POST', 'books', ['name' => 'HTTP Checks Book']);
+$secondBook = api($baseUrl, $adminToken, 'POST', 'books', ['name' => 'HTTP Checks Second Book']);
+$chapter = api($baseUrl, $adminToken, 'POST', 'chapters', ['book_id' => $secondBook['id'], 'name' => 'HTTP Checks Chapter']);
 $shared = api($baseUrl, $adminToken, 'POST', 'pages', [
     'book_id' => $book['id'],
     'name' => 'Shared test page',
@@ -102,6 +111,8 @@ $fixtures = [
     'roles' => $roles,
     'users' => $users,
     'book_id' => $book['id'],
+    'second_book_id' => $secondBook['id'],
+    'chapter_id' => $chapter['id'],
     'pages' => ['shared' => $shared['id'], 'writer_only' => $writerOnly['id']],
 ];
 
@@ -109,4 +120,4 @@ $umask = umask(0077);
 file_put_contents($output, json_encode($fixtures, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 umask($umask);
 
-echo 'Seeded 3 roles, 3 accounts, 1 book and 2 pages. Fixtures written to a private file.' . PHP_EOL;
+echo 'Seeded 4 roles, 4 accounts, 2 books, 1 chapter and 2 pages. Fixtures written to a private file.' . PHP_EOL;

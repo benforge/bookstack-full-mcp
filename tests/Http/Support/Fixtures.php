@@ -115,6 +115,16 @@ final class Fixtures
 
     public function nativeReadAs(string $account, string $path): HttpResponse
     {
+        return $this->nativeAs($account, 'GET', $path);
+    }
+
+    /**
+     * Calls the native BookStack REST API with the native token of a test account.
+     *
+     * @param array<array-key, mixed> $payload
+     */
+    public function nativeAs(string $account, string $method, string $path, array $payload = []): HttpResponse
+    {
         $contents = file_get_contents($this->runPath() . '/' . $account . '-token.json');
         $token = is_string($contents) ? json_decode($contents, true, flags: JSON_THROW_ON_ERROR) : null;
 
@@ -122,10 +132,10 @@ final class Fixtures
             throw new RuntimeException('Run tests/Http/bin/setup.sh to seed the native test tokens.');
         }
 
-        return Http::send('GET', $this->baseUrl() . '/api/' . $path, [
-            'Authorization' => Json::string($token, 'token'),
-            'Accept' => 'application/json',
-        ]);
+        $url = $this->baseUrl() . '/api/' . $path;
+        $headers = ['Authorization' => Json::string($token, 'token'), 'Accept' => 'application/json'];
+
+        return $payload === [] ? Http::send($method, $url, $headers) : Http::json($method, $url, $payload, $headers);
     }
 
     public function email(string $user): string
@@ -151,6 +161,19 @@ final class Fixtures
     public function bookId(): int
     {
         return Json::int($this->data, 'book_id');
+    }
+
+    /**
+     * A second existing book. It holds the chapter of chapterId().
+     */
+    public function secondBookId(): int
+    {
+        return Json::int($this->data, 'second_book_id');
+    }
+
+    public function chapterId(): int
+    {
+        return Json::int($this->data, 'chapter_id');
     }
 
     public function pageId(string $page): int
