@@ -1,0 +1,130 @@
+from pathlib import Path
+import json
+import os
+import re
+import subprocess
+import tempfile
+
+import yaml
+
+
+root = Path(__file__).resolve().parents[2]
+workflow_path = root / ".github/workflows/conformance.yml"
+if not workflow_path.is_file():
+    raise SystemExit("Missing MCP conformance workflow for profiles 2026-07-28, 2025-11-25 and 2025-06-18.")
+
+source = workflow_path.read_text(encoding="utf-8")
+workflow = yaml.load(source, Loader=yaml.BaseLoader)
+if workflow["on"] != {"pull_request": "", "push": {"branches": ["main"]}}:
+    raise SystemExit("Expected all pull requests and pushes to main only.")
+
+job = workflow["jobs"]["conformance"]
+if workflow.get("permissions") is not None or job["permissions"] != {"contents": "read"}:
+    raise SystemExit("Expected a conformance job with a read-only token.")
+if re.search(r"\bsecrets\s*[.\[]", source) or "upload-artifact" in source:
+    raise SystemExit("Expected a conformance job without secrets and without artifacts.")
+if job["runs-on"] != "ubuntu-24.04" or not job["services"].get("mysql"):
+    raise SystemExit("Expected a fresh MySQL service on a GitHub-hosted runner.")
+
+profiles = list(json.loads((root / "tests/Conformance/profiles.json").read_text(encoding="utf-8")))
+strategy = job["strategy"]
+if strategy["matrix"]["profile"] != profiles or strategy["fail-fast"] != "false":
+    raise SystemExit(f"Expected one independent job for each profile of profiles.json: {profiles}.")
+if "${{ matrix.profile }}" not in job["name"]:
+    raise SystemExit("Expected the profile in the name of each job.")
+
+steps = job["steps"]
+for step in steps:
+    if "uses" in step and not re.fullmatch(r"[^@]+@[0-9a-f]{40}", step["uses"]):
+        raise SystemExit(f"Expected a full action SHA in {step['uses']}.")
+    if "continue-on-error" in step or "${{" in step.get("run", ""):
+        raise SystemExit(f"Expected each step to fail the job, with expressions in env only: {step.get('name')}")
+if "continue-on-error" in job:
+    raise SystemExit("Expected a failed step to fail the job.")
+
+checkout = steps[0]
+if not checkout.get("uses", "").startswith("actions/checkout@") or checkout["with"].get("persist-credentials") != "false":
+    raise SystemExit("Expected a first checkout step that does not keep the token.")
+repository = checkout["with"].get("path", ".")
+
+composer_workflow = yaml.load((root / ".github/workflows/composer.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+expected_composer = next(
+    step["with"]["tools"] for step in composer_workflow["jobs"]["check"]["steps"]
+    if step.get("uses", "").startswith("shivammathur/setup-php@")
+)
+php_setups = [step for step in steps if step.get("uses", "").startswith("shivammathur/setup-php@")]
+if [step["with"]["php-version"] for step in php_setups] != ["8.5"] or php_setups[0]["with"].get("tools") != expected_composer:
+    raise SystemExit(f"Expected one PHP 8.5 setup with {expected_composer} for the tools and the instance.")
+
+node_setups = [step for step in steps if step.get("uses", "").startswith("actions/setup-node@")]
+if len(node_setups) != 1 or not re.fullmatch(r"\d+\.\d+\.\d+", node_setups[0]["with"].get("node-version", "")):
+    raise SystemExit("Expected one setup-node step with an exact Node.js version.")
+if node_setups[0]["with"].get("package-manager-cache") != "false":
+    raise SystemExit("Expected setup-node without a dependency cache.")
+
+scripts = [step["run"] for step in steps if "run" in step]
+for script in scripts:
+    subprocess.run(["bash", "-n"], input=script, text=True, check=True)
+commands = "\n".join(scripts)
+
+npm_steps = [step for step in steps if "npm ci" in step.get("run", "")]
+if len(npm_steps) != 1 or "--ignore-scripts" not in npm_steps[0]["run"]:
+    raise SystemExit("Expected one npm ci step without install scripts, from the lock file.")
+if npm_steps[0].get("working-directory") != f"{repository}/tests/Conformance":
+    raise SystemExit("Expected npm ci in tests/Conformance, where the lock file is.")
+if re.search(r"\bnpx\b|npm (install|i)\b", commands):
+    raise SystemExit("Expected the suite from the lock file only.")
+
+for command in ("composer install --no-dev", "composer check-platform-reqs --no-dev", "git diff --exit-code -- composer.lock"):
+    if command not in commands:
+        raise SystemExit(f"Missing BookStack host check: {command}")
+if "ignore-platform" in commands:
+    raise SystemExit("Expected the real BookStack platform check.")
+
+runner = "tests/Http/bin/run-installed.sh"
+suite = "tests/Conformance/bin/run.sh"
+conformance_steps = [step for step in steps if runner in step.get("run", "")]
+if len(conformance_steps) != 1 or not re.search(rf"{re.escape(runner)} [01] -- {re.escape(suite)}\n", conformance_steps[0]["run"] + "\n"):
+    raise SystemExit(f"Expected one step that runs {suite} on the installed module.")
+step = conformance_steps[0]
+env = step.get("env", {})
+if "if" in step or step.get("working-directory") != repository:
+    raise SystemExit("Expected the conformance step to run from the repository after each earlier step.")
+if env.get("CONFORMANCE_PROFILE") != "${{ matrix.profile }}" or env.get("HTTP_TEST_WORK") != "${{ runner.temp }}":
+    raise SystemExit("Expected the profile of the job and the work folder in the runner temp folder.")
+if not env.get("HTTP_TEST_BOOKSTACK"):
+    raise SystemExit("Expected the folder of the BookStack host.")
+
+lock_steps = steps[steps.index(step) + 1:]
+if not any("git diff --exit-code -- composer.lock" in later.get("run", "") for later in lock_steps):
+    raise SystemExit("Expected a check of the host lock file after the conformance run.")
+
+
+def run_step(status: int) -> subprocess.CompletedProcess:
+    """Runs the script of the step as GitHub runs a bash step, with a stub runner."""
+    with tempfile.TemporaryDirectory() as work:
+        folder = Path(work, step["working-directory"])
+        stub = folder / runner
+        stub.parent.mkdir(parents=True)
+        stub.write_text(
+            '#!/usr/bin/env bash\necho "stub $* profile=$CONFORMANCE_PROFILE"\nexit "$STUB_STATUS"\n',
+            encoding="utf-8",
+        )
+        stub.chmod(0o755)
+        script = Path(work, "step.sh")
+        script.write_text(step["run"], encoding="utf-8")
+        values = {name: "fixture" for name in env}
+        values.update(PATH=os.environ["PATH"], STUB_STATUS=str(status), CONFORMANCE_PROFILE="2025-06-18")
+        return subprocess.run(
+            ["bash", "--noprofile", "--norc", "-eo", "pipefail", str(script)],
+            cwd=folder, env=values, capture_output=True, text=True, check=False,
+        )
+
+
+if run_step(1).returncode == 0:
+    raise SystemExit("A failed conformance run must fail the step.")
+passed = run_step(0)
+if passed.returncode != 0 or f"-- {suite} profile=2025-06-18" not in passed.stdout:
+    raise SystemExit(f"Expected the step to pass and run the suite for the profile: {passed.stdout}{passed.stderr}")
+
+print("MCP conformance workflow, profiles, pins and permissions passed.")
