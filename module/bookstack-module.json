@@ -1,0 +1,5 @@
+{
+    "name": "BookStack Full MCP",
+    "description": "MCP server for BookStack. Each MCP call runs with the identity and rights of the BookStack account that signs in through OAuth.",
+    "version": "v0.1.0-dev"
+}

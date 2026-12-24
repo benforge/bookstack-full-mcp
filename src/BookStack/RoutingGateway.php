@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BookStackFullMcp\BookStack;
+
+use BookStack\Api\ApiTokenGuard;
+use BookStackFullMcp\Tools\Operation;
+use Illuminate\Auth\AuthManager;
+use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Container\Container;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Facade;
+use InvalidArgumentException;
+use LogicException;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Sends a catalog operation to the native BookStack API route, in the same
+ * application. The route runs with its "api" middleware group and its
+ * controller middleware, so BookStack checks the rights of the account on
+ * each call and logs the action in its name.
+ *
+ * The OAuth account goes on the "api" guard for this call only. The adapter
+ * uses public Laravel APIs and no private property:
+ * - a dedicated router dispatches the internal request, with the route that
+ *   the BookStack router matches and the same middleware, so the current
+ *   route and request of the BookStack router do not change;
+ * - the container gets back its request and route after the call;
+ * - the "api" guard gets back its previous user, and the default guard comes
+ *   back. No guard is created again, so no request rebinding callback is added.
+ */
+final readonly class RoutingGateway implements BookStackGateway
+{
+    public function __construct(private Container $app) {}
+
+    public function send(Operation $operation, array $arguments): GatewayResult
+    {
+        $identity = $this->app->make(Identity::class);
+        $inner = $this->internalRequest($operation, $arguments);
+
+        $outer = $this->app->make('request');
+        $auth = $this->app->make('auth');
+        $events = $this->app->make('events');
+        $router = $this->app->make('router');
+
+        if (!$outer instanceof Request || !$auth instanceof AuthManager || !$events instanceof Dispatcher || !$router instanceof Router) {
+            throw new LogicException('The BookStack application is not ready for an internal call.');
+        }
+
+        $guard = $auth->guard('api');
+
+        if (!$guard instanceof ApiTokenGuard) {
+            throw new LogicException('The BookStack "api" guard is not the API token guard.');
+        }
+
+        $defaultGuard = $auth->getDefaultDriver();
+        $previousUser = $guard->hasUser() ? $guard->user() : null;
+        $previousRoute = $this->app->bound(Route::class) ? $this->app->make(Route::class) : null;
+        $internalRouter = self::routerFor($inner, $router, $events, $this->app);
+
+        $this->useRequest($inner);
+
+        try {
+            $guard->setUser($identity->user);
+            $response = $internalRouter->dispatch($inner);
+        } finally {
+            if ($previousUser === null) {
+                $guard->forgetUser();
+            } else {
+                $guard->setUser($previousUser);
+            }
+
+            $auth->shouldUse($defaultGuard);
+
+            if ($previousRoute === null) {
+                $this->app->forgetInstance(Route::class);
+            } else {
+                $this->app->instance(Route::class, $previousRoute);
+            }
+
+            $this->useRequest($outer);
+        }
+
+        return self::result($response);
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    private function internalRequest(Operation $operation, array $arguments): Request
+    {
+        $path = $operation->path;
+
+        foreach ($arguments as $name => $value) {
+            if (!str_contains($path, '{' . $name . '}')) {
+                continue;
+            }
+
+            if (!is_int($value) && !is_string($value)) {
+                throw new InvalidArgumentException(sprintf('The "%s" argument must be an integer or a string.', $name));
+            }
+
+            $path = str_replace('{' . $name . '}', rawurlencode((string) $value), $path);
+            unset($arguments[$name]);
+        }
+
+        if (preg_match('/\{[^}]+\}/', $path) === 1) {
+            throw new InvalidArgumentException(sprintf('The route %s needs more arguments.', $operation->path));
+        }
+
+        $outer = $this->app->make('request');
+        $remoteAddress = $outer instanceof Request ? $outer->server('REMOTE_ADDR', '127.0.0.1') : '127.0.0.1';
+        $read = $operation->method === 'GET';
+
+        return Request::create(
+            '/api/' . $path,
+            $operation->method,
+            $read ? $arguments : [],
+            [],
+            [],
+            [
+                'HTTP_ACCEPT' => 'application/json',
+                'CONTENT_TYPE' => 'application/json',
+                'REMOTE_ADDR' => is_string($remoteAddress) ? $remoteAddress : '127.0.0.1',
+            ],
+            $read ? null : json_encode($arguments, JSON_THROW_ON_ERROR),
+        );
+    }
+
+    /**
+     * A router that knows only the BookStack route of the request, with the
+     * middleware groups, aliases and priority of the BookStack router.
+     */
+    private static function routerFor(Request $request, Router $bookStack, Dispatcher $events, Container $app): Router
+    {
+        $routes = new RouteCollection();
+        $routes->add($bookStack->getRoutes()->match($request));
+
+        $router = new Router($events, $app);
+        $router->setRoutes($routes);
+        $router->middlewarePriority = $bookStack->middlewarePriority;
+
+        foreach ($bookStack->getMiddlewareGroups() as $name => $middleware) {
+            if (is_string($name) && is_array($middleware)) {
+                $router->middlewareGroup($name, $middleware);
+            }
+        }
+
+        foreach ($bookStack->getMiddleware() as $alias => $middleware) {
+            if (is_string($alias) && is_string($middleware)) {
+                $router->aliasMiddleware($alias, $middleware);
+            }
+        }
+
+        return $router;
+    }
+
+    private function useRequest(Request $request): void
+    {
+        $this->app->instance('request', $request);
+        Facade::clearResolvedInstance('request');
+    }
+
+    private static function result(Response $response): GatewayResult
+    {
+        $content = (string) $response->getContent();
+        $decoded = json_decode($content, true);
+
+        return new GatewayResult($response->getStatusCode(), is_array($decoded) ? $decoded : $content);
+    }
+}

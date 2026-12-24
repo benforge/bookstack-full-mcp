@@ -12,6 +12,21 @@ This project is in early development. It is not ready for use.
 - The distributed code targets PHP 8.3 or later.
 - The development tools need PHP 8.4 or later. The reference environment uses PHP 8.5 and Composer 2.9.
 
+## Client ID Metadata Documents
+
+The setting `client_metadata_origins` lists the HTTPS origins that may serve Client ID Metadata Documents.
+The module gets each document with these limits:
+
+- The certificate of the origin must be valid for the instance. The module does not follow redirects.
+- The response must have the status 200.
+- The module stops reading the body of the document 5 seconds after it sends the request.
+- The document must be 5120 bytes or less.
+- The module sends `Accept-Encoding: identity`. The origin must send the document without a content coding.
+  The module refuses a response with a `Content-Encoding` header, for example `gzip` or `deflate`.
+  An origin that can only send compressed documents does not work with the module.
+
+The module logs the reason of each refused client.
+
 ## Development
 
 The development tools have their own Composer lock file.
@@ -36,6 +51,32 @@ composer check
 It also runs `composer validate` and `composer audit`.
 
 `composer insights` runs PHP Insights. It is a measure only. It has no thresholds yet.
+
+### Module dependencies
+
+The `require` section of `composer.json` lists the production dependencies of the module.
+The BookStack host provides some of them, such as `laravel/framework` and `guzzlehttp/guzzle`.
+`scripts/build-module.php` builds the module folder for one BookStack host.
+Its vendor folder holds only the packages that the host does not provide, resolved for PHP 8.3.
+The lock file of the host does not change.
+The development tools in `require-dev` are never part of the module.
+
+### HTTP checks
+
+The HTTP checks in `tests/Http` run against a disposable BookStack v26.12.1 instance.
+They are not part of `composer check`.
+Install BookStack v26.12.1 with `composer install --no-dev` first.
+Set `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` for a test schema.
+The setup script drops and creates only the tables with its table prefix (`bsfm_http_` by default).
+
+```sh
+HTTP_TEST_BOOKSTACK=/path/to/bookstack tests/Http/bin/setup.sh
+vendor/bin/pest -c phpunit.http.xml
+```
+
+Set `HTTP_TEST_ROUTE_CACHE=1` to run the same checks with the BookStack route cache.
+`tests/Http/bin/setup.sh --without-module` builds the instance without the module: all checks must then fail.
+Run the setup again before each full run, because some checks remove rights from a test role.
 
 ## License
 

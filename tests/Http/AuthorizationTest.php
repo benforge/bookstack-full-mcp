@@ -1,0 +1,411 @@
+<?php
+
+declare(strict_types=1);
+
+use BookStackFullMcp\Tests\Http\Support\Browser;
+use BookStackFullMcp\Tests\Http\Support\Client;
+use BookStackFullMcp\Tests\Http\Support\Fixtures;
+use BookStackFullMcp\Tests\Http\Support\HttpResponse;
+use BookStackFullMcp\Tests\Http\Support\Html;
+use BookStackFullMcp\Tests\Http\Support\Json;
+use BookStackFullMcp\Tests\Http\Support\OAuth;
+
+/**
+ * A refused authorization request issues no code. It may answer with an error
+ * page, or redirect to the redirect URI of the client with an error and the issuer.
+ */
+function expectRefusedAuthorization(HttpResponse $response, ?string $error = null, ?Client $client = null): void
+{
+    $client ??= Fixtures::get()->cimdClient();
+    $location = $response->header('Location');
+    $query = $response->locationQuery();
+
+    if ($location === null) {
+        expect($response->status)->toBeGreaterThanOrEqual(400)->toBeLessThan(500);
+
+        return;
+    }
+
+    expect($location)->toStartWith($client->redirectUri . '?')
+        ->and($query)->not->toHaveKey('code')
+        ->and($query['iss'] ?? null)->toBe(Fixtures::get()->baseUrl());
+
+    if ($error !== null) {
+        expect($query['error'] ?? null)->toBe($error);
+    }
+}
+
+/**
+ * An error page without a redirect: the server could not trust the client or its redirect URI.
+ */
+function expectErrorPage(HttpResponse $response): void
+{
+    expect($response->header('Location'))->toBeNull()
+        ->and($response->status)->toBeGreaterThanOrEqual(400)->toBeLessThan(500);
+}
+
+/**
+ * @return array{url: string, verifier: string, state: string}
+ */
+function httpAuthorizationRequest(string $scope = OAuth::READ, ?Client $client = null): array
+{
+    $pkce = OAuth::pkce();
+    $state = bin2hex(random_bytes(8));
+
+    return [
+        'url' => OAuth::authorizationUrl(['scope' => $scope, 'state' => $state, 'code_challenge' => $pkce['challenge']], $client),
+        'verifier' => $pkce['verifier'],
+        'state' => $state,
+    ];
+}
+
+/**
+ * @param array<string, string|null> $overrides
+ */
+function httpAuthorizationWith(array $overrides): HttpResponse
+{
+    return Browser::signedIn('writer')->get(OAuth::authorizationUrl($overrides + ['code_challenge' => OAuth::pkce()['challenge']]));
+}
+
+it('identifies a CIMD client served over HTTPS and returns the code with the state and the issuer', function (): void {
+    $client = Fixtures::get()->cimdClient();
+    $request = httpAuthorizationRequest();
+    $authorization = OAuth::authorize('writer', $request['url']);
+    $query = $authorization->response->locationQuery();
+
+    expect($client->id)->toStartWith('https://')
+        ->and($authorization->response->status)->toBe(302)
+        ->and($authorization->response->header('Location'))->toStartWith($client->redirectUri . '?')
+        ->and($query['code'] ?? null)->toBeString()
+        ->and($query['state'] ?? null)->toBe($request['state'])
+        ->and($query['iss'] ?? null)->toBe(Fixtures::get()->baseUrl())
+        ->and($authorization->consentPage)->toContain('BookStack Full MCP test client')->toContain('mcp:read');
+    expect($authorization->consentPage)->not->toContain('mcp:write');
+});
+
+it('identifies a preregistered client and accepts its localhost loopback redirect URI on another port', function (): void {
+    $client = Fixtures::get()->preregisteredClient();
+    $request = httpAuthorizationRequest(OAuth::READ, $client);
+    $authorization = OAuth::authorize('writer', $request['url']);
+    $code = OAuth::callback($authorization->response);
+    $exchange = OAuth::exchange($code, $request['verifier'], [], $client);
+
+    expect($client->redirectUri)->toStartWith('http://localhost:')
+        ->and($authorization->response->header('Location'))->toStartWith($client->redirectUri . '?')
+        ->and($authorization->consentPage)->toContain('BookStack Full MCP preregistered test client')
+        ->and($exchange->status)->toBe(200)
+        ->and(Json::get($exchange->json(), 'scope'))->toBe(OAuth::READ);
+});
+
+it('accepts any port on a loopback redirect URI and keeps the rest of the URI exact', function (string $redirectUri, bool $accepted): void {
+    $client = Fixtures::get()->cimdClient()->withRedirectUri($redirectUri);
+    $response = Browser::signedIn('writer')->get(httpAuthorizationRequest(OAuth::READ, $client)['url']);
+
+    if ($accepted) {
+        expect($response->status)->toBe(200)
+            ->and(Html::decisionForm($response->body, 'approve'))->not->toBeNull();
+
+        return;
+    }
+
+    expectErrorPage($response);
+})->with([
+    'another loopback port' => ['http://127.0.0.1:61001/callback', true],
+    'another loopback path' => ['http://127.0.0.1:61001/elsewhere', false],
+    'HTTPS on the loopback address' => ['https://127.0.0.1:61001/callback', false],
+    'the exact HTTPS redirect URI' => ['https://client.example.test/callback', true],
+    'another port on the HTTPS redirect URI' => ['https://client.example.test:8443/callback', false],
+    'an unregistered host' => ['https://attacker.example.test/callback', false],
+]);
+
+it('refuses client metadata that is not served over HTTPS', function (): void {
+    expectErrorPage(httpAuthorizationWith([
+        'client_id' => str_replace('https://', 'http://', Fixtures::get()->cimdClientId()),
+    ]));
+});
+
+it('refuses client metadata whose client_id is not its own URL', function (): void {
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('mismatch.json')]));
+});
+
+it('refuses client metadata that asks for a confidential client', function (): void {
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('confidential.json')]));
+});
+
+/**
+ * The last log line of the HTTPS metadata server of the checks for a document.
+ *
+ * @return array<mixed>
+ */
+function httpLastCimdTransferLine(string $document): array
+{
+    $lines = file(Fixtures::get()->runPath() . '/cimd-transfers.jsonl', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    $found = null;
+
+    foreach ($lines === false ? [] : $lines as $line) {
+        $transfer = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+
+        if (is_array($transfer) && ($transfer['path'] ?? null) === '/' . $document) {
+            $found = $transfer;
+        }
+    }
+
+    expect($found)->not->toBeNull('The metadata server has no transfer of ' . $document);
+    assert(is_array($found));
+
+    return $found;
+}
+
+/**
+ * The last transfer of a document by the HTTPS metadata server of the checks.
+ *
+ * @return array{declared_size: bool, body_bytes_sent: int, complete: bool}
+ */
+function httpLastCimdTransfer(string $document): array
+{
+    $found = httpLastCimdTransferLine($document);
+
+    return [
+        'declared_size' => Json::get($found, 'declared_size') === true,
+        'body_bytes_sent' => Json::int($found, 'body_bytes_sent'),
+        'complete' => Json::get($found, 'complete') === true,
+    ];
+}
+
+/**
+ * The Accept-Encoding of the last request for a document and the content
+ * coding of the response, as the HTTPS metadata server of the checks logs them.
+ *
+ * @return array{accept_encoding: mixed, content_encoding: mixed}
+ */
+function httpLastCimdCodings(string $document): array
+{
+    $found = httpLastCimdTransferLine($document);
+
+    return ['accept_encoding' => $found['accept_encoding'] ?? null, 'content_encoding' => $found['content_encoding'] ?? null];
+}
+
+/**
+ * The log line of the last refusal of a document by the module, with its reason.
+ */
+function httpLastRefusal(string $document): string
+{
+    $clientId = json_encode(Fixtures::get()->cimdClientId($document), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    $lines = file(Fixtures::get()->instancePath() . '/storage/logs/laravel.log', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    $reason = null;
+
+    foreach ($lines === false ? [] : $lines as $line) {
+        if (str_contains($line, 'BookStack Full MCP: client refused') && str_contains($line, '"client_id":' . $clientId)) {
+            $reason = $line;
+        }
+    }
+
+    expect($reason)->not->toBeNull('The module logged no refusal of ' . $document);
+
+    return (string) $reason;
+}
+
+/**
+ * The body bytes that the stream returned to the client of the module for a
+ * refused document. The module counts them and logs them with the reason of
+ * the refusal. Unlike the server counter, this count excludes the bytes that
+ * stay in the network, TLS and PHP stream buffers.
+ */
+function httpClientBytesRead(string $document): int
+{
+    $reason = httpLastRefusal($document);
+
+    if (preg_match('/the client read (\d+) bytes/', $reason, $match) !== 1) {
+        throw new RuntimeException('The refusal gives no count of the bytes read: ' . $reason);
+    }
+
+    return (int) $match[1];
+}
+
+it('reads client metadata of exactly 5120 bytes without a declared size', function (): void {
+    $response = httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('limit.json')]);
+
+    expect($response->status)->toBe(200)
+        ->and(Html::decisionForm($response->body, 'approve'))->not->toBeNull()
+        ->and(httpLastCimdTransfer('limit.json'))->toBe(['declared_size' => false, 'body_bytes_sent' => 5120, 'complete' => true]);
+});
+
+it('refuses client metadata of 5121 bytes without a declared size', function (): void {
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('over-limit.json')]));
+    expect(httpLastCimdTransfer('over-limit.json'))->toBe(['declared_size' => false, 'body_bytes_sent' => 5121, 'complete' => true])
+        ->and(httpClientBytesRead('over-limit.json'))->toBe(5121);
+});
+
+it('stops reading oversized client metadata without a declared size during the transfer', function (): void {
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('oversized.json')]));
+    $transfer = httpLastCimdTransfer('oversized.json');
+
+    // The client of the module read the limit plus one byte, no more.
+    expect(httpClientBytesRead('oversized.json'))->toBe(5121);
+
+    // The server could send more than the limit into the network buffers,
+    // then the client closed the connection before the end of the 32 MiB body.
+    expect($transfer['declared_size'])->toBeFalse()
+        ->and($transfer['body_bytes_sent'])->toBeGreaterThan(5120)
+        ->and($transfer['body_bytes_sent'])->toBeLessThan(32 * 1024 * 1024)
+        ->and($transfer['complete'])->toBeFalse();
+});
+
+it('reads client metadata whose body stops for 1 s, within the response timeout', function (): void {
+    $started = microtime(true);
+    $response = httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('slow-in-budget.json')]);
+
+    expect($response->status)->toBe(200)
+        ->and(Html::decisionForm($response->body, 'approve'))->not->toBeNull()
+        ->and(microtime(true) - $started)->toBeGreaterThan(1.0)
+        ->and(httpLastCimdTransfer('slow-in-budget.json'))->toMatchArray(['declared_size' => false, 'complete' => true]);
+});
+
+it('refuses client metadata whose last read starts before the response timeout and ends after it', function (): void {
+    $started = microtime(true);
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('slow-end.json')]));
+    $elapsed = microtime(true) - $started;
+
+    // The server sends parts of the body at 0 s and 3 s, then the last bytes
+    // and the end of the stream at 7 s. The last read of the client starts
+    // at 3 s and gets only the time left of the 5 s timeout, so the client
+    // stops at 5 s and refuses the document.
+    expect(httpLastRefusal('slow-end.json'))->toContain('the document takes longer than the response timeout')
+        ->and($elapsed)->toBeGreaterThan(4.5)->toBeLessThan(6.5);
+});
+
+it('asks for client metadata without a content coding and reads it from an origin that also offers gzip', function (): void {
+    $response = httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('negotiated.json')]);
+
+    // The server sends gzip to a request that accepts it, and to a request
+    // without Accept-Encoding. It sends the plain JSON only for identity.
+    expect(httpLastCimdCodings('negotiated.json'))->toBe(['accept_encoding' => 'identity', 'content_encoding' => null])
+        ->and($response->status)->toBe(200)
+        ->and(Html::decisionForm($response->body, 'approve'))->not->toBeNull()
+        ->and(httpLastCimdTransfer('negotiated.json'))->toMatchArray(['complete' => true]);
+});
+
+it('refuses client metadata with a content coding and closes the connection before the body', function (string $coding): void {
+    $document = $coding . '.json';
+
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId($document)]));
+
+    // The server waits up to 2 s for the client to close the connection
+    // before it sends the body. The client closed it after the headers.
+    expect(httpLastRefusal($document))->toContain(sprintf('the document has the content coding \\"%s\\", but the client asks for none', $coding))
+        ->and(httpLastCimdCodings($document))->toBe(['accept_encoding' => 'identity', 'content_encoding' => $coding])
+        ->and(httpLastCimdTransfer($document))->toBe(['declared_size' => true, 'body_bytes_sent' => 0, 'complete' => false]);
+})->with(['gzip', 'deflate']);
+
+/**
+ * The number of transfers of a document by the HTTPS metadata server of the checks.
+ */
+function httpCimdTransferCount(string $document): int
+{
+    $log = (string) @file_get_contents(Fixtures::get()->runPath() . '/cimd-transfers.jsonl');
+
+    return substr_count($log, '"path":"/' . $document . '"');
+}
+
+it('does not follow a redirect of the client metadata URL', function (): void {
+    $targets = httpCimdTransferCount('redirect-target.json');
+
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('redirect.json')]));
+    expect(httpCimdTransferCount('redirect.json'))->toBeGreaterThan(0)
+        ->and(httpCimdTransferCount('redirect-target.json'))->toBe($targets);
+});
+
+it('refuses client metadata from an allowed origin whose certificate the instance does not trust', function (): void {
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->untrustedCimdClientId()]));
+
+    // The TLS handshake fails, so the server never receives the request.
+    expect(@file_get_contents(Fixtures::get()->runPath() . '/cimd-untrusted-transfers.jsonl'))->toBeFalse();
+});
+
+it('refuses client metadata from an origin outside the allow list', function (): void {
+    expectErrorPage(httpAuthorizationWith([
+        'client_id' => str_replace('127.0.0.1', 'localhost', Fixtures::get()->cimdClientId()),
+    ]));
+});
+
+it('refuses an unknown client that is neither a metadata URL nor preregistered', function (): void {
+    expectErrorPage(httpAuthorizationWith(['client_id' => 'unknown-client']));
+});
+
+it('refuses an authorization request without PKCE', function (): void {
+    expectRefusedAuthorization(Browser::signedIn('writer')->get(OAuth::authorizationUrl(['code_challenge_method' => null])));
+});
+
+it('refuses the plain PKCE method', function (): void {
+    expectRefusedAuthorization(httpAuthorizationWith([
+        'code_challenge' => OAuth::pkce()['verifier'],
+        'code_challenge_method' => 'plain',
+    ]));
+});
+
+it('refuses an authorization request without a resource or for an unknown resource', function (?string $resource): void {
+    expectRefusedAuthorization(httpAuthorizationWith(['resource' => $resource]));
+})->with([
+    'no resource' => [null],
+    'another resource' => ['https://other.example.test/mcp'],
+]);
+
+it('refuses a scope that the server does not publish', function (): void {
+    expectRefusedAuthorization(httpAuthorizationWith(['scope' => 'mcp:use']), 'invalid_scope');
+});
+
+it('returns access_denied with the state and the issuer when the user denies consent', function (): void {
+    $request = httpAuthorizationRequest();
+    $authorization = OAuth::authorize('writer', $request['url'], 'deny');
+
+    expect($authorization->response->status)->toBe(302);
+    expectRefusedAuthorization($authorization->response, 'access_denied');
+    expect($authorization->response->locationQuery()['state'] ?? null)->toBe($request['state']);
+});
+
+it('keeps the native CSRF protection on the consent form', function (): void {
+    $browser = Browser::signedIn('writer');
+    $page = $browser->get(httpAuthorizationRequest()['url']);
+    $form = Html::decisionForm($page->body, 'approve');
+
+    expect($page->status)->toBe(200)
+        ->and($form)->not->toBeNull();
+
+    if ($form !== null) {
+        expect($browser->submit($form->without('_token'))->status)->toBe(419);
+    }
+});
+
+it('asks an anonymous visitor to sign in to BookStack before consent', function (): void {
+    $response = Browser::anonymous()->get(httpAuthorizationRequest()['url']);
+
+    expect($response->status)->toBe(302)
+        ->and($response->header('Location'))->toBe(Fixtures::get()->baseUrl() . '/login');
+});
+
+/**
+ * The same authorization response with another "iss" value, or without "iss".
+ */
+function httpWithIssuer(HttpResponse $response, ?string $issuer): HttpResponse
+{
+    $query = $response->locationQuery();
+    unset($query['iss']);
+
+    if ($issuer !== null) {
+        $query['iss'] = $issuer;
+    }
+
+    $location = strtok((string) $response->header('Location'), '?') . '?' . http_build_query($query);
+
+    return new HttpResponse($response->status, ['location' => [$location]] + $response->headers, $response->body);
+}
+
+it('makes the test client accept the expected issuer and refuse another issuer at the redirect URI', function (): void {
+    $response = OAuth::authorize('writer', httpAuthorizationRequest()['url'])->response;
+    $code = $response->locationQuery()['code'] ?? '';
+
+    expect($code)->not->toBe('')
+        ->and(OAuth::callback($response))->toBe($code)
+        ->and(fn (): string => OAuth::callback(httpWithIssuer($response, 'http://127.0.0.1:8099')))->toThrow(RuntimeException::class, 'issuer')
+        ->and(fn (): string => OAuth::callback(httpWithIssuer($response, null)))->toThrow(RuntimeException::class, 'issuer');
+});

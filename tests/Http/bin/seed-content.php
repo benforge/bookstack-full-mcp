@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Creates the test roles, accounts and content through the native BookStack
+ * REST API, then writes the fixture file that the HTTP checks read.
+ * Passwords are random test values. Nothing secret is printed.
+ *
+ * Usage: php seed-content.php <base-url> <admin-token-file> <fixtures-file> <cimd-origin> <instance-path> <run-path> <route-cache> <untrusted-cimd-origin>
+ */
+
+[, $baseUrl, $tokenFile, $output, $cimdOrigin, $instancePath, $runPath, $routeCache, $untrustedCimdOrigin] = $argv;
+
+$adminToken = json_decode((string) file_get_contents($tokenFile), true, flags: JSON_THROW_ON_ERROR)['token'];
+
+function api(string $baseUrl, string $token, string $method, string $path, array $body = []): array
+{
+    $curl = curl_init($baseUrl . '/api/' . $path);
+    curl_setopt_array($curl, [
+        CURLOPT_CUSTOMREQUEST => $method,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => ['Authorization: ' . $token, 'Content-Type: application/json', 'Accept: application/json'],
+        CURLOPT_POSTFIELDS => $body === [] ? null : json_encode($body, JSON_THROW_ON_ERROR),
+    ]);
+    $response = (string) curl_exec($curl);
+    $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+
+    if ($status >= 300) {
+        fwrite(STDERR, "$method /api/$path -> $status\n");
+        exit(1);
+    }
+
+    return $status === 204 ? [] : json_decode($response, true, flags: JSON_THROW_ON_ERROR);
+}
+
+$contentPermissions = ['access-api', 'book-view-all', 'chapter-view-all', 'page-view-all', 'page-create-all', 'page-update-all'];
+
+$roles = [];
+foreach (['writer' => 'HTTP Writer', 'second' => 'HTTP Second', 'revocable' => 'HTTP Revocable'] as $key => $name) {
+    $roles[$key] = api($baseUrl, $adminToken, 'POST', 'roles', [
+        'display_name' => $name,
+        'description' => 'Role of the BookStack Full MCP HTTP checks',
+        'permissions' => $contentPermissions,
+    ])['id'];
+}
+
+$users = [];
+foreach ($roles as $key => $roleId) {
+    $password = bin2hex(random_bytes(12));
+    $email = "http-$key@example.test";
+    $user = api($baseUrl, $adminToken, 'POST', 'users', [
+        'name' => 'HTTP ' . ucfirst($key),
+        'email' => $email,
+        'password' => $password,
+        'roles' => [$roleId],
+        'send_invite' => false,
+    ]);
+    $users[$key] = ['id' => $user['id'], 'email' => $email, 'password' => $password];
+}
+
+$book = api($baseUrl, $adminToken, 'POST', 'books', ['name' => 'HTTP Checks Book']);
+$shared = api($baseUrl, $adminToken, 'POST', 'pages', [
+    'book_id' => $book['id'],
+    'name' => 'Shared test page',
+    'html' => '<p>Visible to every test role.</p>',
+]);
+$writerOnly = api($baseUrl, $adminToken, 'POST', 'pages', [
+    'book_id' => $book['id'],
+    'name' => 'Writer only test page',
+    'html' => '<p>Visible to the HTTP Writer role only.</p>',
+]);
+
+$none = ['view' => false, 'create' => false, 'update' => false, 'delete' => false];
+api($baseUrl, $adminToken, 'PUT', 'content-permissions/page/' . $writerOnly['id'], [
+    'fallback_permissions' => ['inheriting' => false] + $none,
+    'role_permissions' => [['role_id' => $roles['writer'], 'view' => true] + $none],
+]);
+
+$fixtures = [
+    'base_url' => $baseUrl,
+    'instance_path' => $instancePath,
+    'run_path' => $runPath,
+    'route_cache' => $routeCache === '1',
+    'php_version' => PHP_VERSION,
+    // The document registers http://127.0.0.1/callback without a port. The
+    // client listens on an ephemeral port, as native clients do.
+    'cimd' => ['origin' => $cimdOrigin, 'redirect_uri' => 'http://127.0.0.1:53682/callback'],
+    // An allowed origin whose certificate the instance does not trust.
+    'untrusted_cimd' => ['origin' => $untrustedCimdOrigin],
+    // The settings register http://localhost/callback for this client.
+    'preregistered' => ['client_id' => 'bsfm-http-preregistered', 'redirect_uri' => 'http://localhost:49152/callback'],
+    'admin_token' => $adminToken,
+    'database' => [
+        'host' => getenv('DB_HOST'),
+        'port' => (int) getenv('DB_PORT'),
+        'name' => getenv('DB_DATABASE'),
+        'user' => getenv('DB_USERNAME'),
+        'prefix' => getenv('DB_TABLE_PREFIX'),
+    ],
+    'content_permissions' => $contentPermissions,
+    'roles' => $roles,
+    'users' => $users,
+    'book_id' => $book['id'],
+    'pages' => ['shared' => $shared['id'], 'writer_only' => $writerOnly['id']],
+];
+
+$umask = umask(0077);
+file_put_contents($output, json_encode($fixtures, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+umask($umask);
+
+echo 'Seeded 3 roles, 3 accounts, 1 book and 2 pages. Fixtures written to a private file.' . PHP_EOL;

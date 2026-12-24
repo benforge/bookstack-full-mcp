@@ -4,7 +4,15 @@
     "type": "library",
     "license": "AGPL-3.0-only",
     "require": {
-        "php": "^8.3"
+        "php": "^8.3",
+        "defuse/php-encryption": "^2.4",
+        "guzzlehttp/guzzle": "^7.4",
+        "guzzlehttp/psr7": "^2.0",
+        "laravel/framework": "^13.35",
+        "laravel/mcp": "1.4.0",
+        "league/oauth2-server": "9.5.0",
+        "psr/http-message": "^2.0",
+        "symfony/http-foundation": "^7.4 || ^8.0"
     },
     "autoload": {
         "psr-4": {
@@ -40,6 +48,7 @@
         "insights": "phpinsights analyse src tests --no-interaction"
     },
     "require-dev": {
+        "ext-pdo": "*",
         "nunomaduro/phpinsights": "^2.15",
         "pestphp/pest": "^5.5",
         "phpstan/phpstan": "^2.4",

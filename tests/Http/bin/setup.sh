@@ -1,0 +1,180 @@
+#!/usr/bin/env bash
+# Builds one disposable BookStack instance for the HTTP checks, installs the
+# module and seeds test accounts, clients and content.
+#
+# Usage: tests/Http/bin/setup.sh [--without-module]
+#
+# The instance, its scripts and Composer use the first "php" of PATH. Put the
+# PHP version to check first in PATH. Pest can run on another PHP version.
+#
+# Environment:
+#   HTTP_TEST_BOOKSTACK     BookStack v26.12.1 with its production dependencies
+#                           (default /tmp/bookstack-full-mcp-http/bookstack-base).
+#   HTTP_TEST_ROOT          Work folder outside the repository (default /tmp/bookstack-full-mcp-http).
+#   HTTP_TEST_PORT          HTTP port of the instance (default 8044).
+#   HTTP_TEST_CIMD_PORT     HTTPS port of the client metadata server (default 8444).
+#   HTTP_TEST_CIMD_UNTRUSTED_PORT
+#                           HTTPS port of a second metadata server, on an allowed
+#                           origin, whose certificate the instance does not trust
+#                           (default 8445).
+#   HTTP_TEST_ROUTE_CACHE   Set to 1 to cache the routes before the server starts.
+#   HTTP_TEST_TABLE_PREFIX  Table prefix of the instance (default bsfm_http_). Only the
+#                           tables with this prefix are dropped, so other tables of the
+#                           schema stay as they are.
+#   DB_HOST, DB_PORT        MySQL server of the test schema (default 127.0.0.1 and 3306).
+#   DB_DATABASE, DB_USERNAME
+#                           Test schema and its account. Required.
+#   DB_PASSWORD             Password of the test schema. Required. It is read from the
+#                           environment only and is never written to a file.
+set -euo pipefail
+
+with_module=1
+case "${1:-}" in
+    '') ;;
+    --without-module) with_module=0 ;;
+    *) echo "Usage: setup.sh [--without-module]" >&2; exit 2 ;;
+esac
+
+repo=$(cd "$(dirname "$0")/../../.." && pwd)
+bin="$repo/tests/Http/bin"
+root=${HTTP_TEST_ROOT:-/tmp/bookstack-full-mcp-http}
+base=${HTTP_TEST_BOOKSTACK:-$root/bookstack-base}
+port=${HTTP_TEST_PORT:-8044}
+cimd_port=${HTTP_TEST_CIMD_PORT:-8444}
+untrusted_port=${HTTP_TEST_CIMD_UNTRUSTED_PORT:-8445}
+prefix=${HTTP_TEST_TABLE_PREFIX:-bsfm_http_}
+instance="$root/instance"
+run="$root/run"
+build="$root/build"
+
+export DB_HOST=${DB_HOST:-127.0.0.1}
+export DB_PORT=${DB_PORT:-3306}
+export DB_TABLE_PREFIX=$prefix
+
+for variable in DB_DATABASE DB_USERNAME DB_PASSWORD; do
+    [ -n "${!variable:-}" ] || { echo "$variable is not set." >&2; exit 2; }
+done
+export DB_DATABASE DB_USERNAME
+[ -f "$base/vendor/autoload.php" ] || { echo "Install BookStack v26.12.1 in $base first." >&2; exit 2; }
+
+stop_pid() {
+    if [ -f "$1" ]; then
+        kill "$(cat "$1")" 2>/dev/null || true
+        rm -f "$1"
+    fi
+}
+
+mkdir -p "$run"
+chmod 700 "$run"
+stop_pid "$run/bookstack.pid"
+stop_pid "$run/cimd.pid"
+stop_pid "$run/cimd-untrusted.pid"
+rm -f "$run/fixtures.json" "$run/install.json" "$run/cimd-transfers.jsonl" "$run/cimd-untrusted-transfers.jsonl"
+
+rm -rf "$instance"
+cp -a "$base" "$instance"
+rm -rf "$instance/.git"
+
+cat > "$instance/.env" <<EOF
+APP_ENV=production
+APP_DEBUG=false
+APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));')
+APP_URL=http://127.0.0.1:$port
+APP_THEME=bsfm-http-tests
+DB_HOST=$DB_HOST
+DB_PORT=$DB_PORT
+DB_DATABASE=$DB_DATABASE
+DB_USERNAME=$DB_USERNAME
+DB_TABLE_PREFIX=$prefix
+MAIL_DRIVER=log
+CACHE_DRIVER=file
+SESSION_DRIVER=file
+EOF
+
+mkdir -p "$instance/themes/bsfm-http-tests"
+
+php "$bin/drop-tables.php" "$prefix"
+
+cd "$instance"
+php artisan migrate --force
+
+if [ "$with_module" = 1 ]; then
+    rm -rf "$build"
+    php "$repo/scripts/build-module.php" "$instance" "$build/bookstack-full-mcp"
+    # Check the module packages against the real platform of the instance.
+    (cd "$build/bookstack-full-mcp" && composer check-platform-reqs --no-dev)
+    zip_file="$run/bookstack-full-mcp.zip"
+    rm -f "$zip_file"
+    php "$bin/zip-folder.php" "$build/bookstack-full-mcp" "$zip_file"
+
+    # The installer asks to confirm the install of a local file.
+    printf 'yes\n' | php artisan bookstack:install-module "$zip_file"
+    tables_before=$(php "$bin/drop-tables.php" "$prefix" --list-module-tables)
+    first_install=$(php artisan bookstack-full-mcp:install)
+    php "$bin/write-settings.php" "$instance" "https://127.0.0.1:$cimd_port" "https://127.0.0.1:$untrusted_port"
+    second_install=$(php artisan bookstack-full-mcp:install)
+
+    php -r '
+        [, $output, $tables, $first, $second, $zip, $lock] = $argv;
+        $data = [
+            "tables_before_install" => json_decode($tables, true, flags: JSON_THROW_ON_ERROR),
+            "first_install" => $first,
+            "second_install" => $second,
+            "module_zip" => $zip,
+            "base_lock_sha256" => hash_file("sha256", $lock),
+        ];
+        file_put_contents($output, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+    ' "$run/install.json" "$tables_before" "$first_install" "$second_install" "$zip_file" "$base/composer.lock"
+
+    printf '%s\n%s\n' "$first_install" "$second_install"
+fi
+
+php artisan bookstack:regenerate-permissions >/dev/null
+
+php "$bin/seed-token.php" "$instance" "$run/admin-token.json"
+
+if [ "${HTTP_TEST_ROUTE_CACHE:-0}" = 1 ]; then
+    php artisan route:cache
+fi
+
+# A self-signed certificate for the client metadata server. Only the PHP
+# server of the instance trusts it, through curl.cainfo.
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=127.0.0.1' \
+    -addext 'subjectAltName=IP:127.0.0.1' \
+    -keyout "$run/cimd-key.pem" -out "$run/cimd-cert.pem" 2>/dev/null
+chmod 600 "$run/cimd-key.pem"
+
+# Another self-signed certificate, valid for the same address. Nothing trusts it.
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=127.0.0.1' \
+    -addext 'subjectAltName=IP:127.0.0.1' \
+    -keyout "$run/cimd-untrusted-key.pem" -out "$run/cimd-untrusted-cert.pem" 2>/dev/null
+chmod 600 "$run/cimd-untrusted-key.pem"
+
+nohup php "$bin/cimd-server.php" "$cimd_port" "$run/cimd-cert.pem" "$run/cimd-key.pem" "$run/cimd-transfers.jsonl" \
+    > "$run/cimd.log" 2>&1 &
+echo $! > "$run/cimd.pid"
+
+nohup php "$bin/cimd-server.php" "$untrusted_port" "$run/cimd-untrusted-cert.pem" "$run/cimd-untrusted-key.pem" \
+    "$run/cimd-untrusted-transfers.jsonl" > "$run/cimd-untrusted.log" 2>&1 &
+echo $! > "$run/cimd-untrusted.pid"
+
+(cd "$instance/public" && PHP_CLI_SERVER_WORKERS=4 exec nohup php \
+    -d "curl.cainfo=$run/cimd-cert.pem" -d "openssl.cafile=$run/cimd-cert.pem" \
+    -S "127.0.0.1:$port" "$instance/vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php" \
+    > "$run/bookstack.log" 2>&1) &
+echo $! > "$run/bookstack.pid"
+
+for _ in $(seq 1 50); do
+    if curl -fs -o /dev/null "http://127.0.0.1:$port/status"; then
+        break
+    fi
+    sleep 0.2
+done
+
+curl -sS -o /dev/null -w "GET /status -> %{http_code}\n" "http://127.0.0.1:$port/status"
+php -r 'echo "Instance PHP: ", PHP_VERSION, " (", PHP_OS_FAMILY, ")\n";'
+
+php "$bin/seed-content.php" "http://127.0.0.1:$port" "$run/admin-token.json" "$run/fixtures.json" \
+    "https://127.0.0.1:$cimd_port" "$instance" "$run" "${HTTP_TEST_ROUTE_CACHE:-0}" "https://127.0.0.1:$untrusted_port"
+
+echo "Instance ready: module=$with_module route_cache=${HTTP_TEST_ROUTE_CACHE:-0} url=http://127.0.0.1:$port"
