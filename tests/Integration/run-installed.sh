@@ -223,8 +223,22 @@ stop_in_checks() {
     echo "Stopped run cleaned up: $running processes stopped, exit code $status."
 }
 
+# A module ZIP that does not have the expected SHA-256 is not installed.
+wrong_module_zip() {
+    local log="$parent/wrong-zip.log" status=0
+    echo 'Not the release ZIP.' > "$parent/module.zip"
+    HTTP_TEST_MODULE_ZIP="$parent/module.zip" HTTP_TEST_MODULE_ZIP_SHA256=$(printf '0%.0s' $(seq 1 64)) \
+        "$runner" 0 -- true > "$log" 2>&1 || status=$?
+    tail -n 3 "$log"
+    [ "$status" != 0 ] || { echo 'The run used a module ZIP with another SHA-256.' >&2; exit 1; }
+    grep -F 'does not have the expected SHA-256' "$log"
+    ! grep -F 'successfully installed' "$log" || { echo 'The run installed the module ZIP.' >&2; exit 1; }
+    check_cleanup "$(work_folder "$log")"
+    echo "Module ZIP with another SHA-256 refused: exit code $status."
+}
+
 failed=0
-for scenario in unknown_mode failure_without_module custom_command stop_in_setup observer_stays stop_in_checks; do
+for scenario in unknown_mode failure_without_module custom_command wrong_module_zip stop_in_setup observer_stays stop_in_checks; do
     echo "== $scenario"
     # A subshell in the background keeps "set -e" for the scenario.
     ( "$scenario" ) &
