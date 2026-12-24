@@ -13,7 +13,13 @@ php scripts/build-release.php <bookstack-folder> <output-folder>
 ```
 
 The script refuses a Git working tree with changes.
-It checks the ZIP with `scripts/check-module-zip.php`:
+It extracts the tracked files of the commit with `git archive` and builds the ZIP from this copy only.
+Ignored and untracked files of the working tree never go into the ZIP.
+The build scripts and `composer.json` also come from the commit.
+`tests/Integration/release-provenance.py` checks this in a clone and in a detached worktree.
+It compares the files of `src/`, `module/` and `LICENSE` in the ZIP with the files of the commit.
+
+The script checks the ZIP with `scripts/check-module-zip.php`:
 
 - The uncompressed size is the sum of the sizes of all entries, as the BookStack installer measures it.
   The script refuses more than 52,428,800 bytes (50 × 1024²), the limit of `php artisan bookstack:install-module`.

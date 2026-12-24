@@ -7,12 +7,16 @@ declare(strict_types=1);
  * evidence.
  *
  * 1. Refuses a Git working tree with changes, so the ZIP comes from one commit.
- * 2. Builds the module folder with build-module.php and packs it with
+ * 2. Extracts the tracked files of this commit with "git archive". The next
+ *    steps use only this copy, so ignored and untracked files of the working
+ *    tree never go into the ZIP. The scripts of these steps and composer.json
+ *    also come from the commit.
+ * 3. Builds the module folder with build-module.php and packs it with
  *    zip-folder.php.
- * 3. Checks the ZIP with check-module-zip.php: the size limit of the BookStack
+ * 4. Checks the ZIP with check-module-zip.php: the size limit of the BookStack
  *    installer, the module metadata, and no path of the build (repository,
  *    host and output folders).
- * 4. Writes these files to the output folder, and release.json to the
+ * 5. Writes these files to the output folder, and release.json to the
  *    standard output:
  *    - bookstack-full-mcp-<version>-<Git SHA>.zip, the release ZIP;
  *    - SHA256SUMS, for "sha256sum -c SHA256SUMS";
@@ -75,23 +79,30 @@ if (trim(run(['git', '-C', $repository, 'status', '--porcelain'])) !== '') {
 }
 
 $sha = trim(run(['git', '-C', $repository, 'rev-parse', 'HEAD']));
-$module = json_decode((string) file_get_contents($repository . '/module/bookstack-module.json'), true, flags: JSON_THROW_ON_ERROR);
-$version = is_array($module) && is_string($module['version'] ?? null) ? $module['version'] : fail('The module has no version.');
 
 mkdir($output, 0755, true);
 $output = (string) realpath($output);
+$source = $output . '/source';
 $build = $output . '/build/bookstack-full-mcp';
+
+mkdir($source);
+run(['git', '-C', $repository, 'archive', '--format=tar', '--output=' . $output . '/source.tar', $sha]);
+run(['tar', '-xf', $output . '/source.tar', '-C', $source]);
+
+$module = json_decode((string) file_get_contents($source . '/module/bookstack-module.json'), true, flags: JSON_THROW_ON_ERROR);
+$version = is_array($module) && is_string($module['version'] ?? null) ? $module['version'] : fail('The module has no version.');
 $zipName = sprintf('bookstack-full-mcp-%s-%s.zip', $version, $sha);
 $zipFile = $output . '/' . $zipName;
 
-run([PHP_BINARY, $repository . '/scripts/build-module.php', $host, $build]);
-run([PHP_BINARY, $repository . '/scripts/zip-folder.php', $build, $zipFile]);
-run(['rm', '-rf', '--', $output . '/build']);
+run([PHP_BINARY, $source . '/scripts/build-module.php', $host, $build]);
+run([PHP_BINARY, $source . '/scripts/zip-folder.php', $build, $zipFile]);
 
 $measure = json_decode(run([
-    PHP_BINARY, $repository . '/scripts/check-module-zip.php', $zipFile,
+    PHP_BINARY, $source . '/scripts/check-module-zip.php', $zipFile,
     '--forbid', $repository, '--forbid', $host, '--forbid', $output,
 ]), true, flags: JSON_THROW_ON_ERROR);
+
+run(['rm', '-rf', '--', $output . '/build', $source, $output . '/source.tar']);
 
 if (!is_array($measure) || ($measure['version'] ?? null) !== $version) {
     fail('The check of the ZIP gave another module version.');
