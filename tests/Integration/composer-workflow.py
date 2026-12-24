@@ -1,9 +1,14 @@
+import json
+import os
 from pathlib import Path
+import subprocess
+import tempfile
 
 import yaml
 
 
-workflow_path = Path(__file__).resolve().parents[2] / ".github/workflows/composer.yml"
+root = Path(__file__).resolve().parents[2]
+workflow_path = root / ".github/workflows/composer.yml"
 if not workflow_path.is_file():
     raise SystemExit("Missing Composer workflow. Expected pull_request and push to main.")
 
@@ -25,7 +30,36 @@ if "git archive HEAD" not in commands or "composer check" not in commands:
 if not any(step.get("env", {}).get("COMPOSER_RESOLUTION") == "${{ matrix.resolution }}" for step in steps):
     raise SystemExit("Expected each job to use its own resolution.")
 
+if "continue-on-error" in job or any("continue-on-error" in step for step in steps):
+    raise SystemExit("Expected a dependency or harness failure to fail the job.")
+
 if workflow["permissions"] != {"contents": "read"}:
     raise SystemExit("Expected read-only access to repository contents.")
 
-print("Composer workflow triggers and permissions passed.")
+with tempfile.TemporaryDirectory() as work:
+    fixture = Path(work)
+    (fixture / "composer.json").write_text(json.dumps({
+        "name": "fixture/incompatible-harness",
+        "require": {"php": ">=99"},
+        "repositories": [{"packagist.org": False}],
+    }), encoding="utf-8")
+    env = dict(os.environ, COMPOSER_RESOLUTION="lowest", COMPOSER_HOME=str(fixture / "composer-home"))
+    result = subprocess.run(
+        [root / "scripts/ci-composer.sh", "harness"],
+        cwd=fixture, env=env, capture_output=True, text=True, check=False,
+    )
+    if result.returncode != 2 or "requires php >=99" not in result.stderr or (fixture / "composer.lock").exists():
+        raise SystemExit(f"Expected Composer to reject the fixture and leave it without a lock:\n{result.stderr}")
+    print("Incompatible fixture: Composer rejected PHP >=99 with exit code 2 and no lock file.")
+
+manifest = json.loads((root / "composer.json").read_text(encoding="utf-8"))
+minimum_tools = {"phpstan/phpstan": "^2.4.1", "rector/rector": "^2.9.7"}
+wrong_tools = [
+    f"{tool}: expected {expected}, found {manifest['require-dev'].get(tool)}"
+    for tool, expected in minimum_tools.items()
+    if manifest["require-dev"].get(tool) != expected
+]
+if wrong_tools:
+    raise SystemExit("Expected tool constraints for the lowest harness job:\n" + "\n".join(wrong_tools))
+
+print("Composer workflow triggers, tool constraints, permissions and resolution verdict passed.")

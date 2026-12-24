@@ -30,8 +30,8 @@ strategy = job["strategy"]
 if strategy["matrix"]["php"] != ["8.3", "8.4", "8.5"] or strategy["fail-fast"] != "false":
     raise SystemExit("Expected an independent verdict for each supported PHP version.")
 
-if strategy["matrix"]["resolution"] != ["locked", "lowest", "latest"]:
-    raise SystemExit("Expected each host PHP version to have three resolution jobs.")
+if strategy["matrix"]["resolution"] != ["locked", "latest"]:
+    raise SystemExit("Expected locked and latest jobs for each host PHP version.")
 
 if not job["services"].get("mysql") or job["runs-on"] != "ubuntu-24.04":
     raise SystemExit("Expected a fresh MySQL service on a GitHub-hosted runner.")
@@ -70,6 +70,8 @@ steps = job["steps"]
 host_resolutions = [step for step in steps if "scripts/ci-composer.sh host" in step.get("run", "")]
 if len(host_resolutions) != 1 or host_resolutions[0]["env"]["COMPOSER_RESOLUTION"] != "${{ matrix.resolution }}":
     raise SystemExit("Expected the host resolver to use the matrix mode.")
+if 'cmp composer.lock ../bookstack-source/composer.lock' not in host_resolutions[0]["run"]:
+    raise SystemExit("Expected the locked job to check the upstream lock after installation.")
 
 checkout = steps[0]
 if not checkout.get("uses", "").startswith("actions/checkout@") or checkout["with"].get("persist-credentials") != "false":
@@ -203,7 +205,7 @@ def run_build(step: dict, tamper: bool) -> tuple[subprocess.CompletedProcess, st
         script.write_text(step["run"], encoding="utf-8")
         env = {
             "PATH": os.environ["PATH"],
-            "COMPOSER_RESOLUTION": "lowest",
+            "COMPOSER_RESOLUTION": "latest",
             "RELEASE_HOST": str(Path(work, "bookstack")),
             "RELEASE_OUTPUT": str(Path(work, "release")),
             "GITHUB_OUTPUT": str(Path(work, "output")),
