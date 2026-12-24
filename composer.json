@@ -49,6 +49,7 @@
     },
     "require-dev": {
         "ext-pdo": "*",
+        "ext-zip": "*",
         "nunomaduro/phpinsights": "^2.15",
         "pestphp/pest": "^5.5",
         "phpstan/phpstan": "^2.4",
