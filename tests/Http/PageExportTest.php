@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\Http\Support\Browser;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
@@ -9,14 +10,19 @@ use BookStackFullMcp\Tests\Http\Support\OAuth;
 use BookStackFullMcp\Tests\Http\Support\Script;
 
 dataset('page export formats', [
-    'html' => ['html', null],
-    'plaintext' => ['plaintext', null],
-    'markdown' => ['markdown', null],
-    'pdf' => ['pdf', 'application/pdf'],
-    'zip' => ['zip', 'application/zip'],
+    'html' => ['html'],
+    'plaintext' => ['plaintext'],
+    'markdown' => ['markdown'],
+    'pdf' => ['pdf'],
+    'zip' => ['zip'],
 ]);
 
-it('returns the native page export in a private tool result', function (string $format, ?string $mime): void {
+dataset('page file export formats', [
+    'pdf' => ['pdf'],
+    'zip' => ['zip'],
+]);
+
+it('returns the native text export in a private tool result', function (string $format): void {
     $fixtures = Fixtures::get();
     $page = $fixtures->pageId('writer_only');
     $native = $fixtures->nativeReadAs('writer', "pages/$page/export/$format");
@@ -31,32 +37,77 @@ it('returns the native page export in a private tool result', function (string $
         ->and(Json::get($result, 'result.isError'))->toBeFalse()
         ->and($mcp->header('Cache-Control'))->toContain('private', 'no-store');
 
-    if ($mime === null) {
-        $actual = Json::string($result, 'result.content.0.text');
-        // BookStack assigns a fresh CSP nonce to each HTML response.
-        $normalize = static fn (string $body): ?string => preg_replace('/(?<=&#039;nonce-)[A-Za-z0-9]+(?=&#039;)/', 'test', $body);
+    $actual = Json::string($result, 'result.content.0.text');
+    // BookStack assigns a fresh CSP nonce to each HTML response.
+    $normalize = static fn (string $body): ?string => preg_replace('/(?<=&#039;nonce-)[A-Za-z0-9]+(?=&#039;)/', 'test', $body);
 
-        expect($format === 'html' ? $normalize($actual) : $actual)
-            ->toBe($format === 'html' ? $normalize($native->body) : $native->body);
+    expect($format === 'html' ? $normalize($actual) : $actual)
+        ->toBe($format === 'html' ? $normalize($native->body) : $native->body);
+})->with(['html', 'plaintext', 'markdown']);
 
-        return;
-    }
+/**
+ * The absolute URL of the native web export of a page, built from its slugs.
+ */
+function exportPageUrl(int $page, string $format): string
+{
+    $fixtures = Fixtures::get();
+    $read = $fixtures->nativeReadAs('writer', "pages/$page");
+    $book = $fixtures->nativeReadAs('writer', 'books/' . Json::int($read->json(), 'book_id'));
 
-    $data = Json::array($result, 'result.structuredContent');
-    $bytes = base64_decode(Json::string($data, 'base64'), true);
-    expect($bytes)->toBeString()
-        ->and($data['mimeType'] ?? null)->toBe($mime)
-        ->and($data['size'] ?? null)->toBe(strlen((string) $bytes))
-        ->and($data['sha256'] ?? null)->toBe(hash('sha256', (string) $bytes));
+    return sprintf(
+        '%s/books/%s/page/%s/export/%s',
+        $fixtures->baseUrl(),
+        Json::string($book->json(), 'slug'),
+        Json::string($read->json(), 'slug'),
+        $format,
+    );
+}
+
+it('returns a link to the native export of a PDF or ZIP file, in text only', function (string $format): void {
+    $fixtures = Fixtures::get();
+    $page = $fixtures->pageId('writer_only');
+    $token = OAuth::token('writer', OAuth::READ)->accessToken;
+    $mcp = Mcp::callTool($token, 'bookstack_pages_export_' . $format, ['id' => $page], Mcp::CODEX);
+    $result = $mcp->json();
+    $url = exportPageUrl($page, $format);
+
+    expect($mcp->status)->toBe(200)
+        ->and($mcp->header('Cache-Control'))->toContain('private', 'no-store')
+        ->and(Json::get($result, 'result.isError'))->toBeFalse()
+        ->and(Json::get($result, 'result.structuredContent'))->toBeNull()
+        ->and(Json::array($result, 'result.content'))->toHaveCount(1)
+        ->and(Json::get($result, 'result.content.0.type'))->toBe('text')
+        ->and(Json::string($result, 'result.content.0.text'))->toContain($url)
+        ->and(parse_url($url, PHP_URL_QUERY))->toBeNull()
+        ->and($mcp->body)->not->toContain($token, 'base64');
+
+    // The signed-in browser of an account that can export gets the file.
+    $download = Browser::signedIn('writer')->get($url);
+    $native = $fixtures->nativeReadAs('writer', "pages/$page/export/$format");
+    $slug = Json::string($fixtures->nativeReadAs('writer', "pages/$page")->json(), 'slug');
+
+    expect($download->status)->toBe(200)
+        ->and($download->header('Content-Type'))->toBe('application/octet-stream')
+        ->and($download->header('Content-Disposition'))->toBe("attachment; filename*=UTF-8''$slug.$format");
 
     if ($format === 'zip') {
-        expect(exportZipEntries((string) $bytes, $fixtures->runPath()))
+        expect($download->body)->toStartWith("PK\x03\x04")
+            ->and(exportZipEntries($download->body, $fixtures->runPath()))
             ->toBe(exportZipEntries($native->body, $fixtures->runPath()));
     } else {
-        expect((string) $bytes)->toStartWith('%PDF-')->toContain('startxref', '%%EOF');
-        expect($native->body)->toStartWith('%PDF-')->toContain('startxref', '%%EOF');
+        expect($download->body)->toStartWith('%PDF-')->toContain('startxref', '%%EOF')
+            ->and(strlen($download->body))->toBe(strlen($native->body));
     }
-})->with('page export formats');
+
+    // Without a session, or for an account that cannot see the page, BookStack gives no file.
+    foreach (['anonymous' => Browser::anonymous(), 'reader' => Browser::signedIn('reader')] as $account => $browser) {
+        $refused = $browser->get($url);
+
+        expect($refused->status)->not->toBe(200, $account)
+            ->and($refused->body)->not->toStartWith('%PDF-')
+            ->and($refused->body)->not->toStartWith("PK\x03\x04");
+    }
+})->with('page file export formats');
 
 /** @return array<array-key, mixed> */
 function exportZipEntries(string $bytes, string $folder): array
@@ -94,7 +145,7 @@ it('keeps the native refusal for a page hidden from an account that can export',
         ->and(Json::get($result, 'result.structuredContent'))->toBeNull()
         ->and(Json::array($result, 'result.content'))->toHaveCount(1)
         ->and(Json::string($result, 'result.content.0.text'))->toContain(Json::string($native->json(), 'error.message'))
-        ->and($mcp->body)->not->toContain('Writer only test page', 'Visible to the HTTP Writer role only.');
+        ->and($mcp->body)->not->toContain('Writer only test page', 'Visible to the HTTP Writer role only.', '/export/');
 })->with('page export formats');
 
 it('refuses an export when the account can see the page but has no export permission', function (): void {
@@ -108,7 +159,8 @@ it('refuses an export when the account can see the page but has no export permis
     expect($native->status)->toBe(403)
         ->and(Json::get($result, 'result.isError'))->toBeTrue()
         ->and(Json::get($result, 'result.structuredContent'))->toBeNull()
-        ->and(Json::string($result, 'result.content.0.text'))->toContain('BookStack returned HTTP 403');
+        ->and(Json::string($result, 'result.content.0.text'))->toContain('BookStack returned HTTP 403')
+        ->and($mcp->body)->not->toContain('/export/');
 });
 
 it('enforces the export byte limit', function (string $format, int $extraBytes, bool $allowed): void {
