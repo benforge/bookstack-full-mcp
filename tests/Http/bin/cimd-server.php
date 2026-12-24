@@ -13,6 +13,10 @@ declare(strict_types=1);
  * /oversized.json       A body of 32 MiB, without a declared size.
  * /redirect.json        A redirect to /redirect-target.json.
  * /redirect-target.json A valid public client whose client_id is /redirect.json.
+ * /slow-in-budget.json  A valid public client whose body stops for 1 s, without a declared size.
+ * /slow-end.json        A valid public client whose body stops for 3 s, then 4 s before
+ *                       its last bytes, without a declared size. The last read of the
+ *                       client starts before the 5 s timeout and ends after it.
  *
  * The server answers one connection at a time, which is enough for the checks.
  * For each request, it adds one JSON line to the transfer log: the path, the
@@ -51,6 +55,29 @@ function padded(array $document, int $bytes): string
 }
 
 /**
+ * A valid document of the given URL, sent in parts with a pause in seconds
+ * after each part but the last one.
+ *
+ * @param array<string, mixed> $document
+ * @param list<int>            $pauses
+ *
+ * @return iterable<string>
+ */
+function slow(array $document, array $pauses): iterable
+{
+    $json = json_encode($document, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    $parts = str_split($json, (int) ceil(strlen($json) / (count($pauses) + 1)));
+
+    foreach ($parts as $index => $part) {
+        yield $part;
+
+        if (isset($pauses[$index])) {
+            sleep($pauses[$index]);
+        }
+    }
+}
+
+/**
  * Each body is a list of chunks, so that a large body is never in memory at once.
  *
  * @return iterable<string>
@@ -82,6 +109,8 @@ $documents = [
     '/over-limit.json' => ['body' => static fn (): array => [padded(['client_id' => $origin . '/over-limit.json'] + $valid, LIMIT + 1)], 'declared' => false],
     '/oversized.json' => ['body' => oversized(...), 'declared' => false],
     '/redirect-target.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/redirect.json'] + $valid)], 'declared' => true],
+    '/slow-in-budget.json' => ['body' => static fn (): iterable => slow(['client_id' => $origin . '/slow-in-budget.json'] + $valid, [1]), 'declared' => false],
+    '/slow-end.json' => ['body' => static fn (): iterable => slow(['client_id' => $origin . '/slow-end.json'] + $valid, [3, 4]), 'declared' => false],
 ];
 
 $context = stream_context_create(['ssl' => ['local_cert' => $certificate, 'local_pk' => $key]]);
@@ -153,10 +182,13 @@ while (true) {
         continue;
     }
 
-    $chunks = [...$document['body']()];
+    // Only a body with a declared size is in memory at once. The others are
+    // sent while they are made, with their pauses.
+    $chunks = $document['body']();
     $headers = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n";
 
     if ($document['declared']) {
+        $chunks = [...$chunks];
         $headers .= 'Content-Length: ' . array_sum(array_map(strlen(...), $chunks)) . "\r\n";
     }
 

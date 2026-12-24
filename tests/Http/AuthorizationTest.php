@@ -161,12 +161,9 @@ function httpLastCimdTransfer(string $document): array
 }
 
 /**
- * The body bytes that the stream returned to the client of the module for a
- * refused document. The module counts them and logs them with the reason of
- * the refusal. Unlike the server counter, this count excludes the bytes that
- * stay in the network, TLS and PHP stream buffers.
+ * The log line of the last refusal of a document by the module, with its reason.
  */
-function httpClientBytesRead(string $document): int
+function httpLastRefusal(string $document): string
 {
     $clientId = json_encode(Fixtures::get()->cimdClientId($document), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     $lines = file(Fixtures::get()->instancePath() . '/storage/logs/laravel.log', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
@@ -179,7 +176,21 @@ function httpClientBytesRead(string $document): int
     }
 
     expect($reason)->not->toBeNull('The module logged no refusal of ' . $document);
-    if (preg_match('/the client read (\d+) bytes/', (string) $reason, $match) !== 1) {
+
+    return (string) $reason;
+}
+
+/**
+ * The body bytes that the stream returned to the client of the module for a
+ * refused document. The module counts them and logs them with the reason of
+ * the refusal. Unlike the server counter, this count excludes the bytes that
+ * stay in the network, TLS and PHP stream buffers.
+ */
+function httpClientBytesRead(string $document): int
+{
+    $reason = httpLastRefusal($document);
+
+    if (preg_match('/the client read (\d+) bytes/', $reason, $match) !== 1) {
         throw new RuntimeException('The refusal gives no count of the bytes read: ' . $reason);
     }
 
@@ -213,6 +224,29 @@ it('stops reading oversized client metadata without a declared size during the t
         ->and($transfer['body_bytes_sent'])->toBeGreaterThan(5120)
         ->and($transfer['body_bytes_sent'])->toBeLessThan(32 * 1024 * 1024)
         ->and($transfer['complete'])->toBeFalse();
+});
+
+it('reads client metadata whose body stops for 1 s, within the response timeout', function (): void {
+    $started = microtime(true);
+    $response = httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('slow-in-budget.json')]);
+
+    expect($response->status)->toBe(200)
+        ->and(Html::decisionForm($response->body, 'approve'))->not->toBeNull()
+        ->and(microtime(true) - $started)->toBeGreaterThan(1.0)
+        ->and(httpLastCimdTransfer('slow-in-budget.json'))->toMatchArray(['declared_size' => false, 'complete' => true]);
+});
+
+it('refuses client metadata whose last read starts before the response timeout and ends after it', function (): void {
+    $started = microtime(true);
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('slow-end.json')]));
+    $elapsed = microtime(true) - $started;
+
+    // The server sends parts of the body at 0 s and 3 s, then the last bytes
+    // and the end of the stream at 7 s. The last read of the client starts
+    // at 3 s and gets only the time left of the 5 s timeout, so the client
+    // stops at 5 s and refuses the document.
+    expect(httpLastRefusal('slow-end.json'))->toContain('the document takes longer than the response timeout')
+        ->and($elapsed)->toBeGreaterThan(4.5)->toBeLessThan(6.5);
 });
 
 /**
