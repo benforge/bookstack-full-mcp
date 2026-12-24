@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BookStackFullMcp\OAuth;
 
 use Psr\Http\Message\StreamInterface;
+use RuntimeException;
 
 /**
  * Reads the body of a Client ID Metadata Document from the response stream.
@@ -27,6 +28,7 @@ final class MetadataBody
      *
      * @throws InvalidClientMetadata when the body is larger than the limit, the deadline has passed
      *                               or the read time cannot be limited
+     * @throws RuntimeException      when a read fails before the deadline
      */
     public static function read(StreamInterface $stream, int $limit, float $deadline, callable $setReadTimeout): string
     {
@@ -43,7 +45,12 @@ final class MetadataBody
                 throw InvalidClientMetadata::because('the client cannot limit the read time of the document');
             }
 
-            $body .= $stream->read($limit + 1 - strlen($body));
+            try {
+                $body .= $stream->read($limit + 1 - strlen($body));
+            } catch (RuntimeException $exception) {
+                // With PHP 8.3, a read of a TLS stream fails when its timeout expires.
+                throw microtime(true) > $deadline ? self::tooLong() : $exception;
+            }
 
             if (strlen($body) > $limit) {
                 throw InvalidClientMetadata::because(sprintf('the document is larger than %d bytes (the client read %d bytes)', $limit, strlen($body)));
