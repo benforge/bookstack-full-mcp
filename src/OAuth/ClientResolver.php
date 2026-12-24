@@ -61,7 +61,10 @@ final class ClientResolver
                 RequestOptions::HTTP_ERRORS => false,
                 RequestOptions::VERIFY => true,
                 // With the stream handler, this timeout applies to the
-                // connection and to each read of the response.
+                // connection and to each read of the response. The reads of
+                // the headers have no total limit, so a slow server of an
+                // allowed origin can make them take longer. The reads of the
+                // body stop at $deadline.
                 RequestOptions::TIMEOUT => self::TIMEOUT_SECONDS,
                 RequestOptions::READ_TIMEOUT => self::TIMEOUT_SECONDS,
                 RequestOptions::HEADERS => ['Accept' => 'application/json'],
