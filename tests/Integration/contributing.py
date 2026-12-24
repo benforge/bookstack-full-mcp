@@ -52,7 +52,8 @@ class ContributionGuide(TestCase):
 
     def test_asks_for_the_four_versions_and_the_private_channel(self):
         bug = self.sections["Report a bug"]
-        self.assertIn("](.github/ISSUE_TEMPLATE/bug_report.yml)", bug)
+        self.assertIn(f"]({REPOSITORY}/issues/new?template={BUG_FORM.name})", bug)
+        self.assertTrue(BUG_FORM.is_file(), "Missing .github/ISSUE_TEMPLATE/bug_report.yml")
         for name in REPORT_VERSIONS.values():
             with self.subTest(version=name):
                 self.assertIn(f"{name} version", bug)

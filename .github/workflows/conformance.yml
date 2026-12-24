@@ -122,7 +122,8 @@ jobs:
         if: env.SUITE_TRACK == 'latest'
         env:
           SUITE_VERSION: ${{ needs.latest.outputs.version }}
-        run: |
+        # This job tests the latest release on purpose, so no lock file applies.
+        run: | # zizmor: ignore[adhoc-packages]
           test -n "$SUITE_VERSION" || { echo "The suite release selection failed." >&2; exit 1; }
           folder=$(mktemp -d "$RUNNER_TEMP/conformance-suite.XXXXXX")
           npm install --prefix "$folder" --ignore-scripts --no-audit --no-fund --save-exact \

@@ -1,0 +1,57 @@
+name: Bug report
+description: Report a problem with the module.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report a vulnerability here. Follow the [security policy](https://github.com/benforge/bookstack-full-mcp/blob/main/SECURITY.md) to report it privately.
+        To change the code, see the [contribution guide](https://github.com/benforge/bookstack-full-mcp/blob/main/CONTRIBUTING.md).
+        Use sample data. Remove passwords, tokens, and private content.
+  - type: input
+    id: bookstack-version
+    attributes:
+      label: BookStack version
+    validations:
+      required: true
+  - type: input
+    id: php-version
+    attributes:
+      label: PHP version
+      description: The PHP version of the BookStack server.
+    validations:
+      required: true
+  - type: input
+    id: module-version
+    attributes:
+      label: BookStack Full MCP module version
+      description: The release version, or the full commit SHA.
+    validations:
+      required: true
+  - type: input
+    id: mcp-client
+    attributes:
+      label: MCP client and its version
+      description: The name and the version of the client that calls the module.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Give each step, with the tool call or the request that the client sent.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Give the error message and the related log lines.
+    validations:
+      required: true
