@@ -120,6 +120,12 @@ final class CatalogTool extends Tool
         $format = $this->entry->operation->exportFormat;
 
         if ($format?->isFile() === true) {
+            // Only a complete export gives a link: HTTP 200 with the body that
+            // ExportTransfer read and checked.
+            if ($result->status !== 200 || !is_string($result->data)) {
+                return Response::error('The BookStack export did not complete.');
+            }
+
             // The export above succeeded with the rights of the account and
             // within the byte limit. The client gets a link to the native web
             // export, not the bytes. BookStack checks the browser session again.
