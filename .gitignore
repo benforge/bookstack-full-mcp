@@ -3,3 +3,8 @@
 /.phpstan.cache/
 /.rector.cache/
 /tests/Conformance/node_modules/
+/site/node_modules/
+/site/.vitepress/cache/
+/site/.vitepress/dist/
+/site/test-results/
+/site/captures/
