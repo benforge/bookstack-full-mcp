@@ -151,11 +151,12 @@ function httpLastCimdTransfer(string $document): array
     }
 
     expect($found)->not->toBeNull('The metadata server has no transfer of ' . $document);
+    assert(is_array($found));
 
     return [
-        'declared_size' => Json::get($found ?? [], 'declared_size') === true,
-        'body_bytes_sent' => Json::int($found ?? [], 'body_bytes_sent'),
-        'complete' => Json::get($found ?? [], 'complete') === true,
+        'declared_size' => Json::get($found, 'declared_size') === true,
+        'body_bytes_sent' => Json::int($found, 'body_bytes_sent'),
+        'complete' => Json::get($found, 'complete') === true,
     ];
 }
 
@@ -182,6 +183,24 @@ it('stops reading oversized client metadata without a declared size during the t
         ->and($transfer['body_bytes_sent'])->toBeGreaterThan(5120)
         ->and($transfer['body_bytes_sent'])->toBeLessThan(32 * 1024 * 1024)
         ->and($transfer['complete'])->toBeFalse();
+});
+
+/**
+ * The number of transfers of a document by the HTTPS metadata server of the checks.
+ */
+function httpCimdTransferCount(string $document): int
+{
+    $log = (string) @file_get_contents(Fixtures::get()->runPath() . '/cimd-transfers.jsonl');
+
+    return substr_count($log, '"path":"/' . $document . '"');
+}
+
+it('does not follow a redirect of the client metadata URL', function (): void {
+    $targets = httpCimdTransferCount('redirect-target.json');
+
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('redirect.json')]));
+    expect(httpCimdTransferCount('redirect.json'))->toBeGreaterThan(0)
+        ->and(httpCimdTransferCount('redirect-target.json'))->toBe($targets);
 });
 
 it('refuses client metadata from an origin outside the allow list', function (): void {

@@ -11,6 +11,8 @@ declare(strict_types=1);
  * /limit.json           A valid public client of exactly 5120 bytes, without a declared size.
  * /over-limit.json      The same document with one more byte, without a declared size.
  * /oversized.json       A body of 32 MiB, without a declared size.
+ * /redirect.json        A redirect to /redirect-target.json.
+ * /redirect-target.json A valid public client whose client_id is /redirect.json.
  *
  * The server answers one connection at a time, which is enough for the checks.
  * For each request, it adds one JSON line to the transfer log: the path, the
@@ -79,6 +81,7 @@ $documents = [
     '/limit.json' => ['body' => static fn (): array => [padded(['client_id' => $origin . '/limit.json'] + $valid, LIMIT)], 'declared' => false],
     '/over-limit.json' => ['body' => static fn (): array => [padded(['client_id' => $origin . '/over-limit.json'] + $valid, LIMIT + 1)], 'declared' => false],
     '/oversized.json' => ['body' => oversized(...), 'declared' => false],
+    '/redirect-target.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/redirect.json'] + $valid)], 'declared' => true],
 ];
 
 $context = stream_context_create(['ssl' => ['local_cert' => $certificate, 'local_pk' => $key]]);
@@ -127,6 +130,20 @@ while (true) {
 
     $path = parse_url(explode(' ', $requestLine)[1] ?? '/', PHP_URL_PATH);
     $document = is_string($path) ? ($documents[$path] ?? null) : null;
+
+    if ($path === '/redirect.json') {
+        send($connection, "HTTP/1.1 302 Found\r\nLocation: $origin/redirect-target.json\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        fclose($connection);
+        file_put_contents($transferLog, json_encode([
+            'path' => $path,
+            'declared_size' => true,
+            'body_bytes_sent' => 0,
+            'complete' => true,
+        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n", FILE_APPEND | LOCK_EX);
+        fwrite(STDOUT, trim($requestLine) . " -> 302 Found\n");
+
+        continue;
+    }
 
     if ($document === null) {
         send($connection, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
