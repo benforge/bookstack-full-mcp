@@ -21,9 +21,9 @@ it('gives the whole catalog on the first tools/list page and keeps the page limi
         $container->forgetInstance(RoutingGateway::class);
     }
 
-    expect(count(Catalog::entries()))->toBe(16)
-        ->and($context->defaultPaginationLength)->toBe(16)
-        ->and($context->perPage())->toBe(16)
+    expect(count(Catalog::entries()))->toBe(26)
+        ->and($context->defaultPaginationLength)->toBe(26)
+        ->and($context->perPage())->toBe(26)
         ->and($context->maxPaginationLength)->toBe(50)
         ->and($context->perPage(100))->toBe(50);
 });

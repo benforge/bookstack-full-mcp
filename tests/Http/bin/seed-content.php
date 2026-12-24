@@ -34,13 +34,18 @@ function api(string $baseUrl, string $token, string $method, string $path, array
     return $status === 204 ? [] : json_decode($response, true, flags: JSON_THROW_ON_ERROR);
 }
 
-$viewPermissions = ['access-api', 'book-view-all', 'chapter-view-all', 'page-view-all'];
+$viewPermissions = ['access-api', 'book-view-all', 'bookshelf-view-all', 'chapter-view-all', 'page-view-all'];
 $contentPermissions = [...$viewPermissions, 'page-create-all', 'page-update-all', 'page-delete-all'];
 $chapterPermissions = ['chapter-create-all', 'chapter-update-all', 'chapter-delete-all'];
 
+$organizationPermissions = [
+    'book-create-all', 'book-update-all', 'book-delete-all',
+    'bookshelf-create-all', 'bookshelf-update-all', 'bookshelf-delete-all',
+];
+
 $roles = [];
 foreach ([
-    'writer' => ['HTTP Writer', [...$contentPermissions, ...$chapterPermissions, 'content-export']],
+    'writer' => ['HTTP Writer', [...$contentPermissions, ...$chapterPermissions, ...$organizationPermissions, 'content-export']],
     'second' => ['HTTP Second', [...$contentPermissions, 'content-export']],
     'revocable' => ['HTTP Revocable', $contentPermissions],
     // Sees the content but cannot create, update or delete a page.
