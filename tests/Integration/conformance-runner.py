@@ -189,6 +189,17 @@ def expect_failure(work: Path, name: str, profile: str, leg: str, scenario: str,
     print(f"{name}: exit code {result.returncode}, | {leg} | {scenario} | {' | '.join(row)} |")
 
 
+def expect_pass(work: Path, name: str, profile: str, leg: str, scenario: str, report, code: int, verdict: str) -> None:
+    result, rows = run(work, name, profile, {(leg, scenario): (report, code)})
+    row = rows.get((leg, scenario))
+    if result.returncode != 0 or row is None or row[:2] != [verdict, "ok"] or any(other[1] != "ok" for other in rows.values()):
+        raise SystemExit(
+            f"{name}: expected a passed control {verdict} for {leg} {scenario} and exit code 0, "
+            f"got exit code {result.returncode} and row {row}.\n{result.stdout}{result.stderr}"
+        )
+    print(f"{name}: exit code 0, | {leg} | {scenario} | {' | '.join(row)} |")
+
+
 with tempfile.TemporaryDirectory(prefix="conformance-runner.") as work_name:
     work = Path(work_name)
 
@@ -223,6 +234,11 @@ with tempfile.TemporaryDirectory(prefix="conformance-runner.") as work_name:
                    "The report is not a JSON list of checks.", verdict="invalid report")
     expect_failure(work, "check-instead-of-list", "2026-07-28", "server", "tools-list", {"id": "tools-list", "status": "SUCCESS"}, 0,
                    "The report is not a JSON list of checks.", verdict="invalid report")
+    expect_failure(work, "object-with-number-keys", "2025-06-18", "server", "tools-list",
+                   {"0": {"id": "tools-list", "status": "SUCCESS"}}, 0,
+                   "The report is not a JSON list of checks.", verdict="invalid report")
+    expect_pass(work, "list-instead-of-object-with-number-keys", "2025-06-18", "server", "tools-list",
+                [{"id": "tools-list", "status": "SUCCESS"}], 0, "passed")
     expect_failure(work, "no-skip-signal", "2025-06-18", "server", "server-session-lifecycle",
                    [{"id": "server-session-lifecycle-note", "status": "INFO"}], 0, "no skip signal", verdict="inconclusive")
 
