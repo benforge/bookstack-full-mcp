@@ -13,9 +13,10 @@
 #    sends no token in server mode. The relay keeps the other headers.
 # 3. Runs each scenario that profiles.json runs for the profile, one at a time,
 #    in the server leg and in the authorization server leg. Records the exit
-#    code of each run in <leg>.codes, one "<scenario> <code>" per line.
+#    code of each run in <leg>.codes, one "<scenario> <code>" per line, and its
+#    output in <leg>-<scenario>.log.
 # 4. Gives the verdict of each scenario that the suite lists for the profile,
-#    from its report and its exit code.
+#    from its report, its exit code and its output.
 #
 # Environment:
 #   CONFORMANCE_PROFILE  2026-07-28, 2025-11-25 or 2025-06-18. Required.
