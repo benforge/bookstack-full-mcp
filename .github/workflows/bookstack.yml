@@ -10,8 +10,9 @@ jobs:
   host:
     name: BookStack host (PHP ${{ matrix.php }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions: {}
+    timeout-minutes: 30
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -38,7 +39,27 @@ jobs:
           --health-retries=12
 
     steps:
-      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: bookstack-full-mcp
+          persist-credentials: false
+
+      # Pest and the other development tools need PHP 8.4 or later.
+      - name: Set up PHP 8.5 for the development tools
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.5'
+          extensions: curl, dom, mbstring, pdo_mysql, simplexml, tokenizer, xml, xmlwriter, zip
+          coverage: none
+          tools: composer:2.11.4
+
+      - name: Install the development tools
+        working-directory: bookstack-full-mcp
+        run: composer install --no-interaction --no-progress
+
+      # The last setup makes the matrix version the default php. php8.5 stays available.
+      - name: Set up PHP ${{ matrix.php }} for BookStack
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ matrix.php }}
           extensions: curl, dom, fileinfo, gd, mbstring, pdo_mysql, simplexml, xml, zip
@@ -86,3 +107,33 @@ jobs:
           echo "BookStack /status returned HTTP $status"
           test "$status" = 200
           cat "$RUNNER_TEMP/bookstack-status.json"
+
+      - name: HTTP checks of the installed module without the route cache
+        working-directory: bookstack-full-mcp
+        env:
+          HTTP_TEST_BOOKSTACK: ${{ github.workspace }}/bookstack
+          HTTP_TEST_PEST_PHP: php8.5
+          HTTP_TEST_WORK: ${{ runner.temp }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.mysql.ports['3306'] }}
+          DB_DATABASE: bookstack_ci
+          DB_USERNAME: bookstack_ci
+          DB_PASSWORD: ci-db-fixture
+        run: tests/Http/bin/run-installed.sh 0
+
+      - name: HTTP checks of the installed module with the route cache
+        working-directory: bookstack-full-mcp
+        env:
+          HTTP_TEST_BOOKSTACK: ${{ github.workspace }}/bookstack
+          HTTP_TEST_PEST_PHP: php8.5
+          HTTP_TEST_WORK: ${{ runner.temp }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.mysql.ports['3306'] }}
+          DB_DATABASE: bookstack_ci
+          DB_USERNAME: bookstack_ci
+          DB_PASSWORD: ci-db-fixture
+        run: tests/Http/bin/run-installed.sh 1
+
+      - name: Check that the host lock file did not change
+        working-directory: bookstack
+        run: git diff --exit-code -- composer.lock
