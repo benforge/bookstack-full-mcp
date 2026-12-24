@@ -13,7 +13,8 @@ use BookStackFullMcp\OAuth\InvalidClientMetadata;
  * folder, so an upgrade of the module keeps them.
  *
  * - client_metadata_origins: the HTTPS origins that may serve Client ID
- *   Metadata Documents, for example "https://claude.ai".
+ *   Metadata Documents, for example "https://claude.ai". Each origin must
+ *   send the documents without a content coding.
  * - clients: the preregistered public clients, with their redirect URIs.
  */
 final readonly class Settings

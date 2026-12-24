@@ -12,6 +12,21 @@ This project is in early development. It is not ready for use.
 - The distributed code targets PHP 8.3 or later.
 - The development tools need PHP 8.4 or later. The reference environment uses PHP 8.5 and Composer 2.9.
 
+## Client ID Metadata Documents
+
+The setting `client_metadata_origins` lists the HTTPS origins that may serve Client ID Metadata Documents.
+The module gets each document with these limits:
+
+- The certificate of the origin must be valid for the instance. The module does not follow redirects.
+- The response must have the status 200.
+- The module stops reading the body of the document 5 seconds after it sends the request.
+- The document must be 5120 bytes or less.
+- The module sends `Accept-Encoding: identity`. The origin must send the document without a content coding.
+  The module refuses a response with a `Content-Encoding` header, for example `gzip` or `deflate`.
+  An origin that can only send compressed documents does not work with the module.
+
+The module logs the reason of each refused client.
+
 ## Development
 
 The development tools have their own Composer lock file.
