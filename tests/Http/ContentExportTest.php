@@ -378,10 +378,12 @@ it('gives the PDF and ZIP files of a page, a chapter, and a book through the Exp
     $id = $resource === 'pages' ? $fixtures->pageId('writer_only') : contentExportTree()[$resource];
     $item = $fixtures->nativeReadAs('writer', "$resource/$id");
     expect($item->status)->toBe(200, $item->body);
+    // A page read gives the book ID and no book slug.
     $path = match ($resource) {
         'books' => Json::string($item->json(), 'slug'),
         'chapters' => Json::string($item->json(), 'book_slug') . '/chapter/' . Json::string($item->json(), 'slug'),
-        default => Json::string($item->json(), 'book_slug') . '/page/' . Json::string($item->json(), 'slug'),
+        default => Json::string($fixtures->nativeReadAs('writer', 'books/' . Json::int($item->json(), 'book_id'))->json(), 'slug')
+            . '/page/' . Json::string($item->json(), 'slug'),
     };
 
     // A new session of the writer, who can view the item and has Export content.
