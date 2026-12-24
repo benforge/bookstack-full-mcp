@@ -120,9 +120,12 @@ final class CatalogTool extends Tool
             return Response::error(sprintf('BookStack returned HTTP %d: %s', $result->status, $result->message()));
         }
 
-        $format = $this->entry->operation->exportFormat;
+        $operation = $this->entry->operation;
+        $format = $operation->exportFormat;
+        $mimeType = $format?->binaryMimeType();
 
-        if ($format?->isFile() === true) {
+        // A PDF or ZIP export of a page gives a link. Only pages have this link.
+        if ($format !== null && $mimeType !== null && str_starts_with($operation->path, 'pages/')) {
             // Only a complete export gives a link: HTTP 200 with the body that
             // ExportTransfer read and checked.
             if ($result->status !== 200 || !is_string($result->data)) {
@@ -143,6 +146,17 @@ final class CatalogTool extends Tool
                 "Open this link in a web browser that is signed in to BookStack with an account that can export the page:\n%s",
                 $page->getUrl('/export/' . $format->value),
             ));
+        }
+
+        // A PDF or ZIP export of a chapter or a book gives the file in Base64.
+        if ($mimeType !== null && is_string($result->data)) {
+            return Response::make(Response::text('Decode the base64 field in structuredContent to save the export.'))
+                ->withStructuredContent([
+                    'mimeType' => $mimeType,
+                    'size' => strlen($result->data),
+                    'sha256' => hash('sha256', $result->data),
+                    'base64' => base64_encode($result->data),
+                ]);
         }
 
         if (is_array($result->data) && $result->data !== []) {

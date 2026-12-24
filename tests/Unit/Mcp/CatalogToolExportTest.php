@@ -50,7 +50,7 @@ function callCatalogTool(string $toolName, Closure $outcome): Response|ResponseF
 {
     $entry = Catalog::find($toolName) ?? throw new LogicException('No tool ' . $toolName . '.');
     $arguments = new JsonArguments();
-    $arguments->read((string) json_encode(['params' => ['arguments' => ['id' => EXPORT_PAGE_ID]]]));
+    $arguments->read(json_encode(['params' => ['arguments' => ['id' => EXPORT_PAGE_ID]]], JSON_THROW_ON_ERROR));
     $tool = new CatalogTool($entry, new ToolRegistry(new FixedBookStackGateway($outcome), $entry->operation), $arguments);
 
     $container = new Container();
@@ -64,10 +64,6 @@ function callCatalogTool(string $toolName, Closure $outcome): Response|ResponseF
         $response = $tool->handle();
     } finally {
         Container::setInstance($previous);
-    }
-
-    if (!$response instanceof Response && !$response instanceof ResponseFactory) {
-        throw new LogicException('The tool returned no MCP response.');
     }
 
     return $response;
@@ -140,17 +136,16 @@ it('gives the PDF or ZIP file of a chapter or a book in Base64, without a page l
     $bytes = "%native {$format} export\x00\xff";
     $response = callCatalogTool('bookstack_' . $resource . '_export_' . $format, static fn (): GatewayResult => new GatewayResult(200, $bytes));
 
-    expect($response)->toBeInstanceOf(ResponseFactory::class);
-    assert($response instanceof ResponseFactory);
+    $parts = $response instanceof ResponseFactory ? $response->responses()->all() : [$response];
 
-    expect($response->getStructuredContent())->toBe([
+    expect($response instanceof ResponseFactory ? $response->getStructuredContent() : null)->toBe([
         'mimeType' => $mimeType,
         'size' => strlen($bytes),
         'sha256' => hash('sha256', $bytes),
         'base64' => base64_encode($bytes),
     ]);
 
-    foreach ($response->responses() as $part) {
+    foreach ($parts as $part) {
         expect($part->isError())->toBeFalse()
             ->and((string) $part->content())->not->toContain('/export/', PageStore::URL);
     }
