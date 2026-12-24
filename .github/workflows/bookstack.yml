@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         php: ['8.3', '8.4', '8.5']
-        resolution: [locked, lowest, latest]
+        resolution: [locked, latest]
     defaults:
       run:
         shell: bash

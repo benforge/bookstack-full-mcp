@@ -52,10 +52,10 @@
         "ext-zip": "*",
         "nunomaduro/phpinsights": "^2.15",
         "pestphp/pest": "^5.5",
-        "phpstan/phpstan": "^2.4",
+        "phpstan/phpstan": "^2.4.1",
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.1",
-        "rector/rector": "^2.9",
+        "rector/rector": "^2.9.7",
         "shipmonk/composer-dependency-analyser": "^1.8"
     }
 }
