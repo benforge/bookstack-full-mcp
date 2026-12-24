@@ -1,40 +1,51 @@
-# Read, change, and export pages
+# Work with pages
 
-Each call uses your BookStack account. All tools need `mcp:read` and **Access system API**.
-BookStack checks the account's role, ownership, and content permissions on each call.
-To use the three write tools, also grant `mcp:write`. See [write consent](connect.md#choose-write-access).
+Use this page to read, search, change, and export BookStack pages from your client.
+Ask the client in your own words.
 
-| Tool | Arguments | BookStack content permission |
-| --- | --- | --- |
-| `bookstack_pages_list` | Optional `count`, `offset`, `sort`, `filter` | View each returned page |
-| `bookstack_pages_read` | Integer `id` | View the page |
-| `bookstack_search` | `query`, optional `page` and `count` | View each returned item |
-| `bookstack_pages_export_html` | Integer `id` | View the page and **Export content** |
-| `bookstack_pages_export_pdf` | Integer `id` | View the page and **Export content** |
-| `bookstack_pages_export_plaintext` | Integer `id` | View the page and **Export content** |
-| `bookstack_pages_export_markdown` | Integer `id` | View the page and **Export content** |
-| `bookstack_pages_export_zip` | Integer `id` | View the page and **Export content** |
-| `bookstack_pages_create` | `name`, integer `book_id` or `chapter_id`, and `html` or `markdown` for content | View the parent and create pages there |
-| `bookstack_pages_update` | Integer `id` and the fields to change from `name`, `html`, and `markdown` | View and update the page. To move it, see [Move a page or a chapter](chapters.md#move-a-page-or-a-chapter) |
-| `bookstack_pages_delete` | Integer `id` | View and delete the page |
+BookStack checks the role, the ownership, and the content permissions of your account on each call.
+See [BookStack roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-permissions/).
 
-See [BookStack v26.12.1 REST routes](https://github.com/BookStackApp/BookStack/blob/v26.12.1/routes/api.php)
-and [roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-permissions/).
+## Read and search
 
-## Try a page cycle
+You need view permission on the page. Give the client a page ID or a search query, for example:
 
-1. Ask an administrator to prepare two sample books and a chapter in the second book. Get their IDs.
-2. With read access only, try to create a sample page. Verify the refusal and the absence of the page in BookStack.
-3. Grant write consent. Create a page with `book_id` and `html` in the first book.
-4. Create another page with `chapter_id` and `markdown` in the second book. Save both returned page IDs.
-5. Read each page. Update each page by ID. Read each page again and check that its ID and parent stay the same.
-6. Export a sample page in each format. Check the returned text or file.
-7. Delete the two sample pages by ID. Check the success result and the two entries in the BookStack recycle bin.
+```text
+Search BookStack for pages about backups.
+```
 
-Use BookStack to inspect parents and the recycle bin. Restore sample pages there if you have permission.
-If a write times out, check the page in BookStack before you repeat the call.
+The search uses the [BookStack search syntax](https://www.bookstackapp.com/docs/user/searching/).
 
-See [Set tags](organization.md#set-tags) to add, change, or remove tags on a page.
+## Change a page
+
+You need `mcp:write` and the BookStack permission for the change. See [give write access](connect.md#give-write-access).
+
+- To create a page, give its name, its content in HTML or Markdown, and the ID of a book or a chapter.
+- To change a page, give its ID and the new name or content.
+- To delete a page, give its ID. BookStack moves the page to its recycle bin.
+
+To move a page, see [Move a page or a chapter](chapters.md#move-a-page-or-a-chapter).
+To add, change, or remove tags on a page, see [Set tags](organization.md#set-tags).
+
+If a change times out, check the page in BookStack before you ask again.
+
+## Export a page
+
+You need the **Export content** permission and view permission on the page.
+
+For HTML, plain text, and Markdown, the client gets the export as text. Ask the client to save it in a file.
+
+For PDF and ZIP, the page must be published. The client gets a link to the export in BookStack:
+
+1. Ask the client for the PDF or ZIP export of the page.
+2. Open the link in a web browser that is signed in to the same BookStack site, with an account that can export the page.
+
+BookStack makes the file again when you open the link, and checks the permissions of the browser account.
+
+For a draft page, the client gets no link, because BookStack has no web export for a draft.
+The author of the draft decides when to publish it.
+
+The module accepts an export of 1,048,576 bytes or less. For a larger page, use the export menu of BookStack. See [Retrieve an export](#retrieve-an-export).
 
 ## Retrieve an export
 
@@ -42,7 +53,11 @@ Use these steps for the export of a page, a [chapter](chapters.md#export-a-chapt
 
 HTML, plain text, and Markdown exports come as text in the tool result. Ask the client to save the text in a file.
 
-To get a PDF or ZIP file, use the export menu of BookStack:
+For a page, the PDF and ZIP tools give a link. See [Export a page](#export-a-page).
+For a chapter or a book, the PDF and ZIP tools give the file in Base64 in the `structuredContent` of the tool result.
+The server returns an export of 1,048,576 bytes or less.
+
+To get a PDF or ZIP file without the client, or for a larger export, use the export menu of BookStack:
 
 1. In a web browser, sign in to BookStack with an account that can view the item. The role of the account must have **Export content**.
 2. Open the page, the chapter, or the book.
@@ -50,6 +65,4 @@ To get a PDF or ZIP file, use the export menu of BookStack:
 
 The browser downloads the file. The file contains only the content that the account can view.
 
-The PDF and ZIP tools give the file in Base64 in the `structuredContent` of the tool result.
-The server returns an export of 1,048,576 bytes or less. For a larger export, use the export menu.
 See [BookStack export formats](https://www.bookstackapp.com/docs/user/export-import/#exporting).

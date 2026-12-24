@@ -4,7 +4,7 @@ Use the BookStack tools to list, read, create, change, and delete books and shel
 
 Ask your client to list the tools of the BookStack server. Use the tool catalog for the arguments of each operation.
 BookStack checks the permissions of your account on each call.
-Before you create, change, or delete content, [grant write access](connect.md#choose-write-access).
+Before you create, change, or delete content, [give write access](connect.md#give-write-access).
 
 ## Put books on a shelf
 
