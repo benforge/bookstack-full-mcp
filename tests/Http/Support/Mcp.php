@@ -86,6 +86,17 @@ final class Mcp
     }
 
     /**
+     * Sends a JSON-RPC notification, a message without an id, with a handshake profile.
+     */
+    public static function notify(string $token, string $method, string $version): HttpResponse
+    {
+        return Http::json('POST', self::url(), ['jsonrpc' => '2.0', 'method' => $method], [
+            'MCP-Protocol-Version' => $version,
+            'Authorization' => 'Bearer ' . $token,
+        ]);
+    }
+
+    /**
      * @param array<string, mixed> $arguments
      */
     public static function callTool(string $token, string $name, array $arguments, string $profile = self::CURRENT): HttpResponse

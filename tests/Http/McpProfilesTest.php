@@ -49,6 +49,14 @@ function httpNegotiate(string $token, string $profile): HttpResponse
         : Mcp::initialize($token, $profile);
 }
 
+/**
+ * Ends the handshake of a profile with initialize. Profile 2026-07-28 has no handshake.
+ */
+function httpInitialized(string $token, string $profile): ?HttpResponse
+{
+    return $profile === Mcp::MODERN ? null : Mcp::notify($token, 'notifications/initialized', $profile);
+}
+
 function httpListTools(string $token, string $profile): HttpResponse
 {
     return $profile === Mcp::MODERN
@@ -62,12 +70,13 @@ dataset('profiles', [
     '2025-06-18 for Codex with initialize' => [Mcp::CODEX],
 ]);
 
-it('negotiates the profile, discovers the read tool and calls it', function (string $profile): void {
+it('negotiates the profile, ends the handshake, discovers the read tool and calls it', function (string $profile): void {
     $fixtures = Fixtures::get();
     $token = OAuth::token('writer', OAuth::READ)->accessToken;
     $page = $fixtures->pageId('shared');
 
     $negotiation = httpNegotiate($token, $profile);
+    $initialized = httpInitialized($token, $profile);
     $tools = httpListTools($token, $profile);
     $call = Mcp::callTool($token, 'bookstack_pages_read', ['id' => $page], $profile);
     $native = $fixtures->nativeApi('GET', 'pages/' . $page)->json();
@@ -77,6 +86,9 @@ it('negotiates the profile, discovers the read tool and calls it', function (str
             ? Json::get($negotiation->json(), 'result.supportedVersions')
             : Json::get($negotiation->json(), 'result.protocolVersion'))
         ->toBe($profile === Mcp::MODERN ? [Mcp::MODERN] : $profile)
+        // Streamable HTTP accepts a notification with 202 and no body.
+        ->and($initialized === null ? null : [$initialized->status, $initialized->body])
+        ->toBe($profile === Mcp::MODERN ? null : [202, ''])
         ->and($tools->status)->toBe(200)
         ->and(httpToolHints($tools))->toBe(HTTP_EXPECTED_TOOLS)
         ->and($call->status)->toBe(200)
