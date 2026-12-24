@@ -23,7 +23,7 @@ declare(strict_types=1);
  *    - release.json: module version, Git SHA, BookStack version, ZIP name,
  *      bytes and SHA-256, uncompressed bytes and limit.
  *
- * Usage: php scripts/build-release.php <bookstack-folder> <output-folder>
+ * Usage: php scripts/build-release.php <bookstack-folder> <output-folder> [locked|lowest|latest]
  */
 
 function fail(string $message): never
@@ -57,8 +57,10 @@ function run(array $command): string
     return $output;
 }
 
-if ($argc !== 3) {
-    fwrite(STDERR, "Usage: php scripts/build-release.php <bookstack-folder> <output-folder>\n");
+$resolution = $argv[3] ?? 'locked';
+
+if ($argc < 3 || $argc > 4 || !in_array($resolution, ['locked', 'lowest', 'latest'], true)) {
+    fwrite(STDERR, "Usage: php scripts/build-release.php <bookstack-folder> <output-folder> [locked|lowest|latest]\n");
     exit(2);
 }
 
@@ -94,7 +96,7 @@ $version = is_array($module) && is_string($module['version'] ?? null) ? $module[
 $zipName = sprintf('bookstack-full-mcp-%s-%s.zip', $version, $sha);
 $zipFile = $output . '/' . $zipName;
 
-run([PHP_BINARY, $source . '/scripts/build-module.php', $host, $build]);
+run([PHP_BINARY, $source . '/scripts/build-module.php', $host, $build, $resolution]);
 run([PHP_BINARY, $source . '/scripts/zip-folder.php', $build, $zipFile]);
 
 $measure = json_decode(run([

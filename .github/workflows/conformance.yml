@@ -5,10 +5,54 @@ on:
   push:
     branches:
       - main
+  schedule:
+    - cron: '41 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Suite to run (latest requires main)
+        type: choice
+        options: [pinned, latest]
+        default: pinned
 
 jobs:
+  latest:
+    name: Select the latest official suite release
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.suite == 'latest')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+
+      - name: Read the version and its source commit from npm
+        id: release
+        run: |
+          npm view @modelcontextprotocol/conformance@latest version gitHead --json --registry=https://registry.npmjs.org |
+            node -e '
+              const fs = require("node:fs");
+              const { version, gitHead } = JSON.parse(fs.readFileSync(0, "utf8"));
+              if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version) || !/^[a-f0-9]{40}$/.test(gitHead)) {
+                throw new Error("The release must have a version and a full source SHA.");
+              }
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\nsha=${gitHead}\n`);
+            '
+
   conformance:
     name: MCP conformance (${{ matrix.profile }})
+    needs: [latest]
+    if: >-
+      ${{ !cancelled() &&
+          (github.ref == 'refs/heads/main' || (github.event_name != 'schedule' && inputs.suite != 'latest')) }}
+    env:
+      SUITE_TRACK: ${{ (github.event_name == 'schedule' || inputs.suite == 'latest') && 'latest' || 'pinned' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -65,11 +109,26 @@ jobs:
           package-manager-cache: false
 
       - name: Install the pinned conformance suite
+        if: env.SUITE_TRACK == 'pinned'
+        id: pinned
         working-directory: bookstack-full-mcp/tests/Conformance
         run: |
           node --version
           npm ci --ignore-scripts --no-audit --no-fund
-          node_modules/.bin/conformance --version
+          version=$(node -p 'require("./node_modules/@modelcontextprotocol/conformance/package.json").version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install the selected release in a disposable copy
+        if: env.SUITE_TRACK == 'latest'
+        env:
+          SUITE_VERSION: ${{ needs.latest.outputs.version }}
+        run: |
+          test -n "$SUITE_VERSION" || { echo "The suite release selection failed." >&2; exit 1; }
+          folder=$(mktemp -d "$RUNNER_TEMP/conformance-suite.XXXXXX")
+          npm install --prefix "$folder" --ignore-scripts --no-audit --no-fund --save-exact \
+            --registry=https://registry.npmjs.org "@modelcontextprotocol/conformance@$SUITE_VERSION" \
+            > "$RUNNER_TEMP/conformance-install.log" 2>&1 || { echo "The selected suite release failed to install." >&2; exit 1; }
+          echo "CONFORMANCE_SUITE=$folder/node_modules/.bin/conformance" >> "$GITHUB_ENV"
 
       - name: Fetch BookStack v26.12.1
         run: |
@@ -99,8 +158,32 @@ jobs:
           DB_DATABASE: bookstack_ci
           DB_USERNAME: bookstack_ci
           DB_PASSWORD: ci-db-fixture
-        run: tests/Http/bin/run-installed.sh 0 -- tests/Conformance/bin/run.sh
+        run: |
+          if ! tests/Http/bin/run-installed.sh 0 -- tests/Conformance/bin/run.sh > "$RUNNER_TEMP/conformance.log" 2>&1; then
+            echo "Conformance failed. See the job summary for scenario verdicts, when available." >&2
+            exit 1
+          fi
 
       - name: Check that the host lock file did not change
         working-directory: bookstack
         run: git diff --exit-code -- composer.lock
+
+      - name: Record suite identity and profile status
+        if: ${{ always() }}
+        env:
+          PROFILE: ${{ matrix.profile }}
+          LATEST_VERSION: ${{ needs.latest.outputs.version }}
+          LATEST_SHA: ${{ needs.latest.outputs.sha }}
+          PINNED_VERSION: ${{ steps.pinned.outputs.version }}
+          PINNED_SHA: 42652fa94e5797dab97380c765564ecb2d4ccbbe # Source of the locked npm release
+          PROFILE_STATUS: ${{ job.status }}
+        run: |
+          if [[ "$SUITE_TRACK" == latest ]]; then
+            version=${LATEST_VERSION:-unavailable}
+            sha=${LATEST_SHA:-unavailable}
+          else
+            version=${PINNED_VERSION:-unavailable}
+            sha=$PINNED_SHA
+          fi
+          printf '\nSuite: %s (%s), source SHA: %s. Profile %s: **%s**.\n' \
+            "$version" "$SUITE_TRACK" "$sha" "$PROFILE" "$PROFILE_STATUS" >> "$GITHUB_STEP_SUMMARY"

@@ -1,14 +1,16 @@
 # MCP conformance
 
 The `MCP conformance` workflow runs the official MCP conformance suite against the installed module.
-It runs for each pull request and each push to `main`, in one job for each profile:
+It runs the pinned suite for each pull request and each push to `main`.
+The weekly run on `main` uses the latest npm release. Each run has one job for each profile:
 
 - `2026-07-28`, with `server/discover` and no handshake.
 - `2025-11-25`, with `initialize`.
 - `2025-06-18`, with `initialize`, for Codex.
 
 Each job builds a disposable BookStack v26.12.1 instance with test accounts and test content, on PHP 8.5.
-It runs the suite, then writes a table with one verdict for each scenario to the job summary.
+It writes the suite version, source commit, profile status and scenario verdicts to the job summary.
+The public summary omits check details and raw suite output.
 
 ## The pinned suite
 
@@ -22,7 +24,13 @@ Before the pin, we examined these sources:
 - Its `gitHead` is `42652fa94e5797dab97380c765564ecb2d4ccbbe`. The tag `v0.2.0` of [modelcontextprotocol/conformance](https://github.com/modelcontextprotocol/conformance) points to the same commit.
 - We read the server scenarios, the authorization server scenarios and the requirement sets of this commit.
 
-A change of the pinned version is a change to review. The weekly check of the latest version starts in 0.2.
+A change of the pinned version is a change to review. Update the source commit in the workflow with the pin.
+The weekly run selects one release for all three profiles and installs that exact version in each job.
+It uses the same scenario decisions as the pinned run. A new scenario needs a review.
+
+To run the same jobs on demand, open the workflow in GitHub Actions and select **Run workflow**.
+Select `main` and choose `latest` to run the weekly check. Choose `pinned` to run the pinned suite.
+Use **Run workflow** on the Composer and BookStack host workflows to run their nightly matrices on demand.
 
 ## Verdicts
 
@@ -56,7 +64,7 @@ The verdict uses the report (`checks.json`), this exit code and this output:
   `server-sse-multiple-streams-session` (`WARNING`) for `server-sse-multiple-streams`.
   A report without a passed check is not a skip signal.
 
-The table gives the exit code of each required scenario and one of these verdicts:
+The local table also gives the exit code of each required scenario. Each verdict is one of:
 `passed`, `skipped`, `failed`, `missing`, `invalid report`, `inconclusive`, `not applicable`, `unclassified` or `unknown`.
 A skipped scenario is not a success. The job fails in these cases:
 

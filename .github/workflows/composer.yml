@@ -5,12 +5,20 @@ on:
   push:
     branches:
       - main
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   check:
+    name: Composer harness (PHP 8.5, ${{ matrix.resolution }})
+    strategy:
+      fail-fast: false
+      matrix:
+        resolution: [locked, lowest, latest]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -24,13 +32,16 @@ jobs:
           coverage: none
           tools: composer:2.11.4
 
-      - name: Show tool versions
+      - name: Install dependencies and run the harness in a disposable copy
+        env:
+          COMPOSER_RESOLUTION: ${{ matrix.resolution }}
         run: |
-          php --version
-          composer --version
+          work=$(mktemp -d "$RUNNER_TEMP/composer-harness.XXXXXX")
+          git archive HEAD | tar -xf - -C "$work"
+          cd "$work"
+          scripts/ci-composer.sh harness
+          composer check
 
-      - name: Install dependencies
-        run: composer install --no-interaction
-
-      - name: Run Composer checks
-        run: composer check
+      - name: Check that the repository lock file did not change
+        if: ${{ always() }}
+        run: git diff --exit-code HEAD -- composer.lock

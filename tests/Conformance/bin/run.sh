@@ -20,6 +20,7 @@
 #
 # Environment:
 #   CONFORMANCE_PROFILE  2026-07-28, 2025-11-25 or 2025-06-18. Required.
+#   CONFORMANCE_SUITE    Path of the suite CLI. Defaults to the pinned suite.
 #   CONFORMANCE_PORT     Port of the relay on 127.0.0.1 (default 8046).
 #   HTTP_TEST_ROOT, HTTP_TEST_FIXTURES
 #                        Set by tests/Http/bin/run-installed.sh.
@@ -30,7 +31,7 @@ set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/../../.." && pwd)
 bin="$repo/tests/Conformance/bin"
-suite="$repo/tests/Conformance/node_modules/.bin/conformance"
+suite=${CONFORMANCE_SUITE:-"$repo/tests/Conformance/node_modules/.bin/conformance"}
 profile=${CONFORMANCE_PROFILE:-}
 port=${CONFORMANCE_PORT:-8046}
 
@@ -58,7 +59,7 @@ for _ in $(seq 1 50); do
 done
 curl -sS -o /dev/null -w "Relay GET /status -> %{http_code}\n" "$relay/status"
 
-echo "Suite: @modelcontextprotocol/conformance $("$suite" --version), Node.js $(node --version)"
+printf "Suite: @modelcontextprotocol/conformance %s, Node.js %s\n" "$("$suite" --version)" "$(node --version)"
 echo "Profile: $profile"
 
 # The scenarios that profiles.json runs in one leg of the profile.
@@ -70,7 +71,10 @@ scenarios() {
 }
 
 for leg in server authorization; do
-    "$suite" list "--$leg" --spec-version "$profile" > "$out/$leg.list"
+    if ! "$suite" list "--$leg" --spec-version "$profile" > "$out/$leg.list" 2> "$out/$leg-list.log"; then
+        # Treat that leg as unknown, even if the command printed a partial list.
+        : > "$out/$leg.list"
+    fi
     mkdir "$out/$leg"
     url="$relay/mcp"
     [ "$leg" = server ] || url=$base

@@ -45,14 +45,13 @@ foreach (LEGS as $leg => $prefix) {
 
 $all = array_merge(...array_values($rows));
 $failed = count(array_filter($all, static fn (array $row): bool => !$row['ok']));
-$markdown = Verdict::markdown($profile, $rows)
-    . sprintf("\n%d scenarios, %d failed controls.\n", count($all), $failed);
+$totals = sprintf("\n%d scenarios, %d failed controls.\n", count($all), $failed);
 
-echo $markdown;
+echo Verdict::markdown($profile, $rows) . $totals;
 $summary = getenv('GITHUB_STEP_SUMMARY');
 
 if (is_string($summary) && $summary !== '') {
-    file_put_contents($summary, $markdown, FILE_APPEND);
+    file_put_contents($summary, Verdict::markdown($profile, $rows, public: true) . $totals, FILE_APPEND);
 }
 
 exit($failed === 0 && $all !== [] ? 0 : 1);

@@ -96,7 +96,7 @@ if "ignore-platform" in commands:
 runner = "tests/Http/bin/run-installed.sh"
 suite = "tests/Conformance/bin/run.sh"
 conformance_steps = [step for step in steps if runner in step.get("run", "")]
-if len(conformance_steps) != 1 or not re.search(rf"{re.escape(runner)} [01] -- {re.escape(suite)}\n", conformance_steps[0]["run"] + "\n"):
+if len(conformance_steps) != 1 or not re.search(rf"{re.escape(runner)} [01] -- {re.escape(suite)}(?:\s|$)", conformance_steps[0]["run"] + "\n"):
     raise SystemExit(f"Expected one step that runs {suite} on the installed module.")
 step = conformance_steps[0]
 env = step.get("env", {})
@@ -126,17 +126,19 @@ def run_step(status: int) -> subprocess.CompletedProcess:
         script = Path(work, "step.sh")
         script.write_text(step["run"], encoding="utf-8")
         values = {name: "fixture" for name in env}
-        values.update(PATH=os.environ["PATH"], STUB_STATUS=str(status), CONFORMANCE_PROFILE="2025-06-18")
-        return subprocess.run(
+        values.update(PATH=os.environ["PATH"], RUNNER_TEMP=work, STUB_STATUS=str(status), CONFORMANCE_PROFILE="2025-06-18")
+        result = subprocess.run(
             ["bash", "--noprofile", "--norc", "-eo", "pipefail", str(script)],
             cwd=folder, env=values, capture_output=True, text=True, check=False,
         )
+        log = Path(work, "conformance.log").read_text(encoding="utf-8")
+        return result, log
 
 
-if run_step(1).returncode == 0:
+if run_step(1)[0].returncode == 0:
     raise SystemExit("A failed conformance run must fail the step.")
-passed = run_step(0)
-if passed.returncode != 0 or f"-- {suite} profile=2025-06-18" not in passed.stdout:
+passed, log = run_step(0)
+if passed.returncode != 0 or f"-- {suite} profile=2025-06-18" not in log or passed.stdout:
     raise SystemExit(f"Expected the step to pass and run the suite for the profile: {passed.stdout}{passed.stderr}")
 
 print("MCP conformance workflow, profiles, pins and permissions passed.")

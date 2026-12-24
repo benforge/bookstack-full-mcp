@@ -187,25 +187,24 @@ final class Verdict
     /**
      * @param array<string, list<Row>> $legs
      */
-    public static function markdown(string $profile, array $legs): string
+    public static function markdown(string $profile, array $legs, bool $public = false): string
     {
         $lines = [
             '### MCP conformance ' . $profile,
             '',
-            '| Leg | Scenario | Verdict | Control | Detail |',
-            '| --- | --- | --- | --- | --- |',
+            '| Leg | Scenario | Verdict | Control |' . ($public ? '' : ' Detail |'),
+            '| --- | --- | --- | --- |' . ($public ? '' : ' --- |'),
         ];
 
         foreach ($legs as $leg => $rows) {
             foreach ($rows as $row) {
-                $lines[] = sprintf(
-                    '| %s | %s | %s | %s | %s |',
-                    $leg,
-                    $row['scenario'],
-                    $row['verdict'],
-                    $row['ok'] ? 'ok' : 'FAIL',
-                    str_replace(['|', "\n"], ['\|', ' '], $row['detail']),
-                );
+                $scenario = $row['scenario'];
+                if ($public && preg_match('/^[a-z0-9][a-z0-9-]*$/D', $scenario) !== 1) {
+                    $scenario = '(name omitted)';
+                }
+
+                $line = sprintf('| %s | %s | %s | %s |', $leg, $scenario, $row['verdict'], $row['ok'] ? 'ok' : 'FAIL');
+                $lines[] = $public ? $line : $line . ' ' . str_replace(['|', "\n"], ['\|', ' '], $row['detail']) . ' |';
             }
         }
 

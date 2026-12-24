@@ -11,14 +11,16 @@ declare(strict_types=1);
  * keeps the versions of the host lock file and installs nothing over them.
  * The development tools of the repository are never installed.
  *
- * Composer resolves the packages for PHP 8.3, the lowest version that the
- * distributed code supports, so the same build runs on PHP 8.3, 8.4 and 8.5.
+ * The default build uses PHP 8.3 as the Composer platform for the release.
+ * The lowest and latest CI modes use the real PHP platform of the job.
  *
- * Usage: php scripts/build-module.php <bookstack-folder> <output-folder>
+ * Usage: php scripts/build-module.php <bookstack-folder> <output-folder> [locked|lowest|latest]
  */
 
-if ($argc !== 3) {
-    fwrite(STDERR, "Usage: php scripts/build-module.php <bookstack-folder> <output-folder>\n");
+$resolution = $argv[3] ?? 'locked';
+
+if ($argc < 3 || $argc > 4 || !in_array($resolution, ['locked', 'lowest', 'latest'], true)) {
+    fwrite(STDERR, "Usage: php scripts/build-module.php <bookstack-folder> <output-folder> [locked|lowest|latest]\n");
     exit(2);
 }
 
@@ -90,17 +92,28 @@ $moduleManifest = [
     'config' => [
         'allow-plugins' => false,
         'optimize-autoloader' => true,
-        'platform' => ['php' => '8.3.0'],
         'sort-packages' => true,
     ],
     'minimum-stability' => 'stable',
 ];
 
+if ($resolution === 'locked') {
+    $moduleManifest['config']['platform'] = ['php' => '8.3.0'];
+}
+
 file_put_contents($output . '/composer.json', json_encode($moduleManifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
 
+$flags = match ($resolution) {
+    'lowest' => ' --prefer-lowest --prefer-stable',
+    'latest' => ' --prefer-stable',
+    default => '',
+};
+echo "Module Composer resolution: $resolution\n";
+
 $command = sprintf(
-    'cd %s && composer update --no-dev --no-interaction --no-progress --no-plugins --no-scripts 2>&1',
+    'cd %s && composer update --no-dev --no-interaction --no-progress --no-plugins --no-scripts%s 2>&1',
     escapeshellarg($output),
+    $flags,
 );
 
 passthru($command, $exit);

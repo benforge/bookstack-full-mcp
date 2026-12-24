@@ -5,10 +5,13 @@ on:
   push:
     branches:
       - main
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
 
 jobs:
   host:
-    name: BookStack host (PHP ${{ matrix.php }})
+    name: BookStack host (PHP ${{ matrix.php }}, ${{ matrix.resolution }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -17,6 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         php: ['8.3', '8.4', '8.5']
+        resolution: [locked, lowest, latest]
     defaults:
       run:
         shell: bash
@@ -68,21 +72,23 @@ jobs:
 
       - name: Fetch BookStack v26.12.1
         run: |
-          git init bookstack
-          git -C bookstack fetch --depth 1 https://github.com/BookStackApp/BookStack.git e3198608d9f6c797ab31fec8b3fa38821ed45f33
-          git -C bookstack checkout --detach FETCH_HEAD
+          git init bookstack-source
+          git -C bookstack-source fetch --depth 1 https://github.com/BookStackApp/BookStack.git e3198608d9f6c797ab31fec8b3fa38821ed45f33
+          git -C bookstack-source checkout --detach FETCH_HEAD
+          mkdir bookstack
+          git -C bookstack-source archive HEAD | tar -xf - -C bookstack
 
-      - name: Install and check the locked host dependencies
+      - name: Install and check the host dependencies
         working-directory: bookstack
+        env:
+          COMPOSER_RESOLUTION: ${{ matrix.resolution }}
         run: |
-          php --version
-          composer --version
-          test -f composer.lock
-          composer check-platform-reqs --no-dev --lock
           cp .env.example .env
-          composer install --no-dev --no-interaction --no-progress
-          composer check-platform-reqs --no-dev
-          git diff --exit-code -- composer.lock
+          ../bookstack-full-mcp/scripts/ci-composer.sh host
+          if [[ "$COMPOSER_RESOLUTION" == locked ]]; then
+            cmp composer.lock ../bookstack-source/composer.lock
+          fi
+          cp composer.lock "$RUNNER_TEMP/host-installed.lock"
 
       # The repository is public, so an artifact of the run is public too. Each
       # job builds the release ZIP on the matrix PHP and keeps it on its runner.
@@ -91,10 +97,11 @@ jobs:
         id: build
         working-directory: bookstack-full-mcp
         env:
+          COMPOSER_RESOLUTION: ${{ matrix.resolution }}
           RELEASE_HOST: ${{ github.workspace }}/bookstack
           RELEASE_OUTPUT: ${{ runner.temp }}/release
         run: |
-          php scripts/build-release.php "$RELEASE_HOST" "$RELEASE_OUTPUT"
+          php scripts/build-release.php "$RELEASE_HOST" "$RELEASE_OUTPUT" "$COMPOSER_RESOLUTION"
           (cd "$RELEASE_OUTPUT" && sha256sum -c SHA256SUMS)
           php -r '
               $release = json_decode(file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
@@ -178,6 +185,13 @@ jobs:
           DB_PASSWORD: ci-db-fixture
         run: tests/Http/bin/run-installed.sh 0 -- tests/Http/bin/data-loss-mutation.sh
 
-      - name: Check that the host lock file did not change
-        working-directory: bookstack
-        run: git diff --exit-code -- composer.lock
+      - name: Check the host and repository lock files
+        if: ${{ always() }}
+        run: |
+          git -C bookstack-full-mcp diff --exit-code HEAD -- composer.lock
+          if [[ -f "$RUNNER_TEMP/host-installed.lock" ]]; then
+            cmp bookstack/composer.lock "$RUNNER_TEMP/host-installed.lock"
+          fi
+          if [[ -f bookstack-source/composer.lock ]]; then
+            git -C bookstack-source diff --exit-code HEAD -- composer.lock
+          fi

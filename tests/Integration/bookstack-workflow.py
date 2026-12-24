@@ -149,7 +149,7 @@ for step in http_steps + data_loss_steps:
         raise SystemExit(f"Expected the install of the release ZIP of the job and its SHA-256: {step.get('name')}")
 
 lock_steps = steps[steps.index(data_loss_steps[0]) + 1:]
-if not any("git diff --exit-code -- composer.lock" in step.get("run", "") for step in lock_steps):
+if not any('cmp bookstack/composer.lock "$RUNNER_TEMP/host-installed.lock"' in step.get("run", "") for step in lock_steps):
     raise SystemExit("Expected a check of the host lock file after the HTTP checks.")
 
 
