@@ -57,6 +57,29 @@ final class CatalogTool extends Tool
         ];
     }
 
+    /**
+     * @return array{name: string, title?: string|null, description?: string|null, inputSchema: array<string, mixed>, outputSchema?: array<string, mixed>, annotations?: array<string, mixed>, _meta?: array<string, mixed>}
+     */
+    public function toArray(): array
+    {
+        $tool = parent::toArray();
+        $input = $tool['inputSchema'] ?? [];
+        if ($this->entry->readOnly) {
+            $input['additionalProperties'] = false;
+        }
+        $properties = $input['properties'] ?? null;
+
+        if (is_array($properties) && is_array($properties['filter'] ?? null)) {
+            $properties['filter']['minProperties'] = 1;
+            $properties['filter']['additionalProperties'] = ['type' => ['string', 'number', 'boolean']];
+            $input['properties'] = $properties;
+        }
+
+        $tool['inputSchema'] = $input;
+
+        return $tool;
+    }
+
     public function handle(): Response|ResponseFactory
     {
         $container = Container::getInstance();
@@ -108,7 +131,7 @@ final class CatalogTool extends Tool
      */
     private function refuseArguments(array $arguments): ?string
     {
-        $schema = $this->toArray()['inputSchema'] ?? [];
+        $schema = $this->toArray()['inputSchema'];
         $properties = (array) ($schema['properties'] ?? []);
         $required = is_array($schema['required'] ?? null) ? $schema['required'] : [];
 
@@ -129,6 +152,7 @@ final class CatalogTool extends Tool
             $valid = match ($type) {
                 'integer' => is_int($value),
                 'string' => is_string($value),
+                'object' => self::isFilterMap($value),
                 default => false,
             };
 
@@ -138,5 +162,21 @@ final class CatalogTool extends Tool
         }
 
         return null;
+    }
+
+    private static function isFilterMap(mixed $value): bool
+    {
+        // The MCP decoder gives the same empty array for {} and [].
+        if (!is_array($value) || $value === []) {
+            return false;
+        }
+
+        foreach ($value as $key => $filter) {
+            if (!is_string($key) || !is_scalar($filter)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

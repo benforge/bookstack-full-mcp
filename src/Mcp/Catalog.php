@@ -9,8 +9,7 @@ use BookStackFullMcp\Tools\Operation;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 
 /**
- * The closed registry of the 0.1 path: one read and one creation of a page.
- * It is the single source of tools/list and tools/call.
+ * The closed registry for tools/list and tools/call.
  */
 final class Catalog
 {
@@ -20,6 +19,20 @@ final class Catalog
     public static function entries(): array
     {
         return [
+            new CatalogEntry(
+                new Operation('bookstack_pages_list', 'GET', 'pages'),
+                'List pages',
+                'List BookStack pages visible to the signed-in account.',
+                Scopes::READ,
+                readOnly: true,
+                destructive: false,
+                schema: static fn (JsonSchema $schema): array => [
+                    'count' => $schema->integer()->description('The maximum number of pages to return.'),
+                    'offset' => $schema->integer()->description('The number of pages to skip.'),
+                    'sort' => $schema->string()->description('A BookStack field. Use a minus sign before it for descending order.'),
+                    'filter' => $schema->object()->description('BookStack filters, for example {"book_id": 1, "name:like": "%guide%"}. Omit this argument for no filter.'),
+                ],
+            ),
             new CatalogEntry(
                 new Operation('bookstack_pages_read', 'GET', 'pages/{id}'),
                 'Read a page',
@@ -44,6 +57,19 @@ final class Catalog
                     'name' => $schema->string()->description('The page name.')->required(),
                     'html' => $schema->string()->description('The page content as HTML. Give this or markdown.'),
                     'markdown' => $schema->string()->description('The page content as Markdown. Give this or html.'),
+                ],
+            ),
+            new CatalogEntry(
+                new Operation('bookstack_search', 'GET', 'search'),
+                'Search BookStack',
+                'Search the content visible to the signed-in account.',
+                Scopes::READ,
+                readOnly: true,
+                destructive: false,
+                schema: static fn (JsonSchema $schema): array => [
+                    'query' => $schema->string()->description('A BookStack search query. Include filters in the query, for example guide {type:page}.')->required(),
+                    'page' => $schema->integer()->min(1)->description('The result page, starting at 1.'),
+                    'count' => $schema->integer()->min(1)->max(100)->description('The maximum number of results per page.'),
                 ],
             ),
         ];
