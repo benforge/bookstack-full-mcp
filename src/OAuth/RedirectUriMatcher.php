@@ -16,8 +16,11 @@ namespace BookStackFullMcp\OAuth;
  * The match is exact, with one exception from RFC 8252, section 7.3: on an
  * HTTP loopback URI of a native client, the port can change, because native
  * clients listen on an ephemeral port. The scheme, the host, the path and the
- * query stay exact. The loopback hosts are 127.0.0.1, [::1] and localhost,
- * which Claude Code uses.
+ * query stay exact: the comparison uses the raw strings, not the parts that
+ * parse_url() gives, because parse_url() changes some characters. The loopback
+ * hosts are 127.0.0.1, [::1] and localhost, which Claude Code uses.
+ *
+ * A URI that contains a raw control character is never allowed.
  */
 final class RedirectUriMatcher
 {
@@ -53,10 +56,14 @@ final class RedirectUriMatcher
 
     /**
      * True for an absolute HTTPS URI, or an HTTP URI on a loopback host of a
-     * native client, without a fragment.
+     * native client, without a fragment or a raw control character.
      */
     public static function isAllowed(string $uri, bool $native): bool
     {
+        if (preg_match('~[\x00-\x1F\x7F]~', $uri) !== 0) {
+            return false;
+        }
+
         $parts = parse_url($uri);
 
         if (!is_array($parts) || !isset($parts['host']) || isset($parts['fragment'])) {
@@ -71,22 +78,18 @@ final class RedirectUriMatcher
     }
 
     /**
-     * The URI without its port when it is an HTTP loopback URI, or null.
+     * The raw URI without its port when it is an HTTP loopback URI, or null.
+     * The URI must be the scheme and the host, an optional port, then the raw
+     * path and query, without user information or a fragment.
      */
     private static function loopbackWithoutPort(string $uri): ?string
     {
-        $parts = parse_url($uri);
+        $hosts = implode('|', array_map(static fn (string $host): string => preg_quote($host, '~'), self::LOOPBACK_HOSTS));
 
-        if (!is_array($parts) || ($parts['scheme'] ?? null) !== 'http' || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])) {
+        if (preg_match('~\Ahttp://(' . $hosts . ')(?::[0-9]*)?([/?][^#]*)?\z~', $uri, $match) !== 1) {
             return null;
         }
 
-        $host = $parts['host'] ?? '';
-
-        if (!in_array($host, self::LOOPBACK_HOSTS, true)) {
-            return null;
-        }
-
-        return 'http://' . $host . ($parts['path'] ?? '') . (isset($parts['query']) ? '?' . $parts['query'] : '');
+        return 'http://' . $match[1] . ($match[2] ?? '');
     }
 }
