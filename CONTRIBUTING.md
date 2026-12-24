@@ -12,7 +12,6 @@ composer check
 ```
 
 The development tools have their own lock file. They are not part of the module.
-The `require` section of `composer.json` lists the production dependencies of the module.
 Add a production dependency only after the maintainers approve it.
 
 ## Make a change
@@ -28,7 +27,7 @@ In the pull request, give the full SHA of the commit, each command that you ran,
 
 ## Checks
 
-`composer check` runs `composer validate`, `composer audit`, Pest, PHPStan, Rector, and the dependency analyser.
+`composer check` runs the commands of the `check` script in `composer.json`.
 `composer insights` gives a PHP Insights measure. It does not block a change.
 
 ### HTTP checks of the installed module
