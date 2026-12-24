@@ -78,47 +78,79 @@ gh run view "$run" --log | grep -E 'Module ZIP: |zip_sha256'
 ## Keep the release candidate
 
 A ZIP of a public run is not a release candidate, because no one can get it back.
-The team keeps the candidate in a Paperclip location that only the team can open.
-The location is given in the integration task, never in this repository.
+The team keeps the candidate in an internal storage with restricted access.
+The integration task gives its location, never this repository.
 
 1. On a clean checkout of the candidate commit, build the ZIP with the host of the checks:
 
    ```sh
    php scripts/build-release.php <bookstack-folder> <new output folder>
-   (cd <new output folder> && sha256sum -c SHA256SUMS)
    ```
 
-2. Run the installed checks on these bytes, without and with the route cache, then the data loss check:
+2. Run the replay block below on these bytes.
+   Use this checkout for `checkout` and the output folder for `kept`.
+   Take `git_sha` and `zip_sha256` from its `release.json`.
 
-   ```sh
-   zip=<new output folder>/<ZIP name>
-   export HTTP_TEST_MODULE_ZIP=$zip HTTP_TEST_MODULE_ZIP_SHA256=$(sha256sum "$zip" | cut -d' ' -f1)
-   tests/Http/bin/run-installed.sh 0
-   tests/Http/bin/run-installed.sh 1
-   tests/Http/bin/run-installed.sh 0 -- tests/Http/bin/data-loss-mutation.sh
-   sha256sum -c <new output folder>/SHA256SUMS
-   ```
-
-   The runner needs the environment of `tests/Http/bin/setup.sh`: the BookStack host and a test schema.
-
-3. Check that the Paperclip location refuses a request without authentication.
+3. Check that the internal storage refuses a request without authentication.
    Then put the ZIP, `SHA256SUMS` and `release.json` there.
    `release.json` gives the Git SHA, the SHA-256 and the compressed and uncompressed sizes.
 
-4. In the Paperclip task, give the internal link, the manifest and the commands to get the files back.
+4. In the integration task, give the internal link, the manifest and the commands to get the files back.
    If the SHA-256 of the CI jobs differs from the SHA-256 of the kept ZIP, give both and say which one is kept.
 
 ## Replay the checks on the kept candidate
 
-Get the three files into a new empty folder with the commands of the Paperclip task. Then:
+Get the three files into a new empty folder outside the checkout, with the commands of the integration task.
+Make a clean checkout of its `git_sha`.
+Set the four parameters at the top of the block, then run the block in Bash without other changes:
+
+- `checkout`: the folder of the checkout.
+- `kept`: the folder of the three files.
+- `git_sha` and `zip_sha256`: the values of the integration task.
 
 ```sh
-cd <new empty folder>
+(
+set -euo pipefail
+checkout=<folder of the checkout of git_sha>
+kept=<folder of the ZIP, SHA256SUMS and release.json>
+git_sha=<git_sha of the integration task>
+zip_sha256=<zip_sha256 of the integration task>
+
+checkout=$(cd "$checkout" && pwd -P)
+kept=$(cd "$kept" && pwd -P)
+fail() { echo "Refused: $*" >&2; exit 1; }
+[ "$(git -C "$checkout" rev-parse HEAD)" = "$git_sha" ] || fail "the checkout is not at $git_sha."
+[ -z "$(git -C "$checkout" status --porcelain)" ] || fail "the checkout has changes."
+
+cd "$kept"
 sha256sum -c SHA256SUMS
+[ "$(wc -l < SHA256SUMS)" -eq 1 ] || fail "SHA256SUMS must list one file."
+read -r sum name < SHA256SUMS
+[ "$sum" = "$zip_sha256" ] || fail "the ZIP is not the kept candidate $zip_sha256."
+[ "$name" = "${name##*/}" ] || fail "the ZIP must be in the folder of SHA256SUMS."
+zip=$kept/$name
+manifest=$(php -r '$r = json_decode(file_get_contents("release.json"), true, 512, JSON_THROW_ON_ERROR);
+    echo $r["git_sha"], " ", $r["zip"], " ", $r["zip_sha256"];')
+[ "$manifest" = "$git_sha $name $sum" ] || fail "release.json does not match: $manifest."
 cat release.json
-php <repository>/scripts/check-module-zip.php <ZIP name>
+php "$checkout/scripts/check-module-zip.php" "$zip"
+
+suite=(env "HTTP_TEST_MODULE_ZIP=$zip" "HTTP_TEST_MODULE_ZIP_SHA256=$sum"
+    "$checkout/tests/Http/bin/run-installed.sh")
+"${suite[@]}" 0
+"${suite[@]}" 1
+"${suite[@]}" 0 -- tests/Http/bin/data-loss-mutation.sh
+sha256sum -c SHA256SUMS
+echo "Replay passed on $zip ($sum)."
+)
 ```
 
-Compare `git_sha`, `zip_sha256`, `zip_bytes` and `uncompressed_bytes` with the Paperclip task.
-Then run step 2 above from a checkout of `git_sha`, with `HTTP_TEST_MODULE_ZIP` set to the kept ZIP.
+The block runs in a subshell, so a refusal does not close your shell.
+It refuses another Git SHA, a checkout with changes and another ZIP before the suites.
+It runs the suites of the checkout on the absolute path of the kept ZIP.
+`tests/Http/bin/setup.sh` refuses the ZIP if its SHA-256 is not the SHA-256 of the checked manifest.
+The two `sha256sum -c SHA256SUMS` checks run in the folder of the ZIP, before and after the suites.
+The runner needs the environment of `tests/Http/bin/setup.sh`: the BookStack host and a test schema.
+
+Compare `zip_bytes` and `uncompressed_bytes` with the integration task.
 A new build is a new candidate, and it needs all the checks again.
