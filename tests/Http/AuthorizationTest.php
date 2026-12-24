@@ -160,6 +160,30 @@ function httpLastCimdTransfer(string $document): array
     ];
 }
 
+/**
+ * The body bytes that the stream returned to the client of the module for a
+ * refused document. The module counts them and logs them with the reason of
+ * the refusal. Unlike the server counter, this count excludes the bytes that
+ * stay in the network, TLS and PHP stream buffers.
+ */
+function httpClientBytesRead(string $document): int
+{
+    $clientId = json_encode(Fixtures::get()->cimdClientId($document), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    $lines = file(Fixtures::get()->instancePath() . '/storage/logs/laravel.log', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    $reason = null;
+
+    foreach ($lines === false ? [] : $lines as $line) {
+        if (str_contains($line, 'BookStack Full MCP: client refused') && str_contains($line, '"client_id":' . $clientId)) {
+            $reason = $line;
+        }
+    }
+
+    expect($reason)->not->toBeNull('The module logged no refusal of ' . $document);
+    expect(preg_match('/the client read (\d+) bytes/', (string) $reason, $match))->toBe(1, 'The refusal gives no count of the bytes read: ' . $reason);
+
+    return (int) $match[1];
+}
+
 it('reads client metadata of exactly 5120 bytes without a declared size', function (): void {
     $response = httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('limit.json')]);
 
@@ -170,15 +194,19 @@ it('reads client metadata of exactly 5120 bytes without a declared size', functi
 
 it('refuses client metadata of 5121 bytes without a declared size', function (): void {
     expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('over-limit.json')]));
-    expect(httpLastCimdTransfer('over-limit.json'))->toBe(['declared_size' => false, 'body_bytes_sent' => 5121, 'complete' => true]);
+    expect(httpLastCimdTransfer('over-limit.json'))->toBe(['declared_size' => false, 'body_bytes_sent' => 5121, 'complete' => true])
+        ->and(httpClientBytesRead('over-limit.json'))->toBe(5121);
 });
 
 it('stops reading oversized client metadata without a declared size during the transfer', function (): void {
     expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('oversized.json')]));
     $transfer = httpLastCimdTransfer('oversized.json');
 
-    // The server could send more than the limit, then the client closed the
-    // connection before the end of the 32 MiB body.
+    // The client of the module read the limit plus one byte, no more.
+    expect(httpClientBytesRead('oversized.json'))->toBe(5121);
+
+    // The server could send more than the limit into the network buffers,
+    // then the client closed the connection before the end of the 32 MiB body.
     expect($transfer['declared_size'])->toBeFalse()
         ->and($transfer['body_bytes_sent'])->toBeGreaterThan(5120)
         ->and($transfer['body_bytes_sent'])->toBeLessThan(32 * 1024 * 1024)
