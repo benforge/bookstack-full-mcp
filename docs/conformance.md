@@ -79,6 +79,7 @@ The reasons are in `tests/Conformance/profiles.json`. In short:
 - Many scenarios call tools of the reference server of the suite, for example `test_simple_text` or `test_missing_capability`.
   The module exposes only the tools of its closed catalog.
 - The module declares only the `tools` capability. The scenarios for `prompts`, `resources`, `logging` and `completions` do not apply.
+  The module answers `-32601` (Method not found) to the methods of the `prompts`, `resources` and `completions` capabilities.
 - The `input-required-result-*` scenarios need tools that ask the client for input. The tools of the module do not.
 - The module is stateless and gives no `Mcp-Session-Id`. With the handshake profiles, `server-session-lifecycle` and, for 2025-11-25, `server-sse-multiple-streams` give the skip signal of the suite. Their expected verdict is `skipped`.
 - `authorization-code-grant` needs a person who signs in to BookStack in a browser. The HTTP checks in `tests/Http` cover the authorization code flow with PKCE.
@@ -102,6 +103,11 @@ These capabilities are not available. The suite has scenarios for some of them, 
 
 - Server mode cannot send an access token. The relay is necessary.
 - The suite marks a check that it cannot run as a failure, for example "Not testable: server does not list the diagnostic tool". `ignore` holds these checks with their reason.
+- The `caching` scenario of 2026-07-28 calls `prompts/list`, `resources/list` and `resources/templates/list` without reading the capabilities.
+  It marks the `-32601` answer of the module as a failure.
+  The specification requires the caching hints on the results of these methods only, and the module gives no results for them.
+  `ignore` holds the three checks `sep-2549-prompts-list-caching-hints`, `sep-2549-resources-list-caching-hints` and `sep-2549-resources-templates-list-caching-hints`.
+  The other checks of `caching` stay required, for example the caching hints of `tools/list`.
 - The suite has requirement sets for 2025-11-25 and 2026-07-28 only. The job runs 2025-06-18 with `--spec-version 2025-06-18`.
   The suite says that its 2025-11-25 set is a reconstruction from release 0.2.0-alpha.10.
 - `dns-rebinding-protection` is for servers on localhost without authentication. The module has authentication. The scenario passes through the relay, because the relay keeps `Host` and `Origin`.
