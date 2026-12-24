@@ -1,0 +1,33 @@
+# Manage books and shelves
+
+Use the BookStack tools to list, read, create, change, and delete books and shelves.
+
+Ask your client to list the tools of the BookStack server. Use the tool catalog for the arguments of each operation.
+BookStack checks the permissions of your account on each call.
+Before you create, change, or delete content, [grant write access](connect.md#choose-write-access).
+
+## Put books on a shelf
+
+Read the shelf to get the IDs of its visible books.
+When you create or change a shelf, give an ordered list of book IDs in `books`.
+On a change, this list replaces the links to books you can view.
+BookStack keeps links to books you cannot view and skips IDs for books you cannot view or that do not exist.
+
+Omit `books` to keep the links. Give an empty list to remove all links to visible books.
+
+## Set tags
+
+To set tags when you create or change a book, shelf, chapter, or page, give a list of tag objects in `tags`.
+
+```json
+{"tags": [{"name": "Topic", "value": "Install"}, {"name": "Reviewed"}]}
+```
+
+Each tag needs a name. You can omit its value.
+On a change, the list replaces all tags. Omit `tags` to keep them, or give an empty list to remove them.
+
+## Delete a book or shelf
+
+When you delete a book, BookStack sends the book, its chapters, and its pages to the recycle bin.
+The book no longer appears on shelves.
+When you delete a shelf, its books remain available. The shelf no longer appears on those books.
