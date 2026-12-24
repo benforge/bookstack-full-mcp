@@ -19,6 +19,20 @@ REPORT_VERSIONS = {
     "mcp-client": "MCP client",
 }
 FORM_TYPES = {"markdown", "input", "textarea", "dropdown", "checkboxes"}
+PREREQUISITES = {
+    "PHP": "https://www.php.net/manual/en/install.php",
+    "Composer": "https://getcomposer.org/download/",
+    "Python 3": "https://www.python.org/downloads/",
+    "PyYAML": "https://pyyaml.org/wiki/PyYAMLDocumentation",
+    "zizmor": "https://docs.zizmor.sh/installation/",
+}
+INTEGRATION = ROOT / "tests/Integration"
+CHECK_GROUPS = ("Standalone checks", "Checks with a host or a test environment")
+FORK_DOCUMENTS = (
+    "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows"
+    "#workflows-in-forked-repositories",
+    "https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks",
+)
 INTERNAL_DATA = re.compile(r"paperclip|dev factory|codefactory|dropbox|/home/", re.I)
 
 
@@ -29,6 +43,17 @@ def text(path):
 def sections(markdown):
     parts = re.split(r"^## (.+)$", markdown, flags=re.M)
     return dict(zip(parts[1::2], parts[2::2]))
+
+
+def subsections(markdown):
+    parts = re.split(r"^### (.+)$", markdown, flags=re.M)
+    return {heading: re.split(r"^## ", body, flags=re.M)[0] for heading, body in zip(parts[1::2], parts[2::2])}
+
+
+def harness_php_version():
+    workflow = yaml.load(text(ROOT / ".github/workflows/composer.yml"), Loader=yaml.BaseLoader)
+    steps = workflow["jobs"]["check"]["steps"]
+    return next(step["with"]["php-version"] for step in steps if "php-version" in step.get("with", {}))
 
 
 def slugs(markdown):
@@ -49,6 +74,37 @@ class ContributionGuide(TestCase):
         green = change.index("makes the test pass")
         self.assertLess(red, green, "Expected the failing test before the change")
         self.assertIn("`composer check`", change)
+
+    def test_lists_the_local_prerequisites(self):
+        setup = self.sections["Set up"]
+        for name, url in PREREQUISITES.items():
+            with self.subTest(prerequisite=name):
+                self.assertIn(f"[{name}]({url})", setup)
+        self.assertIn(f"PHP {harness_php_version()}", setup)
+        self.assertIn("`composer check-platform-reqs --lock`", setup)
+        self.assertIn("`.github/workflows/zizmor.yml`", setup)
+
+    def test_separates_standalone_checks_from_checks_with_an_environment(self):
+        groups = subsections(self.guide)
+        listed = {}
+        for group in CHECK_GROUPS:
+            with self.subTest(group=group):
+                self.assertIn(group, groups)
+                listed[group] = set(re.findall(r"tests/Integration/([\w.-]+)", groups.get(group, "")))
+        standalone, environment = (listed.get(group, set()) for group in CHECK_GROUPS)
+        self.assertEqual(standalone & environment, set())
+        self.assertEqual(standalone | environment, {path.name for path in INTEGRATION.iterdir() if path.is_file()})
+
+    def test_separates_fork_ci_from_review(self):
+        self.assertIn("Pull requests from forks", self.sections)
+        forks = self.sections["Pull requests from forks"]
+        for detail in ("`pull_request`", "read-only", "secrets", "approve", "review"):
+            with self.subTest(detail=detail):
+                self.assertIn(detail, forks)
+        for url in FORK_DOCUMENTS:
+            with self.subTest(url=url):
+                self.assertIn(f"]({url})", forks)
+        self.assertNotIn("before CI runs it", self.guide)
 
     def test_asks_for_the_four_versions_and_the_private_channel(self):
         bug = self.sections["Report a bug"]
@@ -112,6 +168,12 @@ class BugForm(TestCase):
         configuration = yaml.safe_load(text(TEMPLATES / "config.yml"))
         self.assertIn(PRIVATE_CHANNEL, [link["url"] for link in configuration["contact_links"]])
         self.assertIn(f"]({PRIVATE_CHANNEL})", text(ROOT / "SECURITY.md"))
+
+    def test_security_policy_describes_the_active_channel(self):
+        reports = sections(text(ROOT / "SECURITY.md"))["Private reports"]
+        self.assertIn(f"]({PRIVATE_CHANNEL})", reports)
+        self.assertIn("**Report a vulnerability**", reports)
+        self.assertNotRegex(reports, r"(?i)pending|activation|when GitHub shows")
 
 
 class PublicDocuments(TestCase):
