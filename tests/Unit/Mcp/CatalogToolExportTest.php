@@ -17,6 +17,7 @@ use BookStackFullMcp\Tools\ToolRegistry;
 use Illuminate\Container\Container;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
+use Laravel\Mcp\ResponseFactory;
 
 require_once __DIR__ . '/../../Doubles/bookstack-models.php';
 
@@ -30,7 +31,24 @@ const EXPORT_PAGE_ID = 7;
  */
 function callExportTool(string $format, Closure $outcome): Response
 {
-    $entry = Catalog::find('bookstack_pages_export_' . $format) ?? throw new LogicException('No export tool for ' . $format . '.');
+    $response = callCatalogTool('bookstack_pages_export_' . $format, $outcome);
+
+    if (!$response instanceof Response) {
+        throw new LogicException('The export tool returned structured content.');
+    }
+
+    return $response;
+}
+
+/**
+ * Calls a tool of the catalog with the ID 7, a simulated gateway and a token
+ * that grants the read scope.
+ *
+ * @param Closure(): GatewayResult $outcome
+ */
+function callCatalogTool(string $toolName, Closure $outcome): Response|ResponseFactory
+{
+    $entry = Catalog::find($toolName) ?? throw new LogicException('No tool ' . $toolName . '.');
     $arguments = new JsonArguments();
     $arguments->read((string) json_encode(['params' => ['arguments' => ['id' => EXPORT_PAGE_ID]]]));
     $tool = new CatalogTool($entry, new ToolRegistry(new FixedBookStackGateway($outcome), $entry->operation), $arguments);
@@ -48,8 +66,8 @@ function callExportTool(string $format, Closure $outcome): Response
         Container::setInstance($previous);
     }
 
-    if (!$response instanceof Response) {
-        throw new LogicException('The export tool returned structured content.');
+    if (!$response instanceof Response && !$response instanceof ResponseFactory) {
+        throw new LogicException('The tool returned no MCP response.');
     }
 
     return $response;
@@ -117,3 +135,26 @@ it('gives a text export as text', function (string $format): void {
     expect($response->isError())->toBeFalse()
         ->and((string) $response->content())->toBe('Native export of the page.');
 })->with(['html', 'markdown', 'plaintext']);
+
+it('gives the PDF or ZIP file of a chapter or a book in Base64, without a page link', function (string $resource, string $format, string $mimeType): void {
+    $bytes = "%native {$format} export\x00\xff";
+    $response = callCatalogTool('bookstack_' . $resource . '_export_' . $format, static fn (): GatewayResult => new GatewayResult(200, $bytes));
+
+    expect($response)->toBeInstanceOf(ResponseFactory::class);
+    assert($response instanceof ResponseFactory);
+
+    expect($response->getStructuredContent())->toBe([
+        'mimeType' => $mimeType,
+        'size' => strlen($bytes),
+        'sha256' => hash('sha256', $bytes),
+        'base64' => base64_encode($bytes),
+    ]);
+
+    foreach ($response->responses() as $part) {
+        expect($part->isError())->toBeFalse()
+            ->and((string) $part->content())->not->toContain('/export/', PageStore::URL);
+    }
+})->with(['chapters', 'books'])->with([
+    'pdf' => ['pdf', 'application/pdf'],
+    'zip' => ['zip', 'application/zip'],
+]);
