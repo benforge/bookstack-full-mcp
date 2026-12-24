@@ -6,6 +6,9 @@ use BookStackFullMcp\OAuth\InvalidClientMetadata;
 use BookStackFullMcp\OAuth\MetadataBody;
 use BookStackFullMcp\Tests\Doubles\RecordingStream;
 use BookStackFullMcp\Tests\Doubles\TimeoutRecorder;
+use GuzzleHttp\Psr7\StreamDecoratorTrait;
+use GuzzleHttp\Psr7\Utils;
+use Psr\Http\Message\StreamInterface;
 
 /**
  * Reads the stream with the limit of the module and a deadline in the future.
@@ -108,4 +111,34 @@ it('refuses the body when the read timeout cannot be applied to the stream', fun
     expect(fn (): string => MetadataBody::read($stream, 5120, microtime(true) + 5, new TimeoutRecorder(applies: false)))
         ->toThrow(InvalidClientMetadata::class, 'cannot limit the read time')
         ->and($stream->reads)->toBe([]);
+});
+
+/**
+ * A stream whose next read fails after the given time, as a PHP 8.3 TLS
+ * stream does when its read timeout expires.
+ */
+function failingStream(float $seconds): StreamInterface
+{
+    return new class (Utils::streamFor('{"client_name":"any"}'), $seconds) implements StreamInterface {
+        use StreamDecoratorTrait;
+
+        public function __construct(private readonly StreamInterface $stream, private readonly float $seconds) {}
+
+        public function read(int $length): string
+        {
+            usleep((int) ceil($this->seconds * 1_000_000));
+
+            throw new RuntimeException('Unable to read from stream');
+        }
+    };
+}
+
+it('refuses the body as too long when a read fails after the deadline', function (): void {
+    expect(fn (): string => MetadataBody::read(failingStream(0.2), 5120, microtime(true) + 0.1, new TimeoutRecorder()))
+        ->toThrow(InvalidClientMetadata::class, 'the document takes longer than the response timeout');
+});
+
+it('keeps the read error when a read fails before the deadline', function (): void {
+    expect(fn (): string => MetadataBody::read(failingStream(0), 5120, microtime(true) + 5, new TimeoutRecorder()))
+        ->toThrow(RuntimeException::class, 'Unable to read from stream');
 });
