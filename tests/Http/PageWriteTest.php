@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
 use BookStackFullMcp\Tests\Http\Support\Json;
@@ -139,6 +140,23 @@ function httpDrafts(string $account): array
     }
 
     return $drafts;
+}
+
+/**
+ * Every page row under a parent, with its page data, read directly in the
+ * database of the test instance and ordered by ID. The read includes the
+ * drafts and the deleted pages, which the REST lists of BookStack do not show.
+ *
+ * @return list<array<string, mixed>>
+ */
+function httpPageRows(string $field, int $parent): array
+{
+    $rows = Database::rows('entities', ['type' => 'page', $field => $parent]);
+    usort($rows, static fn (array $a, array $b): int => $a['id'] <=> $b['id']);
+
+    return array_map(static fn (array $row): array => $row + [
+        'page_data' => Database::rows('entity_page_data', ['page_id' => Json::int($row, 'id')]),
+    ], $rows);
 }
 
 /**
@@ -361,31 +379,35 @@ it('refuses the writes of an account without the BookStack right as REST does, w
         ->and(httpDrafts('reader'))->toBe([]);
 });
 
-it('refuses a page creation in a hidden book and under a hidden chapter as REST does, without a page, a draft, an event or a disclosure', function (): void {
+it('refuses a page creation in a hidden book and under a hidden chapter as REST does, without a page row, a draft row, an event or a disclosure', function (): void {
     $fixtures = Fixtures::get();
     $writer = $fixtures->userId('writer');
     $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
     $suffix = bin2hex(random_bytes(4));
+    // The page field of the parent and the book that holds the parent.
     $cases = [
-        'book' => ['books/', 'book_id', ['html' => '<p>Refused.</p>']],
-        'chapter' => ['chapters/', 'chapter_id', ['markdown' => 'Refused.']],
+        'book' => ['book_id', ['html' => '<p>Refused.</p>'], null],
+        'chapter' => ['chapter_id', ['markdown' => 'Refused.'], $fixtures->bookId()],
     ];
 
-    foreach ($cases as $type => [$path, $field, $content]) {
+    foreach ($cases as $type => [$field, $content, $book]) {
         $parent = $fixtures->hiddenParentId($type);
-        $parentName = Json::string($fixtures->nativeApi('GET', $path . $parent)->json(), 'name');
-        $pagesIn = static fn (): int => Json::int($fixtures->nativeApi('GET', 'pages?' . http_build_query([
-            'filter' => [$field => $parent],
-            'count' => 1,
-        ]))->json(), 'total');
-        $pagesBefore = $pagesIn();
+        $path = $type . 's/' . $parent;
+        $parentName = Json::string($fixtures->nativeApi('GET', $path)->json(), 'name');
+        $parentRows = array_map(
+            static fn (array $row): array => [$row['id'], $row['name'], $row['book_id'], $row['deleted_at']],
+            Database::rows('entities', ['type' => $type, 'id' => $parent]),
+        );
+        $rows = ['before' => httpPageRows($field, $parent)];
         $drafts = httpDrafts('writer');
         $creates = httpCreateCount($writer);
         $names = ['mcp' => sprintf('MCP hidden %s %s', $type, $suffix), 'rest' => sprintf('REST hidden %s %s', $type, $suffix)];
         $input = [$field => $parent] + $content;
 
         $mcp = Mcp::callTool($token, 'bookstack_pages_create', $input + ['name' => $names['mcp']]);
+        $rows['after the MCP refusal'] = httpPageRows($field, $parent);
         $rest = $fixtures->nativeAs('writer', 'POST', 'pages', $input + ['name' => $names['rest']]);
+        $rows['after the REST refusal'] = httpPageRows($field, $parent);
         $result = httpWriteResult($mcp);
 
         expect(Json::get($result, 'isError'))->toBeTrue($type)
@@ -397,11 +419,14 @@ it('refuses a page creation in a hidden book and under a hidden chapter as REST 
             ->and($rest->status)->toBe(404, $type)
             ->and(httpPagesNamed($names['mcp']))->toBe(0)
             ->and(httpPagesNamed($names['rest']))->toBe(0)
-            ->and($pagesIn())->toBe($pagesBefore)
             ->and(httpDrafts('writer'))->toBe($drafts)
             ->and(httpCreateCount($writer))->toBe($creates)
             // The writer does not see the parent, so BookStack does not find it.
-            ->and($fixtures->nativeReadAs('writer', $path . $parent)->status)->toBe(404, $type);
+            ->and($fixtures->nativeReadAs('writer', $path)->status)->toBe(404, $type)
+            // The direct reads target the hidden parent of the fixtures, and only this parent.
+            ->and($parentRows)->toBe([[$parent, $parentName, $book, null]], $type)
+            ->and($rows['after the MCP refusal'])->toBe($rows['before'], sprintf('Page rows of the hidden %s after the MCP refusal', $type))
+            ->and($rows['after the REST refusal'])->toBe($rows['before'], sprintf('Page rows of the hidden %s after the REST refusal', $type));
     }
 });
 
