@@ -5,6 +5,14 @@ from pathlib import Path
 from unittest import TestCase, main
 
 ROOT = Path(__file__).resolve().parents[2]
+CLIENT_STATUSES = {
+    "End-to-end verification pending for 0.1": (
+        "Claude Code CLI", "Codex CLI", "Codex desktop in local mode",
+    ),
+    "Untested and deferred for 0.1": (
+        "Claude Desktop", "Claude web", "Codex Cloud",
+    ),
+}
 
 
 class ReleaseGuide(TestCase):
@@ -27,6 +35,28 @@ class ReleaseGuide(TestCase):
         ):
             with self.subTest(detail=detail):
                 self.assertIn(detail, text)
+
+    def test_release_client_statuses(self):
+        for name in ("README.md", "docs/guide/index.md"):
+            lines = (ROOT / name).read_text().splitlines()
+            for status, clients in CLIENT_STATUSES.items():
+                with self.subTest(file=name, status=status):
+                    expected = f"- **{status}**: {', '.join(clients)}."
+                    self.assertTrue(expected in lines, f"Missing status line: {expected}")
+
+        connect = (ROOT / "docs/guide/connect.md").read_text()
+        sections = re.split(r"^## (.+)\n\n", connect, flags=re.M)
+        procedures = dict(zip(sections[1::2], sections[2::2]))
+        cloud_heading = "Codex Cloud on the web with a private plugin"
+        for status, clients in CLIENT_STATUSES.items():
+            for client in clients:
+                heading = cloud_heading if client == "Codex Cloud" else client
+                with self.subTest(procedure=heading):
+                    self.assertIn(heading, procedures)
+                    self.assertTrue(
+                        procedures[heading].startswith(f"**{status}.**"),
+                        f"Expected status before the procedure: {status}",
+                    )
 
     def test_documentation_local_links_resolve(self):
         files = [ROOT / name for name in ("README.md", "CHANGELOG.md", "SECURITY.md")]
