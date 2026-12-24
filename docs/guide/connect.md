@@ -12,20 +12,45 @@ Use this page to connect an MCP client to BookStack with your BookStack account.
 
 ### Claude Code
 
-```sh
-claude mcp add --transport http bookstack BOOKSTACK_URL/mcp
-```
+1. Add the server:
 
-Start Claude Code, enter `/mcp`, select `bookstack`, and sign in.
-If the administrator gave you a client ID, add `--client-id CLIENT_ID --callback-port CALLBACK_PORT` to the command.
+   ```sh
+   claude mcp add --transport http bookstack BOOKSTACK_URL/mcp
+   ```
+
+   If the administrator gave you a client ID, add `--client-id CLIENT_ID` before `bookstack`.
+   You do not need `--callback-port`, because the module accepts any callback port for a native client.
+2. Start the sign-in:
+
+   ```sh
+   claude mcp login bookstack
+   ```
+
+   Claude Code asks for `mcp:read` and `mcp:write`. [Sign in](#sign-in).
+3. Start Claude Code with `claude` and [ask for a page](pages.md#read-and-search).
+
 See [Claude Code MCP](https://code.claude.com/docs/en/mcp).
 
 ### Codex CLI
 
-```sh
-codex mcp add bookstack --url BOOKSTACK_URL/mcp
-codex mcp login bookstack --scopes mcp:read
-```
+1. Add the server:
+
+   ```sh
+   codex mcp add bookstack --url BOOKSTACK_URL/mcp
+   ```
+
+   Codex adds the server, then starts the sign-in and asks for `mcp:read` and `mcp:write`. [Sign in](#sign-in).
+   - To give read and write access, select **Approve**.
+   - To give read access only, select **Deny**. Codex asks again. Select **Deny** again.
+     Codex shows `access_denied` and keeps the server. Then do the next step.
+2. For read access only, start the sign-in again:
+
+   ```sh
+   codex mcp login bookstack --scopes mcp:read
+   ```
+
+   [Sign in](#sign-in) and select **Approve**.
+3. Start Codex with `codex` and [ask for a page](pages.md#read-and-search).
 
 See [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
 
@@ -42,10 +67,10 @@ Add a custom MCP server or connector with the MCP URL and OAuth sign-in. See the
 The client opens the BookStack sign-in page in your browser.
 
 1. Check the BookStack address, then sign in.
-2. On the consent page, check the account and the client name.
-3. Approve the access that you need:
+2. On the consent page, check the account, the client name, and the access that the client asks for:
    - `mcp:read` lets the client list, read, search, and export pages.
    - `mcp:write` also lets the client create, change, and delete pages.
+3. Select **Approve** to give this access, or **Deny** to refuse it.
 
 ## Give write access
 

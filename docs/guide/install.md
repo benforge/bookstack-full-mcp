@@ -89,14 +89,24 @@ The module accepts only the clients that you allow in `storage/bookstack-full-mc
 }
 ```
 
-- `CLIENT_METADATA_ORIGIN` is the HTTPS origin of a client that publishes its OAuth client metadata document, for example `https://claude.ai`.
-  Use the origin only, without a path.
+- `CLIENT_METADATA_ORIGIN` is the HTTPS origin of a client that publishes its OAuth client metadata document.
+  The `client_id` of this client is the URL of its document. The origin is the scheme and the host of this URL, without a path.
 - `NATIVE_CLIENT_ID` is the exact `client_id` of a native client, with the same case.
   A native client runs on the user's device and receives the OAuth response on a loopback port, as a CLI client does.
   The entry can be the `client_id` of a preregistered client or the URL of a client metadata document.
   The client metadata cannot make a client native.
 - `CLIENT_ID`, `CLIENT_NAME`, and `REDIRECT_URI` describe a client that has no metadata document.
   Get the client ID and the callback URL from the client documentation.
+
+Claude Code and Codex CLI are native clients with a client metadata document. To allow them, use these values:
+
+| Client | `client_metadata_origins` | `native_client_ids` |
+| --- | --- | --- |
+| Claude Code | `https://claude.ai` | `https://claude.ai/oauth/claude-code-client-metadata` |
+| Codex CLI | `https://chatgpt.com` | `https://chatgpt.com/oauth/codex/client.json` |
+
+For another client, get its `client_id` from the client documentation.
+When the module refuses a client, it writes the `client_id` and the reason in the BookStack log at the `info` level.
 
 Each redirect URI must use HTTPS and match exactly.
 Only a client in `native_client_ids` can also use plain HTTP on `127.0.0.1`, `[::1]`, or `localhost`.
