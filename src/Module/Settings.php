@@ -16,6 +16,8 @@ use BookStackFullMcp\OAuth\InvalidClientMetadata;
  *   Metadata Documents, for example "https://claude.ai". Each origin must
  *   send the documents without a content coding.
  * - clients: the preregistered public clients, with their redirect URIs.
+ *   Each redirect URI must use HTTPS, or plain HTTP on 127.0.0.1, [::1] or
+ *   localhost.
  */
 final readonly class Settings
 {
@@ -112,7 +114,7 @@ final readonly class Settings
             try {
                 $redirectUris = ClientMetadataDocument::redirectUris($client['redirect_uris'] ?? null);
             } catch (InvalidClientMetadata) {
-                throw InvalidSettings::because('the redirect_uris of client "' . $clientId . '" are not a list of absolute URIs');
+                throw InvalidSettings::because('the redirect_uris of client "' . $clientId . '" are not a list of absolute HTTPS URIs or HTTP loopback URIs');
             }
 
             $valid[$clientId] = new ClientMetadata($clientId, is_string($name) ? $name : $clientId, $redirectUris);

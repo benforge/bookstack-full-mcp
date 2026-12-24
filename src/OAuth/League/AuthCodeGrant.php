@@ -12,8 +12,9 @@ use League\OAuth2\Server\RequestEvent;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
- * The League code grant, with the redirect URI rule of the module: an exact
- * match, or a loopback URI with another port, localhost included.
+ * The League code grant, with the redirect URI rule of the module: HTTPS or
+ * plain HTTP on loopback, then an exact match, or a loopback URI with
+ * another port, localhost included.
  */
 final class AuthCodeGrant extends LeagueAuthCodeGrant
 {

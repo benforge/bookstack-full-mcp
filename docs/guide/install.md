@@ -43,6 +43,8 @@ Configure at least one approved client before you attempt OAuth.
   The document limit is 5,120 bytes. The module stops reading the body five seconds after it sends the request.
 - For a preregistered public client, add an entry to `clients` with `client_id`, `client_name`, and `redirect_uris`.
   Use the callback supplied by the approved client.
+  Each redirect URI must use HTTPS. Plain HTTP is allowed only on `127.0.0.1`, `[::1]`, or `localhost`.
+  The module refuses settings and client metadata with another redirect URI.
   An HTTP loopback callback can use a different port. The host, path, and query must match.
   See [MCP client registration](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration).
 

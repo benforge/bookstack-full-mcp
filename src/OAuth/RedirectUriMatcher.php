@@ -7,6 +7,10 @@ namespace BookStackFullMcp\OAuth;
 /**
  * Compares a redirect URI with the URIs that a client registered.
  *
+ * A redirect URI must use HTTPS. Plain HTTP is allowed only on a loopback
+ * host, for native clients (RFC 9700, section 2.6, and RFC 8252, section
+ * 7.3). This rule applies to the registered URIs and to the requested URI.
+ *
  * The match is exact, with one exception from RFC 8252, section 7.3: on an
  * HTTP loopback URI, the port can change, because native clients listen on
  * an ephemeral port. The scheme, the host, the path and the query stay exact.
@@ -21,6 +25,10 @@ final class RedirectUriMatcher
      */
     public static function matches(string $requested, array $registered): bool
     {
+        if (!self::isAllowed($requested)) {
+            return false;
+        }
+
         if (in_array($requested, $registered, true)) {
             return true;
         }
@@ -38,6 +46,25 @@ final class RedirectUriMatcher
         }
 
         return false;
+    }
+
+    /**
+     * True for an absolute HTTPS URI, or an HTTP URI on a loopback host,
+     * without a fragment.
+     */
+    public static function isAllowed(string $uri): bool
+    {
+        $parts = parse_url($uri);
+
+        if (!is_array($parts) || !isset($parts['host']) || isset($parts['fragment'])) {
+            return false;
+        }
+
+        return match ($parts['scheme'] ?? null) {
+            'https' => true,
+            'http' => in_array($parts['host'], self::LOOPBACK_HOSTS, true),
+            default => false,
+        };
     }
 
     /**

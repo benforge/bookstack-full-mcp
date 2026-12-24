@@ -10,7 +10,8 @@ namespace BookStackFullMcp\OAuth;
  * The client identifier is the HTTPS URL of the document. The server reads it
  * only from the origins of the module settings, which keeps internal hosts out
  * of reach. The document must describe a public client of this server: the
- * "none" authentication method, the code flow and absolute redirect URIs.
+ * "none" authentication method, the code flow and absolute redirect URIs
+ * that RedirectUriMatcher allows.
  */
 final class ClientMetadataDocument
 {
@@ -79,10 +80,8 @@ final class ClientMetadataDocument
         $valid = [];
 
         foreach ($uris as $uri) {
-            $parts = is_string($uri) ? parse_url($uri) : false;
-
-            if (!is_string($uri) || !is_array($parts) || !in_array($parts['scheme'] ?? null, ['http', 'https'], true) || !isset($parts['host']) || isset($parts['fragment'])) {
-                throw InvalidClientMetadata::because('redirect_uris is not a list of absolute URIs');
+            if (!is_string($uri) || !RedirectUriMatcher::isAllowed($uri)) {
+                throw InvalidClientMetadata::because('redirect_uris is not a list of absolute HTTPS URIs or HTTP loopback URIs');
             }
 
             $valid[] = $uri;
