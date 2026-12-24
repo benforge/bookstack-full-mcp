@@ -10,8 +10,9 @@ Install these tools:
 
 - [PHP](https://www.php.net/manual/en/install.php). The harness runs on PHP 8.5, as in CI.
 - [Composer](https://getcomposer.org/download/). `composer check-platform-reqs --lock` lists the PHP extensions that the development tools need.
-- [Python 3](https://www.python.org/downloads/) and [PyYAML](https://pyyaml.org/wiki/PyYAMLDocumentation) for the checks in `tests/Integration`.
+- [Python](https://www.python.org/downloads/) and [PyYAML](https://pyyaml.org/wiki/PyYAMLDocumentation) for the checks in `tests/Integration`. Use Python 3.10 or later.
 - [zizmor](https://docs.zizmor.sh/installation/) for `tests/Integration/ci-security.py`. Use the version that `.github/workflows/zizmor.yml` sets.
+- [curl](https://curl.se/download.html) and a Linux system for `tests/Integration/conformance-runner.py`. This check reads `/proc`.
 - [Git](https://git-scm.com/downloads) and Bash. Some checks run them.
 
 Then run the Composer commands from the root of the repository:
@@ -110,6 +111,7 @@ CI runs the workflows on the `pull_request` event of your pull request.
 For a pull request from a fork, the workflows get a read-only `GITHUB_TOKEN` and no other secrets. See [workflows in forked repositories](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflows-in-forked-repositories).
 
 GitHub can hold these runs until a maintainer with write access approves them. The approval setting of the repository tells which contributors need this approval. See [approving workflow runs from forks](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks).
+If the **Require approval for all external contributors** setting is on, the workflows of each pull request from an external contributor wait until a maintainer with write access approves them. This applies also to an external contributor who has contributed before. See [approval settings for forks](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#controlling-changes-from-forks-to-workflows-in-public-repositories).
 Before a maintainer approves a run, the maintainer reads the changes, mainly the files in `.github/workflows/`.
 
 An approval only lets CI run. It is not the review of your change. The review comes before integration.
