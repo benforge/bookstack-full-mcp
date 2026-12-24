@@ -51,7 +51,7 @@ final class AuthorizeController
         return response()->view('bookstack-full-mcp::consent', [
             'clientName' => $client->getName(),
             'clientId' => $client->getIdentifier(),
-            'userName' => is_object($user) && isset($user->name) && is_string($user->name) ? $user->name : '',
+            'userName' => self::userName($user),
             'scopes' => array_intersect_key(McpScopes::DESCRIPTIONS, array_flip(Scopes::names($authorization->getScopes()))),
             'action' => Endpoints::authorization(),
             'approve' => $fields + ['decision' => 'approve'],
@@ -84,5 +84,10 @@ final class AuthorizeController
         } catch (OAuthServerException $exception) {
             return Psr::error($exception);
         }
+    }
+
+    private static function userName(mixed $user): string
+    {
+        return is_object($user) && isset($user->name) && is_string($user->name) ? $user->name : '';
     }
 }

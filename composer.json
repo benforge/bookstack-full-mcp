@@ -39,7 +39,8 @@
             "@test",
             "@analyse",
             "@rector",
-            "@deps"
+            "@deps",
+            "@insights"
         ],
         "test": "pest",
         "analyse": "phpstan analyse --no-progress",
@@ -51,8 +52,11 @@
         "ext-pdo": "*",
         "ext-zip": "*",
         "ext-zlib": "*",
+        "larastan/larastan": "^3.16",
         "nunomaduro/phpinsights": "^2.15",
+        "orchestra/testbench": "^11.5",
         "pestphp/pest": "^5.5",
+        "pestphp/pest-plugin-arch": "^5.0",
         "phpstan/phpstan": "^2.4.1",
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.1",

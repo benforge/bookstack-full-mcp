@@ -14,7 +14,7 @@ composer check
 ```
 
 The harness must be green before you submit a change.
-`composer insights` gives a PHP Insights measure. It does not block yet.
+See [Checks](CONTRIBUTING.md#checks) for the tools and the PHP Insights score requirements.
 
 ## Rules
 

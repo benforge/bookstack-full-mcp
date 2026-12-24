@@ -38,8 +38,13 @@ In the pull request, give the full SHA of the commit, each command that you ran,
 
 ## Checks
 
-`composer check` runs the commands of the `check` script in `composer.json`.
-`composer insights` gives a PHP Insights measure. It does not block a change.
+`composer check` runs the commands in the `check` script in `composer.json`.
+Pest runs the PHP and security architecture presets for the module.
+PHPStan uses Larastan and a Testbench application with the BookStack user model from the stubs.
+Rector checks the PHP target and the selected Laravel rules.
+
+PHP Insights checks `src` and `tests` against the minimum scores in [phpinsights.php](phpinsights.php).
+Run `composer insights` to see the scores and findings for this check alone.
 
 ### Module dependencies
 
@@ -91,6 +96,7 @@ The header of `tests/Http/bin/run-installed.sh` lists its other settings.
 
 ### Checks with a host or a test environment
 
+- `tests/Integration/php-harness.sh` needs a disposable copy with Composer dependencies and a private `TMPDIR`.
 - `tests/Integration/run-installed.sh` needs the BookStack folder and the test database of the [HTTP checks](#http-checks-of-the-installed-module). Its header lists its settings.
 - `tests/Integration/release-provenance.py` needs the BookStack folder of the HTTP checks in `HTTP_TEST_BOOKSTACK`. Its header lists its settings.
 - `tests/Integration/provision-worktree.sh` runs `composer install` in a Git worktree without a `vendor` folder. Run it from the root of such a worktree.

@@ -1,0 +1,3 @@
+# Use the host model from the BookStack stubs for request user analysis.
+env:
+  AUTH_MODEL: 'BookStack\Users\Models\User'

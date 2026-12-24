@@ -43,10 +43,10 @@ final readonly class RoutingGateway implements BookStackGateway
         $identity = $this->app->make(Identity::class);
         $inner = $this->internalRequest($operation, $arguments);
 
-        $outer = $this->app->make('request');
-        $auth = $this->app->make('auth');
-        $events = $this->app->make('events');
-        $router = $this->app->make('router');
+        $outer = $this->resolveHostBinding('request');
+        $auth = $this->resolveHostBinding('auth');
+        $events = $this->resolveHostBinding('events');
+        $router = $this->resolveHostBinding('router');
 
         if (!$outer instanceof Request || !$auth instanceof AuthManager || !$events instanceof Dispatcher || !$router instanceof Router) {
             throw new LogicException('The BookStack application is not ready for an internal call.');
@@ -93,6 +93,12 @@ final readonly class RoutingGateway implements BookStackGateway
         return self::result($response);
     }
 
+    private function resolveHostBinding(string $name): mixed
+    {
+        // The host can replace these bindings at runtime.
+        return $this->app->make($name);
+    }
+
     /**
      * @param array<string, mixed> $arguments
      */
@@ -117,7 +123,7 @@ final readonly class RoutingGateway implements BookStackGateway
             throw new InvalidArgumentException(sprintf('The route %s needs more arguments.', $operation->path));
         }
 
-        $outer = $this->app->make('request');
+        $outer = $this->resolveHostBinding('request');
         $remoteAddress = $outer instanceof Request ? $outer->server('REMOTE_ADDR', '127.0.0.1') : '127.0.0.1';
         $read = $operation->method === 'GET';
 
