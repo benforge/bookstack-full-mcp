@@ -1,86 +1,32 @@
-# Read, change, and export pages
+# Work with pages
 
-Each call uses your BookStack account. All tools need `mcp:read` and **Access system API**.
-BookStack checks the account's role, ownership, and content permissions on each call.
-To use the three write tools, also grant `mcp:write`. See [write consent](connect.md#choose-write-access).
+Use this page to read, search, change, and export BookStack pages from your client.
+Ask the client in your own words. The client shows the BookStack tools and selects the tool for each request.
 
-| Tool | Arguments | BookStack content permission |
-| --- | --- | --- |
-| `bookstack_pages_list` | Optional `count`, `offset`, `sort`, `filter` | View each returned page |
-| `bookstack_pages_read` | Integer `id` | View the page |
-| `bookstack_search` | `query`, optional `page` and `count` | View each returned item |
-| `bookstack_pages_export_html` | Integer `id` | View the page and **Export content** |
-| `bookstack_pages_export_pdf` | Integer `id` | View the page and **Export content** |
-| `bookstack_pages_export_plaintext` | Integer `id` | View the page and **Export content** |
-| `bookstack_pages_export_markdown` | Integer `id` | View the page and **Export content** |
-| `bookstack_pages_export_zip` | Integer `id` | View the page and **Export content** |
-| `bookstack_pages_create` | `name`, integer `book_id` or `chapter_id`, and `html` or `markdown` for content | View the parent and create pages there |
-| `bookstack_pages_update` | Integer `id` and the fields to change from `name`, `html`, and `markdown` | View and update the page |
-| `bookstack_pages_delete` | Integer `id` | View and delete the page |
+BookStack checks the role, the ownership, and the content permissions of your account on each call.
+The client sees only what your account sees in BookStack.
+See [BookStack roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-permissions/).
 
-See [BookStack v26.12.1 REST routes](https://github.com/BookStackApp/BookStack/blob/v26.12.1/routes/api.php)
-and [roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-permissions/).
+## Read and search
 
-## Try a page cycle
+You need view permission on the page. Give the client a page ID or a search query.
+The search uses the [BookStack search syntax](https://www.bookstackapp.com/docs/user/searching/).
 
-1. Ask an administrator to prepare two sample books and a chapter in the second book. Get their IDs.
-2. With read access only, try to create a sample page. Verify the refusal and the absence of the page in BookStack.
-3. Grant write consent. Create a page with `book_id` and `html` in the first book.
-4. Create another page with `chapter_id` and `markdown` in the second book. Save both returned page IDs.
-5. Read each page. Update each page by ID. Read each page again and check that its ID and parent stay the same.
-6. Export a sample page in each format. Check the returned text or file.
-7. Delete the two sample pages by ID. Check the success result and the two entries in the BookStack recycle bin.
+## Change a page
 
-Use BookStack to inspect parents and the recycle bin. Restore sample pages there if you have permission.
-If a write times out, check the page in BookStack before you repeat the call.
+You need `mcp:write` and the BookStack permission for the change. See [give write access](connect.md#give-write-access).
 
-## Retrieve an export
+- To create a page, give its name, its content in HTML or Markdown, and the ID of a book or a chapter.
+- To change a page, give its ID and the new name or content.
+- To delete a page, give its ID. BookStack moves the page to its recycle bin.
 
-HTML, plain text, and Markdown return the export as text in the MCP tool result.
-If your client exposes the result, save the text as `.html`, `.txt`, or `.md`.
+If a change times out, check the page in BookStack before you ask again.
 
-For PDF and ZIP, copy the `structuredContent` object from the raw MCP result into a private file named `export.json`.
-Use the original object with all four fields.
+## Export a page
 
-| Field | Value |
-| --- | --- |
-| `mimeType` | `application/pdf` or `application/zip` |
-| `size` | Byte count before Base64 encoding |
-| `sha256` | Hexadecimal SHA-256 of the file bytes |
-| `base64` | File bytes encoded in Base64 |
+You need the **Export content** permission and view permission on the page.
 
-Run this command in the private folder that holds `export.json`. It needs Python 3.
-It checks the size and SHA-256 before it writes a new file.
-Open the resulting PDF in a PDF viewer or list the ZIP contents in your archive tool.
+For HTML, plain text, and Markdown, the client gets the export as text. Ask the client to save it in a file.
 
-```sh
-python3 - <<'PY'
-import base64
-import hashlib
-import json
-from pathlib import Path
-
-with Path("export.json").open() as source:
-    export = json.load(source)
-
-suffixes = {"application/pdf": ".pdf", "application/zip": ".zip"}
-suffix = suffixes.get(export["mimeType"])
-if suffix is None:
-    raise SystemExit("Unexpected export type")
-
-data = base64.b64decode(export["base64"], validate=True)
-if len(data) != export["size"] or hashlib.sha256(data).hexdigest() != export["sha256"]:
-    raise SystemExit("Export size or SHA-256 does not match")
-
-with Path("page" + suffix).open("xb") as target:
-    target.write(data)
-print("Saved page" + suffix)
-PY
-```
-
-The server allows up to 1,048,576 bytes per export before Base64 encoding.
-BookStack generates the export before the module checks this limit.
-A client can have a smaller result limit or omit the raw tool result.
-The module provides the result in the MCP response. File attachments and protected download links are unavailable in 0.1.
-If your client cannot expose all the data, use the export menu on the page in BookStack with the same account.
+BookStack must make the export in 1,048,576 bytes or less. For a larger page, use the export menu of the page in BookStack.
 See [BookStack export formats](https://www.bookstackapp.com/docs/user/export-import/#exporting).

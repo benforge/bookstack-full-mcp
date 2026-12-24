@@ -1,63 +1,80 @@
-# Install and configure the module
+# Install the module
 
-## Prepare BookStack
+Use this page to install the module on a BookStack server and to allow the MCP clients of your users.
+You need shell access to the BookStack server.
 
-1. Set up a clean BookStack v26.12.1 test instance. Use a PHP web server, PHP 8.3 or later, and MySQL 8.0 or MariaDB 10.6 or later. A manual installation needs Composer 2.2 or later. Check the upstream list of PHP extensions. See [BookStack installation](https://www.bookstackapp.com/docs/admin/installation/#requirements).
-2. Set the web root to the BookStack `public` directory. Set `APP_URL` to the canonical HTTPS URL, including any BookStack path.
-3. Sign in as a BookStack administrator. Change the initial administrator credentials if your installation uses them.
-4. Save a backup of the BookStack files and database. See [BookStack backup and restore](https://www.bookstackapp.com/docs/admin/backup-restore/).
+## Before you start
 
-## Install the ZIP and initialize the module
+- Use a BookStack and PHP version that the [release notes](../../CHANGELOG.md) list.
+- Make a backup of the BookStack files and database. See [BookStack backup and restore](https://www.bookstackapp.com/docs/admin/backup-restore/).
+- Set `APP_URL` in the BookStack `.env` file to the HTTPS address that users open.
 
-Get the module ZIP for your test from the person who supplies the build.
-Run these commands from the BookStack installation directory.
-Replace the sample path with the path to your ZIP.
+## Install the ZIP
 
-```sh
-php artisan bookstack:install-module /path/to/module.zip
-php artisan bookstack-full-mcp:install
+1. Download the module ZIP from the [releases page](https://github.com/benforge/bookstack-full-mcp/releases).
+2. In the BookStack folder, install the ZIP:
+
+   ```sh
+   php artisan bookstack:install-module MODULE_ZIP
+   ```
+
+   `MODULE_ZIP` is the path of the ZIP file.
+   Answer `yes` to confirm the installation.
+   If BookStack has no theme folder, answer `yes` to create one.
+   See [BookStack module installation](https://www.bookstackapp.com/docs/admin/commands/#install-theme-system-module).
+3. Create the module data:
+
+   ```sh
+   php artisan bookstack-full-mcp:install
+   ```
+
+   The command creates the `storage/bookstack-full-mcp` folder, the settings, an encryption key, and the database tables.
+   It keeps the items that exist.
+4. If you use the BookStack route cache, make it again:
+
+   ```sh
+   php artisan route:cache
+   ```
+
+Keep `storage/bookstack-full-mcp` private and include it in your backups.
+
+## Upgrade the module
+
+Do the steps of [install the ZIP](#install-the-zip) with the new ZIP.
+When BookStack finds the installed module, choose **Replace existing module**.
+The module keeps its settings, its key, and its data.
+
+## Allow a client
+
+The module accepts only the clients that you allow in `storage/bookstack-full-mcp/settings.json`.
+
+```json
+{
+    "client_metadata_origins": ["CLIENT_METADATA_ORIGIN"],
+    "clients": [
+        {
+            "client_id": "CLIENT_ID",
+            "client_name": "CLIENT_NAME",
+            "redirect_uris": ["REDIRECT_URI"]
+        }
+    ]
+}
 ```
 
-Confirm the installation of the local ZIP. If BookStack prompts for a theme, follow its setup prompt.
-See [BookStack module installation](https://www.bookstackapp.com/docs/admin/commands/#install-theme-system-module)
-and [theme folder setup](https://www.bookstackapp.com/hacks/applying/#theme-folder-setup).
+- `CLIENT_METADATA_ORIGIN` is the HTTPS origin of a client that publishes its OAuth client metadata document, for example `https://claude.ai`.
+  Use the origin only, without a path.
+- `CLIENT_ID`, `CLIENT_NAME`, and `REDIRECT_URI` describe a client that has no metadata document.
+  Get the client ID and the callback URL from the client documentation.
+  For a callback on `http://localhost` or `http://127.0.0.1`, the port can change. The host, the path, and the query must match.
 
-The second command creates the data folder, default settings, encryption key, and database tables.
-Run it again after you replace the module. It keeps existing data and creates missing items.
-Keep `storage/bookstack-full-mcp/settings.json` and `storage/bookstack-full-mcp/encryption.key` private.
-Include the directory in backups. BookStack can replace the module directory during an upgrade.
+Keep only the lists that you need. Restart the PHP workers after you change the file.
 
-If you use a route cache, regenerate it with `php artisan route:cache` after installation.
-Check that you can still sign in to BookStack.
+Give your users the MCP URL: `BOOKSTACK_URL/mcp`. `BOOKSTACK_URL` is the value of `APP_URL`.
 
-## Configure OAuth client registration
+## Allow a hosted client
 
-Edit `storage/bookstack-full-mcp/settings.json` as the BookStack host administrator.
-The default settings have empty `client_metadata_origins` and `clients` lists.
-Configure at least one approved client before you attempt OAuth.
-
-- For a Client ID Metadata Document (CIMD), add the provider's approved HTTPS origin to `client_metadata_origins`.
-  Use the origin only, with the port if required.
-  The origin must use a certificate that the BookStack host trusts.
-  It must return HTTP 200 without redirects or a `Content-Encoding` header.
-  The document limit is 5,120 bytes. The module stops reading the body five seconds after it sends the request.
-- For a preregistered public client, add an entry to `clients` with `client_id`, `client_name`, and `redirect_uris`.
-  Use the callback supplied by the approved client.
-  An HTTP loopback callback can use a different port. The host, path, and query must match.
-  See [MCP client registration](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration).
-
-Dynamic client registration is unavailable. Restart long-running application workers after you change settings.
-The module logs the reason it refuses client metadata.
-
-Give users the full MCP URL. Append `/mcp` to the canonical BookStack URL.
-The OAuth issuer uses the canonical BookStack URL.
-
-## Make the test instance reachable
-
-For direct CLI clients and Codex desktop in local mode, the client host must reach the MCP URL.
-For the remote Claude connector and Codex Cloud, use a test instance with stable DNS, valid TLS, and HTTPS on port 443.
-The hosted service needs access to MCP and OAuth service routes.
-The browser needs access to BookStack sign-in and consent.
-Keep the database and BookStack administration interface private.
+A hosted client, such as Claude on the web or ChatGPT, connects from the servers of its provider.
+For this client, the MCP URL must be reachable from the internet, with a valid HTTPS certificate on port 443.
+Keep the database and the BookStack administration pages private.
 See [Claude remote connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
-and [OpenAI endpoint requirements](https://developers.openai.com/plugins/deploy/connect-chatgpt#prepare-the-endpoint).
+and [ChatGPT endpoint requirements](https://developers.openai.com/plugins/deploy/connect-chatgpt#prepare-the-endpoint).
