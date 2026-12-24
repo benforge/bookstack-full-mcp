@@ -15,7 +15,7 @@ To use the three write tools, also grant `mcp:write`. See [write consent](connec
 | `bookstack_pages_export_markdown` | Integer `id` | View the page and **Export content** |
 | `bookstack_pages_export_zip` | Integer `id` | View the page and **Export content** |
 | `bookstack_pages_create` | `name`, integer `book_id` or `chapter_id`, and `html` or `markdown` for content | View the parent and create pages there |
-| `bookstack_pages_update` | Integer `id` and the fields to change from `name`, `html`, and `markdown` | View and update the page |
+| `bookstack_pages_update` | Integer `id` and the fields to change from `name`, `html`, `markdown`, `book_id`, and `chapter_id` | View and update the page. To move it, see [Move a page or a chapter](chapters.md#move-a-page-or-a-chapter) |
 | `bookstack_pages_delete` | Integer `id` | View and delete the page |
 
 See [BookStack v26.12.1 REST routes](https://github.com/BookStackApp/BookStack/blob/v26.12.1/routes/api.php)
