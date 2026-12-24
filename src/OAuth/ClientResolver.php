@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Log;
  * then as a Client ID Metadata Document over HTTPS.
  *
  * The document is fetched only from an allowed origin, with TLS checks, no
- * redirect, a short timeout and a size limit.
+ * redirect, a short timeout and a size limit that applies during the transfer.
  */
 final class ClientResolver
 {
@@ -43,6 +43,10 @@ final class ClientResolver
             return $this->refuse($clientId, 'not a preregistered client nor an HTTPS metadata URL of an allowed origin');
         }
 
+        // The body goes to a bounded sink: the transfer stops at the first
+        // byte over the limit, also when the server declares no size.
+        $body = new MetadataBody(self::MAX_BYTES);
+
         try {
             $response = (new Client())->get($clientId, [
                 RequestOptions::ALLOW_REDIRECTS => false,
@@ -51,19 +55,20 @@ final class ClientResolver
                 RequestOptions::TIMEOUT => 5,
                 RequestOptions::CONNECT_TIMEOUT => 5,
                 RequestOptions::HEADERS => ['Accept' => 'application/json'],
+                RequestOptions::SINK => $body,
             ]);
+        } catch (InvalidClientMetadata $exception) {
+            return $this->refuse($clientId, $exception->getMessage());
         } catch (GuzzleException $exception) {
             return $this->refuse($clientId, 'the metadata document cannot be fetched: ' . $exception->getMessage());
         }
 
-        $body = $response->getBody()->read(self::MAX_BYTES + 1);
-
-        if ($response->getStatusCode() !== 200 || strlen($body) > self::MAX_BYTES) {
-            return $this->refuse($clientId, 'the metadata document has another status than 200 or is too large');
+        if ($response->getStatusCode() !== 200) {
+            return $this->refuse($clientId, 'the metadata document has another status than 200');
         }
 
         try {
-            return ClientMetadataDocument::parse($clientId, $body);
+            return ClientMetadataDocument::parse($clientId, (string) $body);
         } catch (InvalidClientMetadata $exception) {
             return $this->refuse($clientId, $exception->getMessage());
         }
