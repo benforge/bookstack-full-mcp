@@ -52,7 +52,45 @@ it('maps the page, chapter and book cycles and exports, the shelf cycle and sear
         ['tool' => 'bookstack_shelves_update', 'route' => 'PUT shelves/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
         ['tool' => 'bookstack_shelves_delete', 'route' => 'DELETE shelves/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
         ['tool' => 'bookstack_search', 'route' => 'GET search', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_search_book', 'route' => 'GET search/book/{id}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_search_chapter', 'route' => 'GET search/chapter/{id}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_tags_names', 'route' => 'GET tags/names', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_tags_values_for_name', 'route' => 'GET tags/values-for-name', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
     ]);
+});
+
+it('has 40 unique milestone routes including all 11 page and search routes from 0.1', function (): void {
+    $routes = array_map(
+        static fn (CatalogEntry $entry): string => $entry->operation->method . ' ' . $entry->operation->path,
+        Catalog::entries(),
+    );
+
+    $original = [
+        'GET pages', 'GET pages/{id}', 'POST pages', 'PUT pages/{id}', 'DELETE pages/{id}', 'GET search',
+        'GET pages/{id}/export/html', 'GET pages/{id}/export/markdown', 'GET pages/{id}/export/pdf',
+        'GET pages/{id}/export/plaintext', 'GET pages/{id}/export/zip',
+    ];
+
+    expect(array_unique($routes))->toHaveCount(40)
+        ->and($routes)->toHaveCount(40)
+        ->and(array_diff($original, $routes))->toBe([])
+        ->and(array_diff($routes, $original))->toHaveCount(29);
+});
+
+it('finds the search/book/{id} operation', function (): void {
+    expect(Catalog::find('bookstack_search_book')?->operation->path)->toBe('search/book/{id}');
+});
+
+it('finds the search/chapter/{id} operation', function (): void {
+    expect(Catalog::find('bookstack_search_chapter')?->operation->path)->toBe('search/chapter/{id}');
+});
+
+it('finds the tags/names operation', function (): void {
+    expect(Catalog::find('bookstack_tags_names')?->operation->path)->toBe('tags/names');
+});
+
+it('finds the tags/values-for-name operation', function (): void {
+    expect(Catalog::find('bookstack_tags_values_for_name')?->operation->path)->toBe('tags/values-for-name');
 });
 
 it('gives the export format to each page, chapter and book export, and to no other tool', function (): void {

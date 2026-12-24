@@ -16,6 +16,18 @@ Search BookStack for pages about backups.
 
 The search uses the [BookStack search syntax](https://www.bookstackapp.com/docs/user/searching/).
 
+## Search within a book or chapter
+
+List books or chapters in your client and copy the ID of the item you want to search.
+Use the search tool for that book or chapter. Give it the integer `id` and a BookStack `query`.
+
+Use the book search to find visible chapters and pages in that book.
+Use the chapter search to find visible pages in that chapter.
+A filter such as `{type:page}` can narrow the results.
+
+Set `count` from 1 to 100 to limit each page. Set `page` to 1 for the first page.
+Increase `page` to see the next results. The `total` field counts all matches in the requested scope.
+
 ## Change a page
 
 You need `mcp:write` and the BookStack permission for the change. See [give write access](connect.md#give-write-access).
@@ -33,7 +45,7 @@ If a change times out, check the page in BookStack before you ask again.
 
 You need the **Export content** permission and view permission on the page.
 
-For HTML, plain text, and Markdown, the client gets the export as text. Ask the client to save it in a file.
+For HTML, plain text, and Markdown, see [Retrieve an export](#retrieve-an-export).
 
 For PDF and ZIP, the page must be published. The client gets a link to the export in BookStack:
 
@@ -45,7 +57,7 @@ BookStack makes the file again when you open the link, and checks the permission
 For a draft page, the client gets no link, because BookStack has no web export for a draft.
 The author of the draft decides when to publish it.
 
-The module accepts an export of 1,048,576 bytes or less. For a larger page, use the export menu of BookStack. See [Retrieve an export](#retrieve-an-export).
+For the size limit, or to export a larger page, see [Retrieve an export](#retrieve-an-export).
 
 ## Retrieve an export
 
@@ -55,7 +67,7 @@ HTML, plain text, and Markdown exports come as text in the tool result. Ask the 
 
 For a page, the PDF and ZIP tools give a link. See [Export a page](#export-a-page).
 For a chapter or a book, the PDF and ZIP tools give the file in Base64 in the `structuredContent` of the tool result.
-The server returns an export of 1,048,576 bytes or less.
+The module accepts an export of 1,048,576 bytes or less in each format.
 
 To get a PDF or ZIP file without the client, or for a larger export, use the export menu of BookStack:
 
