@@ -14,8 +14,11 @@ if not workflow_path.is_file():
 
 source = workflow_path.read_text(encoding="utf-8")
 workflow = yaml.load(source, Loader=yaml.BaseLoader)
-if workflow["on"] != {"pull_request": "", "push": {"branches": ["main"]}}:
-    raise SystemExit("Expected all pull requests and pushes to main only.")
+events = workflow["on"]
+if events.get("pull_request") != "" or events.get("push") != {"branches": ["main"]}:
+    raise SystemExit("Expected all pull requests and pushes to main.")
+if not events.get("schedule") or "workflow_dispatch" not in events:
+    raise SystemExit("Expected a nightly run and a manual run of the BookStack matrix.")
 
 job = workflow["jobs"]["host"]
 if workflow.get("permissions") is not None or job["permissions"] != {"contents": "read"}:
@@ -26,6 +29,9 @@ if re.search(r"\bsecrets\s*[.\[]", source):
 strategy = job["strategy"]
 if strategy["matrix"]["php"] != ["8.3", "8.4", "8.5"] or strategy["fail-fast"] != "false":
     raise SystemExit("Expected an independent verdict for each supported PHP version.")
+
+if strategy["matrix"]["resolution"] != ["locked", "lowest", "latest"]:
+    raise SystemExit("Expected each host PHP version to have three resolution jobs.")
 
 if not job["services"].get("mysql") or job["runs-on"] != "ubuntu-24.04":
     raise SystemExit("Expected a fresh MySQL service on a GitHub-hosted runner.")
@@ -43,8 +49,8 @@ for path in sorted(workflow_path.parent.glob("*.yml")):
                     f"Expected no artifact or cache in {path.name}, so the release ZIP stays on the runner: "
                     f"{step.get('name', action)}"
                 )
-        if "outputs" in checked:
-            raise SystemExit(f"Expected no job outputs in {path.name}: {name}")
+        if "outputs" in checked and (path.name != "conformance.yml" or set(checked["outputs"]) != {"version", "sha"}):
+            raise SystemExit(f"Unexpected job outputs in {path.name}: {name}")
 
 if set(workflow["jobs"]) != {"host"}:
     raise SystemExit("Expected only the host matrix. Each host job builds and tests its own release ZIP.")
@@ -61,6 +67,9 @@ for checked in workflow["jobs"].values():
         raise SystemExit("Expected a failed step to fail the job.")
 
 steps = job["steps"]
+host_resolutions = [step for step in steps if "scripts/ci-composer.sh host" in step.get("run", "")]
+if len(host_resolutions) != 1 or host_resolutions[0]["env"]["COMPOSER_RESOLUTION"] != "${{ matrix.resolution }}":
+    raise SystemExit("Expected the host resolver to use the matrix mode.")
 
 checkout = steps[0]
 if not checkout.get("uses", "").startswith("actions/checkout@") or checkout["with"].get("persist-credentials") != "false":
@@ -89,8 +98,7 @@ scripts = [step["run"] for step in steps if "run" in step]
 
 commands = "\n".join(scripts)
 for command in (
-    "composer install --no-dev",
-    "composer check-platform-reqs --no-dev",
+    "scripts/ci-composer.sh host",
     "php artisan migrate --force",
     "php artisan serve",
     "/status",
@@ -117,11 +125,13 @@ builds = [step for step in steps if "php scripts/build-release.php" in step.get(
 if len(builds) != 1 or builds[0].get("working-directory") != repository or not builds[0].get("id"):
     raise SystemExit("Expected one release build step from the repository in the host job, with an id for its outputs.")
 build = builds[0]
-host_install = next(step for step in steps if "composer install --no-dev" in step.get("run", ""))
+host_install = next(step for step in steps if "scripts/ci-composer.sh host" in step.get("run", ""))
 if not steps.index(php_setup) < steps.index(host_install) < steps.index(build) < steps.index(http_steps[0]):
     raise SystemExit("Expected the release build on the matrix PHP, after the host install and before the HTTP checks.")
 if "sha256sum -c SHA256SUMS" not in build["run"]:
     raise SystemExit("Expected a check of the SHA-256 of the release ZIP after its build.")
+if build["env"].get("COMPOSER_RESOLUTION") != "${{ matrix.resolution }}":
+    raise SystemExit("Expected the module resolver to use the host job mode.")
 release_folder = build.get("env", {}).get("RELEASE_OUTPUT", "")
 if not release_folder.startswith("${{ runner.temp }}/") or build["env"].get("RELEASE_HOST") != "${{ github.workspace }}/bookstack":
     raise SystemExit("Expected the release ZIP of the host of the job, in the runner temp folder.")
@@ -193,6 +203,7 @@ def run_build(step: dict, tamper: bool) -> tuple[subprocess.CompletedProcess, st
         script.write_text(step["run"], encoding="utf-8")
         env = {
             "PATH": os.environ["PATH"],
+            "COMPOSER_RESOLUTION": "lowest",
             "RELEASE_HOST": str(Path(work, "bookstack")),
             "RELEASE_OUTPUT": str(Path(work, "release")),
             "GITHUB_OUTPUT": str(Path(work, "output")),

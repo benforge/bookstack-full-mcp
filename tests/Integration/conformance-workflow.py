@@ -15,8 +15,13 @@ if not workflow_path.is_file():
 
 source = workflow_path.read_text(encoding="utf-8")
 workflow = yaml.load(source, Loader=yaml.BaseLoader)
-if workflow["on"] != {"pull_request": "", "push": {"branches": ["main"]}}:
-    raise SystemExit("Expected all pull requests and pushes to main only.")
+events = workflow["on"]
+if events.get("pull_request") != "" or events.get("push") != {"branches": ["main"]}:
+    raise SystemExit("Expected all pull requests and pushes to main.")
+if not events.get("schedule") or "workflow_dispatch" not in events:
+    raise SystemExit("Expected a weekly run and a manual run of the latest suite.")
+if "github.ref == 'refs/heads/main'" not in source:
+    raise SystemExit("Expected the latest suite to run on main only.")
 
 job = workflow["jobs"]["conformance"]
 if workflow.get("permissions") is not None or job["permissions"] != {"contents": "read"}:
@@ -72,8 +77,15 @@ if len(npm_steps) != 1 or "--ignore-scripts" not in npm_steps[0]["run"]:
     raise SystemExit("Expected one npm ci step without install scripts, from the lock file.")
 if npm_steps[0].get("working-directory") != f"{repository}/tests/Conformance":
     raise SystemExit("Expected npm ci in tests/Conformance, where the lock file is.")
-if re.search(r"\bnpx\b|npm (install|i)\b", commands):
-    raise SystemExit("Expected the suite from the lock file only.")
+latest_jobs = [job for job in workflow["jobs"].values() if set(job.get("outputs", {})) == {"version", "sha"}]
+if len(latest_jobs) != 1 or latest_jobs[0]["permissions"] != {"contents": "read"}:
+    raise SystemExit("Expected one read-only job to select the same release and SHA for all profiles.")
+if not any("@modelcontextprotocol/conformance@latest" in step.get("run", "") for step in latest_jobs[0]["steps"]):
+    raise SystemExit("Expected the release selection to query the official suite.")
+if "latest" not in job.get("needs", []) or not any("needs.latest.outputs.version" in str(step.get("env", {})) for step in steps):
+    raise SystemExit("Expected the profiles to use the selected version.")
+if not any(step.get("if") == "${{ always() }}" and "job.status" in str(step.get("env", {})) for step in steps):
+    raise SystemExit("Expected a summary with the status of each profile, also after a failure.")
 
 for command in ("composer install --no-dev", "composer check-platform-reqs --no-dev", "git diff --exit-code -- composer.lock"):
     if command not in commands:

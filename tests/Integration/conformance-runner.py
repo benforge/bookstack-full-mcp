@@ -230,6 +230,10 @@ with tempfile.TemporaryDirectory(prefix="conformance-runner.") as work_name:
             verdicts.setdefault(rows[(leg, scenario)][0], []).append(scenario)
         print(f"valid-{profile}: exit code 0, " + ", ".join(f"{len(names)} {verdict}" for verdict, names in sorted(verdicts.items())))
 
+    expect_failure(work, "required-scenario-failed", "2025-06-18", "server", "tools-list",
+                   [{"id": "fixture-required-check", "status": "FAILURE"}], 1,
+                   "Failed checks: fixture-required-check.", verdict="failed")
+
     success = [{"id": "tools-list", "status": "SUCCESS"}, {"id": "wire-schema-valid", "status": "SUCCESS"}]
     expect_failure(work, "killed-after-report", "2025-06-18", "server", "tools-list", success, 137, "137")
     expect_failure(work, "error-after-report", "2025-06-18", "server", "tools-list", success, 1, "exit code 1")
