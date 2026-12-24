@@ -8,6 +8,8 @@ declare(strict_types=1);
  * /client.json          A valid public client.
  * /mismatch.json        A document whose client_id is not its own URL.
  * /confidential.json    A client that asks for a secret-based authentication method.
+ * /plain-http.json      A client that registers a plain HTTP redirect URI outside
+ *                       loopback, next to its loopback redirect URI.
  * /limit.json           A valid public client of exactly 5120 bytes, without a declared size.
  * /over-limit.json      The same document with one more byte, without a declared size.
  * /oversized.json       A body of 32 MiB, without a declared size.
@@ -152,6 +154,10 @@ $documents = [
     '/confidential.json' => ['body' => static fn (): array => [$encode([
         'client_id' => $origin . '/confidential.json',
         'token_endpoint_auth_method' => 'client_secret_basic',
+    ] + $valid)], 'declared' => true],
+    '/plain-http.json' => ['body' => static fn (): array => [$encode([
+        'client_id' => $origin . '/plain-http.json',
+        'redirect_uris' => ['http://127.0.0.1/callback', 'http://client.example.test/callback'],
     ] + $valid)], 'declared' => true],
     '/limit.json' => ['body' => static fn (): array => [padded(['client_id' => $origin . '/limit.json'] + $valid, LIMIT)], 'declared' => false],
     '/over-limit.json' => ['body' => static fn (): array => [padded(['client_id' => $origin . '/over-limit.json'] + $valid, LIMIT + 1)], 'declared' => false],

@@ -124,6 +124,16 @@ it('refuses client metadata that is not served over HTTPS', function (): void {
     ]));
 });
 
+it('refuses client metadata with a plain HTTP redirect URI outside loopback, for each of its redirect URIs', function (string $redirectUri): void {
+    $client = new Client(Fixtures::get()->cimdClientId('plain-http.json'), $redirectUri);
+
+    expectErrorPage(Browser::signedIn('writer')->get(httpAuthorizationRequest(OAuth::READ, $client)['url']));
+    expect(httpLastRefusal('plain-http.json'))->toContain('redirect_uris');
+})->with([
+    'the plain HTTP redirect URI' => ['http://client.example.test/callback'],
+    'its loopback redirect URI' => ['http://127.0.0.1:53682/callback'],
+]);
+
 it('refuses client metadata whose client_id is not its own URL', function (): void {
     expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('mismatch.json')]));
 });

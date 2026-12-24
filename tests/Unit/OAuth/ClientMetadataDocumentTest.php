@@ -47,6 +47,19 @@ it('reads a valid public client document', function (): void {
         ->and($metadata->redirectUris)->toBe(['http://127.0.0.1/callback', 'https://client.example.test/callback']);
 });
 
+it('accepts HTTPS redirect URIs and plain HTTP only on the supported loopback hosts', function (string $uri): void {
+    expect(ClientMetadataDocument::parse(CLIENT_ID, clientDocument(['redirect_uris' => [$uri]]))->redirectUris)->toBe([$uri]);
+})->with([
+    'HTTPS' => ['https://client.example.test/callback'],
+    'HTTPS with a port and a query' => ['https://client.example.test:8443/callback?x=1'],
+    'IPv4 loopback' => ['http://127.0.0.1/callback'],
+    'IPv4 loopback with a port' => ['http://127.0.0.1:3118/callback'],
+    'IPv6 loopback' => ['http://[::1]/callback'],
+    'IPv6 loopback with a port' => ['http://[::1]:3118/callback'],
+    'localhost' => ['http://localhost/callback'],
+    'localhost with a port' => ['http://localhost:3118/callback'],
+]);
+
 it('uses the client identifier as the name and the authorization code grant by default', function (): void {
     $metadata = ClientMetadataDocument::parse(CLIENT_ID, clientDocument(['client_name' => null, 'grant_types' => null, 'response_types' => null]));
 
@@ -64,6 +77,11 @@ it('refuses a document that does not describe a public client of this server', f
     'a redirect URI that is not a string' => [['redirect_uris' => [42]], 'redirect_uris'],
     'a relative redirect URI' => [['redirect_uris' => ['/callback']], 'redirect_uris'],
     'a redirect URI with a fragment' => [['redirect_uris' => ['https://client.example.test/callback#x']], 'redirect_uris'],
+    'a plain HTTP redirect URI outside loopback' => [['redirect_uris' => ['http://client.example.test/callback']], 'redirect_uris'],
+    'a plain HTTP redirect URI next to a valid one' => [['redirect_uris' => ['https://client.example.test/callback', 'http://client.example.test/callback']], 'redirect_uris'],
+    'a plain HTTP redirect URI on a host that only starts like a loopback host' => [['redirect_uris' => ['http://127.0.0.1.example.test/callback']], 'redirect_uris'],
+    'a plain HTTP redirect URI on a private address' => [['redirect_uris' => ['http://192.168.1.10/callback']], 'redirect_uris'],
+    'a redirect URI with another scheme' => [['redirect_uris' => ['ftp://client.example.test/callback']], 'redirect_uris'],
     'an unsupported grant type' => [['grant_types' => ['authorization_code', 'client_credentials']], 'grant_types'],
     'an unsupported response type' => [['response_types' => ['token']], 'response_types'],
     'a name that is not a string' => [['client_name' => ['x']], 'client_name'],

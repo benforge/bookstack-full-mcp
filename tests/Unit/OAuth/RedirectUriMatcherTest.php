@@ -33,6 +33,24 @@ it('refuses a redirect URI that differs in more than the loopback port', functio
     'a host that only starts like a loopback host' => ['http://127.0.0.1.example.test:53682/callback', 'http://127.0.0.1/callback'],
 ]);
 
+it('refuses a plain HTTP redirect URI outside loopback, even when it is registered exactly', function (string $uri): void {
+    expect(RedirectUriMatcher::matches($uri, [$uri]))->toBeFalse();
+})->with([
+    'a public host' => ['http://client.example.test/callback'],
+    'a host that only starts like a loopback host' => ['http://127.0.0.1.example.test/callback'],
+    'a private address' => ['http://192.168.1.10/callback'],
+    'another scheme' => ['ftp://client.example.test/callback'],
+]);
+
+it('accepts a registered HTTPS or loopback redirect URI that is requested exactly', function (string $uri): void {
+    expect(RedirectUriMatcher::matches($uri, [$uri]))->toBeTrue();
+})->with([
+    'HTTPS' => ['https://client.example.test/callback'],
+    'IPv4 loopback' => ['http://127.0.0.1:3118/callback'],
+    'IPv6 loopback' => ['http://[::1]:3118/callback'],
+    'localhost' => ['http://localhost:3118/callback'],
+]);
+
 it('refuses every redirect URI when none is registered', function (): void {
     expect(RedirectUriMatcher::matches('http://127.0.0.1:53682/callback', []))->toBeFalse();
 });
