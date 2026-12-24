@@ -68,7 +68,8 @@ python3 tests/Integration/contributing.py
 - `tests/Integration/release-replay.py`
 
 `tests/Integration/ci-security.py` runs zizmor. Put `zizmor` on `PATH`, or set `ZIZMOR` to its path.
-In CI, the `zizmor` workflow audits the workflows and the Dependabot configuration when a pull request or a push to `main` changes them. A finding or a file that does not parse makes it fail.
+In CI, the `zizmor` workflow audits the workflows and the Dependabot configuration when a pull request changes them. It also audits them on each push to `main` or to a branch whose name starts with `DEV-`. A finding or a file that does not parse makes it fail.
+The Composer, BookStack host and MCP conformance workflows also run on a push to these branches.
 
 - [MCP conformance](docs/conformance.md) tells how CI runs the official MCP conformance suite.
 - [Release ZIP](docs/release-zip.md) tells how CI builds and tests the module ZIP.
