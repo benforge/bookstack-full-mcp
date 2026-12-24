@@ -11,10 +11,13 @@ namespace BookStackFullMcp\OAuth;
  * only from the origins of the module settings, which keeps internal hosts out
  * of reach. The document must describe a public client of this server: the
  * "none" authentication method, the code flow and absolute redirect URIs
- * that RedirectUriMatcher allows.
+ * that RedirectUriMatcher allows. Only the module settings make a client
+ * native. The document cannot, for example with its application_type.
  */
 final class ClientMetadataDocument
 {
+    public const string REDIRECT_URI_RULE = 'redirect_uris must be absolute HTTPS URIs; plain HTTP is allowed only on 127.0.0.1, [::1] or localhost, for a client in native_client_ids';
+
     /**
      * @param list<string> $allowedOrigins
      */
@@ -38,7 +41,7 @@ final class ClientMetadataDocument
     /**
      * @throws InvalidClientMetadata
      */
-    public static function parse(string $clientId, string $body): ClientMetadata
+    public static function parse(string $clientId, string $body, bool $native): ClientMetadata
     {
         $document = json_decode($body, true);
 
@@ -63,7 +66,7 @@ final class ClientMetadataDocument
         self::requireSubset($document, 'grant_types', ['authorization_code'], ['authorization_code', 'refresh_token']);
         self::requireSubset($document, 'response_types', ['code'], ['code']);
 
-        return new ClientMetadata($clientId, $name, self::redirectUris($document['redirect_uris'] ?? null));
+        return new ClientMetadata($clientId, $name, self::redirectUris($document['redirect_uris'] ?? null, $native), $native);
     }
 
     /**
@@ -71,7 +74,7 @@ final class ClientMetadataDocument
      *
      * @throws InvalidClientMetadata
      */
-    public static function redirectUris(mixed $uris): array
+    public static function redirectUris(mixed $uris, bool $native): array
     {
         if (!is_array($uris) || $uris === [] || !array_is_list($uris)) {
             throw InvalidClientMetadata::because('redirect_uris is not a list of absolute URIs');
@@ -80,8 +83,8 @@ final class ClientMetadataDocument
         $valid = [];
 
         foreach ($uris as $uri) {
-            if (!is_string($uri) || !RedirectUriMatcher::isAllowed($uri)) {
-                throw InvalidClientMetadata::because('redirect_uris is not a list of absolute HTTPS URIs or HTTP loopback URIs');
+            if (!is_string($uri) || !RedirectUriMatcher::isAllowed($uri, $native)) {
+                throw InvalidClientMetadata::because(self::REDIRECT_URI_RULE);
             }
 
             $valid[] = $uri;

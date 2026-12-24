@@ -8,13 +8,16 @@ namespace BookStackFullMcp\OAuth;
  * Compares a redirect URI with the URIs that a client registered.
  *
  * A redirect URI must use HTTPS. Plain HTTP is allowed only on a loopback
- * host, for native clients (RFC 9700, section 2.6, and RFC 8252, section
- * 7.3). This rule applies to the registered URIs and to the requested URI.
+ * host, and only for a native client (RFC 9700, section 2.6, and RFC 8252,
+ * section 7.3). A client is native only when the module settings list its
+ * exact client_id in native_client_ids. This rule applies to the registered
+ * URIs and to the requested URI.
  *
  * The match is exact, with one exception from RFC 8252, section 7.3: on an
- * HTTP loopback URI, the port can change, because native clients listen on
- * an ephemeral port. The scheme, the host, the path and the query stay exact.
- * The loopback hosts are 127.0.0.1, [::1] and localhost, which Claude Code uses.
+ * HTTP loopback URI of a native client, the port can change, because native
+ * clients listen on an ephemeral port. The scheme, the host, the path and the
+ * query stay exact. The loopback hosts are 127.0.0.1, [::1] and localhost,
+ * which Claude Code uses.
  */
 final class RedirectUriMatcher
 {
@@ -23,9 +26,9 @@ final class RedirectUriMatcher
     /**
      * @param list<string> $registered
      */
-    public static function matches(string $requested, array $registered): bool
+    public static function matches(string $requested, array $registered, bool $native): bool
     {
-        if (!self::isAllowed($requested)) {
+        if (!self::isAllowed($requested, $native)) {
             return false;
         }
 
@@ -49,10 +52,10 @@ final class RedirectUriMatcher
     }
 
     /**
-     * True for an absolute HTTPS URI, or an HTTP URI on a loopback host,
-     * without a fragment.
+     * True for an absolute HTTPS URI, or an HTTP URI on a loopback host of a
+     * native client, without a fragment.
      */
-    public static function isAllowed(string $uri): bool
+    public static function isAllowed(string $uri, bool $native): bool
     {
         $parts = parse_url($uri);
 
@@ -62,7 +65,7 @@ final class RedirectUriMatcher
 
         return match ($parts['scheme'] ?? null) {
             'https' => true,
-            'http' => in_array($parts['host'], self::LOOPBACK_HOSTS, true),
+            'http' => $native && in_array($parts['host'], self::LOOPBACK_HOSTS, true),
             default => false,
         };
     }

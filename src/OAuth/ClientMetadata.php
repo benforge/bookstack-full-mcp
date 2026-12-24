@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace BookStackFullMcp\OAuth;
 
 /**
- * A public OAuth client: from its metadata document or from the module settings.
+ * A public OAuth client: from its metadata document or from the module
+ * settings. A client is native only when the settings list its exact
+ * client_id in native_client_ids.
  */
 final readonly class ClientMetadata
 {
@@ -17,5 +19,6 @@ final readonly class ClientMetadata
         public string $clientId,
         public string $name,
         public array $redirectUris,
+        public bool $native,
     ) {}
 }
