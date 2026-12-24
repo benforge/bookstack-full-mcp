@@ -90,7 +90,12 @@ The module accepts only the clients that you allow in `storage/bookstack-full-mc
 ```
 
 - `CLIENT_METADATA_ORIGIN` is the HTTPS origin of a client that publishes its OAuth client metadata document.
-  The `client_id` of this client is the URL of its document. The origin is the scheme and the host of this URL, without a path.
+  The `client_id` of this client is the URL of its document.
+  The origin is the HTTPS scheme, the host, and the port if the URL has one, without the path.
+  For example, the origin of `https://client.example.test:8443/client.json` is `https://client.example.test:8443`.
+  The BookStack server must trust the certificate of this origin.
+  The document URL must return HTTP 200 directly, without a redirect and without a `Content-Encoding` header.
+  The document limit is 5,120 bytes. The module stops reading the body five seconds after it sends the request.
 - `NATIVE_CLIENT_ID` is the exact `client_id` of a native client, with the same case.
   A native client runs on the user's device and receives the OAuth response on a loopback port, as a CLI client does.
   The entry can be the `client_id` of a preregistered client or the URL of a client metadata document.
@@ -110,7 +115,8 @@ When the module refuses a client, it writes the `client_id` and the reason in th
 
 Each redirect URI must use HTTPS and match exactly.
 Only a client in `native_client_ids` can also use plain HTTP on `127.0.0.1`, `[::1]`, or `localhost`.
-Its port can change. The scheme, the host, the path, and the query must match character for character.
+On these hosts, the port of its plain HTTP redirect URI can change.
+The scheme, the host, the path, and the query must match character for character.
 A redirect URI must not contain a control character.
 The module refuses settings and client metadata with another redirect URI.
 

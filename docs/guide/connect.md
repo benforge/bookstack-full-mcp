@@ -19,7 +19,9 @@ Use this page to connect an MCP client to BookStack with your BookStack account.
    ```
 
    If the administrator gave you a client ID, add `--client-id CLIENT_ID` before `bookstack`.
-   You do not need `--callback-port`, because the module accepts any callback port for a native client.
+   You do not need `--callback-port`. Claude Code receives the sign-in response on a plain HTTP loopback callback.
+   For a [native client](install.md#allow-a-client), the module accepts any port on a plain HTTP loopback callback.
+   An HTTPS callback must match exactly, with the same port.
 2. Start the sign-in:
 
    ```sh
