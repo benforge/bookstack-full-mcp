@@ -6,7 +6,15 @@ The [release notes](CHANGELOG.md) list the tested versions.
 
 ## Set up
 
-Run the Composer commands from the root of the repository:
+Install these tools:
+
+- [PHP](https://www.php.net/manual/en/install.php). The harness runs on PHP 8.5, as in CI.
+- [Composer](https://getcomposer.org/download/). `composer check-platform-reqs --lock` lists the PHP extensions that the development tools need.
+- [Python 3](https://www.python.org/downloads/) and [PyYAML](https://pyyaml.org/wiki/PyYAMLDocumentation) for the checks in `tests/Integration`.
+- [zizmor](https://docs.zizmor.sh/installation/) for `tests/Integration/ci-security.py`. Use the version that `.github/workflows/zizmor.yml` sets.
+- [Git](https://git-scm.com/downloads) and Bash. Some checks run them.
+
+Then run the Composer commands from the root of the repository:
 
 ```sh
 composer install
@@ -40,6 +48,29 @@ The BookStack host provides some of them, such as `laravel/framework` and `guzzl
 Its vendor folder holds only the packages that the host does not provide.
 The lock file of the host does not change.
 
+### Standalone checks
+
+These checks need only the tools of [Set up](#set-up). Run each file from the root of the repository, for example:
+
+```sh
+python3 tests/Integration/contributing.py
+```
+
+- `tests/Integration/bookstack-workflow.py`
+- `tests/Integration/ci-security.py`
+- `tests/Integration/composer-workflow.py`
+- `tests/Integration/conformance-runner.py`
+- `tests/Integration/conformance-workflow.py`
+- `tests/Integration/contributing.py`
+- `tests/Integration/release-guide.py`
+- `tests/Integration/release-replay.py`
+
+`tests/Integration/ci-security.py` runs zizmor. Put `zizmor` on `PATH`, or set `ZIZMOR` to its path.
+In CI, the `zizmor` workflow audits the workflows and the Dependabot configuration when a pull request or a push to `main` changes them. A finding or a file that does not parse makes it fail.
+
+- [MCP conformance](docs/conformance.md) tells how CI runs the official MCP conformance suite.
+- [Release ZIP](docs/release-zip.md) tells how CI builds and tests the module ZIP.
+
 ### HTTP checks of the installed module
 
 The checks in `tests/Http` install the module in a disposable BookStack instance and call it over HTTP.
@@ -57,19 +88,11 @@ The checks in `tests/Http` install the module in a disposable BookStack instance
 The script builds the instance in a new private folder, runs the checks, then stops its processes and removes the folder.
 The header of `tests/Http/bin/run-installed.sh` lists its other settings.
 
-### Workflow and release checks
+### Checks with a host or a test environment
 
-`tests/Integration` checks the CI workflows, the contribution files, and the release scripts. Run each file from the root of the repository, for example:
-
-```sh
-python3 tests/Integration/contributing.py
-```
-
-`tests/Integration/ci-security.py` also runs [zizmor](https://docs.zizmor.sh/installation/). Put `zizmor` on `PATH`, or set `ZIZMOR` to its path.
-In CI, the `zizmor` workflow audits the workflows and the Dependabot configuration when a pull request or a push to `main` changes them. A finding makes it fail.
-
-- [MCP conformance](docs/conformance.md) tells how CI runs the official MCP conformance suite.
-- [Release ZIP](docs/release-zip.md) tells how CI builds and tests the module ZIP.
+- `tests/Integration/run-installed.sh` needs the BookStack folder and the test database of the [HTTP checks](#http-checks-of-the-installed-module). Its header lists its settings.
+- `tests/Integration/release-provenance.py` needs the BookStack folder of the HTTP checks in `HTTP_TEST_BOOKSTACK`. Its header lists its settings.
+- `tests/Integration/provision-worktree.sh` runs `composer install` in a Git worktree without a `vendor` folder. Run it from the root of such a worktree.
 
 ## Report a bug
 
@@ -81,9 +104,18 @@ Use sample data. Remove passwords, tokens, and private content.
 
 Do not open a public issue. Follow the [security policy](SECURITY.md) to report it privately.
 
+## Pull requests from forks
+
+CI runs the workflows on the `pull_request` event of your pull request.
+For a pull request from a fork, the workflows get a read-only `GITHUB_TOKEN` and no other secrets. See [workflows in forked repositories](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflows-in-forked-repositories).
+
+GitHub can hold these runs until a maintainer with write access approves them. The approval setting of the repository tells which contributors need this approval. See [approving workflow runs from forks](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks).
+Before a maintainer approves a run, the maintainer reads the changes, mainly the files in `.github/workflows/`.
+
+An approval only lets CI run. It is not the review of your change. The review comes before integration.
+
 ## Review and integration
 
-A maintainer reads each change to the CI files before CI runs it.
 The maintainers review the full SHA of the commit in your pull request.
 When the review is favorable and CI passes, a maintainer adds that exact commit to `main`.
 A maintainer gives you the result on the pull request.
