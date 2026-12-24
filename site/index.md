@@ -1,0 +1,45 @@
+---
+layout: home
+title: BookStack Full MCP
+titleTemplate: false
+
+hero:
+  name: BookStack Full MCP
+  text: Your BookStack library in your AI client
+  tagline: A BookStack module for teams that write their documentation in BookStack. Claude Code, Codex, and other MCP clients find, read, change, and export your content with your own BookStack account.
+  image:
+    src: /logo.svg
+    alt: ''
+  actions:
+    - theme: brand
+      text: Install the module
+      link: /docs/guide/install
+    - theme: alt
+      text: Connect a client
+      link: /docs/guide/connect
+
+features:
+  - title: Find and read
+    details: Search all of BookStack or one book or chapter, then read the pages that you need.
+    link: /docs/guide/pages
+  - title: Write and organize
+    details: Create, change, and delete pages, chapters, books, and shelves. Move pages and chapters, and set tags.
+    link: /docs/guide/chapters
+  - title: Export content
+    details: Get pages, chapters, and books as HTML, PDF, plain text, Markdown, or ZIP.
+    link: /docs/guide/pages
+  - title: Keep your permissions
+    details: Each call uses the BookStack account that signs in, with its roles and permissions. You approve read or write access.
+    link: /docs/guide/connect
+---
+
+## Ask in your own words
+
+When your client is connected, ask it for what you need:
+
+```text
+Search BookStack for pages about backups.
+```
+
+The client searches with your account. It finds only the pages that you can see in BookStack.
+See [how to read, change, and export pages](/docs/guide/pages).

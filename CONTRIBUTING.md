@@ -72,6 +72,33 @@ In CI, the `zizmor` workflow audits the workflows and the Dependabot configurati
 - [MCP conformance](docs/conformance.md) tells how CI runs the official MCP conformance suite.
 - [Release ZIP](docs/release-zip.md) tells how CI builds and tests the module ZIP.
 
+### Documentation site
+
+The `site` folder builds a documentation site with [VitePress](https://vitepress.dev/) from the guide in `docs/guide`.
+Change the guide, not the site. The site adds only its home page, `site/index.md`, and its theme.
+You need [Node.js](https://nodejs.org/en/download) and npm.
+
+Run the commands from the `site` folder:
+
+```sh
+npm ci
+npx playwright install chromium
+npm test
+```
+
+`npm test` builds the site, serves it on `http://localhost:4173/bookstack-full-mcp/`, and checks it with [Playwright](https://playwright.dev/docs/intro).
+On Linux, `npx playwright install --with-deps chromium` also installs the system libraries of the browser.
+The checks save the images of the home page in `site/captures`.
+
+To read the site in your browser, build it and serve it:
+
+```sh
+npm run build
+npm run preview
+```
+
+Then open `http://localhost:4173/bookstack-full-mcp/`.
+
 ### HTTP checks of the installed module
 
 The checks in `tests/Http` install the module in a disposable BookStack instance and call it over HTTP.

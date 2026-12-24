@@ -1,0 +1,76 @@
+/* BookStack Full MCP: deep teal ink, amber pages, and a serif title face. */
+:root {
+    --bfm-teal: #0b5f5a;
+    --bfm-teal-light: #0d6f69;
+    --bfm-amber: #f6c35b;
+
+    --vp-font-family-base: 'Source Sans 3 Variable', ui-sans-serif, system-ui, sans-serif;
+    --bfm-font-family-title: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
+
+    --vp-c-brand-1: var(--bfm-teal);
+    --vp-c-brand-2: var(--bfm-teal-light);
+    --vp-c-brand-3: var(--bfm-teal);
+    --vp-c-brand-soft: rgba(11, 95, 90, 0.12);
+
+    --vp-button-brand-bg: var(--bfm-teal);
+    --vp-button-brand-hover-bg: var(--bfm-teal-light);
+    --vp-button-brand-active-bg: var(--bfm-teal);
+
+    --vp-home-hero-name-color: var(--bfm-teal);
+    --vp-home-hero-image-background-image: radial-gradient(circle, rgba(246, 195, 91, 0.55) 0%, rgba(11, 95, 90, 0.35) 55%, transparent 70%);
+    --vp-home-hero-image-filter: blur(48px);
+}
+
+.dark {
+    --vp-c-brand-1: #6fd6cc;
+    --vp-c-brand-2: #52c4b9;
+    --vp-c-brand-soft: rgba(111, 214, 204, 0.16);
+
+    --vp-home-hero-name-color: var(--bfm-amber);
+}
+
+/* The header: the name in the title face over an amber rule. */
+.VPNav {
+    border-top: 4px solid var(--bfm-amber);
+}
+
+.VPNavBarTitle .title {
+    font-family: var(--bfm-font-family-title);
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+}
+
+.VPHero h1,
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3,
+.VPFeature .title {
+    font-family: var(--bfm-font-family-title);
+    letter-spacing: -0.01em;
+}
+
+.VPHero h1 {
+    font-weight: 700;
+}
+
+.VPHero .text {
+    font-weight: 500;
+}
+
+/* A visible focus ring on the actions of the home page. */
+.VPHero .VPButton:focus-visible {
+    outline: 3px solid var(--bfm-amber);
+    outline-offset: 3px;
+}
+
+.VPFeatures .VPFeature {
+    border-top: 3px solid var(--vp-c-brand-1);
+}
+
+/* On a narrow screen, the logo of the header is enough: the hero image would push the actions down. */
+@media (max-width: 639px) {
+    .VPHero .image {
+        display: none;
+    }
+}
