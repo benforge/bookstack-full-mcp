@@ -9,6 +9,8 @@ use RuntimeException;
 
 /**
  * Reads the tables of the test instance. The password comes from DB_PASSWORD.
+ * It can also hold a row lock, so that concurrent requests of the module wait
+ * for it.
  */
 final class Database
 {
@@ -57,6 +59,38 @@ final class Database
         $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         return $rows;
+    }
+
+    /**
+     * Locks the rows until unlock(), as a request of the module does. A
+     * request that locks the same rows waits until then.
+     *
+     * @param array<string, int|string> $where
+     */
+    public static function lock(string $table, array $where): void
+    {
+        $columns = array_map(static fn (string $column): string => '`' . $column . '` = ?', array_keys($where));
+        $statement = self::pdo()->prepare('SELECT * FROM `' . Fixtures::get()->database()['prefix'] . $table . '` WHERE ' . implode(' AND ', $columns) . ' FOR UPDATE');
+
+        self::pdo()->beginTransaction();
+        $statement->execute(array_values($where));
+
+        if ($statement->fetchAll() === []) {
+            self::pdo()->rollBack();
+
+            throw new RuntimeException(sprintf('No row of %s to lock.', $table));
+        }
+    }
+
+    /**
+     * Releases the lock of lock(), if any. The next reads see the latest
+     * committed rows.
+     */
+    public static function unlock(): void
+    {
+        if (self::pdo()->inTransaction()) {
+            self::pdo()->commit();
+        }
     }
 
     /**

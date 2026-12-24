@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 /*
  * Writes the module settings of the HTTP checks: the origins of the test
- * metadata servers and one preregistered client with a localhost redirect URI.
+ * metadata servers and two preregistered clients. The first one has a
+ * localhost redirect URI. The second one has an HTTPS redirect URI, and its
+ * client_id differs from the first one only by case.
  *
  * Usage: php write-settings.php <instance-path> <cimd-origin>...
  */
@@ -19,6 +21,11 @@ $settings = [
             'client_id' => 'bsfm-http-preregistered',
             'client_name' => 'BookStack Full MCP preregistered test client',
             'redirect_uris' => ['http://localhost/callback'],
+        ],
+        [
+            'client_id' => 'BSFM-HTTP-PREREGISTERED',
+            'client_name' => 'BookStack Full MCP web test client',
+            'redirect_uris' => ['https://client.example.test/callback'],
         ],
     ],
 ];

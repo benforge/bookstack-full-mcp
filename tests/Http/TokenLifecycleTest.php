@@ -12,6 +12,7 @@ use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 use BookStackFullMcp\Tests\Http\Support\Script;
 use BookStackFullMcp\Tests\Http\Support\TokenSet;
+use PHPUnit\Framework\ExpectationFailedException;
 
 /**
  * Changes the stored state of a grant, as time or another resource would.
@@ -150,6 +151,91 @@ function expectUsableAuthorization(TokenSet $tokens, ?Client $client = null): To
     return TokenSet::from($refresh->json());
 }
 
+/**
+ * The authorization of the refresh token, read from the tables.
+ */
+function httpAuthorizationOf(TokenSet $tokens): string
+{
+    $rows = Database::rows('full_mcp_refresh_tokens', ['fingerprint' => hash('sha256', $tokens->refreshToken)]);
+    $id = $rows[0]['authorization_id'] ?? null;
+
+    if (!is_string($id)) {
+        throw new RuntimeException('The refresh token has no authorization.');
+    }
+
+    return $id;
+}
+
+/**
+ * The stored rows of the authorization and of its tokens, as one string.
+ */
+function httpAuthorizationState(string $authorizationId): string
+{
+    $refreshTokens = Database::rows('full_mcp_refresh_tokens', ['authorization_id' => $authorizationId]);
+    $accessTokens = array_map(
+        static fn (array $row): array => Database::rows('full_mcp_access_tokens', ['fingerprint' => is_string($row['access_token_fingerprint']) ? $row['access_token_fingerprint'] : '']),
+        $refreshTokens,
+    );
+
+    return (string) json_encode([Database::rows('full_mcp_authorizations', ['id' => $authorizationId]), $refreshTokens, $accessTokens]);
+}
+
+/**
+ * The stored state of a revoked authorization: the authorization, the given
+ * tokens of the authorization, and all its refresh tokens with their access
+ * tokens are revoked. This check only reads the tables. It sends no request
+ * to the token endpoint, so it cannot revoke what it checks.
+ */
+function expectRevokedAuthorizationRows(string $authorizationId, TokenSet ...$tokenSets): void
+{
+    expect(Database::rows('full_mcp_authorizations', ['id' => $authorizationId, 'revoked' => 1]))->toHaveCount(1)
+        ->and(Database::rows('full_mcp_refresh_tokens', ['authorization_id' => $authorizationId, 'revoked' => 0]))->toBe([]);
+
+    foreach ($tokenSets as $tokens) {
+        expect(Database::rows('full_mcp_refresh_tokens', ['fingerprint' => hash('sha256', $tokens->refreshToken), 'authorization_id' => $authorizationId, 'revoked' => 1]))->toHaveCount(1)
+            ->and(Database::rows('full_mcp_access_tokens', ['fingerprint' => hash('sha256', $tokens->accessToken), 'revoked' => 1]))->toHaveCount(1);
+    }
+
+    foreach (Database::rows('full_mcp_refresh_tokens', ['authorization_id' => $authorizationId]) as $row) {
+        $fingerprint = is_string($row['access_token_fingerprint']) ? $row['access_token_fingerprint'] : '';
+
+        expect(Database::rows('full_mcp_access_tokens', ['fingerprint' => $fingerprint, 'revoked' => 0]))->toBe([]);
+    }
+}
+
+/**
+ * The stored state of a valid authorization and of its current tokens. This
+ * check only reads the tables.
+ */
+function expectActiveAuthorizationRows(string $authorizationId, TokenSet $tokens): void
+{
+    expect(Database::rows('full_mcp_authorizations', ['id' => $authorizationId, 'revoked' => 0]))->toHaveCount(1)
+        ->and(Database::rows('full_mcp_refresh_tokens', ['fingerprint' => hash('sha256', $tokens->refreshToken), 'authorization_id' => $authorizationId, 'revoked' => 0]))->toHaveCount(1)
+        ->and(Database::rows('full_mcp_access_tokens', ['fingerprint' => hash('sha256', $tokens->accessToken), 'revoked' => 0]))->toHaveCount(1);
+}
+
+/**
+ * The stored state of tokens from an earlier version after the install
+ * step: the refresh token has no authorization, and it is revoked with its
+ * access token. This check only reads the tables.
+ */
+function expectInvalidatedEarlierTokens(TokenSet $tokens): void
+{
+    $rows = Database::rows('full_mcp_refresh_tokens', ['fingerprint' => hash('sha256', $tokens->refreshToken), 'revoked' => 1]);
+
+    expect($rows)->toHaveCount(1)
+        ->and(array_key_exists('authorization_id', $rows[0] ?? []) && $rows[0]['authorization_id'] === null)->toBeTrue()
+        ->and(Database::rows('full_mcp_access_tokens', ['fingerprint' => hash('sha256', $tokens->accessToken), 'revoked' => 1]))->toHaveCount(1);
+}
+
+/**
+ * Rotates the refresh token once and returns the new tokens.
+ */
+function httpRotate(TokenSet $tokens, ?Client $client = null): TokenSet
+{
+    return TokenSet::from(OAuth::refresh($tokens->refreshToken, $client === null ? [] : ['client_id' => $client->id])->json());
+}
+
 it('revokes the authorization when a replaced refresh token comes back, and keeps the other authorizations', function (): void {
     $replaced = OAuth::issue('writer', OAuth::WRITE);
     $otherAuthorization = OAuth::issue('writer', OAuth::WRITE);
@@ -183,40 +269,88 @@ it('keeps the authorization when another client presents its replaced refresh to
 
 it('rotates a refresh token once when several requests use it at the same time, then revokes the authorization', function (): void {
     $tokens = OAuth::issue('writer', OAuth::WRITE);
+    $authorization = httpAuthorizationOf($tokens);
     $otherAuthorization = OAuth::issue('writer', OAuth::WRITE);
     $responses = OAuth::race(OAuth::refreshFields($tokens->refreshToken), 6);
     $winners = array_values(array_filter($responses, static fn (HttpResponse $response): bool => $response->status === 200));
     $rotated = TokenSet::from($winners[0]->json());
 
     // The requests after the first one present a replaced refresh token.
+    // The stored state is read before any other request to the token endpoint.
     expect(httpStatuses($responses))->toBe([200, 400, 400, 400, 400, 400])
-        ->and($rotated->scope)->toBe(OAuth::WRITE)
-        ->and(Database::rows('full_mcp_refresh_tokens', ['fingerprint' => hash('sha256', $rotated->refreshToken), 'revoked' => 1]))->toHaveCount(1);
+        ->and($rotated->scope)->toBe(OAuth::WRITE);
+    expectRevokedAuthorizationRows($authorization, $tokens, $rotated);
+    expectActiveAuthorizationRows(httpAuthorizationOf($otherAuthorization), $otherAuthorization);
     expectRevokedAuthorization($rotated);
     expectUsableAuthorization($otherAuthorization);
 });
 
-it('leaves no usable token when a replay and the rotation of the active refresh token run at the same time', function (): void {
-    $otherAuthorization = OAuth::issue('writer', OAuth::READ);
+it('leaves the authorization revoked in both orders when a replay and the rotation of the active refresh token run at the same time', function (): void {
+    $other = OAuth::issue('writer', OAuth::READ);
+    $otherAuthorization = httpAuthorizationOf($other);
     $request = static fn (string $token): array => ['POST', OAuth::endpoint('token_endpoint'), ['Accept' => 'application/json'], OAuth::refreshFields($token)];
+    $orders = [];
 
-    for ($round = 0; $round < 3; ++$round) {
+    for ($round = 0; $round < 6; ++$round) {
         $replaced = OAuth::issue('writer', OAuth::READ);
-        $active = TokenSet::from(OAuth::refresh($replaced->refreshToken)->json());
+        $active = httpRotate($replaced);
+        $authorization = httpAuthorizationOf($active);
+        $rotationFirst = $round % 2 === 0;
+        $requests = [$request($active->refreshToken), $request($replaced->refreshToken)];
 
-        [$replay, $rotation] = Http::parallel([$request($replaced->refreshToken), $request($active->refreshToken)]);
+        // Both requests wait for the lock of the authorization, so the module
+        // handles them at the same time. They start in the order of the round.
+        Database::lock('full_mcp_authorizations', ['id' => $authorization]);
+
+        try {
+            $responses = Http::parallel($rotationFirst ? $requests : array_reverse($requests), 0.5, Database::unlock(...));
+        } finally {
+            Database::unlock();
+        }
+
+        [$rotation, $replay] = $rotationFirst ? $responses : array_reverse($responses);
+        $successor = $rotation->status === 200 ? [TokenSet::from($rotation->json())] : [];
+        $orders[] = $successor === [] ? 'replay, then rotation' : 'rotation, then replay';
+
+        // The stored state, right after the race and before any other request
+        // to the token endpoint. When the rotation succeeded, the replay that
+        // came after it revoked its successor too.
+        expectRevokedAuthorizationRows($authorization, $active, ...$successor);
+        expectActiveAuthorizationRows($otherAuthorization, $other);
 
         expect($replay->status)->toBe(400)
             ->and(Json::get($replay->json(), 'error'))->toBe('invalid_grant')
             ->and($rotation->status)->toBeIn([200, 400]);
-        expectRevokedAuthorization($active);
 
-        if ($rotation->status === 200) {
-            expectRevokedAuthorization(TokenSet::from($rotation->json()));
+        foreach ([$active, ...$successor] as $tokens) {
+            expect(Mcp::initialize($tokens->accessToken, Mcp::CURRENT)->status)->toBe(401);
         }
     }
 
-    expectUsableAuthorization($otherAuthorization);
+    expect(array_values(array_unique($orders)))->toHaveCount(2);
+    expectUsableAuthorization($other);
+});
+
+it('sees a refresh token left usable in a revoked authorization, and changes no stored row', function (): void {
+    $replaced = OAuth::issue('writer', OAuth::READ);
+    $active = httpRotate($replaced);
+    $successor = httpRotate($active);
+    $authorization = httpAuthorizationOf($successor);
+
+    expect(OAuth::refresh($replaced->refreshToken)->status)->toBe(400);
+    expectRevokedAuthorizationRows($authorization, $active, $successor);
+
+    // An incorrect final state: the successor of a rotation stays usable.
+    httpGrantState('unrevoke', 'refresh', $successor->refreshToken);
+    httpGrantState('unrevoke', 'access', $successor->accessToken);
+    $state = httpAuthorizationState($authorization);
+
+    $check = static function () use ($authorization, $active, $successor): void {
+        expectRevokedAuthorizationRows($authorization, $active, $successor);
+    };
+
+    expect($check)->toThrow(ExpectationFailedException::class)
+        ->and(httpAuthorizationState($authorization))->toBe($state);
 });
 
 it('keeps at most the granted scopes on refresh', function (): void {
@@ -296,33 +430,134 @@ it('answers 200 to the revocation of an unknown token', function (): void {
     expect(OAuth::revoke('not-a-token', 'access_token')->status)->toBe(200);
 });
 
-it('links the refresh tokens from before the upgrade to authorizations and treats their replay safely', function (): void {
-    $client = Fixtures::get()->preregisteredClient();
-    $replaced = OAuth::issue('reader', OAuth::READ, $client);
-    $active = TokenSet::from(OAuth::refresh($replaced->refreshToken, ['client_id' => $client->id])->json());
-    $otherAccount = OAuth::issue('owner', OAuth::READ, $client);
+it('keeps the tokens of a client when another client whose client_id differs only by case presents or revokes them', function (): void {
+    $native = Fixtures::get()->preregisteredClient();
+    $variant = Fixtures::get()->webClient();
+    $tokens = OAuth::issue('reader', OAuth::READ, $native);
+
+    $refresh = OAuth::refresh($tokens->refreshToken, ['client_id' => $variant->id]);
+    $revocations = [
+        OAuth::revoke($tokens->accessToken, 'access_token', $variant->id),
+        OAuth::revoke($tokens->refreshToken, 'refresh_token', $variant->id),
+    ];
+
+    expect(strtolower($variant->id))->toBe($native->id)
+        ->and($variant->id)->not->toBe($native->id)
+        ->and($refresh->status)->toBe(400)
+        ->and(Json::get($refresh->json(), 'error'))->toBe('invalid_grant')
+        ->and(httpStatuses($revocations))->toBe([200, 200]);
+    expectActiveAuthorizationRows(httpAuthorizationOf($tokens), $tokens);
+    expectUsableAuthorization($tokens, $native);
+});
+
+it('invalidates once the refresh tokens without an authorization, without grouping them, and keeps the identified authorizations', function (): void {
+    $native = Fixtures::get()->preregisteredClient();
+    $variant = Fixtures::get()->webClient();
+    $identified = OAuth::issue('writer', OAuth::READ);
+    $firstReplaced = OAuth::issue('reader', OAuth::READ, $native);
+    $firstActive = httpRotate($firstReplaced, $native);
+    $second = OAuth::issue('reader', OAuth::READ, $native);
+    $variantTokens = OAuth::issue('reader', OAuth::READ, $variant);
+    $earlier = [$firstReplaced, $firstActive, $second, $variantTokens];
+
+    // The rows as an earlier version wrote them, without an authorization: two
+    // consents of the same account and client, and a client whose client_id
+    // the MySQL collation compares as equal to the first one.
+    Script::run('legacy-refresh-tokens.php', [Fixtures::get()->instancePath(), ...array_map(static fn (TokenSet $tokens): string => $tokens->refreshToken, $earlier)]);
+    $authorizations = Database::dump('full_mcp_authorizations');
+
+    $install = Script::run('install-step.sh', [Fixtures::get()->instancePath()]);
+
+    // The stored state right after the install step, before any token request.
+    expect($install)->toContain('revoked 3 refresh tokens of an earlier version')
+        ->and(Database::dump('full_mcp_authorizations'))->toBe($authorizations);
+
+    foreach ($earlier as $tokens) {
+        expectInvalidatedEarlierTokens($tokens);
+    }
+
+    expectActiveAuthorizationRows(httpAuthorizationOf($identified), $identified);
+
+    // The earlier tokens are refused after the upgrade and change no authorization.
+    $refused = [
+        OAuth::refresh($firstReplaced->refreshToken, ['client_id' => $native->id]),
+        OAuth::refresh($firstActive->refreshToken, ['client_id' => $native->id]),
+        OAuth::refresh($second->refreshToken, ['client_id' => $native->id]),
+        OAuth::refresh($variantTokens->refreshToken, ['client_id' => $variant->id]),
+    ];
+
+    expect(httpStatuses($refused))->toBe([400, 400, 400, 400])
+        ->and(Database::dump('full_mcp_authorizations'))->toBe($authorizations);
+
+    foreach ($earlier as $tokens) {
+        expect(Mcp::initialize($tokens->accessToken, Mcp::CURRENT)->status)->toBe(401);
+    }
+
+    $identified = expectUsableAuthorization($identified);
+
+    // The client asks for consent once. The new authorization stays apart
+    // from the earlier tokens.
+    $after = OAuth::issue('reader', OAuth::READ, $native);
+
+    expect(OAuth::refresh($firstReplaced->refreshToken, ['client_id' => $native->id])->status)->toBe(400);
+    $after = expectUsableAuthorization($after, $native);
+
+    $again = Script::run('install-step.sh', [Fixtures::get()->instancePath()]);
+
+    expect($again)->not->toContain('created');
+    expect($again)->not->toContain('revoked');
+    expectActiveAuthorizationRows(httpAuthorizationOf($after), $after);
+    expectActiveAuthorizationRows(httpAuthorizationOf($identified), $identified);
+    expectUsableAuthorization($after, $native);
+    expectUsableAuthorization($identified);
+});
+
+// This check changes the schema, so it comes last: after it, every refresh
+// token from before it is revoked.
+it('invalidates once the refresh tokens of the earlier schema and creates no authorization for them', function (): void {
+    $native = Fixtures::get()->preregisteredClient();
+    $variant = Fixtures::get()->webClient();
+    $replaced = OAuth::issue('reader', OAuth::READ, $native);
+    $active = httpRotate($replaced, $native);
+    $otherConsent = OAuth::issue('reader', OAuth::READ, $native);
+    $variantTokens = OAuth::issue('reader', OAuth::READ, $variant);
+    $otherAccount = OAuth::issue('owner', OAuth::READ, $native);
+    $earlier = [$replaced, $active, $otherConsent, $variantTokens, $otherAccount];
 
     // The tables as an earlier version of the module left them.
     Script::run('legacy-refresh-schema.php', [Fixtures::get()->instancePath()]);
     $install = Script::run('install-step.sh', [Fixtures::get()->instancePath()]);
 
+    // The stored state right after the install step, before any token request.
     expect($install)->toContain('created table full_mcp_authorizations')
         ->toContain('created column full_mcp_refresh_tokens.authorization_id')
-        ->toContain('linked')
-        ->and(Database::dump('full_mcp_refresh_tokens'))->not->toContain('"authorization_id":null');
+        ->toContain('refresh tokens of an earlier version')
+        ->and(Database::rows('full_mcp_authorizations'))->toBe([])
+        ->and(Database::rows('full_mcp_refresh_tokens', ['revoked' => 0]))->toBe([]);
 
-    // An active refresh token from before the upgrade keeps working.
-    $otherAccount = expectUsableAuthorization($otherAccount, $client);
+    foreach ($earlier as $tokens) {
+        expectInvalidatedEarlierTokens($tokens);
+    }
 
-    $replay = OAuth::refresh($replaced->refreshToken, ['client_id' => $client->id]);
+    $replay = OAuth::refresh($replaced->refreshToken, ['client_id' => $native->id]);
+    $refresh = OAuth::refresh($active->refreshToken, ['client_id' => $native->id]);
 
     expect($replay->status)->toBe(400)
-        ->and(Json::get($replay->json(), 'error'))->toBe('invalid_grant');
-    expectRevokedAuthorization($active, $client);
-    expectUsableAuthorization($otherAccount, $client);
+        ->and(Json::get($replay->json(), 'error'))->toBe('invalid_grant')
+        ->and($refresh->status)->toBe(400)
+        ->and(Mcp::initialize($active->accessToken, Mcp::CURRENT)->status)->toBe(401)
+        ->and(Database::rows('full_mcp_authorizations'))->toBe([]);
+
+    // The client asks for consent once. The new authorization stays apart
+    // from the earlier tokens.
+    $after = OAuth::issue('reader', OAuth::READ, $native);
+
+    expect(OAuth::refresh($replaced->refreshToken, ['client_id' => $native->id])->status)->toBe(400);
 
     $again = Script::run('install-step.sh', [Fixtures::get()->instancePath()]);
 
     expect($again)->not->toContain('created');
-    expect($again)->not->toContain('linked');
+    expect($again)->not->toContain('revoked');
+    expectActiveAuthorizationRows(httpAuthorizationOf($after), $after);
+    expectUsableAuthorization($after, $native);
 });
