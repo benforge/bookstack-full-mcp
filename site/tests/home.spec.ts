@@ -6,7 +6,7 @@ import { base, read, root, route, site, title } from './source'
 const widths = [390, 1440]
 const schemes = ['light', 'dark'] as const
 // The brand colors of the default VitePress theme, in light and dark.
-const defaultBrand = ['#3451b2', '#a8b1ff']
+const defaultBrand = ['rgb(52, 81, 178)', 'rgb(168, 177, 255)']
 const captures = process.env.SITE_CAPTURES ?? join(site, 'captures')
 
 // The WCAG contrast ratio between the text of an element and the colors behind it.
@@ -135,9 +135,14 @@ for (const scheme of schemes) {
             await page.goto(base)
             await expect(page.locator('.VPNavBarTitle')).toContainText('BookStack Full MCP')
             await expect(page.locator('.VPNavBarTitle img.logo')).toBeVisible()
-            const brand = await page.evaluate(() =>
-                getComputedStyle(document.documentElement).getPropertyValue('--vp-c-brand-1').trim().toLowerCase())
-            expect(brand).not.toBe('')
+            const brand = await page.evaluate(() => {
+                const probe = document.body.appendChild(document.createElement('span'))
+                probe.style.color = 'var(--vp-c-brand-1)'
+                const color = getComputedStyle(probe).color
+                probe.remove()
+                return color
+            })
+            expect(brand).toMatch(/^rgb\(/)
             expect(defaultBrand).not.toContain(brand)
             const fonts = await page.evaluate(() => ({
                 heading: getComputedStyle(document.querySelector('.VPHero h1')!).fontFamily,
