@@ -24,9 +24,11 @@ DEPENDABOT_CHANGE = (".github/dependabot.yml",)
 COMPOSER = {f"Composer harness (PHP 8.5, {resolution})" for resolution in ("locked", "lowest", "latest")}
 HOST = {f"BookStack host (PHP {php}, {resolution})" for php in ("8.3", "8.4", "8.5") for resolution in ("locked", "latest")}
 CONFORMANCE = {f"MCP conformance ({profile})" for profile in ("2025-06-18", "2025-11-25", "2026-07-28")}
+# The 12 required status checks of main, with their exact names.
+REQUIRED = COMPOSER | HOST | CONFORMANCE
+# This check runs only when a change touches a watched path. It is not a required status check.
 ZIZMOR = {"Security audit of the workflows and the Dependabot configuration"}
-# The required status checks of main, with their exact names.
-REQUIRED = COMPOSER | HOST | CONFORMANCE | ZIZMOR
+WATCHED_PATHS = [".github/workflows/**", ".github/dependabot.yml"]
 LATEST = {"Select the latest official suite release"}
 
 FILTERS = {"push": {"branches", "paths"}, "pull_request": {"paths"}, "workflow_dispatch": {"inputs"}}
@@ -156,11 +158,13 @@ def checks(event):
 
 
 class CandidateBranchPush(TestCase):
-    def test_runs_every_required_check_for_a_source_change(self):
+    def test_runs_the_required_checks_without_the_audit_for_a_source_change(self):
         self.assertEqual(checks(Event("push", CANDIDATE, SOURCE_CHANGE)), REQUIRED)
 
-    def test_runs_every_required_check_for_a_workflow_change(self):
-        self.assertEqual(checks(Event("push", CANDIDATE, WORKFLOW_CHANGE)), REQUIRED)
+    def test_runs_the_required_checks_and_the_audit_for_a_watched_change(self):
+        for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
+            with self.subTest(files=files):
+                self.assertEqual(checks(Event("push", CANDIDATE, files)), REQUIRED | ZIZMOR)
 
     def test_runs_the_pinned_conformance_suite(self):
         jobs = running_jobs(workflows()["conformance.yml"], Event("push", CANDIDATE, SOURCE_CHANGE))
@@ -175,18 +179,28 @@ class CandidateBranchPush(TestCase):
 
 
 class MainPush(TestCase):
-    def test_runs_every_required_check(self):
-        for files in (SOURCE_CHANGE, WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
+    def test_runs_the_required_checks_without_the_audit_for_a_source_change(self):
+        self.assertEqual(checks(Event("push", MAIN, SOURCE_CHANGE)), REQUIRED)
+
+    def test_runs_the_required_checks_and_the_audit_for_a_watched_change(self):
+        for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
             with self.subTest(files=files):
-                self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED)
+                self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED | ZIZMOR)
 
 
 class PullRequest(TestCase):
     def test_audits_the_workflows_only_when_they_change(self):
-        self.assertEqual(checks(Event("pull_request", "refs/pull/1/merge", SOURCE_CHANGE)), REQUIRED - ZIZMOR)
+        self.assertEqual(checks(Event("pull_request", "refs/pull/1/merge", SOURCE_CHANGE)), REQUIRED)
         for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
             with self.subTest(files=files):
-                self.assertEqual(checks(Event("pull_request", "refs/pull/1/merge", files)), REQUIRED)
+                self.assertEqual(checks(Event("pull_request", "refs/pull/1/merge", files)), REQUIRED | ZIZMOR)
+
+
+class Audit(TestCase):
+    def test_push_and_pull_request_watch_the_same_paths(self):
+        events = workflows()["zizmor.yml"]["on"]
+        self.assertEqual(events["pull_request"], {"paths": WATCHED_PATHS})
+        self.assertEqual(events["push"], {"branches": ["main", "DEV-*"], "paths": WATCHED_PATHS})
 
 
 class Schedule(TestCase):
@@ -195,7 +209,7 @@ class Schedule(TestCase):
                 for name, workflow in workflows().items()}
         self.assertEqual(sorted(name for name, jobs in runs.items() if jobs),
                          ["bookstack.yml", "composer.yml", "conformance.yml"])
-        self.assertEqual(checks(Event("schedule")), REQUIRED - ZIZMOR | LATEST)
+        self.assertEqual(checks(Event("schedule")), REQUIRED | LATEST)
         self.assertEqual(runs["conformance.yml"]["conformance"]["env"], {"SUITE_TRACK": "latest"})
 
 
@@ -203,7 +217,7 @@ class ManualRun(TestCase):
     def test_runs_the_pinned_suite_on_any_branch(self):
         for ref in (MAIN, CANDIDATE):
             with self.subTest(ref=ref):
-                self.assertEqual(checks(Event("workflow_dispatch", ref)), REQUIRED - ZIZMOR)
+                self.assertEqual(checks(Event("workflow_dispatch", ref)), REQUIRED)
 
     def test_selects_the_latest_suite_on_main_only(self):
         conformance = workflows()["conformance.yml"]
@@ -228,9 +242,10 @@ class RequiredChecks(TestCase):
                         self.assertEqual(job["strategy"].get("fail-fast"), "false")
 
     def test_each_required_check_has_one_job(self):
+        self.assertEqual(len(REQUIRED), 12)
         names = [name for workflow in workflows().values() for key, job in workflow["jobs"].items()
                  for name in check_names(key, job)]
-        self.assertEqual(sorted(set(names) - LATEST), sorted(REQUIRED))
+        self.assertEqual(sorted(set(names) - LATEST), sorted(REQUIRED | ZIZMOR))
         self.assertEqual(len(names), len(set(names)))
 
 
