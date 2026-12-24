@@ -12,4 +12,6 @@ Use this page to find the cause of a common error and the action that removes it
 | `The token does not grant the mcp:write scope.` | [Give write access](connect.md#give-write-access). |
 | `BookStack returned HTTP 429` | BookStack limits the API calls of each account. Wait one minute, or ask the administrator to increase `API_REQUESTS_PER_MIN` in the BookStack `.env` file. |
 | `The BookStack export exceeds 1048576 bytes.` | Use the export menu of the page in BookStack. |
+| `BookStack has no export link for this page.` | Publish the draft page in BookStack, then ask again. |
+| An export link opens the BookStack sign-in page. | Sign in to the same BookStack site in this browser, then open the link again. |
 | The session expires, or your permissions change. | Sign in again when the client asks. Check your permissions in BookStack before you repeat a change. |

@@ -28,5 +28,12 @@ You need the **Export content** permission and view permission on the page.
 
 For HTML, plain text, and Markdown, the client gets the export as text. Ask the client to save it in a file.
 
-BookStack must make the export in 1,048,576 bytes or less. For a larger page, use the export menu of the page in BookStack.
+For PDF and ZIP, the client gets a link to the export in BookStack:
+
+1. Ask the client for the PDF or ZIP export of the page.
+2. Open the link in a web browser that is signed in to the same BookStack site, with an account that can export the page.
+
+BookStack makes the file again when you open the link, and checks the permissions of the browser account.
+
+The module accepts an export of 1,048,576 bytes or less. For a larger page, use the export menu of the page in BookStack.
 See [BookStack export formats](https://www.bookstackapp.com/docs/user/export-import/#exporting).
