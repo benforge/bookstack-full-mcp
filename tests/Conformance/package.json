@@ -1,0 +1,9 @@
+{
+    "name": "bookstack-full-mcp-conformance",
+    "private": true,
+    "description": "The reviewed release of the official MCP conformance suite for the CI of BookStack Full MCP.",
+    "license": "AGPL-3.0-only",
+    "dependencies": {
+        "@modelcontextprotocol/conformance": "0.2.0"
+    }
+}

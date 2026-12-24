@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use BookStackFullMcp\Tests\Conformance\Verdict;
+use BookStackFullMcp\Tests\Http\Support\Json;
 
 /**
  * @return array{status: string, id: string}
@@ -27,10 +28,22 @@ function conformanceLeg(): array
     ];
 }
 
+/**
+ * @return array<array-key, mixed>
+ */
+function conformanceJson(string $file): array
+{
+    $data = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/Conformance/' . $file), true, flags: JSON_THROW_ON_ERROR);
+
+    return is_array($data) ? $data : [];
+}
+
 const CONFORMANCE_LISTED = ['tools-list', 'server-stateless', 'server-session-lifecycle', 'prompts-get-simple'];
 
 /**
  * @param array<string, list<array<array-key, mixed>>> $results
+ * @param array<array-key, mixed> $leg
+ * @param list<string> $listed
  * @return array<string, array{verdict: string, ok: bool, detail: string}>
  */
 function conformanceRows(array $results, array $leg = [], array $listed = CONFORMANCE_LISTED): array
@@ -155,43 +168,52 @@ it('writes one table row for each scenario of the profile', function (): void {
 });
 
 it('decides each scenario of the three profiles with a reason', function (): void {
-    $file = dirname(__DIR__, 2) . '/Conformance/profiles.json';
-    $profiles = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+    $profiles = conformanceJson('profiles.json');
 
-    expect($profiles)->toBeArray()
-        ->and(array_keys($profiles))->toBe(['2026-07-28', '2025-11-25', '2025-06-18']);
+    expect(array_keys($profiles))->toBe(['2026-07-28', '2025-11-25', '2025-06-18']);
 
-    foreach ($profiles as $legs) {
-        expect($legs)->toBeArray()->and(array_keys($legs))->toBe(['server', 'authorization']);
+    foreach (array_keys($profiles) as $profile) {
+        $legs = Json::array($profiles, (string) $profile);
+        expect(array_keys($legs))->toBe(['server', 'authorization']);
 
-        foreach ($legs as $leg) {
-            expect($leg)->toBeArray()
-                ->and(array_keys($leg))->toBe(['run', 'not_applicable'])
-                ->and(array_intersect_key($leg['run'], $leg['not_applicable']))->toBe([]);
+        foreach (array_keys($legs) as $name) {
+            $leg = Json::array($legs, (string) $name);
+            $run = Json::array($leg, 'run');
+            $notApplicable = Json::array($leg, 'not_applicable');
+            expect(array_keys($leg))->toBe(['run', 'not_applicable'])
+                ->and(array_intersect_key($run, $notApplicable))->toBe([]);
 
-            foreach ($leg['run'] as $entry) {
-                expect($entry['expect'])->toBeIn(['pass', 'skip'])
-                    ->and($entry['expect'] === 'pass' || trim($entry['reason'] ?? '') !== '')->toBeTrue();
+            foreach (array_keys($run) as $scenario) {
+                $entry = Json::array($run, (string) $scenario);
+                $expect = Json::string($entry, 'expect');
+                expect($expect)->toBeIn(['pass', 'skip']);
 
-                foreach ($entry['ignore'] ?? [] as $reason) {
-                    expect(trim($reason))->not->toBe('');
+                $reasons = Json::get($entry, 'ignore') ?? [];
+                expect($reasons)->toBeArray();
+                $reasons = is_array($reasons) ? $reasons : [];
+
+                if ($expect === 'skip') {
+                    $reasons[] = Json::string($entry, 'reason');
+                }
+
+                foreach ($reasons as $reason) {
+                    expect(is_string($reason) && trim($reason) !== '')->toBeTrue();
                 }
             }
 
-            foreach ($leg['not_applicable'] as $reason) {
-                expect(trim($reason))->not->toBe('');
+            foreach ($notApplicable as $reason) {
+                expect(is_string($reason) && trim($reason) !== '')->toBeTrue();
             }
         }
     }
 });
 
 it('pins the reviewed release of the official suite', function (): void {
-    $folder = dirname(__DIR__, 2) . '/Conformance';
-    $package = json_decode((string) file_get_contents($folder . '/package.json'), true, flags: JSON_THROW_ON_ERROR);
-    $lock = json_decode((string) file_get_contents($folder . '/package-lock.json'), true, flags: JSON_THROW_ON_ERROR);
+    $package = Json::array(conformanceJson('package-lock.json'), 'packages');
+    $suite = Json::array($package, 'node_modules/@modelcontextprotocol/conformance');
 
-    expect($package['dependencies'] ?? null)->toBe(['@modelcontextprotocol/conformance' => '0.2.0'])
-        ->and($lock['packages']['node_modules/@modelcontextprotocol/conformance']['version'] ?? null)->toBe('0.2.0')
-        ->and($lock['packages']['node_modules/@modelcontextprotocol/conformance']['integrity'] ?? null)
+    expect(Json::get(conformanceJson('package.json'), 'dependencies'))->toBe(['@modelcontextprotocol/conformance' => '0.2.0'])
+        ->and(Json::string($suite, 'version'))->toBe('0.2.0')
+        ->and(Json::string($suite, 'integrity'))
         ->toBe('sha512-Z9uY8+/QmyzxQ48gC5dof0gsg3GVwbyOVF2AHe2GmHFzFLaRpz926sPqRkhjAJ9V6rMkqn76U/cnhgHSFKeXGg==');
 });

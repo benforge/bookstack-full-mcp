@@ -2,3 +2,4 @@
 /.phpunit.cache/
 /.phpstan.cache/
 /.rector.cache/
+/tests/Conformance/node_modules/
