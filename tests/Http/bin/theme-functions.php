@@ -15,10 +15,10 @@ declare(strict_types=1);
 use BookStack\Facades\Theme;
 use BookStack\Theming\ThemeEvents;
 
-const BSFM_HTTP_PUBLICATION_FAILURE = 'bsfm-http-publication-failure';
-
+// BookStack can load this file more than once in one process, for example
+// when it caches the routes. The file therefore declares no constant.
 Theme::listen(ThemeEvents::PAGE_CONTENT_PRE_STORE, static function (string $html): ?string {
-    if (str_contains($html, BSFM_HTTP_PUBLICATION_FAILURE)) {
+    if (str_contains($html, 'bsfm-http-publication-failure')) {
         throw new RuntimeException('The HTTP checks stop this publication.');
     }
 

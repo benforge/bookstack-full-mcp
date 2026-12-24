@@ -254,7 +254,8 @@ it('updates each page in place, then sends it to the recycle bin, with one call 
     }
 
     expect(httpWrittenPage($pages['book']['mcp'])['html'])->toContain('Updated from <strong>HTML</strong>.')
-        ->and(httpWrittenPage($pages['chapter']['mcp'])['markdown'])->toBe("Updated from *Markdown*.\n");
+        // The global middleware of BookStack trims the input strings of REST.
+        ->and(httpWrittenPage($pages['chapter']['mcp'])['markdown'])->toBe('Updated from *Markdown*.');
 
     foreach ($pages as $parent => ['mcp' => $mcpId, 'rest' => $restId]) {
         $mcp = Mcp::callTool($token, 'bookstack_pages_delete', ['id' => $mcpId]);
