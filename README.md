@@ -1,48 +1,20 @@
 # BookStack Full MCP
 
-Full MCP server for BookStack.
+BookStack Full MCP is a theme module that lets MCP clients work with BookStack pages.
+Each tool uses the identity and current permissions of the BookStack user who signs in through OAuth.
 
-The goal is to give MCP clients access to all BookStack REST API operations, for read and write.
-Each operation runs with the identity and permissions of the BookStack user who signs in through OAuth.
+Version 0.1 is in development and has no published release. It covers 11 operations for page reads, search, page writes, and page exports.
 
-This project is in early development. It is not ready for use.
+- [User guide](docs/guide/index.md)
+- [Changelog](CHANGELOG.md)
+- [Security policy](SECURITY.md)
 
-## Requirements
+## Tested compatibility
 
-- The distributed code targets PHP 8.3 or later.
-- The development tools need PHP 8.4 or later. The reference environment uses PHP 8.5 and Composer 2.9.
-
-## Client ID Metadata Documents
-
-The setting `client_metadata_origins` lists the HTTPS origins that may serve Client ID Metadata Documents.
-The module gets each document with these limits:
-
-- The certificate of the origin must be valid for the instance. The module does not follow redirects.
-- The response must have the status 200.
-- The module stops reading the body of the document 5 seconds after it sends the request.
-- The document must be 5120 bytes or less.
-- The module sends `Accept-Encoding: identity`. The origin must send the document without a content coding.
-  The module refuses a response with a `Content-Encoding` header, for example `gzip` or `deflate`.
-  An origin that can only send compressed documents does not work with the module.
-
-The module logs the reason of each refused client.
-
-## Page exports
-
-The five `bookstack_pages_export_*` tools take a page ID. BookStack checks the account's export and page view rights on each call.
-HTML, plain text, and Markdown return text. PDF and ZIP return these fields in `structuredContent`.
-
-| Field | Value |
-| --- | --- |
-| `mimeType` | `application/pdf` or `application/zip` |
-| `size` | Byte count before Base64 encoding |
-| `sha256` | Hexadecimal SHA-256 of the file bytes |
-| `base64` | File data as Base64 |
-
-Decode `base64` and check the size and SHA-256 before you save a file.
-The tools accept exports up to 1,048,576 bytes before encoding.
-BookStack generates the export before the module checks this limit.
-The MCP response is private and uses `no-store`.
+The installed-module HTTP suite passes on BookStack v26.12.1 with PHP 8.3, 8.4, and 8.5.
+It runs with and without the BookStack route cache.
+The tests exercise the MCP profiles 2026-07-28, 2025-11-25, and 2025-06-18.
+Individual Claude and Codex client workflows still need end-to-end validation.
 
 ## Development
 
