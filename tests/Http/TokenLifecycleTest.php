@@ -12,7 +12,6 @@ use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 use BookStackFullMcp\Tests\Http\Support\Script;
 use BookStackFullMcp\Tests\Http\Support\TokenSet;
-use PHPUnit\Framework\ExpectationFailedException;
 
 /**
  * Changes the stored state of a grant, as time or another resource would.
@@ -366,7 +365,8 @@ it('sees a refresh token left usable in a revoked authorization, and changes no 
         expectRevokedAuthorizationRows($authorization, $active, $successor);
     };
 
-    expect($check)->toThrow(ExpectationFailedException::class)
+    // The failed expectation of the check, not another error.
+    expect($check)->toThrow(Exception::class, 'Failed asserting that two arrays are identical.')
         ->and(httpAuthorizationState($authorization))->toBe($state);
 });
 
