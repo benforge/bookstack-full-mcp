@@ -12,8 +12,10 @@
 # 2. Starts a relay that adds this token to each request, because the suite
 #    sends no token in server mode. The relay keeps the other headers.
 # 3. Runs each scenario that profiles.json runs for the profile, one at a time,
-#    in the server leg and in the authorization server leg.
-# 4. Gives the verdict of each scenario that the suite lists for the profile.
+#    in the server leg and in the authorization server leg. Records the exit
+#    code of each run in <leg>.codes, one "<scenario> <code>" per line.
+# 4. Gives the verdict of each scenario that the suite lists for the profile,
+#    from its report and its exit code.
 #
 # Environment:
 #   CONFORMANCE_PROFILE  2026-07-28, 2025-11-25 or 2025-06-18. Required.
@@ -76,6 +78,7 @@ for leg in server authorization; do
         "$suite" "$leg" --url "$url" --scenario "$scenario" --spec-version "$profile" -o "$out/$leg" \
             > "$out/$leg-$scenario.log" 2>&1 || status=$?
         echo "Ran $leg scenario $scenario: exit code $status"
+        echo "$scenario $status" >> "$out/$leg.codes"
     done < <(scenarios "$leg")
 done
 

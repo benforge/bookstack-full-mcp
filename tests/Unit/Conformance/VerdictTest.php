@@ -51,7 +51,7 @@ function conformanceCodes(): array
 }
 
 /**
- * @param array<string, mixed> $results
+ * @param array<string, list<array<array-key, mixed>>> $results
  * @param array<array-key, mixed> $leg
  * @param list<string> $listed
  * @param array<string, int>|null $codes
@@ -98,7 +98,7 @@ it('passes when each required scenario gives its expected verdict', function ():
 it('fails when a check of a required scenario fails', function (): void {
     $results = conformanceResults();
     $results['tools-list'][] = conformanceCheck('tools-name-format', 'FAILURE');
-    $rows = conformanceRows($results);
+    $rows = conformanceRows($results, codes: ['tools-list' => 1] + conformanceCodes());
 
     expect($rows['tools-list']['verdict'])->toBe('failed')
         ->and($rows['tools-list']['ok'])->toBeFalse()
@@ -183,7 +183,7 @@ it('does not count a skipped scenario as a success', function (): void {
 it('fails when an ignored check passes, so that the ignore entry goes away', function (): void {
     $results = conformanceResults();
     $results['server-stateless'][1] = conformanceCheck('sep-2575-diagnostic', 'SUCCESS');
-    $rows = conformanceRows($results);
+    $rows = conformanceRows($results, codes: ['server-stateless' => 0] + conformanceCodes());
 
     expect($rows['server-stateless']['verdict'])->toBe('failed')
         ->and($rows['server-stateless']['ok'])->toBeFalse()
@@ -217,7 +217,7 @@ it('reads one checks file for each scenario folder of the suite', function (): v
 });
 
 it('writes one table row for each scenario of the profile', function (): void {
-    $markdown = Verdict::markdown('2026-07-28', ['server' => Verdict::judge(conformanceLeg(), CONFORMANCE_LISTED, conformanceResults())]);
+    $markdown = Verdict::markdown('2026-07-28', ['server' => Verdict::judge(conformanceLeg(), CONFORMANCE_LISTED, conformanceResults(), conformanceCodes())]);
 
     expect($markdown)->toStartWith('### MCP conformance 2026-07-28')
         ->toContain('| server | tools-list | passed |')

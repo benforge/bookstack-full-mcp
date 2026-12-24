@@ -15,6 +15,11 @@ use JsonException;
  * check fails. A missing result, a failed check that is not ignored, an ignored
  * check that passes, and a scenario without a decision make the control fail.
  *
+ * The suite 0.2.0 exits with code 1 when a check of the scenario fails, and
+ * with code 0 when no check fails. Another exit code, or an exit code that
+ * does not agree with the report, means that the run did not complete. Then
+ * the control fails, also when the report seems valid.
+ *
  * @phpstan-type Check array<array-key, mixed>
  * @phpstan-type Row array{scenario: string, verdict: string, ok: bool, detail: string}
  */
@@ -46,6 +51,24 @@ final class Verdict
         preg_match_all('/^  - (\S+) \[/m', $output, $matches);
 
         return $matches[1];
+    }
+
+    /**
+     * Reads the exit code of each scenario that the runner recorded, one
+     * "<scenario> <code>" per line.
+     *
+     * @return array<string, int>
+     */
+    public static function codes(string $output): array
+    {
+        preg_match_all('/^(\S+) (\d+)$/m', $output, $matches, PREG_SET_ORDER);
+        $codes = [];
+
+        foreach ($matches as $match) {
+            $codes[$match[1]] = (int) $match[2];
+        }
+
+        return $codes;
     }
 
     /**
@@ -81,9 +104,10 @@ final class Verdict
      * @param array<array-key, mixed> $leg The decisions for one leg of one profile.
      * @param list<string> $listed The scenarios that the suite lists for the profile.
      * @param array<string, list<Check>> $results
+     * @param array<string, int> $codes The exit codes of the suite for each scenario that ran.
      * @return list<Row>
      */
-    public static function judge(array $leg, array $listed, array $results): array
+    public static function judge(array $leg, array $listed, array $results, array $codes): array
     {
         $run = is_array($leg['run'] ?? null) ? $leg['run'] : [];
         $notApplicable = is_array($leg['not_applicable'] ?? null) ? $leg['not_applicable'] : [];
@@ -93,7 +117,7 @@ final class Verdict
             $checks = $results[$scenario] ?? null;
 
             if (is_array($run[$scenario] ?? null)) {
-                $rows[] = self::required($scenario, $run[$scenario], $checks);
+                $rows[] = self::required($scenario, $run[$scenario], $checks, $codes[$scenario] ?? null);
             } elseif (is_string($notApplicable[$scenario] ?? null)) {
                 $rows[] = self::row($scenario, self::NOT_APPLICABLE, true, $notApplicable[$scenario] . self::raw($checks));
             } else {
@@ -141,13 +165,14 @@ final class Verdict
      * @param list<Check>|null $checks
      * @return Row
      */
-    private static function required(string $scenario, array $entry, ?array $checks): array
+    private static function required(string $scenario, array $entry, ?array $checks, ?int $code): array
     {
         $expected = self::EXPECTED[is_string($entry['expect'] ?? null) ? $entry['expect'] : ''] ?? self::PASSED;
         $ignore = is_array($entry['ignore'] ?? null) ? $entry['ignore'] : [];
+        $exit = $code === null ? 'The runner recorded no exit code.' : sprintf('Suite exit code %d.', $code);
 
         if ($checks === null || $checks === []) {
-            return self::row($scenario, self::MISSING, false, 'The suite gave no checks for this scenario.');
+            return self::row($scenario, self::MISSING, false, $exit . ' The suite gave no checks for this scenario.');
         }
 
         $failed = [];
@@ -171,16 +196,32 @@ final class Verdict
             }
         }
 
+        $problems = [];
+        $failures = count(array_filter($checks, static fn (array $check): bool => ($check['status'] ?? null) === 'FAILURE'));
+        $agreed = $failures > 0 ? 1 : 0;
+
+        if ($code !== $agreed) {
+            $problems[] = sprintf(
+                'The report has %d failed checks, so the suite must exit with code %d. The exit code shows an error or an incomplete run.',
+                $failures,
+                $agreed,
+            );
+        }
+
         if ($failed !== []) {
-            return self::row($scenario, self::FAILED, false, 'Failed checks: ' . implode(', ', $failed) . '.');
+            $problems[] = 'Failed checks: ' . implode(', ', $failed) . '.';
         }
 
         if ($stale !== []) {
-            return self::row($scenario, self::FAILED, false, 'Ignored checks now pass. Remove them from the ignore list: ' . implode(', ', $stale) . '.');
+            $problems[] = 'Ignored checks now pass. Remove them from the ignore list: ' . implode(', ', $stale) . '.';
+        }
+
+        if ($problems !== []) {
+            return self::row($scenario, self::FAILED, false, $exit . ' ' . implode(' ', $problems));
         }
 
         $verdict = $count['SUCCESS'] > 0 ? self::PASSED : self::SKIPPED;
-        $detail = sprintf('%d checks passed, %d warnings.', $count['SUCCESS'], $count['WARNING']);
+        $detail = sprintf('%s %d checks passed, %d warnings.', $exit, $count['SUCCESS'], $count['WARNING']);
 
         if ($verdict === self::SKIPPED && is_string($entry['reason'] ?? null)) {
             $detail .= ' ' . $entry['reason'];

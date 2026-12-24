@@ -33,7 +33,13 @@ $rows = [];
 foreach (LEGS as $leg => $prefix) {
     $decisions = is_array($legs[$leg] ?? null) ? $legs[$leg] : [];
     $listing = @file_get_contents(sprintf('%s/%s.list', $folder, $leg));
-    $rows[$leg] = Verdict::judge($decisions, Verdict::listed(is_string($listing) ? $listing : ''), Verdict::results($folder . '/' . $leg, $prefix));
+    $codes = @file_get_contents(sprintf('%s/%s.codes', $folder, $leg));
+    $rows[$leg] = Verdict::judge(
+        $decisions,
+        Verdict::listed(is_string($listing) ? $listing : ''),
+        Verdict::results($folder . '/' . $leg, $prefix),
+        Verdict::codes(is_string($codes) ? $codes : ''),
+    );
 }
 
 $all = array_merge(...array_values($rows));
