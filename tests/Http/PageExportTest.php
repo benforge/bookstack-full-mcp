@@ -69,7 +69,6 @@ it('returns a link to the native export of a PDF or ZIP file, in text only', fun
     $token = OAuth::token('writer', OAuth::READ)->accessToken;
     $mcp = Mcp::callTool($token, 'bookstack_pages_export_' . $format, ['id' => $page], Mcp::CODEX);
     $result = $mcp->json();
-    $url = exportPageUrl($page, $format);
 
     expect($mcp->status)->toBe(200)
         ->and($mcp->header('Cache-Control'))->toContain('private', 'no-store')
@@ -77,9 +76,16 @@ it('returns a link to the native export of a PDF or ZIP file, in text only', fun
         ->and(Json::get($result, 'result.structuredContent'))->toBeNull()
         ->and(Json::array($result, 'result.content'))->toHaveCount(1)
         ->and(Json::get($result, 'result.content.0.type'))->toBe('text')
-        ->and(Json::string($result, 'result.content.0.text'))->toContain($url)
-        ->and(parse_url($url, PHP_URL_QUERY))->toBeNull()
         ->and($mcp->body)->not->toContain($token, 'base64');
+
+    // The checks below use the link that the tool returns, not the expected one.
+    $text = Json::string($result, 'result.content.0.text');
+    expect(preg_match_all('~https?://\S+~', $text, $links))->toBe(1);
+    $url = $links[0][0];
+
+    expect($url)->toBe(exportPageUrl($page, $format))
+        ->and(parse_url($url, PHP_URL_QUERY))->toBeNull()
+        ->and(parse_url($url, PHP_URL_FRAGMENT))->toBeNull();
 
     // The signed-in browser of an account that can export gets the file.
     $download = Browser::signedIn('writer')->get($url);
