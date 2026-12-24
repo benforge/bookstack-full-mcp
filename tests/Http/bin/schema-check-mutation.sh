@@ -53,6 +53,11 @@ echo "Installed module tree SHA-256: $before"
 cp -a "$module" "$mutant"
 [ "$(grep -cF "$check" "$mutant/$target")" = 1 ] || { echo "The schema check is not found once in $target." >&2; exit 1; }
 sed -i "s/\$refusal = \$this->refuseArguments(\$arguments);/\$refusal = null;/" "$mutant/$target"
+# OPcache compares modification times in whole seconds. When the module was
+# installed less than one second before, the changed file could get the same
+# time as the original, and OPcache would keep the changed code after the
+# restore. Give the changed file a time one minute before the original.
+touch -m -d "@$(( $(stat -c %Y "$module/$target") - 60 ))" "$mutant/$target"
 echo "Change in the disposable copy:"
 diff -u "$module/$target" "$mutant/$target" --label "installed/$target" --label "copy/$target" || true
 
