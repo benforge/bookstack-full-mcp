@@ -298,7 +298,10 @@ it('moves a chapter with its pages to another book and back, and updates the lin
                 ->and($html)->toContain('href="' . httpMoveUrl('page', $children[0]) . '"');
         }
 
-        expect(httpMovedPage($twins['mcp']['children'][1]))->toBe(httpMovedPage($twins['rest']['children'][1]))
+        // Each child page keeps the ID of its own chapter.
+        $child = static fn (int $page): array => array_diff_key(httpMovedPage($page), ['chapter_id' => true]);
+
+        expect($child($twins['mcp']['children'][1]))->toBe($child($twins['rest']['children'][1]))
             ->and(httpMovedPage($twins['mcp']['link']))->toBe(httpMovedPage($twins['rest']['link']));
     }
 });

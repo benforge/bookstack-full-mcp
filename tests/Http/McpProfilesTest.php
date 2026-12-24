@@ -105,6 +105,8 @@ it('negotiates the profile, ends the handshake, discovers the read tool and call
         ->toBe($profile === Mcp::MODERN ? null : [202, ''])
         ->and($tools->status)->toBe(200)
         ->and(httpToolHints($tools))->toBe(HTTP_EXPECTED_TOOLS)
+        // One page holds the whole catalog, also for a client that does not follow nextCursor.
+        ->and(Json::get($tools->json(), 'result.nextCursor'))->toBeNull()
         ->and($call->status)->toBe(200)
         ->and(Json::get($call->json(), 'result.isError'))->toBeFalse()
         ->and($native->status)->toBe(200)
