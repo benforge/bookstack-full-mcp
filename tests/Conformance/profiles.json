@@ -21,7 +21,12 @@
                     "expect": "pass"
                 },
                 "caching": {
-                    "expect": "pass"
+                    "expect": "pass",
+                    "ignore": {
+                        "sep-2549-prompts-list-caching-hints": "The module declares only the tools capability and answers -32601 to this method. The suite 0.2.0 calls it without reading the capabilities.",
+                        "sep-2549-resources-list-caching-hints": "The module declares only the tools capability and answers -32601 to this method. The suite 0.2.0 calls it without reading the capabilities.",
+                        "sep-2549-resources-templates-list-caching-hints": "The module declares only the tools capability and answers -32601 to this method. The suite 0.2.0 calls it without reading the capabilities."
+                    }
                 },
                 "http-header-validation": {
                     "expect": "pass"
