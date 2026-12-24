@@ -119,7 +119,7 @@ final class CatalogTool extends Tool
 
         $format = $this->entry->operation->exportFormat;
 
-        if ($format?->binaryMimeType() !== null) {
+        if ($format?->isFile() === true) {
             // The export above succeeded with the rights of the account and
             // within the byte limit. The client gets a link to the native web
             // export, not the bytes. BookStack checks the browser session again.

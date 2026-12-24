@@ -13,12 +13,11 @@ enum ExportFormat: string
     case PlainText = 'plaintext';
     case Zip = 'zip';
 
-    public function binaryMimeType(): ?string
+    /**
+     * A file format: the client gets a link to the native web export, not the bytes.
+     */
+    public function isFile(): bool
     {
-        return match ($this) {
-            self::Pdf => 'application/pdf',
-            self::Zip => 'application/zip',
-            default => null,
-        };
+        return $this === self::Pdf || $this === self::Zip;
     }
 }
