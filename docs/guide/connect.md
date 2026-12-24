@@ -1,7 +1,8 @@
 # Connect a client
 
-These procedures are for client validation. The CLI syntax was checked with Claude Code 2.1.352 and Codex CLI 0.179.0.
-OAuth, tool use, and export retrieval still need an end-to-end check in each of the six clients.
+The CLI checks covered command syntax only, with Claude Code 2.1.352 and Codex CLI 0.179.0.
+End-to-end checks for the local clients still need to cover OAuth, tool use, and export retrieval.
+Use the deferred procedures as reference.
 See [installation and registration](install.md) for the full MCP URL and network requirements.
 
 ## Sign in and make a first read
@@ -46,6 +47,8 @@ To return to read-only access, sign in again with `mcp:read` only.
 
 ## Claude Code CLI
 
+**End-to-end verification pending for 0.1.**
+
 1. In a test project, add the direct HTTP server. Replace the sample URL with the full MCP URL.
 
 ```sh
@@ -62,6 +65,8 @@ See [Claude Code MCP and OAuth setup](https://code.claude.com/docs/en/mcp).
 
 ## Claude Desktop
 
+**Untested and deferred for 0.1.**
+
 1. Sign in to Claude Desktop with an account that can use the remote custom connector.
 2. If the connector is absent, add it with the Claude web procedure.
 3. Start a new desktop chat. Open **+**, then **Connectors**, and enable BookStack.
@@ -71,6 +76,8 @@ See [Claude Code MCP and OAuth setup](https://code.claude.com/docs/en/mcp).
 See [Claude Desktop and web connectors](https://support.claude.com/en/articles/11725091-when-to-use-desktop-and-web-connectors).
 
 ## Claude web
+
+**Untested and deferred for 0.1.**
 
 1. Open **Connectors** on claude.ai. Select **Add custom connector**.
    For a managed organization, ask a person with connector setup rights to add it in **Organization settings**.
@@ -82,6 +89,8 @@ See [Claude Desktop and web connectors](https://support.claude.com/en/articles/1
 See [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
 
 ## Codex CLI
+
+**End-to-end verification pending for 0.1.**
 
 1. Add the direct HTTP server. Replace the sample URL with the full MCP URL.
 
@@ -99,6 +108,8 @@ See [Codex CLI MCP setup](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
 
 ## Codex desktop in local mode
 
+**End-to-end verification pending for 0.1.**
+
 1. Open a local Codex session in the ChatGPT desktop app.
 2. Open **Settings → MCP servers**. Select **Add server** if BookStack is absent.
 3. Enter a name, select **Streamable HTTP**, and enter the full MCP URL. Save and restart.
@@ -108,6 +119,8 @@ See [Codex CLI MCP setup](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
 See [Codex desktop MCP setup](https://learn.chatgpt.com/docs/extend/mcp?surface=desktop#configure-in-the-chatgpt-desktop-app).
 
 ## Codex Cloud on the web with a private plugin
+
+**Untested and deferred for 0.1.**
 
 1. In ChatGPT on the web, open **Plugins** in a test workspace that permits private MCP plugins.
 2. Select **+ → Add custom MCP server**. Enter the full MCP URL. Select **OAuth** and choose CIMD when available.

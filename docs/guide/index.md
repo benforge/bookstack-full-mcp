@@ -8,7 +8,10 @@ Use a module ZIP supplied for testing. Record its source revision and SHA-256 be
 - [Read, change, and export pages](pages.md)
 
 The installed module passes HTTP checks on BookStack v26.12.1 with PHP 8.3, 8.4, and 8.5.
-The client procedures are for validation. See the status in each procedure.
+The CLI checks covered command syntax only.
+
+- **End-to-end verification pending for 0.1**: Claude Code CLI, Codex CLI, Codex desktop in local mode.
+- **Untested and deferred for 0.1**: Claude Desktop, Claude web, Codex Cloud.
 
 For a problem report, give the BookStack, module, PHP, and client versions.
 Include the client mode, action, time, and error message.

@@ -9,12 +9,18 @@ Version 0.1 is in development and has no published release. It covers 11 operati
 - [Changelog](CHANGELOG.md)
 - [Security policy](SECURITY.md)
 
-## Tested compatibility
+## Tested server compatibility
 
 The installed-module HTTP suite passes on BookStack v26.12.1 with PHP 8.3, 8.4, and 8.5.
 It runs with and without the BookStack route cache.
 The tests exercise the MCP profiles 2026-07-28, 2025-11-25, and 2025-06-18.
-Individual Claude and Codex client workflows still need end-to-end validation.
+
+## Client status
+
+- **End-to-end verification pending for 0.1**: Claude Code CLI, Codex CLI, Codex desktop in local mode.
+- **Untested and deferred for 0.1**: Claude Desktop, Claude web, Codex Cloud.
+
+The CLI checks covered command syntax only. See the [connection procedures](docs/guide/connect.md) for details.
 
 ## Development
 
