@@ -1,0 +1,128 @@
+<?php
+
+declare(strict_types=1);
+
+use BookStackFullMcp\Mcp\Catalog;
+use BookStackFullMcp\Mcp\CatalogEntry;
+use BookStackFullMcp\Tests\Http\Support\Fixtures;
+use BookStackFullMcp\Tests\Http\Support\Json;
+use BookStackFullMcp\Tests\Http\Support\Mcp;
+use BookStackFullMcp\Tests\Http\Support\OAuth;
+
+it('matches the 40 catalog method and path pairs to the pinned BookStack REST routes', function (): void {
+    // The host workflow installs the pinned BookStack source before this check.
+    $source = file_get_contents(Fixtures::get()->instancePath() . '/routes/api.php');
+    expect($source)->toBeString();
+    preg_match_all("/^Route::(get|post|put|delete)\('([^']+)'/m", (string) $source, $matches, PREG_SET_ORDER);
+
+    $native = array_map(static fn (array $match): string => strtoupper($match[1]) . ' ' . $match[2], $matches);
+    $catalog = array_map(
+        static fn (CatalogEntry $entry): string => $entry->operation->method . ' ' . $entry->operation->path,
+        Catalog::entries(),
+    );
+
+    expect(array_diff($catalog, $native))->toBe([])
+        ->and(array_unique($catalog))->toHaveCount(40);
+});
+
+/**
+ * Compare the MCP result with REST for the same account and query.
+ *
+ * @param array<string, mixed> $query
+ * @param array<string, int> $routeArguments
+ * @return array<array-key, mixed>
+ */
+function searchAndTagsRead(
+    string $account,
+    string $token,
+    string $tool,
+    string $path,
+    array $query,
+    array $routeArguments = [],
+): array {
+    $native = Fixtures::get()->nativeReadAs($account, $path . '?' . http_build_query($query));
+    $mcp = Mcp::callTool($token, 'bookstack_' . $tool, $routeArguments + $query);
+
+    expect($native->status)->toBe(200)
+        ->and($mcp->status)->toBe(200)
+        ->and(Json::get($mcp->json(), 'result.isError'))->toBeFalse()
+        ->and(Json::get($mcp->json(), 'result.structuredContent'))->toBe($native->json());
+
+    return $native->json();
+}
+
+it('keeps paged search results inside the requested book or chapter', function (string $scope): void {
+    $fixtures = Fixtures::get();
+    $token = OAuth::token('reader', OAuth::READ)->accessToken;
+    $id = $scope === 'book' ? $fixtures->secondBookId() : $fixtures->chapterId();
+    $path = "search/$scope/$id";
+    $tool = 'search_' . $scope;
+    $pages = [$fixtures->pageId('first'), $fixtures->pageId('second')];
+    if ($scope === 'book') {
+        $pages[] = $fixtures->pageId('same_book');
+    }
+
+    $found = [];
+    for ($page = 1; $page <= count($pages) + 1; $page++) {
+        $result = searchAndTagsRead('reader', $token, $tool, $path, [
+            'query' => ' Scopefixture {type:page} ',
+            'page' => $page,
+            'count' => 1,
+        ], ['id' => $id]);
+        expect(Json::get($result, 'total'))->toBe(count($pages))
+            ->and(Json::array($result, 'data'))->toHaveCount($page <= count($pages) ? 1 : 0);
+        if ($page <= count($pages)) {
+            $found[] = Json::int($result, 'data.0.id');
+        }
+    }
+    expect($found)->toEqualCanonicalizing($pages);
+
+    foreach ([['count' => 101], ['page' => 0]] as $invalid) {
+        $query = ['query' => 'Scopefixture'] + $invalid;
+        $native = $fixtures->nativeReadAs('reader', $path . '?' . http_build_query($query));
+        $mcp = Mcp::callTool($token, 'bookstack_' . $tool, ['id' => $id] + $query);
+        expect($native->status)->toBe(422)
+            ->and($mcp->status)->toBe(200)
+            ->and(Json::get($mcp->json(), 'result.isError'))->toBeTrue()
+            ->and(Json::string($mcp->json(), 'result.content.0.text'))->toContain('BookStack returned HTTP 422');
+    }
+})->with(['book', 'chapter']);
+
+it('lists distinct visible tag names and counts with the native name filter and offset', function (): void {
+    foreach (['reader' => 2, 'writer' => 3] as $account => $total) {
+        $token = OAuth::token($account, OAuth::READ)->accessToken;
+        $query = ['filter' => ['name:like' => 'MCP %'], 'sort' => '-name', 'count' => 1];
+
+        $first = searchAndTagsRead($account, $token, 'tags_names', 'tags/names', $query);
+        expect(Json::get($first, 'total'))->toBe($total)
+            ->and(Json::array($first, 'data'))->toHaveCount(1)
+            ->and(Json::get($first, 'data.0.name'))->toBe('MCP topic')
+            ->and(Json::int($first, 'data.0.usages'))->toBe($total + 2);
+
+        $offset = searchAndTagsRead($account, $token, 'tags_names', 'tags/names', $query + ['offset' => 1]);
+        expect(Json::get($offset, 'data.0.name'))->toBe($account === 'writer' ? 'MCP hidden' : 'MCP category');
+
+        $empty = searchAndTagsRead($account, $token, 'tags_names', 'tags/names', $query + ['offset' => $total]);
+        expect(Json::array($empty, 'data'))->toBe([]);
+    }
+});
+
+it('lists distinct values for one visible tag name and applies the native value filter', function (): void {
+    foreach (['reader' => ['shared', 'public'], 'writer' => ['shared', 'restricted', 'public']] as $account => $values) {
+        $token = OAuth::token($account, OAuth::READ)->accessToken;
+        $tool = 'tags_values_for_name';
+        $path = 'tags/values-for-name';
+        $query = ['name' => ' MCP topic ', 'sort' => '-value'];
+
+        $list = searchAndTagsRead($account, $token, $tool, $path, $query);
+        expect(Json::get($list, 'total'))->toBe(count($values))
+            ->and(array_column(Json::array($list, 'data'), 'value'))->toBe($values)
+            ->and(Json::int($list, 'data.0.usages'))->toBe(3);
+
+        $filtered = searchAndTagsRead($account, $token, $tool, $path, $query + ['filter' => ['value:like' => 'pub%']]);
+        expect(array_column(Json::array($filtered, 'data'), 'value'))->toBe(['public']);
+
+        $empty = searchAndTagsRead($account, $token, $tool, $path, ['name' => 'MCP missing']);
+        expect($empty)->toEqual(['data' => [], 'total' => 0]);
+    }
+});

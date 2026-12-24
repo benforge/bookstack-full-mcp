@@ -43,11 +43,15 @@ const HTTP_EXPECTED_TOOLS = [
     'bookstack_pages_read' => ['readOnlyHint' => true, 'destructiveHint' => false],
     'bookstack_pages_update' => ['readOnlyHint' => false, 'destructiveHint' => true],
     'bookstack_search' => ['readOnlyHint' => true, 'destructiveHint' => false],
+    'bookstack_search_book' => ['readOnlyHint' => true, 'destructiveHint' => false],
+    'bookstack_search_chapter' => ['readOnlyHint' => true, 'destructiveHint' => false],
     'bookstack_shelves_create' => ['readOnlyHint' => false, 'destructiveHint' => false],
     'bookstack_shelves_delete' => ['readOnlyHint' => false, 'destructiveHint' => true],
     'bookstack_shelves_list' => ['readOnlyHint' => true, 'destructiveHint' => false],
     'bookstack_shelves_read' => ['readOnlyHint' => true, 'destructiveHint' => false],
     'bookstack_shelves_update' => ['readOnlyHint' => false, 'destructiveHint' => true],
+    'bookstack_tags_names' => ['readOnlyHint' => true, 'destructiveHint' => false],
+    'bookstack_tags_values_for_name' => ['readOnlyHint' => true, 'destructiveHint' => false],
 ];
 
 /**
@@ -244,11 +248,15 @@ it('publishes the same closed schemas in each profile', function (string $profil
         'bookstack_pages_read' => [['id' => 'integer'], ['id']],
         'bookstack_pages_update' => [['id' => 'integer', 'book_id' => 'integer', 'chapter_id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string', 'tags' => 'array'], ['id']],
         'bookstack_search' => [['query' => 'string', 'page' => 'integer', 'count' => 'integer'], ['query']],
+        'bookstack_search_book' => [['id' => 'integer', 'query' => 'string', 'page' => 'integer', 'count' => 'integer'], ['id', 'query']],
+        'bookstack_search_chapter' => [['id' => 'integer', 'query' => 'string', 'page' => 'integer', 'count' => 'integer'], ['id', 'query']],
         'bookstack_shelves_create' => [['name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'image' => ['null'], 'books' => 'array'], ['name']],
         'bookstack_shelves_delete' => [['id' => 'integer'], ['id']],
         'bookstack_shelves_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
         'bookstack_shelves_read' => [['id' => 'integer'], ['id']],
         'bookstack_shelves_update' => [['id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'image' => ['null'], 'books' => 'array'], ['id']],
+        'bookstack_tags_names' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
+        'bookstack_tags_values_for_name' => [['name' => 'string', 'count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], ['name']],
     ];
 
     expect(array_keys($schemas))->toEqualCanonicalizing(array_keys($expected));
@@ -380,6 +388,10 @@ it('refuses undeclared arguments and incorrect types in each profile', function 
         ['bookstack_search', ['query' => 'test', 'sort' => 'id'], 'no "sort" argument'],
         ['bookstack_search', ['query' => 1], 'must be of type string'],
         ['bookstack_search', [], '"query" argument is required'],
+        ['bookstack_search_book', ['id' => '1', 'query' => 'test'], 'must be of type integer'],
+        ['bookstack_search_chapter', ['id' => 1], '"query" argument is required'],
+        ['bookstack_tags_names', ['name' => 'test'], 'no "name" argument'],
+        ['bookstack_tags_values_for_name', [], '"name" argument is required'],
     ];
 
     foreach ($cases as [$name, $arguments, $message]) {

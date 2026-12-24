@@ -90,7 +90,29 @@ $writerOnly = api($baseUrl, $adminToken, 'POST', 'pages', [
     'book_id' => $book['id'],
     'name' => 'Writer only test page',
     'html' => '<p>Visible to the HTTP Writer role only.</p>',
+    'tags' => [
+        ['name' => 'MCP topic', 'value' => 'restricted'],
+        ['name' => 'MCP hidden', 'value' => 'private'],
+    ],
 ]);
+
+// Similar pages inside the target chapter, outside it, and outside the book.
+$scopedPages = [];
+foreach ([
+    'first' => ['chapter_id' => $chapter['id']],
+    'second' => ['chapter_id' => $chapter['id']],
+    'same_book' => ['book_id' => $secondBook['id']],
+    'other_book' => ['book_id' => $book['id']],
+] as $key => $parent) {
+    $scopedPages[$key] = api($baseUrl, $adminToken, 'POST', 'pages', $parent + [
+        'name' => 'Scopefixture ' . $key,
+        'html' => '<p>Scoped search fixture.</p>',
+        'tags' => [
+            ['name' => 'MCP topic', 'value' => $key === 'second' ? 'public' : 'shared'],
+            ['name' => 'MCP category', 'value' => 'shared'],
+        ],
+    ])['id'];
+}
 
 // Only the admin sees the hidden book and the hidden chapter of the visible book.
 $hiddenBook = api($baseUrl, $adminToken, 'POST', 'books', ['name' => 'HTTP Checks Hidden Book']);
@@ -138,11 +160,11 @@ $fixtures = [
     'second_book_id' => $secondBook['id'],
     'chapter_id' => $chapter['id'],
     'hidden' => ['book' => $hiddenBook['id'], 'chapter' => $hiddenChapter['id']],
-    'pages' => ['shared' => $shared['id'], 'writer_only' => $writerOnly['id']],
+    'pages' => ['shared' => $shared['id'], 'writer_only' => $writerOnly['id']] + $scopedPages,
 ];
 
 $umask = umask(0077);
 file_put_contents($output, json_encode($fixtures, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 umask($umask);
 
-echo 'Seeded 7 roles, 7 accounts, 3 books, 2 chapters and 2 pages. Fixtures written to a private file.' . PHP_EOL;
+echo 'Seeded 7 roles, 7 accounts, 3 books, 2 chapters and 6 pages. Fixtures written to a private file.' . PHP_EOL;
