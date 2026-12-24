@@ -33,7 +33,7 @@ Check that you can still sign in to BookStack.
 ## Configure OAuth client registration
 
 Edit `storage/bookstack-full-mcp/settings.json` as the BookStack host administrator.
-The default settings have empty `client_metadata_origins` and `clients` lists.
+The default settings have empty `client_metadata_origins`, `native_client_ids`, and `clients` lists.
 Configure at least one approved client before you attempt OAuth.
 
 - For a Client ID Metadata Document (CIMD), add the provider's approved HTTPS origin to `client_metadata_origins`.
@@ -43,16 +43,45 @@ Configure at least one approved client before you attempt OAuth.
   The document limit is 5,120 bytes. The module stops reading the body five seconds after it sends the request.
 - For a preregistered public client, add an entry to `clients` with `client_id`, `client_name`, and `redirect_uris`.
   Use the callback supplied by the approved client.
-  Each redirect URI must use HTTPS. Plain HTTP is allowed only on `127.0.0.1`, `[::1]`, or `localhost`.
-  The module refuses settings and client metadata with another redirect URI.
-  An HTTP loopback callback can use a different port. The host, path, and query must match.
   See [MCP client registration](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration).
+- For a native client, add its exact `client_id` to `native_client_ids`, with the same case.
+  A native client runs on the user's device and receives the OAuth response on a loopback port, as a CLI client does.
+  The entry can be the `client_id` of a preregistered client or the URL of a client metadata document.
+  The client metadata cannot make a client native.
+
+Each redirect URI must use HTTPS and match exactly.
+Only a client in `native_client_ids` can also use plain HTTP on `127.0.0.1`, `[::1]`, or `localhost`.
+Its HTTP loopback callback can use a different port. The host, path, and query must match.
+The module refuses settings and client metadata with another redirect URI.
 
 Dynamic client registration is unavailable. Restart long-running application workers after you change settings.
 The module logs the reason it refuses client metadata.
 
 Give users the full MCP URL. Append `/mcp` to the canonical BookStack URL.
 The OAuth issuer uses the canonical BookStack URL.
+
+## Upgrade the module
+
+1. Back up BookStack and `storage/bookstack-full-mcp`.
+2. Install the new ZIP with `php artisan bookstack:install-module`, as in [Install the ZIP and initialize the module](#install-the-zip-and-initialize-the-module).
+3. In `storage/bookstack-full-mcp/settings.json`, find each redirect URI that starts with `http://`.
+   - If the client is a native client and the host is `127.0.0.1`, `[::1]`, or `localhost`, add its exact `client_id` to `native_client_ids`.
+   - Otherwise, replace the URI with the HTTPS callback supplied by the client.
+4. If a native client uses a client metadata document with a plain HTTP loopback redirect URI, add the URL of the document to `native_client_ids`.
+   Until you add it, the module refuses the client at sign-in and logs `redirect_uris` as the reason.
+5. Run the install step again:
+
+```sh
+php artisan bookstack-full-mcp:install
+```
+
+If the step names a client and its `redirect_uris`, correct that client and run the step again.
+Regenerate the route cache if you use one.
+
+The install step revokes the refresh tokens and access tokens that the module issued before it recorded each consent.
+It prints the number of refresh tokens that it revokes.
+The users of these clients must sign in and approve access again, once.
+Access approved after the upgrade is not affected. A second run revokes nothing.
 
 ## Make the test instance reachable
 

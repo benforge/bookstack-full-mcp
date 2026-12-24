@@ -4,7 +4,8 @@
 
 - Add BookStack OAuth sign-in, client metadata and preregistered public clients, and separate read and write consent.
 - Revoke an authorization when its client presents a replaced refresh token again. The client must ask for consent again.
-- Accept only HTTPS redirect URIs, or plain HTTP redirect URIs on a loopback host.
+- Revoke at the install step the refresh tokens and access tokens issued before the module recorded each consent. Their clients must ask for consent again, once.
+- Accept only HTTPS redirect URIs. Accept plain HTTP redirect URIs on a loopback host only for the clients listed in `native_client_ids`.
 - Add MCP page listing, page reading, and search with the current BookStack account permissions.
 - Add page creation in existing books and chapters, in-place updates, and deletion to the BookStack recycle bin.
 - Add HTML, PDF, plain text, Markdown, and ZIP page exports with a 1 MiB transfer limit before encoding.
