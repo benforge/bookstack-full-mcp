@@ -13,6 +13,10 @@
 #   HTTP_TEST_ROOT          Work folder outside the repository (default /tmp/bookstack-full-mcp-http).
 #   HTTP_TEST_PORT          HTTP port of the instance (default 8044).
 #   HTTP_TEST_CIMD_PORT     HTTPS port of the client metadata server (default 8444).
+#   HTTP_TEST_CIMD_UNTRUSTED_PORT
+#                           HTTPS port of a second metadata server, on an allowed
+#                           origin, whose certificate the instance does not trust
+#                           (default 8445).
 #   HTTP_TEST_ROUTE_CACHE   Set to 1 to cache the routes before the server starts.
 #   HTTP_TEST_TABLE_PREFIX  Table prefix of the instance (default bsfm_http_). Only the
 #                           tables with this prefix are dropped, so other tables of the
@@ -37,6 +41,7 @@ root=${HTTP_TEST_ROOT:-/tmp/bookstack-full-mcp-http}
 base=${HTTP_TEST_BOOKSTACK:-$root/bookstack-base}
 port=${HTTP_TEST_PORT:-8044}
 cimd_port=${HTTP_TEST_CIMD_PORT:-8444}
+untrusted_port=${HTTP_TEST_CIMD_UNTRUSTED_PORT:-8445}
 prefix=${HTTP_TEST_TABLE_PREFIX:-bsfm_http_}
 instance="$root/instance"
 run="$root/run"
@@ -63,7 +68,8 @@ mkdir -p "$run"
 chmod 700 "$run"
 stop_pid "$run/bookstack.pid"
 stop_pid "$run/cimd.pid"
-rm -f "$run/fixtures.json" "$run/install.json" "$run/cimd-transfers.jsonl"
+stop_pid "$run/cimd-untrusted.pid"
+rm -f "$run/fixtures.json" "$run/install.json" "$run/cimd-transfers.jsonl" "$run/cimd-untrusted-transfers.jsonl"
 
 rm -rf "$instance"
 cp -a "$base" "$instance"
@@ -105,7 +111,7 @@ if [ "$with_module" = 1 ]; then
     printf 'yes\n' | php artisan bookstack:install-module "$zip_file"
     tables_before=$(php "$bin/drop-tables.php" "$prefix" --list-module-tables)
     first_install=$(php artisan bookstack-full-mcp:install)
-    php "$bin/write-settings.php" "$instance" "https://127.0.0.1:$cimd_port"
+    php "$bin/write-settings.php" "$instance" "https://127.0.0.1:$cimd_port" "https://127.0.0.1:$untrusted_port"
     second_install=$(php artisan bookstack-full-mcp:install)
 
     php -r '
@@ -138,9 +144,19 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=127.0.0.1' \
     -keyout "$run/cimd-key.pem" -out "$run/cimd-cert.pem" 2>/dev/null
 chmod 600 "$run/cimd-key.pem"
 
+# Another self-signed certificate, valid for the same address. Nothing trusts it.
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=127.0.0.1' \
+    -addext 'subjectAltName=IP:127.0.0.1' \
+    -keyout "$run/cimd-untrusted-key.pem" -out "$run/cimd-untrusted-cert.pem" 2>/dev/null
+chmod 600 "$run/cimd-untrusted-key.pem"
+
 nohup php "$bin/cimd-server.php" "$cimd_port" "$run/cimd-cert.pem" "$run/cimd-key.pem" "$run/cimd-transfers.jsonl" \
     > "$run/cimd.log" 2>&1 &
 echo $! > "$run/cimd.pid"
+
+nohup php "$bin/cimd-server.php" "$untrusted_port" "$run/cimd-untrusted-cert.pem" "$run/cimd-untrusted-key.pem" \
+    "$run/cimd-untrusted-transfers.jsonl" > "$run/cimd-untrusted.log" 2>&1 &
+echo $! > "$run/cimd-untrusted.pid"
 
 (cd "$instance/public" && PHP_CLI_SERVER_WORKERS=4 exec nohup php \
     -d "curl.cainfo=$run/cimd-cert.pem" -d "openssl.cafile=$run/cimd-cert.pem" \
@@ -159,6 +175,6 @@ curl -sS -o /dev/null -w "GET /status -> %{http_code}\n" "http://127.0.0.1:$port
 php -r 'echo "Instance PHP: ", PHP_VERSION, " (", PHP_OS_FAMILY, ")\n";'
 
 php "$bin/seed-content.php" "http://127.0.0.1:$port" "$run/admin-token.json" "$run/fixtures.json" \
-    "https://127.0.0.1:$cimd_port" "$instance" "$run" "${HTTP_TEST_ROUTE_CACHE:-0}"
+    "https://127.0.0.1:$cimd_port" "$instance" "$run" "${HTTP_TEST_ROUTE_CACHE:-0}" "https://127.0.0.1:$untrusted_port"
 
 echo "Instance ready: module=$with_module route_cache=${HTTP_TEST_ROUTE_CACHE:-0} url=http://127.0.0.1:$port"

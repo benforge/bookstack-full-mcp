@@ -7,10 +7,10 @@ declare(strict_types=1);
  * REST API, then writes the fixture file that the HTTP checks read.
  * Passwords are random test values. Nothing secret is printed.
  *
- * Usage: php seed-content.php <base-url> <admin-token-file> <fixtures-file> <cimd-origin> <instance-path> <run-path> <route-cache>
+ * Usage: php seed-content.php <base-url> <admin-token-file> <fixtures-file> <cimd-origin> <instance-path> <run-path> <route-cache> <untrusted-cimd-origin>
  */
 
-[, $baseUrl, $tokenFile, $output, $cimdOrigin, $instancePath, $runPath, $routeCache] = $argv;
+[, $baseUrl, $tokenFile, $output, $cimdOrigin, $instancePath, $runPath, $routeCache, $untrustedCimdOrigin] = $argv;
 
 $adminToken = json_decode((string) file_get_contents($tokenFile), true, flags: JSON_THROW_ON_ERROR)['token'];
 
@@ -86,6 +86,8 @@ $fixtures = [
     // The document registers http://127.0.0.1/callback without a port. The
     // client listens on an ephemeral port, as native clients do.
     'cimd' => ['origin' => $cimdOrigin, 'redirect_uri' => 'http://127.0.0.1:53682/callback'],
+    // An allowed origin whose certificate the instance does not trust.
+    'untrusted_cimd' => ['origin' => $untrustedCimdOrigin],
     // The settings register http://localhost/callback for this client.
     'preregistered' => ['client_id' => 'bsfm-http-preregistered', 'redirect_uri' => 'http://localhost:49152/callback'],
     'admin_token' => $adminToken,

@@ -203,6 +203,13 @@ it('does not follow a redirect of the client metadata URL', function (): void {
         ->and(httpCimdTransferCount('redirect-target.json'))->toBe($targets);
 });
 
+it('refuses client metadata from an allowed origin whose certificate the instance does not trust', function (): void {
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->untrustedCimdClientId()]));
+
+    // The TLS handshake fails, so the server never receives the request.
+    expect(@file_get_contents(Fixtures::get()->runPath() . '/cimd-untrusted-transfers.jsonl'))->toBeFalse();
+});
+
 it('refuses client metadata from an origin outside the allow list', function (): void {
     expectErrorPage(httpAuthorizationWith([
         'client_id' => str_replace('127.0.0.1', 'localhost', Fixtures::get()->cimdClientId()),

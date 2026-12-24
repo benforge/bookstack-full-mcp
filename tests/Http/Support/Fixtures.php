@@ -90,6 +90,14 @@ final class Fixtures
     }
 
     /**
+     * A valid document on an allowed origin whose certificate the instance does not trust.
+     */
+    public function untrustedCimdClientId(): string
+    {
+        return Json::string($this->data, 'untrusted_cimd.origin') . '/client.json';
+    }
+
+    /**
      * The client registered in the module settings, with a localhost redirect URI.
      */
     public function preregisteredClient(): Client
