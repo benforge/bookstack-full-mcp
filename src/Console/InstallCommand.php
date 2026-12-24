@@ -15,7 +15,8 @@ use Illuminate\Console\Command;
  * The explicit and idempotent install step of the module. It creates what is
  * missing and keeps what exists: the data folder, the settings, the
  * encryption key and the tables. It also brings the tables of an earlier
- * version up to date. Run it after each install or upgrade.
+ * version up to date, and revokes the refresh tokens of an earlier version.
+ * Run it after each install or upgrade.
  */
 final class InstallCommand extends Command
 {
@@ -45,10 +46,10 @@ final class InstallCommand extends Command
             $this->report($item, $created);
         }
 
-        $linked = Schema::linkEarlierRefreshTokens();
+        $revoked = Schema::revokeRefreshTokensWithoutAuthorization();
 
-        if ($linked > 0) {
-            $this->line(sprintf('linked %d refresh tokens of an earlier version to authorizations', $linked));
+        if ($revoked > 0) {
+            $this->line(sprintf('revoked %d refresh tokens of an earlier version and their access tokens; their clients must ask for consent again', $revoked));
         }
 
         return self::SUCCESS;

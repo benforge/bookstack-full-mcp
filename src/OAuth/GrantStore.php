@@ -19,7 +19,8 @@ use stdClass;
  *
  * Each refresh token belongs to an authorization: the consent that its chain
  * of rotations started from. A replaced refresh token that comes back
- * revokes its authorization (RFC 9700, section 4.14.2).
+ * revokes its authorization (RFC 9700, section 4.14.2). The client
+ * identifiers are compared in PHP, never by the collation of the tables.
  */
 final class GrantStore
 {
@@ -120,17 +121,21 @@ final class GrantStore
             throw OAuthServerException::invalidRefreshToken('The refresh token belongs to another client.');
         }
 
+        // A refresh token of an earlier version has no authorization. The
+        // install step revoked it, and it changes nothing.
+        if (!is_string($authorizationId) || !$authorization instanceof stdClass) {
+            throw OAuthServerException::invalidRefreshToken('The refresh token has no authorization.');
+        }
+
         if (self::revoked($row)) {
-            if (is_string($authorizationId)) {
-                $this->revokeAuthorization($authorizationId);
-            }
+            $this->revokeAuthorization($authorizationId);
 
             throw ReplayedRefreshToken::invalidRefreshToken('The refresh token is used or revoked. Its authorization is revoked.');
         }
 
         $grant = self::usable($row);
 
-        if (!$grant instanceof StoredGrant || !is_string($authorizationId) || !$authorization instanceof stdClass || self::revoked($authorization)) {
+        if (!$grant instanceof StoredGrant || self::revoked($authorization)) {
             throw OAuthServerException::invalidRefreshToken('The refresh token is unknown, used, revoked or expired.');
         }
 
@@ -150,7 +155,9 @@ final class GrantStore
 
     /**
      * Revokes a token (RFC 7009). A refresh token takes its access token with
-     * it. With a client, a token of another client stays valid.
+     * it. With a client, a token of another client stays valid. The client
+     * identifiers are compared in PHP, because the collation of the table can
+     * compare two different identifiers as equal, for example by case.
      */
     public function revoke(string $token, ?string $clientId, bool $refreshFirst): void
     {
@@ -158,10 +165,9 @@ final class GrantStore
         $kinds = $refreshFirst ? [Schema::REFRESH_TOKENS, Schema::ACCESS_TOKENS] : [Schema::ACCESS_TOKENS, Schema::REFRESH_TOKENS];
 
         foreach ($kinds as $table) {
-            $query = DB::table($table)->where('fingerprint', $fingerprint);
-            $row = ($clientId === null ? $query : $query->where('client_id', $clientId))->first();
+            $row = DB::table($table)->where('fingerprint', $fingerprint)->first();
 
-            if (!$row instanceof stdClass) {
+            if (!$row instanceof stdClass || ($clientId !== null && self::text($row, 'client_id') !== $clientId)) {
                 continue;
             }
 

@@ -13,7 +13,8 @@ use Illuminate\Support\Facades\Schema as Tables;
  * Tokens are stored by their fingerprint. Codes are stored by the random
  * identifier inside the encrypted code. An authorization is one consent:
  * each refresh token belongs to the authorization that its chain of
- * rotations started from.
+ * rotations started from. A refresh token of an earlier version has no
+ * authorization, and the install step revokes it.
  */
 final class Schema
 {
@@ -78,36 +79,31 @@ final class Schema
     }
 
     /**
-     * Links the refresh tokens of an earlier version to authorizations.
+     * Revokes the refresh tokens of an earlier version and the access tokens
+     * issued with them.
      *
      * An earlier version did not record the authorization of a refresh
-     * token, so the chains of rotations of one account and one client cannot
-     * be told apart. They get one shared authorization. A replay of one of
-     * their refresh tokens then revokes all of them, and the authorizations
-     * created after the upgrade stay apart.
+     * token. The account and the client do not tell the consents apart, so
+     * these tokens get no authorization. Their clients must ask for consent
+     * once. The tokens that have an authorization stay as they are. A second
+     * run finds nothing to revoke.
      *
-     * @return int the number of refresh tokens linked
+     * @return int the number of refresh tokens revoked
      */
-    public static function linkEarlierRefreshTokens(): int
+    public static function revokeRefreshTokensWithoutAuthorization(): int
     {
-        $store = new GrantStore();
-        $linked = 0;
-        $groups = DB::table(self::REFRESH_TOKENS)->whereNull(self::AUTHORIZATION_COLUMN)->select(['user_id', 'client_id'])->distinct()->get();
+        $revoked = 0;
 
-        foreach ($groups as $group) {
-            if (!is_numeric($group->user_id) || !is_string($group->client_id)) {
-                continue;
-            }
+        DB::transaction(static function () use (&$revoked): void {
+            $earlier = DB::table(self::REFRESH_TOKENS)->whereNull(self::AUTHORIZATION_COLUMN)->where('revoked', false);
 
-            $id = $store->newAuthorization((int) $group->user_id, $group->client_id);
-            $linked += DB::table(self::REFRESH_TOKENS)
-                ->whereNull(self::AUTHORIZATION_COLUMN)
-                ->where('user_id', $group->user_id)
-                ->where('client_id', $group->client_id)
-                ->update([self::AUTHORIZATION_COLUMN => $id]);
-        }
+            DB::table(self::ACCESS_TOKENS)
+                ->whereIn('fingerprint', (clone $earlier)->select('access_token_fingerprint'))
+                ->update(['revoked' => true]);
+            $revoked = $earlier->update(['revoked' => true]);
+        });
 
-        return $linked;
+        return $revoked;
     }
 
     private static function authorizationColumn(Blueprint $table): void
