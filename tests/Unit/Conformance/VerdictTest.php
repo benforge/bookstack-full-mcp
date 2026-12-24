@@ -52,17 +52,40 @@ function conformanceCodes(): array
 }
 
 /**
+ * The output of the suite 0.2.0 at the normal end of a run for one scenario:
+ * the summary that it prints after it saves the report, just before it exits
+ * (dist/index.js of the pinned release).
+ */
+function conformanceEnd(mixed $report): string
+{
+    $statuses = [];
+
+    foreach (is_array($report) ? $report : [] as $check) {
+        $statuses[] = $check instanceof stdClass && is_string($check->status ?? null) ? $check->status : '';
+    }
+
+    $counts = array_count_values($statuses);
+    $passed = $counts['SUCCESS'] ?? 0;
+    $failed = $counts['FAILURE'] ?? 0;
+
+    return "Results saved to results/server-scenario\nChecks:\n  [check] STATUS description\n\nTest Results:\n"
+        . sprintf("Passed: %d/%d, %d failed, %d warnings\n", $passed, $passed + $failed, $failed, $counts['WARNING'] ?? 0);
+}
+
+/**
  * @param array<string, mixed> $results
  * @param array<array-key, mixed> $leg
  * @param list<string> $listed
  * @param array<string, int>|null $codes
+ * @param array<string, string>|null $outputs The output of the suite for each scenario. By default, the output of a normal end for each report.
  * @return array<string, array{verdict: string, ok: bool, detail: string}>
  */
-function conformanceRows(array $results, array $leg = [], array $listed = CONFORMANCE_LISTED, ?array $codes = null): array
+function conformanceRows(array $results, array $leg = [], array $listed = CONFORMANCE_LISTED, ?array $codes = null, ?array $outputs = null): array
 {
     $rows = [];
+    $outputs ??= array_map(conformanceEnd(...), $results);
 
-    foreach (Verdict::judge($leg === [] ? conformanceLeg() : $leg, $listed, $results, $codes ?? conformanceCodes()) as $row) {
+    foreach (Verdict::judge($leg === [] ? conformanceLeg() : $leg, $listed, $results, $codes ?? conformanceCodes(), $outputs) as $row) {
         $rows[$row['scenario']] = ['verdict' => $row['verdict'], 'ok' => $row['ok'], 'detail' => $row['detail']];
     }
 
@@ -163,6 +186,69 @@ it('shows the exit code of each required scenario, also without a report', funct
         ->and($rows['tools-list']['detail'])->toContain('exit code 137')
         ->and($rows['server-stateless']['detail'])->toContain('exit code 1')
         ->and($rows['server-session-lifecycle']['detail'])->toContain('exit code 0');
+});
+
+it('fails a required scenario without the proof of a normal end of the suite', function (string $output, string $problem): void {
+    $rows = conformanceRows(conformanceResults(), outputs: ['server-stateless' => $output] + array_map(conformanceEnd(...), conformanceResults()));
+
+    expect($rows['server-stateless']['verdict'])->toBe('failed')
+        ->and($rows['server-stateless']['ok'])->toBeFalse()
+        ->and($rows['server-stateless']['detail'])->toContain('Suite exit code 1.')->toContain($problem)->not->toContain('private diagnostic');
+})->with([
+    'an error of the server leg after the report' => [
+        "Results saved to results/server-stateless\nServer test error: Error: private diagnostic\n",
+        'The suite reported an error of its command line.',
+    ],
+    'an error of the authorization leg after the report' => [
+        "Results saved to results/server-stateless\nAuthorization server test error: Error: private diagnostic\n",
+        'The suite reported an error of its command line.',
+    ],
+    'an error after the summary' => [
+        "Test Results:\nPassed: 1/2, 1 failed, 0 warnings\nServer test error: Error: private diagnostic\n",
+        'The suite reported an error of its command line.',
+    ],
+    'no summary' => [
+        "Results saved to results/server-stateless\n",
+        'The suite output has no proof of a normal end.',
+    ],
+    'a summary without its heading' => [
+        "Passed: 1/2, 1 failed, 0 warnings\n",
+        'The suite output has no proof of a normal end.',
+    ],
+    'two summaries' => [
+        "Test Results:\nPassed: 1/2, 1 failed, 0 warnings\nTest Results:\nPassed: 1/2, 1 failed, 0 warnings\n",
+        'The suite output has no proof of a normal end.',
+    ],
+    'a summary that does not agree with the report' => [
+        "Test Results:\nPassed: 2/2, 0 failed, 0 warnings\n",
+        'The summary of the suite does not agree with the report.',
+    ],
+]);
+
+it('fails a required scenario when the runner recorded no output of the suite', function (): void {
+    $outputs = array_map(conformanceEnd(...), conformanceResults());
+    unset($outputs['tools-list']);
+    $rows = conformanceRows(conformanceResults(), outputs: $outputs);
+
+    expect([$rows['tools-list']['verdict'], $rows['tools-list']['ok']])->toBe(['failed', false])
+        ->and($rows['tools-list']['detail'])->toContain('The runner recorded no output of the suite.');
+});
+
+it('accepts the same report and exit code 1 at the normal end of the suite', function (): void {
+    $rows = conformanceRows(conformanceResults(), outputs: ['server-stateless' => conformanceEnd(conformanceResults()['server-stateless'])]);
+
+    expect([$rows['server-stateless']['verdict'], $rows['server-stateless']['ok']])->toBe(['passed', true])
+        ->and($rows['server-stateless']['detail'])->toContain('Suite exit code 1.')->toContain('sep-2575-diagnostic');
+});
+
+it('reads the output of the suite for each scenario of one leg', function (): void {
+    expect(Verdict::outputs(__DIR__ . '/outputs', 'server'))->toBe([
+        'server-stateless' => "Test Results:\nPassed: 1/1, 0 failed, 0 warnings\n",
+        'tools-list' => "Server test error: Error\n",
+    ])
+        ->and(Verdict::outputs(__DIR__ . '/outputs', 'authorization'))->toBe([
+            'authorization-server-metadata-endpoint' => "Test Results:\nPassed: 1/1, 0 failed, 0 warnings\n",
+        ]);
 });
 
 it('reads the exit code of each scenario that the runner recorded', function (): void {
@@ -283,7 +369,8 @@ it('keeps the JSON type of an incomplete checks file', function (): void {
 });
 
 it('writes one table row for each scenario of the profile', function (): void {
-    $markdown = Verdict::markdown('2026-07-28', ['server' => Verdict::judge(conformanceLeg(), CONFORMANCE_LISTED, conformanceResults(), conformanceCodes())]);
+    $outputs = array_map(conformanceEnd(...), conformanceResults());
+    $markdown = Verdict::markdown('2026-07-28', ['server' => Verdict::judge(conformanceLeg(), CONFORMANCE_LISTED, conformanceResults(), conformanceCodes(), $outputs)]);
 
     expect($markdown)->toStartWith('### MCP conformance 2026-07-28')
         ->toContain('| server | tools-list | passed |')

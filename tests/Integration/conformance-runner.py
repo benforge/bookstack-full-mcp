@@ -38,7 +38,7 @@ PREFIXES = {"server": "server-", "authorization": "authorization-server-"}
 
 DOUBLE = r"""#!/usr/bin/env bash
 # Double of the conformance CLI. It gives the listing and, for each scenario,
-# the report and the exit code that the test prepared in DOUBLE_REPORTS.
+# the report, the output and the exit code that the test prepared in DOUBLE_REPORTS.
 set -euo pipefail
 case "$1" in
     --version) echo 0.2.0-double; exit 0 ;;
@@ -61,6 +61,7 @@ if [ -f "$case_dir.json" ]; then
     cp "$case_dir.json" "$out/$prefix$scenario-2026-12-24T00-00-00-000Z/checks.json"
 fi
 echo "Ran the double for $leg $scenario."
+cat "$case_dir.out"
 exit "$(cat "$case_dir.code")"
 """
 
@@ -77,6 +78,18 @@ def free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         return probe.getsockname()[1]
+
+
+def suite_output(report) -> str:
+    """Gives the output of the suite 0.2.0 at the normal end of a run: the summary
+    that it prints after it saves the report, just before it exits (dist/index.js)."""
+    checks = report if isinstance(report, list) else []
+    statuses = [check.get("status") if isinstance(check, dict) else None for check in checks]
+    passed, failed, warnings = statuses.count("SUCCESS"), statuses.count("FAILURE"), statuses.count("WARNING")
+    return (
+        "Results saved to results/scenario\nChecks:\n  [check] STATUS description\n\nTest Results:\n"
+        f"Passed: {passed}/{passed + failed}, {failed} failed, {warnings} warnings\n"
+    )
 
 
 def expected_reports(profile: str) -> dict:
@@ -121,7 +134,8 @@ def stop_processes_of(folder: Path) -> None:
 
 
 def run(work: Path, name: str, profile: str, changes: dict) -> tuple:
-    """Runs run.sh for one profile. Changes replace the report or the exit code of some scenarios."""
+    """Runs run.sh for one profile. Changes replace the report, the exit code or the
+    output of some scenarios. By default, the output is the normal end for the report."""
     folder = work / name
     tree = folder / "repository"
     bin_folder = tree / "tests/Conformance/bin"
@@ -145,7 +159,8 @@ def run(work: Path, name: str, profile: str, changes: dict) -> tuple:
             "Scenarios:\n" + "".join(f"  - {scenario} [{profile}]\n" for scenario in listed), encoding="utf-8",
         )
         for scenario, (checks, code) in scenarios.items():
-            report, code = changes.get((leg, scenario), (checks, code))
+            report, code, output = changes.get((leg, scenario), (checks, code, None))
+            (reports / leg / f"{scenario}.out").write_text(suite_output(report) if output is None else output, encoding="utf-8")
             if report is not None:
                 text = report if isinstance(report, str) else json.dumps(report)
                 (reports / leg / f"{scenario}.json").write_text(text, encoding="utf-8")
@@ -177,11 +192,12 @@ def run(work: Path, name: str, profile: str, changes: dict) -> tuple:
     return result, rows
 
 
-def expect_failure(work: Path, name: str, profile: str, leg: str, scenario: str, report, code: int, *details: str, verdict=None) -> None:
-    result, rows = run(work, name, profile, {(leg, scenario): (report, code)})
+def expect_failure(work: Path, name: str, profile: str, leg: str, scenario: str, report, code: int, *details: str,
+                   verdict=None, output=None, hidden=None) -> None:
+    result, rows = run(work, name, profile, {(leg, scenario): (report, code, output)})
     row = rows.get((leg, scenario))
     if result.returncode == 0 or row is None or row[1] != "FAIL" or not all(detail in row[2] for detail in details) \
-            or verdict not in (None, row[0]):
+            or verdict not in (None, row[0]) or (hidden is not None and hidden in result.stdout + result.stderr):
         raise SystemExit(
             f"{name}: expected a failed control {verdict} for {leg} {scenario} with {details} and a nonzero exit code, "
             f"got exit code {result.returncode} and row {row}.\n{result.stdout}{result.stderr}"
@@ -190,7 +206,7 @@ def expect_failure(work: Path, name: str, profile: str, leg: str, scenario: str,
 
 
 def expect_pass(work: Path, name: str, profile: str, leg: str, scenario: str, report, code: int, verdict: str) -> None:
-    result, rows = run(work, name, profile, {(leg, scenario): (report, code)})
+    result, rows = run(work, name, profile, {(leg, scenario): (report, code, None)})
     row = rows.get((leg, scenario))
     if result.returncode != 0 or row is None or row[:2] != [verdict, "ok"] or any(other[1] != "ok" for other in rows.values()):
         raise SystemExit(
@@ -223,6 +239,19 @@ with tempfile.TemporaryDirectory(prefix="conformance-runner.") as work_name:
         {"id": check, "status": "FAILURE"} for check in profiles["2026-07-28"]["server"]["run"]["server-stateless"]["ignore"]
     ]
     expect_failure(work, "ignored-failures-without-exit-code-1", "2026-07-28", "server", "server-stateless", ignored, 0, "exit code 0")
+    # The same report and the same exit code 1 pass only at the normal end of the suite.
+    expect_pass(work, "normal-end-with-ignored-failures", "2026-07-28", "server", "server-stateless", ignored, 1, "passed")
+    expect_failure(work, "cli-error-with-ignored-failures", "2026-07-28", "server", "server-stateless", ignored, 1,
+                   "exit code 1", "The suite reported an error of its command line.", verdict="failed",
+                   output="Results saved to results/server-stateless\nServer test error: Error: private diagnostic\n",
+                   hidden="private diagnostic")
+    expect_failure(work, "no-normal-end-with-ignored-failures", "2026-07-28", "server", "server-stateless", ignored, 1,
+                   "exit code 1", "The suite output has no proof of a normal end.", verdict="failed",
+                   output="Results saved to results/server-stateless\n")
+    expect_failure(work, "authorization-cli-error-after-report", "2026-07-28", "authorization", "authorization-server-metadata-endpoint",
+                   [{"id": "authorization-server-metadata", "status": "SUCCESS"}], 0,
+                   "exit code 0", "The suite reported an error of its command line.", verdict="failed",
+                   output="Authorization server test error: Error: private diagnostic\n", hidden="private diagnostic")
     expect_failure(work, "killed-without-report", "2025-11-25", "server", "ping", None, 137, "137")
 
     expect_failure(work, "empty-check", "2025-06-18", "server", "server-session-lifecycle", [{}], 0,
