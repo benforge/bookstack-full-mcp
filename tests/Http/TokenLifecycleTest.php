@@ -320,6 +320,9 @@ it('links the refresh tokens from before the upgrade to authorizations and treat
         ->and(Json::get($replay->json(), 'error'))->toBe('invalid_grant');
     expectRevokedAuthorization($active, $client);
     expectUsableAuthorization($otherAccount, $client);
-    expect(Script::run('install-step.sh', [Fixtures::get()->instancePath()]))->not->toContain('created')
-        ->not->toContain('linked');
+
+    $again = Script::run('install-step.sh', [Fixtures::get()->instancePath()]);
+
+    expect($again)->not->toContain('created');
+    expect($again)->not->toContain('linked');
 });
