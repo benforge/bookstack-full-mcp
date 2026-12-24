@@ -148,6 +148,29 @@ it('keeps the native refusal for a page hidden from an account that can export',
         ->and($mcp->body)->not->toContain('Writer only test page', 'Visible to the HTTP Writer role only.', '/export/');
 })->with('page export formats');
 
+it('gives no link for a draft page, which has no native web export', function (string $format): void {
+    $fixtures = Fixtures::get();
+    $draft = (int) Script::run('new-draft.php', [
+        $fixtures->instancePath(), 'create', (string) $fixtures->userId('writer'), (string) $fixtures->bookId(),
+    ]);
+
+    try {
+        // The REST export accepts the draft of its owner.
+        expect($fixtures->nativeReadAs('writer', "pages/$draft/export/$format")->status)->toBe(200);
+
+        $token = OAuth::token('writer', OAuth::READ)->accessToken;
+        $mcp = Mcp::callTool($token, 'bookstack_pages_export_' . $format, ['id' => $draft]);
+        $result = $mcp->json();
+
+        expect(Json::get($result, 'result.isError'))->toBeTrue()
+            ->and(Json::get($result, 'result.structuredContent'))->toBeNull()
+            ->and(Json::string($result, 'result.content.0.text'))->toBe('BookStack has no export link for this page.')
+            ->and($mcp->body)->not->toContain('/export/', '/draft/');
+    } finally {
+        Script::run('new-draft.php', [$fixtures->instancePath(), 'destroy', (string) $draft]);
+    }
+})->with('page file export formats');
+
 it('refuses an export when the account can see the page but has no export permission', function (): void {
     $fixtures = Fixtures::get();
     $page = $fixtures->pageId('shared');
