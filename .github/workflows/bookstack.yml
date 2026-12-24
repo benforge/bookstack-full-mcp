@@ -43,7 +43,7 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: curl, dom, fileinfo, gd, mbstring, pdo_mysql, simplexml, xml, zip
           coverage: none
-          tools: composer:2.9.5
+          tools: composer:2.11.4
 
       - name: Fetch BookStack v26.12.1
         run: |
