@@ -4,6 +4,9 @@
 #
 # Usage: tests/Http/bin/setup.sh [--without-module]
 #
+# The instance, its scripts and Composer use the first "php" of PATH. Put the
+# PHP version to check first in PATH. Pest can run on another PHP version.
+#
 # Environment:
 #   HTTP_TEST_BOOKSTACK     BookStack v26.12.1 with its production dependencies
 #                           (default /tmp/bookstack-full-mcp-http/bookstack-base).
@@ -92,6 +95,8 @@ php artisan migrate --force
 if [ "$with_module" = 1 ]; then
     rm -rf "$build"
     php "$repo/scripts/build-module.php" "$instance" "$build/bookstack-full-mcp"
+    # Check the module packages against the real platform of the instance.
+    (cd "$build/bookstack-full-mcp" && composer check-platform-reqs --no-dev)
     zip_file="$run/bookstack-full-mcp.zip"
     rm -f "$zip_file"
     php "$bin/zip-folder.php" "$build/bookstack-full-mcp" "$zip_file"
