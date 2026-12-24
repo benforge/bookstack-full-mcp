@@ -179,7 +179,9 @@ function httpClientBytesRead(string $document): int
     }
 
     expect($reason)->not->toBeNull('The module logged no refusal of ' . $document);
-    expect(preg_match('/the client read (\d+) bytes/', (string) $reason, $match))->toBe(1, 'The refusal gives no count of the bytes read: ' . $reason);
+    if (preg_match('/the client read (\d+) bytes/', (string) $reason, $match) !== 1) {
+        throw new RuntimeException('The refusal gives no count of the bytes read: ' . $reason);
+    }
 
     return (int) $match[1];
 }

@@ -4,40 +4,38 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\OAuth;
 
-use GuzzleHttp\Psr7\StreamDecoratorTrait;
-use GuzzleHttp\Psr7\Utils;
 use Psr\Http\Message\StreamInterface;
 
 /**
- * Receives the body of a Client ID Metadata Document during the transfer.
+ * Reads the body of a Client ID Metadata Document from the response stream.
  *
- * It keeps at most the size limit. The first byte over the limit throws, so
- * the HTTP client stops the transfer before it reads the rest of the body.
+ * Each read asks for the bytes left up to the size limit, plus one byte to
+ * detect a larger document. So the stream gives at most the limit plus one
+ * byte to the client, also when the server declares no size.
  */
-final class MetadataBody implements StreamInterface
+final class MetadataBody
 {
-    use StreamDecoratorTrait;
-
-    private StreamInterface $stream;
-
-    private int $received = 0;
-
-    public function __construct(private readonly int $limit)
-    {
-        $this->stream = Utils::streamFor(Utils::tryFopen('php://temp', 'r+'));
-    }
-
     /**
-     * @throws InvalidClientMetadata when the body gets larger than the limit
+     * @param float $deadline the time, as from microtime(true), after which the client stops reading
+     *
+     * @throws InvalidClientMetadata when the body is larger than the limit or the deadline has passed
      */
-    public function write(string $string): int
+    public static function read(StreamInterface $stream, int $limit, float $deadline): string
     {
-        $this->received += strlen($string);
+        $body = '';
 
-        if ($this->received > $this->limit) {
-            throw InvalidClientMetadata::because(sprintf('the document is larger than %d bytes', $this->limit));
+        while (!$stream->eof()) {
+            if (microtime(true) > $deadline) {
+                throw InvalidClientMetadata::because('the document takes longer than the response timeout');
+            }
+
+            $body .= $stream->read($limit + 1 - strlen($body));
+
+            if (strlen($body) > $limit) {
+                throw InvalidClientMetadata::because(sprintf('the document is larger than %d bytes (the client read %d bytes)', $limit, strlen($body)));
+            }
         }
 
-        return $this->stream->write($string);
+        return $body;
     }
 }

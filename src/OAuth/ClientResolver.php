@@ -7,19 +7,24 @@ namespace BookStackFullMcp\OAuth;
 use BookStackFullMcp\Module\DataFolder;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\Handler\StreamHandler;
+use GuzzleHttp\HandlerStack;
 use GuzzleHttp\RequestOptions;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 
 /**
  * Finds a public client: first in the preregistered clients of the settings,
  * then as a Client ID Metadata Document over HTTPS.
  *
  * The document is fetched only from an allowed origin, with TLS checks, no
- * redirect, a short timeout and a size limit that applies during the transfer.
+ * redirect, a short timeout and a size limit that applies to each read.
  */
 final class ClientResolver
 {
     private const int MAX_BYTES = 5120;
+
+    private const int TIMEOUT_SECONDS = 5;
 
     /**
      * @var array<string, ClientMetadata|null>
@@ -43,34 +48,44 @@ final class ClientResolver
             return $this->refuse($clientId, 'not a preregistered client nor an HTTPS metadata URL of an allowed origin');
         }
 
-        // The body goes to a bounded sink: the transfer stops at the first
-        // byte over the limit, also when the server declares no size.
-        $body = new MetadataBody(self::MAX_BYTES);
+        $deadline = microtime(true) + self::TIMEOUT_SECONDS;
+
+        // The stream handler gives the body as a stream that the client reads
+        // itself, so the client asks for no more bytes than the limit allows.
+        // The cURL handler would push blocks of up to 16 KiB instead.
+        $client = new Client(['handler' => HandlerStack::create(new StreamHandler())]);
 
         try {
-            $response = (new Client())->get($clientId, [
+            $response = $client->get($clientId, [
                 RequestOptions::ALLOW_REDIRECTS => false,
                 RequestOptions::HTTP_ERRORS => false,
                 RequestOptions::VERIFY => true,
-                RequestOptions::TIMEOUT => 5,
-                RequestOptions::CONNECT_TIMEOUT => 5,
+                // With the stream handler, this timeout applies to the
+                // connection and to each read of the response.
+                RequestOptions::TIMEOUT => self::TIMEOUT_SECONDS,
+                RequestOptions::READ_TIMEOUT => self::TIMEOUT_SECONDS,
                 RequestOptions::HEADERS => ['Accept' => 'application/json'],
-                RequestOptions::SINK => $body,
+                RequestOptions::STREAM => true,
             ]);
-        } catch (InvalidClientMetadata $exception) {
-            return $this->refuse($clientId, $exception->getMessage());
         } catch (GuzzleException $exception) {
             return $this->refuse($clientId, 'the metadata document cannot be fetched: ' . $exception->getMessage());
         }
 
-        if ($response->getStatusCode() !== 200) {
-            return $this->refuse($clientId, 'the metadata document has another status than 200');
-        }
+        $stream = $response->getBody();
 
         try {
-            return ClientMetadataDocument::parse($clientId, (string) $body);
+            if ($response->getStatusCode() !== 200) {
+                return $this->refuse($clientId, 'the metadata document has another status than 200');
+            }
+
+            return ClientMetadataDocument::parse($clientId, MetadataBody::read($stream, self::MAX_BYTES, $deadline));
         } catch (InvalidClientMetadata $exception) {
             return $this->refuse($clientId, $exception->getMessage());
+        } catch (RuntimeException $exception) {
+            return $this->refuse($clientId, 'the metadata document cannot be read: ' . $exception->getMessage());
+        } finally {
+            // Closing the stream closes the connection, so the transfer stops.
+            $stream->close();
         }
     }
 
