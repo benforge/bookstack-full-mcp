@@ -212,3 +212,24 @@ it('isolates two successive requests of distinct accounts', function (): void {
         ->and(Json::get($again, 'isError'))->toBeFalse()
         ->and(Json::get($native, 'created_by.id'))->toBe($fixtures->userId('second'));
 });
+
+it('refuses arguments outside the closed schema of a tool, before any BookStack call', /** @param array<string, mixed> $arguments */ function (string $tool, array $arguments): void {
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $name = 'Refused by the schema ' . bin2hex(random_bytes(4));
+    $sent = [];
+
+    foreach ($arguments as $key => $value) {
+        $sent[$key] = $value === 'NAME' ? $name : $value;
+    }
+
+    $result = httpToolResult(Mcp::callTool($token, $tool, $sent));
+
+    expect(Json::get($result, 'isError'))->toBeTrue()
+        ->and(Json::encode($result))->not->toContain('BookStack returned')
+        ->and(httpPageCount($name))->toBe(0);
+})->with([
+    'an unknown argument' => ['bookstack_pages_create', ['book_id' => 1, 'name' => 'NAME', 'html' => '<p>x</p>', 'owned_by' => 1]],
+    'a missing required argument' => ['bookstack_pages_read', []],
+    'a string for an integer' => ['bookstack_pages_read', ['id' => '1/../2']],
+    'an integer for a string' => ['bookstack_pages_create', ['book_id' => 1, 'name' => 42, 'html' => '<p>x</p>']],
+]);
