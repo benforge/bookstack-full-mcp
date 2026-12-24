@@ -201,18 +201,33 @@ function contentExportCall(string $account, string $tool, array $arguments): arr
 }
 
 /**
- * Checks a refused export: the native error message, with no data and no detail of the content.
+ * Checks a refused export: the native status and error message, with no data and no detail of the content.
+ * BookStack gives an error object for a missing item, and an error string for a missing permission.
  *
  * @param array<array-key, mixed> $mcp
  */
 function contentExportRefused(array $mcp, HttpResponse $native, int $status): void
 {
+    $error = Json::get($native->json(), 'error');
+    $message = is_array($error) ? Json::string($error, 'message') : $error;
+
+    if (!is_string($message) || $message === '') {
+        throw new RuntimeException('No BookStack error message in ' . $native->body);
+    }
+
     expect($native->status)->toBe($status)
         ->and(Json::get($mcp, 'result.isError'))->toBeTrue()
         ->and(Json::get($mcp, 'result.structuredContent'))->toBeNull()
         ->and(Json::array($mcp, 'result.content'))->toHaveCount(1)
         ->and(Json::string($mcp, 'result.content.0.text'))
-        ->toBe(sprintf('BookStack returned HTTP %d: %s', $status, Json::string($native->json(), 'error.message')));
+        ->toStartWith(sprintf('BookStack returned HTTP %d: ', $status))
+        ->toContain($message);
+}
+
+/** @param array<array-key, mixed> $data */
+function contentExportJson(array $data): string
+{
+    return json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
 }
 
 it('returns the native chapter or book export in a private tool result', function (string $resource, string $format, ?string $mime): void {
@@ -258,7 +273,7 @@ it('returns the native chapter or book export in a private tool result', functio
     expect($zip)->toBe(contentExportZipData($native->body, $fixtures->runPath()))
         ->and(Json::get($zip, ($resource === 'books' ? 'book' : 'chapter') . '.id'))->toBe($id)
         ->and(contentExportZipPages($resource, $zip))->toBe(contentExportPages($resource))
-        ->and(Json::encode($zip))->not->toContain(...CONTENT_EXPORT_HIDDEN);
+        ->and(contentExportJson($zip))->not->toContain(...CONTENT_EXPORT_HIDDEN);
 })->with('content exports');
 
 it('saves the PDF and ZIP exports of a chapter and a book with the command of the guide', function (string $resource): void {
@@ -274,7 +289,7 @@ it('saves the PDF and ZIP exports of a chapter and a book with the command of th
         expect(mkdir($folder, 0700))->toBeTrue();
 
         try {
-            file_put_contents($folder . '/export.json', Json::encode(Json::array($result, 'result.structuredContent')));
+            file_put_contents($folder . '/export.json', contentExportJson(Json::array($result, 'result.structuredContent')));
             $process = proc_open(['bash', '-c', $command], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $folder);
             if ($process === false) {
                 throw new RuntimeException('Cannot run the command of the guide.');
@@ -313,7 +328,7 @@ it('refuses the export of a missing chapter or book and of one that the account 
         $native = $fixtures->nativeReadAs('writer', "$resource/$id/export/$format");
         $mcp = contentExportCall('writer', $tool, ['id' => $id]);
         contentExportRefused($mcp, $native, 404);
-        expect(Json::encode($mcp))->not->toContain('HTTP Checks Hidden');
+        expect(contentExportJson($mcp))->not->toContain('HTTP Checks Hidden');
         $answers[] = Json::string($mcp, 'result.content.0.text');
     }
 
@@ -328,7 +343,7 @@ it('refuses a chapter or book export when the account can see it but has no expo
     $native = $fixtures->nativeReadAs('reader', "$resource/$id/export/$format");
     $mcp = contentExportCall('reader', "bookstack_{$resource}_export_$format", ['id' => $id]);
     contentExportRefused($mcp, $native, 403);
-    expect(Json::encode($mcp))->not->toContain('Export test', 'Visible text');
+    expect(contentExportJson($mcp))->not->toContain('Export test', 'Visible text');
 })->with('content resources')->with(array_keys(CONTENT_EXPORT_FORMATS));
 
 it('refuses chapter and book export arguments outside the closed schema', function (string $resource): void {
