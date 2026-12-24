@@ -99,6 +99,52 @@ it('negotiates the profile, ends the handshake, discovers the read tool and call
         ->and(Json::get($call->json(), 'result.structuredContent'))->toBe($native->json());
 })->with('profiles');
 
+/**
+ * Sends a request with the method and the parameters of a profile.
+ *
+ * @param array<string, mixed> $params
+ */
+function httpRequest(string $token, string $method, array $params, string $profile): HttpResponse
+{
+    return $profile === Mcp::MODERN
+        ? Mcp::modern($token, $method, $params)
+        : Mcp::legacy($token, $method, $params, $profile);
+}
+
+it('declares only the tools capability and refuses the methods of the other capabilities', function (string $profile): void {
+    $token = OAuth::token('writer', OAuth::READ)->accessToken;
+    $negotiation = httpNegotiate($token, $profile);
+    httpInitialized($token, $profile);
+
+    expect($negotiation->status)->toBe(200)
+        ->and(array_keys(Json::array($negotiation->json(), 'result.capabilities')))->toBe(['tools']);
+
+    // The methods of the prompts, resources and completions capabilities, which the module does not declare.
+    $undeclared = [
+        'prompts/list' => [],
+        'prompts/get' => ['name' => 'any_prompt'],
+        'resources/list' => [],
+        'resources/read' => ['uri' => 'file:///any'],
+        'resources/templates/list' => [],
+        'completion/complete' => [
+            'ref' => ['type' => 'ref/prompt', 'name' => 'any_prompt'],
+            'argument' => ['name' => 'any', 'value' => ''],
+        ],
+    ];
+
+    $answers = [];
+    foreach ($undeclared as $method => $params) {
+        $response = httpRequest($token, $method, $params, $profile);
+        $answers[$method] = [Json::get($response->json(), 'error.code'), Json::get($response->json(), 'result')];
+    }
+
+    // JSON-RPC "Method not found", with no result.
+    expect($answers)->toBe(array_fill_keys(array_keys($undeclared), [-32601, null]));
+
+    // The tools methods stay available.
+    expect(Json::array(httpListTools($token, $profile)->json(), 'result.tools'))->toHaveCount(count(HTTP_EXPECTED_TOOLS));
+})->with('profiles');
+
 it('answers an unknown initialize version with a version it supports', function (): void {
     $response = Mcp::initialize(OAuth::token('writer', OAuth::READ)->accessToken, '2024-01-01');
 
