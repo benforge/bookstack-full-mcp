@@ -117,7 +117,7 @@ final readonly class RoutingGateway implements BookStackGateway
         $remoteAddress = $outer instanceof Request ? $outer->server('REMOTE_ADDR', '127.0.0.1') : '127.0.0.1';
         $read = $operation->method === 'GET';
 
-        // Native REST query values arrive as strings and pass through BookStack's trim middleware.
+        // Native REST query values arrive as strings.
         $query = $read && $arguments !== [] ? '?' . http_build_query($arguments) : '';
         $request = Request::create(
             '/api/' . $path . $query,
@@ -133,9 +133,8 @@ final readonly class RoutingGateway implements BookStackGateway
             $read ? null : json_encode($arguments, JSON_THROW_ON_ERROR),
         );
 
-        if ($read) {
-            (new TrimStrings())->handle($request, static fn (): null => null);
-        }
+        // The global middleware of BookStack trims the query and the JSON body of each REST request.
+        (new TrimStrings())->handle($request, static fn (): null => null);
 
         return $request;
     }

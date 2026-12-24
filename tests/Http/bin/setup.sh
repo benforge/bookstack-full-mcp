@@ -75,6 +75,9 @@ rm -rf "$instance"
 cp -a "$base" "$instance"
 rm -rf "$instance/.git"
 
+# Every client of the checks calls the API from 127.0.0.1. BookStack counts
+# these calls in one bucket, so the instance allows many more than the default.
+# The recycle bin keeps the deleted pages for one day, longer than one run.
 cat > "$instance/.env" <<EOF
 APP_ENV=production
 APP_DEBUG=false
@@ -89,9 +92,12 @@ DB_TABLE_PREFIX=$prefix
 MAIL_DRIVER=log
 CACHE_DRIVER=file
 SESSION_DRIVER=file
+API_REQUESTS_PER_MIN=100000
+RECYCLE_BIN_LIFETIME=1
 EOF
 
 mkdir -p "$instance/themes/bsfm-http-tests"
+cp "$bin/theme-functions.php" "$instance/themes/bsfm-http-tests/functions.php"
 
 php "$bin/drop-tables.php" "$prefix"
 
@@ -177,7 +183,7 @@ php -r 'echo "Instance PHP: ", PHP_VERSION, " (", PHP_OS_FAMILY, ")\n";'
 php "$bin/seed-content.php" "http://127.0.0.1:$port" "$run/admin-token.json" "$run/fixtures.json" \
     "https://127.0.0.1:$cimd_port" "$instance" "$run" "${HTTP_TEST_ROUTE_CACHE:-0}" "https://127.0.0.1:$untrusted_port"
 
-for account in writer second; do
+for account in writer second reader owner; do
     php "$bin/seed-token.php" "$instance" "$run/$account-token.json" "http-$account@example.test"
 done
 

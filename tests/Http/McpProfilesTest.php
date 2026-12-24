@@ -13,8 +13,10 @@ use BookStackFullMcp\Tests\Http\Support\OAuth;
  */
 const HTTP_EXPECTED_TOOLS = [
     'bookstack_pages_create' => ['readOnlyHint' => false, 'destructiveHint' => false],
+    'bookstack_pages_delete' => ['readOnlyHint' => false, 'destructiveHint' => true],
     'bookstack_pages_list' => ['readOnlyHint' => true, 'destructiveHint' => false],
     'bookstack_pages_read' => ['readOnlyHint' => true, 'destructiveHint' => false],
+    'bookstack_pages_update' => ['readOnlyHint' => false, 'destructiveHint' => true],
     'bookstack_search' => ['readOnlyHint' => true, 'destructiveHint' => false],
 ];
 
@@ -119,7 +121,7 @@ it('refuses a tool that is not in the closed registry', function (string $profil
     expect(Json::get($response->json(), 'error.message'))->toContain('bookstack_users_delete')->toContain('not found');
 })->with('profiles');
 
-it('publishes the same closed read schemas in each profile', function (string $profile): void {
+it('publishes the same closed schemas in each profile', function (string $profile): void {
     $token = OAuth::token('writer', OAuth::READ)->accessToken;
     $list = httpListTools($token, $profile);
     expect($list->status)->toBe(200);
@@ -132,11 +134,17 @@ it('publishes the same closed read schemas in each profile', function (string $p
         }
     }
 
+    // The page writes of milestone 0.1: no tags and no move, which come in 0.2.
     $expected = [
+        'bookstack_pages_create' => [['book_id' => 'integer', 'chapter_id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string'], ['name']],
+        'bookstack_pages_delete' => [['id' => 'integer'], ['id']],
         'bookstack_pages_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
         'bookstack_pages_read' => [['id' => 'integer'], ['id']],
+        'bookstack_pages_update' => [['id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string'], ['id']],
         'bookstack_search' => [['query' => 'string', 'page' => 'integer', 'count' => 'integer'], ['query']],
     ];
+
+    expect(array_keys($schemas))->toEqualCanonicalizing(array_keys($expected));
 
     foreach ($expected as $name => [$properties, $required]) {
         $schema = $schemas[$name] ?? [];
@@ -148,6 +156,12 @@ it('publishes the same closed read schemas in each profile', function (string $p
                 Json::array($schema, 'properties'),
             ))->toBe($properties);
     }
+
+    // The native rules of the page name: required with at most 255 characters on create, at least 1 on update.
+    $createName = Json::array($schemas['bookstack_pages_create'] ?? [], 'properties.name');
+    $updateName = Json::array($schemas['bookstack_pages_update'] ?? [], 'properties.name');
+    expect([$createName['minLength'] ?? null, $createName['maxLength'] ?? null])->toBe([null, 255])
+        ->and([$updateName['minLength'] ?? null, $updateName['maxLength'] ?? null])->toBe([1, 255]);
 
     $filter = Json::array($schemas['bookstack_pages_list'] ?? [], 'properties.filter');
     expect($filter['minProperties'] ?? null)->toBe(1)
@@ -240,4 +254,42 @@ it('refuses undeclared arguments and incorrect types in each profile', function 
             ->and(Json::get($response->json(), 'result.isError'))->toBeTrue()
             ->and(Json::string($response->json(), 'result.content.0.text'))->toContain($message);
     }
+})->with('profiles');
+
+it('refuses write arguments outside the closed schemas in each profile, before any BookStack call', function (string $profile): void {
+    $fixtures = Fixtures::get();
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $page = $fixtures->pageId('shared');
+    $name = 'Refused write arguments ' . bin2hex(random_bytes(4));
+    $before = $fixtures->nativeReadAs('writer', 'pages/' . $page)->json();
+    $create = ['book_id' => $fixtures->bookId(), 'name' => $name, 'html' => '<p>Refused.</p>'];
+    $cases = [
+        ['bookstack_pages_create', $create + ['tags' => [['name' => 'Kind', 'value' => 'Test']]], 'no "tags" argument'],
+        ['bookstack_pages_create', $create + ['priority' => 1], 'no "priority" argument'],
+        ['bookstack_pages_create', ['book_id' => (string) $fixtures->bookId()] + $create, 'must be of type integer'],
+        ['bookstack_pages_create', ['book_id' => $fixtures->bookId(), 'html' => '<p>Refused.</p>'], '"name" argument is required'],
+        ['bookstack_pages_update', ['id' => $page, 'book_id' => $fixtures->secondBookId(), 'name' => $name], 'no "book_id" argument'],
+        ['bookstack_pages_update', ['id' => $page, 'chapter_id' => $fixtures->chapterId(), 'name' => $name], 'no "chapter_id" argument'],
+        ['bookstack_pages_update', ['id' => $page, 'tags' => [['name' => 'Kind']], 'name' => $name], 'no "tags" argument'],
+        ['bookstack_pages_update', ['id' => (string) $page, 'name' => $name], 'must be of type integer'],
+        ['bookstack_pages_update', ['name' => $name], '"id" argument is required'],
+        ['bookstack_pages_delete', ['id' => $page, 'name' => $name], 'no "name" argument'],
+        ['bookstack_pages_delete', ['id' => (string) $page], 'must be of type integer'],
+        ['bookstack_pages_delete', [], '"id" argument is required'],
+    ];
+
+    foreach ($cases as [$tool, $arguments, $message]) {
+        $response = Mcp::callTool($token, $tool, $arguments, $profile);
+        expect($response->status)->toBe(200)
+            ->and(Json::get($response->json(), 'result.isError'))->toBeTrue()
+            ->and(Json::string($response->json(), 'result.content.0.text'))->toContain($message)
+            ->and($response->body)->not->toContain('BookStack returned');
+    }
+
+    $after = $fixtures->nativeReadAs('writer', 'pages/' . $page);
+    $pages = $fixtures->nativeApi('GET', 'pages?' . http_build_query(['filter' => ['name' => $name]]));
+
+    expect($after->status)->toBe(200)
+        ->and($after->json())->toBe($before)
+        ->and(Json::get($pages->json(), 'total'))->toBe(0);
 })->with('profiles');

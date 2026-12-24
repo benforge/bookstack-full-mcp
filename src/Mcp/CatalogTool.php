@@ -64,9 +64,7 @@ final class CatalogTool extends Tool
     {
         $tool = parent::toArray();
         $input = $tool['inputSchema'] ?? [];
-        if ($this->entry->readOnly) {
-            $input['additionalProperties'] = false;
-        }
+        $input['additionalProperties'] = false;
         $properties = $input['properties'] ?? null;
 
         if (is_array($properties) && is_array($properties['filter'] ?? null)) {

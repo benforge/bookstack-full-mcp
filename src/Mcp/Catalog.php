@@ -54,9 +54,34 @@ final class Catalog
                 schema: static fn (JsonSchema $schema): array => [
                     'book_id' => $schema->integer()->description('The ID of the parent book. Give this or chapter_id.'),
                     'chapter_id' => $schema->integer()->description('The ID of the parent chapter. Give this or book_id.'),
-                    'name' => $schema->string()->description('The page name.')->required(),
+                    'name' => $schema->string()->max(255)->description('The page name.')->required(),
                     'html' => $schema->string()->description('The page content as HTML. Give this or markdown.'),
                     'markdown' => $schema->string()->description('The page content as Markdown. Give this or html.'),
+                ],
+            ),
+            new CatalogEntry(
+                new Operation('bookstack_pages_update', 'PUT', 'pages/{id}'),
+                'Update a page',
+                'Update the name or the content of one BookStack page in place, with the rights of the signed-in account. The page keeps its ID and its parent.',
+                Scopes::WRITE,
+                readOnly: false,
+                destructive: true,
+                schema: static fn (JsonSchema $schema): array => [
+                    'id' => $schema->integer()->description('The page ID.')->required(),
+                    'name' => $schema->string()->min(1)->max(255)->description('The new page name.'),
+                    'html' => $schema->string()->description('The new page content as HTML.'),
+                    'markdown' => $schema->string()->description('The new page content as Markdown.'),
+                ],
+            ),
+            new CatalogEntry(
+                new Operation('bookstack_pages_delete', 'DELETE', 'pages/{id}'),
+                'Delete a page',
+                'Send one BookStack page to the recycle bin, with the rights of the signed-in account.',
+                Scopes::WRITE,
+                readOnly: false,
+                destructive: true,
+                schema: static fn (JsonSchema $schema): array => [
+                    'id' => $schema->integer()->description('The page ID.')->required(),
                 ],
             ),
             new CatalogEntry(
