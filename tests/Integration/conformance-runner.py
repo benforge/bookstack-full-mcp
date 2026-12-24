@@ -133,7 +133,7 @@ def stop_processes_of(folder: Path) -> None:
     raise SystemExit(f"Processes of {folder} are still running: {processes_of(folder)}")
 
 
-def run(work: Path, name: str, profile: str, changes: dict) -> tuple:
+def run(work: Path, name: str, profile: str, changes: dict, summary: Path | None = None) -> tuple:
     """Runs run.sh for one profile. Changes replace the report, the exit code or the
     output of some scenarios. By default, the output is the normal end for the report."""
     folder = work / name
@@ -178,6 +178,8 @@ def run(work: Path, name: str, profile: str, changes: dict) -> tuple:
         "HTTP_TEST_FIXTURES": str(fixtures),
         "DOUBLE_REPORTS": str(reports),
     }
+    if summary is not None:
+        env["GITHUB_STEP_SUMMARY"] = str(summary)
     try:
         result = subprocess.run(
             [str(bin_folder / "run.sh")], env=env, capture_output=True, text=True, check=False, timeout=120,
@@ -233,6 +235,16 @@ with tempfile.TemporaryDirectory(prefix="conformance-runner.") as work_name:
     expect_failure(work, "required-scenario-failed", "2025-06-18", "server", "tools-list",
                    [{"id": "fixture-required-check", "status": "FAILURE"}], 1,
                    "Failed checks: fixture-required-check.", verdict="failed")
+
+    summary = work / "public-summary"
+    result, _ = run(work, "public-failure", "2025-06-18", {
+        ("server", "tools-list"): ([{"id": "private-fixture-check-id", "status": "FAILURE"}], 1, None),
+    }, summary=summary)
+    public = summary.read_text(encoding="utf-8")
+    if result.returncode != 1 or "| server | tools-list | failed | FAIL |" not in public:
+        raise SystemExit("Expected the public summary to retain the failed scenario verdict.")
+    if "private-fixture-check-id" in public:
+        raise SystemExit("The public summary exposes raw check identifiers.")
 
     success = [{"id": "tools-list", "status": "SUCCESS"}, {"id": "wire-schema-valid", "status": "SUCCESS"}]
     expect_failure(work, "killed-after-report", "2025-06-18", "server", "tools-list", success, 137, "137")
