@@ -464,3 +464,61 @@ it('removes all tags of a chapter with an empty list, as REST does', function ()
         ->and(httpChapterState($ids['mcp']))->toBe(httpChapterState($ids['rest']))
         ->and(httpChapterState($ids['mcp'])['tags'])->toBe([]);
 });
+
+it('refuses a JSON object in place of the tag list before any BookStack call, and keeps the tags of the chapter', function (): void {
+    $fixtures = Fixtures::get();
+    $writer = $fixtures->userId('writer');
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $suffix = bin2hex(random_bytes(4));
+    $id = Json::int($fixtures->nativeAs('writer', 'POST', 'chapters', [
+        'book_id' => $fixtures->bookId(),
+        'name' => 'Tagged chapter ' . $suffix,
+        'tags' => [['name' => 'Kind', 'value' => 'Test'], ['name' => 'Flag']],
+    ])->json(), 'id');
+    $before = httpChapterState($id);
+    $refusedName = 'Refused tag object ' . $suffix;
+    // JSON encodes an object as {}, or as {"0": ...} when its keys are 0, 1, 2...
+    // PHP decodes these two objects to the same arrays as [] and [...].
+    $objects = [
+        'an empty object' => (object) [],
+        'an object with list keys' => (object) [['name' => 'Replaced']],
+        'an object with tag keys' => (object) ['name' => 'Replaced'],
+    ];
+
+    foreach ($objects as $case => $object) {
+        $calls = [
+            'update' => ['bookstack_chapters_update', ['id' => $id, 'tags' => $object]],
+            'create' => ['bookstack_chapters_create', ['book_id' => $fixtures->bookId(), 'name' => $refusedName, 'tags' => $object]],
+        ];
+
+        foreach ($calls as $call => [$tool, $arguments]) {
+            $response = Mcp::callTool($token, $tool, $arguments);
+            $result = httpChapterResult($response);
+
+            expect(Json::get($result, 'isError'))->toBeTrue(sprintf('%s, %s', $call, $case))
+                ->and(Json::string($result, 'content.0.text'))->toContain('The "tags" argument must be of type array')
+                ->and($response->body)->not->toContain('BookStack returned');
+        }
+    }
+
+    expect(httpChapterState($id))->toBe($before)
+        ->and($before['tags'])->toBe([['Kind', 'Test'], ['Flag', '']])
+        ->and(httpEntityAudit('chapter', $id))->toBe([['chapter_create', $writer]])
+        ->and(httpChaptersNamed($refusedName))->toBe(0);
+
+    // Without tags, an update keeps them. A list replaces them. An empty list removes them.
+    $updates = [
+        'no tags' => [[], [['Kind', 'Test'], ['Flag', '']]],
+        'a valid list' => [['tags' => [['name' => 'Kind', 'value' => 'Changed']]], [['Kind', 'Changed']]],
+        'an empty list' => [['tags' => []], []],
+    ];
+
+    foreach ($updates as $case => [$change, $tags]) {
+        $name = sprintf('Tagged chapter, %s, %s', $case, $suffix);
+        $result = httpChapterResult(Mcp::callTool($token, 'bookstack_chapters_update', ['id' => $id, 'name' => $name] + $change));
+
+        expect(Json::get($result, 'isError'))->toBeFalse($case)
+            ->and(httpChapterName($id))->toBe($name)
+            ->and(httpChapterState($id)['tags'])->toBe($tags, $case);
+    }
+});
