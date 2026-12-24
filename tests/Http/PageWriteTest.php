@@ -405,6 +405,78 @@ it('refuses a page creation in a hidden book and under a hidden chapter as REST 
     }
 });
 
+it('updates and deletes the own pages of an account with the own rights only, and refuses both on the visible page of another account, as REST does', function (): void {
+    $fixtures = Fixtures::get();
+    $owner = $fixtures->userId('owner');
+    $writer = $fixtures->userId('writer');
+    $token = OAuth::token('owner', OAuth::WRITE)->accessToken;
+    $suffix = bin2hex(random_bytes(4));
+    $create = static fn (string $account, string $name): int => Json::int($fixtures->nativeAs($account, 'POST', 'pages', [
+        'book_id' => $fixtures->bookId(),
+        'name' => $name,
+        'html' => '<p>Kept content ' . $suffix . '</p>',
+    ])->json(), 'id');
+    $own = ['mcp' => $create('owner', 'Own MCP page ' . $suffix), 'rest' => $create('owner', 'Own REST page ' . $suffix)];
+    $other = $create('writer', 'Other account page ' . $suffix);
+    $before = httpWrittenPage($other);
+    $auditBefore = httpPageAudit($other);
+    $change = ['html' => '<p>Updated by the owner.</p>'];
+
+    $mcp = httpWriteResult(Mcp::callTool($token, 'bookstack_pages_update', ['id' => $own['mcp'], 'name' => 'Own MCP updated ' . $suffix] + $change));
+    $rest = $fixtures->nativeAs('owner', 'PUT', 'pages/' . $own['rest'], ['name' => 'Own REST updated ' . $suffix] + $change);
+    $updated = httpWrittenPage($own['mcp']);
+
+    expect(Json::get($mcp, 'isError'))->toBeFalse()
+        ->and(Json::get($mcp, 'structuredContent.id'))->toBe($own['mcp'])
+        ->and($rest->status)->toBe(200)
+        ->and(httpPageName($own['mcp']))->toBe('Own MCP updated ' . $suffix)
+        ->and($updated)->toBe(httpWrittenPage($own['rest']))
+        ->and($updated['revision_count'])->toBe(2)
+        ->and([$updated['created_by'], $updated['updated_by'], $updated['owned_by']])->toBe([$owner, $owner, $owner]);
+
+    $refusedName = 'Refused for the owner ' . $suffix;
+
+    foreach ([
+        'update the page of another account' => ['bookstack_pages_update', 'PUT', ['id' => $other, 'name' => $refusedName] + $change],
+        'delete the page of another account' => ['bookstack_pages_delete', 'DELETE', ['id' => $other]],
+    ] as $case => [$tool, $method, $arguments]) {
+        $mcp = Mcp::callTool($token, $tool, $arguments);
+        $rest = $fixtures->nativeAs('owner', $method, 'pages/' . $other, array_diff_key($arguments, ['id' => true]));
+        $result = httpWriteResult($mcp);
+
+        expect(Json::get($result, 'isError'))->toBeTrue($case)
+            ->and(Json::get($result, 'structuredContent'))->toBeNull()
+            ->and(Json::string($result, 'content.0.text'))
+            ->toBe('BookStack returned HTTP 403: ' . Json::string($rest->json(), 'error.message'))
+            ->and($mcp->body)->not->toContain('Kept content')
+            ->and($rest->status)->toBe(403, $case);
+    }
+
+    expect(httpWrittenPage($other))->toBe($before)
+        ->and(httpPageName($other))->toBe('Other account page ' . $suffix)
+        ->and(httpPageAudit($other))->toBe($auditBefore)
+        ->and(httpPageAudit($other))->toBe([['page_create', $writer]])
+        ->and(httpRecycleBin($other))->toBe([])
+        ->and(httpPagesNamed($refusedName))->toBe(0)
+        // The owner sees the page of the other account.
+        ->and($fixtures->nativeReadAs('owner', 'pages/' . $other)->status)->toBe(200);
+
+    $mcp = httpWriteResult(Mcp::callTool($token, 'bookstack_pages_delete', ['id' => $own['mcp']]));
+    $rest = $fixtures->nativeAs('owner', 'DELETE', 'pages/' . $own['rest']);
+    $bin = httpRecycleBin($own['mcp']);
+
+    expect(Json::get($mcp, 'isError'))->toBeFalse()
+        ->and(Json::string($mcp, 'content.0.text'))->toBe('Done.')
+        ->and([$rest->status, $rest->body])->toBe([204, ''])
+        ->and($fixtures->nativeReadAs('owner', 'pages/' . $own['mcp'])->status)->toBe(404)
+        ->and($fixtures->nativeReadAs('owner', 'pages/' . $own['rest'])->status)->toBe(404)
+        ->and($bin)->toHaveCount(1)
+        ->and($bin)->toBe(httpRecycleBin($own['rest']))
+        ->and($bin[0]['deleted_by'] ?? null)->toBe($owner)
+        ->and(httpPageAudit($own['mcp']))->toBe([['page_create', $owner], ['page_update', $owner], ['page_delete', $owner]])
+        ->and(httpPageAudit($own['rest']))->toBe(httpPageAudit($own['mcp']));
+});
+
 it('leaves the same state as REST after a failed native publication of the draft', function (): void {
     $fixtures = Fixtures::get();
     $writer = $fixtures->userId('writer');

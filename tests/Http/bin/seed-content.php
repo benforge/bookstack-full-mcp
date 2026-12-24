@@ -44,6 +44,8 @@ foreach ([
     'revocable' => ['HTTP Revocable', $contentPermissions],
     // Sees the content but cannot create, update or delete a page.
     'reader' => ['HTTP Reader', $viewPermissions],
+    // Sees the content, creates pages, but updates and deletes only its own pages.
+    'owner' => ['HTTP Owner', [...$viewPermissions, 'page-create-all', 'page-update-own', 'page-delete-own']],
 ] as $key => [$name, $permissions]) {
     $roles[$key] = api($baseUrl, $adminToken, 'POST', 'roles', [
         'display_name' => $name,
@@ -130,4 +132,4 @@ $umask = umask(0077);
 file_put_contents($output, json_encode($fixtures, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 umask($umask);
 
-echo 'Seeded 4 roles, 4 accounts, 3 books, 2 chapters and 2 pages. Fixtures written to a private file.' . PHP_EOL;
+echo 'Seeded 5 roles, 5 accounts, 3 books, 2 chapters and 2 pages. Fixtures written to a private file.' . PHP_EOL;
