@@ -229,6 +229,23 @@ function expectInvalidatedEarlierTokens(TokenSet $tokens): void
 }
 
 /**
+ * The authorization of each refresh token, read from the tables: null when
+ * it has none.
+ *
+ * @param list<TokenSet> $tokenSets
+ *
+ * @return list<mixed>
+ */
+function httpAuthorizationsOf(array $tokenSets): array
+{
+    return array_map(static function (TokenSet $tokens): mixed {
+        $rows = Database::rows('full_mcp_refresh_tokens', ['fingerprint' => hash('sha256', $tokens->refreshToken)]);
+
+        return $rows === [] ? 'no row' : $rows[0]['authorization_id'];
+    }, $tokenSets);
+}
+
+/**
  * Rotates the refresh token once and returns the new tokens.
  */
 function httpRotate(TokenSet $tokens, ?Client $client = null): TokenSet
@@ -468,9 +485,11 @@ it('invalidates once the refresh tokens without an authorization, without groupi
 
     $install = Script::run('install-step.sh', [Fixtures::get()->instancePath()]);
 
-    // The stored state right after the install step, before any token request.
-    expect($install)->toContain('revoked 3 refresh tokens of an earlier version')
-        ->and(Database::dump('full_mcp_authorizations'))->toBe($authorizations);
+    // The stored state right after the install step, before any token
+    // request. No earlier token gets an authorization, shared or not.
+    expect(httpAuthorizationsOf($earlier))->toBe([null, null, null, null])
+        ->and(Database::dump('full_mcp_authorizations'))->toBe($authorizations)
+        ->and($install)->toContain('revoked 3 refresh tokens of an earlier version');
 
     foreach ($earlier as $tokens) {
         expectInvalidatedEarlierTokens($tokens);
@@ -528,12 +547,14 @@ it('invalidates once the refresh tokens of the earlier schema and creates no aut
     Script::run('legacy-refresh-schema.php', [Fixtures::get()->instancePath()]);
     $install = Script::run('install-step.sh', [Fixtures::get()->instancePath()]);
 
-    // The stored state right after the install step, before any token request.
-    expect($install)->toContain('created table full_mcp_authorizations')
-        ->toContain('created column full_mcp_refresh_tokens.authorization_id')
-        ->toContain('refresh tokens of an earlier version')
+    // The stored state right after the install step, before any token
+    // request. No earlier token gets an authorization, shared or not.
+    expect(httpAuthorizationsOf($earlier))->toBe([null, null, null, null, null])
         ->and(Database::rows('full_mcp_authorizations'))->toBe([])
-        ->and(Database::rows('full_mcp_refresh_tokens', ['revoked' => 0]))->toBe([]);
+        ->and(Database::rows('full_mcp_refresh_tokens', ['revoked' => 0]))->toBe([])
+        ->and($install)->toContain('created table full_mcp_authorizations')
+        ->toContain('created column full_mcp_refresh_tokens.authorization_id')
+        ->toContain('refresh tokens of an earlier version');
 
     foreach ($earlier as $tokens) {
         expectInvalidatedEarlierTokens($tokens);
