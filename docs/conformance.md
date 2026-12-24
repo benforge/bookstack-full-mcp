@@ -34,14 +34,22 @@ A change of the pinned version is a change to review. The weekly check of the la
   If an ignored check passes, the control fails, so that the entry goes away.
 - `not_applicable` scenarios do not run. Each one has its reason.
 
-`tests/Conformance/bin/run.sh` runs each required scenario alone and records the exit code of the suite.
-The verdict uses the report (`checks.json`) and this exit code:
+`tests/Conformance/bin/run.sh` runs each required scenario alone and records the exit code and the output of the suite.
+The verdict uses the report (`checks.json`), this exit code and this output:
 
+- The report must be a JSON list, and each check a JSON object.
+  An object with number keys, such as `{"0": {...}}`, is not a list.
 - Each check of the report needs an `id` and one of the statuses of the suite 0.2.0:
   `SUCCESS`, `FAILURE`, `WARNING`, `INFO` or `SKIPPED`.
 - The suite 0.2.0 exits with code 1 when a check of the scenario fails, and with code 0 when no check fails.
   Another code, or a code that does not agree with the report, shows an error or an incomplete run.
   For example, a run that writes a passed report and then stops with code 137 fails the control.
+- The suite 0.2.0 also exits with code 1 when its command line reports an error, also after it saved the report.
+  The output must show the normal end of the run: after the report, the suite prints `Test Results:`
+  and one line `Passed: <passed>/<passed + failed>, <failed> failed, <warnings> warnings`, then it exits.
+  The control fails without this summary, when the summary does not agree with the report,
+  and when the output has the line `Server test error:` or `Authorization server test error:`.
+  The table gives the problem, never the output of the suite.
 - A skip signal is a check with the status `SKIPPED`, or the check that the suite 0.2.0 writes, alone,
   when a scenario cannot run on a server without sessions:
   `server-session-lifecycle-skipped` (`INFO`) for `server-session-lifecycle`, and
@@ -54,8 +62,9 @@ A skipped scenario is not a success. The job fails in these cases:
 
 - A required scenario fails, or it gives another verdict than its expected verdict.
 - The exit code of the suite does not agree with the report of a required scenario (`failed`).
+- The output of the suite does not show the normal end of the run with this report (`failed`).
 - A required scenario has no checks (`missing`).
-- A check of the report has no `id` or no known status, or the report is not a JSON list (`invalid report`).
+- A check of the report is not a JSON object or has no `id` or no known status, or the report is not a JSON list (`invalid report`).
 - No check passed, and a check is not a skip signal (`inconclusive`).
 - The suite lists a scenario without a decision (`unclassified`), or a decision names a scenario that the suite does not list (`unknown`).
 
