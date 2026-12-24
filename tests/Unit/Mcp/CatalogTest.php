@@ -6,7 +6,7 @@ use BookStackFullMcp\Mcp\Catalog;
 use BookStackFullMcp\Mcp\CatalogEntry;
 use BookStackFullMcp\OAuth\Scopes;
 
-it('holds only the read and create examples of the 0.1 path', function (): void {
+it('maps the page and search tools to their native routes', function (): void {
     $entries = array_map(static fn (CatalogEntry $entry): array => [
         'tool' => $entry->operation->toolName,
         'route' => $entry->operation->method . ' ' . $entry->operation->path,
@@ -16,8 +16,10 @@ it('holds only the read and create examples of the 0.1 path', function (): void 
     ], Catalog::entries());
 
     expect($entries)->toBe([
+        ['tool' => 'bookstack_pages_list', 'route' => 'GET pages', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_pages_read', 'route' => 'GET pages/{id}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_pages_create', 'route' => 'POST pages', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => false],
+        ['tool' => 'bookstack_search', 'route' => 'GET search', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
     ]);
 });
 
