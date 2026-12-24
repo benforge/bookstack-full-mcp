@@ -158,19 +158,68 @@ final class Catalog
             ...self::organizationEntries('books', 'book'),
             ...self::exports('books', 'book', 'Export one BookStack book with its visible chapters and pages'),
             ...self::organizationEntries('shelves', 'shelf'),
+            self::searchEntry(),
+            self::searchEntry('book'),
+            self::searchEntry('chapter'),
             new CatalogEntry(
-                new Operation('bookstack_search', 'GET', 'search'),
-                'Search BookStack',
-                'Search the content visible to the signed-in account.',
+                new Operation('bookstack_tags_names', 'GET', 'tags/names'),
+                'List tag names',
+                'List tag names and usage counts on content visible to the signed-in account.',
+                Scopes::READ,
+                readOnly: true,
+                destructive: false,
+                schema: static fn (JsonSchema $schema): array => self::tagListingArguments($schema, 'name'),
+            ),
+            new CatalogEntry(
+                new Operation('bookstack_tags_values_for_name', 'GET', 'tags/values-for-name'),
+                'List values for a tag name',
+                'List values and usage counts for one tag name on content visible to the signed-in account.',
                 Scopes::READ,
                 readOnly: true,
                 destructive: false,
                 schema: static fn (JsonSchema $schema): array => [
-                    'query' => $schema->string()->description('A BookStack search query. Include filters in the query, for example guide {type:page}.')->required(),
-                    'page' => $schema->integer()->min(1)->description('The result page, starting at 1.'),
-                    'count' => $schema->integer()->min(1)->max(100)->description('The maximum number of results per page.'),
+                    'name' => $schema->string()->description('The full tag name.')->required(),
+                    ...self::tagListingArguments($schema, 'value'),
                 ],
             ),
+        ];
+    }
+
+    /** @param 'book'|'chapter'|null $scope */
+    private static function searchEntry(?string $scope = null): CatalogEntry
+    {
+        $tool = $scope === null ? 'bookstack_search' : 'bookstack_search_' . $scope;
+        $path = $scope === null ? 'search' : 'search/' . $scope . '/{id}';
+
+        return new CatalogEntry(
+            new Operation($tool, 'GET', $path),
+            $scope === null ? 'Search BookStack' : 'Search within a ' . $scope,
+            $scope === null
+                ? 'Search the content visible to the signed-in account.'
+                : 'Search the visible contents of one BookStack ' . $scope . '.',
+            Scopes::READ,
+            readOnly: true,
+            destructive: false,
+            schema: static fn (JsonSchema $schema): array => [
+                ...($scope === null ? [] : ['id' => $schema->integer()->description('The ' . $scope . ' ID.')->required()]),
+                'query' => $schema->string()->description('A BookStack search query. Include filters in the query, for example guide {type:page}.')->required(),
+                'page' => $schema->integer()->min(1)->description('The result page, starting at 1.'),
+                'count' => $schema->integer()->min(1)->max(100)->description('The maximum number of results per page.'),
+            ],
+        );
+    }
+
+    /**
+     * @param 'name'|'value' $filterField
+     * @return array<string, Type>
+     */
+    private static function tagListingArguments(JsonSchema $schema, string $filterField): array
+    {
+        return [
+            'count' => $schema->integer()->description('The maximum number of results to return.'),
+            'offset' => $schema->integer()->description('The number of results to skip.'),
+            'sort' => $schema->string()->description('A BookStack field. Use a minus sign before it for descending order.'),
+            'filter' => $schema->object()->description('Filter the ' . $filterField . ' field, for example {"' . $filterField . ':like": "Guide%"}.'),
         ];
     }
 

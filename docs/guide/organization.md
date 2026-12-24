@@ -15,6 +15,17 @@ BookStack keeps links to books you cannot view and skips IDs for books you canno
 
 Omit `books` to keep the links. Give an empty list to remove all links to visible books.
 
+## Find tags
+
+Ask your client to list tag names or list the values for one tag name.
+For values, give the full tag name in `name`.
+BookStack counts only tags on content that your account can view.
+
+Use the `filter` argument to narrow the results.
+For names, filter the `name` field, for example `{"name:like": "Topic%"}`.
+For values, filter the `value` field, for example `{"value:like": "Install%"}`.
+Use `count` and `offset` to page through the results. Use `sort` to set the order.
+
 ## Set tags
 
 To set tags when you create or change a book, shelf, chapter, or page, give a list of tag objects in `tags`.

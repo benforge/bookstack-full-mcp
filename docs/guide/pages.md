@@ -21,6 +21,18 @@ To use the three write tools, also grant `mcp:write`. See [write consent](connec
 See [BookStack v26.12.1 REST routes](https://github.com/BookStackApp/BookStack/blob/v26.12.1/routes/api.php)
 and [roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-permissions/).
 
+## Search within a book or chapter
+
+List books or chapters in your client and copy the ID of the item you want to search.
+Use the search tool for that book or chapter. Give it the integer `id` and a BookStack `query`.
+
+Use the book search to find visible chapters and pages in that book.
+Use the chapter search to find visible pages in that chapter.
+A filter such as `{type:page}` can narrow the results.
+
+Set `count` from 1 to 100 to limit each page. Set `page` to 1 for the first page.
+Increase `page` to see the next results. The `total` field counts all matches in the requested scope.
+
 ## Try a page cycle
 
 1. Ask an administrator to prepare two sample books and a chapter in the second book. Get their IDs.
