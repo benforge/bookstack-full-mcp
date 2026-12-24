@@ -23,8 +23,9 @@ final readonly class GatewayResult
             return substr($this->data, 0, 200);
         }
 
+        // An API error has an error object. Some controllers answer with a message only.
         $error = $this->data['error'] ?? null;
-        $message = is_array($error) ? ($error['message'] ?? null) : null;
+        $message = is_array($error) ? ($error['message'] ?? null) : ($this->data['message'] ?? null);
 
         return is_string($message) ? $message : substr((string) json_encode($this->data), 0, 200);
     }
