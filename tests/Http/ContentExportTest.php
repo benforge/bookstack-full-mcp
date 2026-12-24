@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\Http\Support\Browser;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
 use BookStackFullMcp\Tests\Http\Support\Json;
@@ -13,6 +14,22 @@ const CONTENT_EXPORT_FORMATS = ['html' => null, 'plaintext' => null, 'markdown' 
 
 /** The text of the page that the writer cannot see. No export of the writer may contain it. */
 const CONTENT_EXPORT_HIDDEN = ['Hidden export test page', 'Hidden from the HTTP Writer role.'];
+
+/**
+ * The text that the writer sees in each export: the names and the text of the visible pages.
+ * The book export also has the page at the root of the book.
+ */
+const CONTENT_EXPORT_VISIBLE = [
+    'pages' => ['Writer only test page', 'Visible to the HTTP Writer role only.'],
+    'chapters' => ['Export test chapter', 'Export chapter page', 'Chapter section', 'Visible text in the chapter.'],
+    'books' => [
+        'Export test book', 'Export test chapter', 'Export chapter page', 'Chapter section', 'Visible text in the chapter.',
+        'Export book page', 'Book section', 'Visible text at the book root.',
+    ],
+];
+
+/** The labels of the BookStack Export menu that the guide tells the reader to select. */
+const CONTENT_EXPORT_MENU = ['pdf' => 'PDF File', 'zip' => 'Portable ZIP'];
 
 dataset('content exports', function (): iterable {
     foreach (['chapters', 'books'] as $resource) {
@@ -91,7 +108,7 @@ function contentExportNormalize(string $format, string $body): string
 }
 
 /** A PDF text string of dompdf: UTF-16BE with a byte order mark. The text must be ASCII. */
-function contentExportPdfText(string $text): string
+function contentExportPdfString(string $text): string
 {
     return "\xFE\xFF" . implode('', array_map(static fn (string $char): string => "\0" . $char, str_split($text)));
 }
@@ -100,9 +117,9 @@ function contentExportPdfText(string $text): string
  * Checks the signature and the cross-reference table of a PDF file: each
  * offset in the table points to the start of its object.
  *
- * @return int the number of objects in the file
+ * @return array<int, string> the objects in use, from "N 0 obj" to their "endobj", by object number
  */
-function contentExportCheckPdf(string $bytes): int
+function contentExportPdfObjects(string $bytes): array
 {
     expect($bytes)->toStartWith('%PDF-1.');
     $end = contentExportMatch('/startxref\s+([0-9]+)\s+%%EOF\s*\z/', $bytes);
@@ -111,14 +128,86 @@ function contentExportCheckPdf(string $bytes): int
     $count = (int) $table[1];
     $rows = substr($bytes, $offset + strlen($table[0]), 20 * $count);
     expect(preg_match_all('/([0-9]{10}) ([0-9]{5}) ([fn])\s{1,2}/', $rows, $entries, PREG_SET_ORDER))->toBe($count);
+    $objects = [];
 
     foreach ($entries as $number => [, $objectOffset, , $kind]) {
         if ($kind === 'n') {
-            expect(substr($bytes, (int) $objectOffset, strlen("$number 0 obj")))->toBe("$number 0 obj");
+            $start = (int) $objectOffset;
+            $stop = strpos($bytes, 'endobj', $start);
+            expect(substr($bytes, $start, strlen("$number 0 obj")))->toBe("$number 0 obj")
+                ->and($stop)->toBeInt();
+            $objects[$number] = substr($bytes, $start, (int) $stop - $start);
         }
     }
 
-    return $count;
+    return $objects;
+}
+
+/**
+ * The text that a PDF file of dompdf shows: one line for each text operator
+ * (Tj or TJ) of the page content streams, in the order of the page tree.
+ * Dompdf writes the text in UTF-16BE. The line order is the drawing order,
+ * not always the reading order.
+ */
+function contentExportPdfText(string $bytes): string
+{
+    $objects = contentExportPdfObjects($bytes);
+    $catalog = array_values(array_filter($objects, static fn (string $object): bool => preg_match('/\/Type\s*\/Catalog\b/', $object) === 1));
+    expect($catalog)->toHaveCount(1);
+    $tree = $objects[(int) contentExportMatch('/\/Pages\s+([0-9]+) 0 R/', $catalog[0])[1]] ?? '';
+    preg_match_all('/([0-9]+) 0 R/', contentExportMatch('/\/Kids\s*\[([0-9R\s]*)\]/', $tree)[1], $pages);
+    $string = '\((?:\\\\.|[^\\\\)])*\)';
+    $lines = [];
+
+    foreach ($pages[1] as $page) {
+        $contents = $objects[(int) contentExportMatch('/\/Contents\s+([0-9]+) 0 R/', $objects[(int) $page] ?? '')[1]] ?? '';
+        $stream = contentExportMatch('/\A[0-9]+ 0 obj\s*<<(.*?)>>\s*stream\r?\n/s', $contents);
+        $data = contentExportMatch('/\A(.*?)\r?\nendstream\s*\z/s', substr($contents, strlen($stream[0])))[1];
+        $data = str_contains($stream[1], '/FlateDecode') ? gzuncompress($data) : $data;
+        expect($data)->toBeString();
+        preg_match_all("/\\[((?:$string|[^\\]])*)\\]\\s*TJ|($string)\\s*Tj/s", (string) $data, $shows, PREG_SET_ORDER);
+
+        foreach ($shows as $show) {
+            preg_match_all("/$string/s", ($show[2] ?? '') !== '' ? $show[2] : ($show[1] ?? ''), $strings);
+            $lines[] = implode('', array_map(contentExportPdfDecode(...), $strings[0]));
+        }
+    }
+
+    return implode("\n", $lines);
+}
+
+/** Decodes a PDF literal string, "(...)" with its escapes, from UTF-16BE to UTF-8. */
+function contentExportPdfDecode(string $literal): string
+{
+    $raw = (string) preg_replace_callback('/\\\\([0-7]{1,3}|.)/s', static fn (array $escape): string => match ($escape[1]) {
+        'n' => "\n",
+        'r' => "\r",
+        't' => "\t",
+        'b' => "\x08",
+        'f' => "\x0C",
+        default => preg_match('/\A[0-7]+\z/', $escape[1]) === 1 ? chr(octdec($escape[1]) & 0xFF) : $escape[1],
+    }, substr($literal, 1, -1));
+    $json = '"' . implode('', array_map(static fn (string $unit): string => '\u' . bin2hex(str_pad($unit, 2, "\0")), str_split($raw, 2))) . '"';
+    $text = json_decode($json, flags: JSON_THROW_ON_ERROR);
+
+    return is_string($text) ? $text : '';
+}
+
+/**
+ * Checks the text of a page, chapter, or book PDF: the text of each page
+ * that the writer sees, and no text of the page that the writer cannot see.
+ */
+function contentExportCheckPdfText(string $resource, string $bytes): void
+{
+    $text = contentExportPdfText($bytes);
+
+    foreach (CONTENT_EXPORT_VISIBLE[$resource] as $visible) {
+        expect($text)->toContain($visible);
+    }
+
+    foreach (CONTENT_EXPORT_HIDDEN as $hidden) {
+        expect($text)->not->toContain($hidden);
+    }
 }
 
 /**
@@ -262,9 +351,12 @@ it('returns the native chapter or book export in a private tool result', functio
     $bytes = (string) $bytes;
 
     if ($format === 'pdf') {
-        expect(contentExportCheckPdf($bytes))->toBe(contentExportCheckPdf($native->body))
+        expect(count(contentExportPdfObjects($bytes)))->toBe(count(contentExportPdfObjects($native->body)))
             ->and(contentExportNormalize('pdf', $bytes))->toBe(contentExportNormalize('pdf', $native->body))
-            ->and($bytes)->toContain('/Title (' . contentExportPdfText($resource === 'books' ? 'Export test book' : 'Export test chapter') . ')');
+            ->and($bytes)->toContain('/Title (' . contentExportPdfString($resource === 'books' ? 'Export test book' : 'Export test chapter') . ')');
+        // The same PDF from REST and MCP can still miss a visible page or show the hidden one.
+        contentExportCheckPdfText($resource, $native->body);
+        contentExportCheckPdfText($resource, $bytes);
 
         return;
     }
@@ -276,46 +368,44 @@ it('returns the native chapter or book export in a private tool result', functio
         ->and(contentExportJson($zip))->not->toContain(...CONTENT_EXPORT_HIDDEN);
 })->with('content exports');
 
-it('saves the PDF and ZIP exports of a chapter and a book with the command of the guide', function (string $resource): void {
+it('gives the PDF and ZIP files of a page, a chapter, and a book through the Export menu of BookStack, as the guide says', function (string $resource): void {
     $fixtures = Fixtures::get();
-    $id = contentExportTree()[$resource];
     $guide = (string) file_get_contents(dirname(__DIR__, 2) . '/docs/guide/pages.md');
-    $command = contentExportMatch('/^## Retrieve an export\n.*?^```sh\n(.*?)^```$/ms', $guide)[1];
+    $procedure = contentExportMatch('/^## Retrieve an export\n(.*?)(?=^## |\z)/ms', $guide)[1];
+    expect($procedure)->toContain('**Export**', '**' . CONTENT_EXPORT_MENU['pdf'] . '**', '**' . CONTENT_EXPORT_MENU['zip'] . '**');
+    expect($procedure)->not->toContain('```sh', 'python');
 
-    foreach (['pdf' => '.pdf', 'zip' => '.zip'] as $format => $suffix) {
-        $result = contentExportCall('writer', "bookstack_{$resource}_export_$format", ['id' => $id]);
-        $native = $fixtures->nativeReadAs('writer', "$resource/$id/export/$format");
-        $folder = $fixtures->runPath() . '/guide-' . bin2hex(random_bytes(6));
-        expect(mkdir($folder, 0700))->toBeTrue();
+    $id = $resource === 'pages' ? $fixtures->pageId('writer_only') : contentExportTree()[$resource];
+    $item = $fixtures->nativeReadAs('writer', "$resource/$id");
+    expect($item->status)->toBe(200, $item->body);
+    $path = match ($resource) {
+        'books' => Json::string($item->json(), 'slug'),
+        'chapters' => Json::string($item->json(), 'book_slug') . '/chapter/' . Json::string($item->json(), 'slug'),
+        default => Json::string($item->json(), 'book_slug') . '/page/' . Json::string($item->json(), 'slug'),
+    };
 
-        try {
-            file_put_contents($folder . '/export.json', contentExportJson(Json::array($result, 'result.structuredContent')));
-            $process = proc_open(['bash', '-c', $command], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $folder);
-            if ($process === false) {
-                throw new RuntimeException('Cannot run the command of the guide.');
-            }
-            $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
-            $exit = proc_close($process);
-            $saved = (string) file_get_contents($folder . '/export' . $suffix);
+    // A new session of the writer, who can view the item and has Export content.
+    Browser::forget('writer');
+    $browser = Browser::signedIn('writer');
+    $view = $browser->get($fixtures->baseUrl() . '/books/' . $path);
+    expect($view->status)->toBe(200);
+    $menu = contentExportMatch('/(<div[^>]*\bid="export-menu".*?<\/ul>)/s', $view->body)[1];
+    expect($menu)->toContain('<span>Export</span>');
 
-            expect([$exit, trim($output)])->toBe([0, 'Saved export' . $suffix])
-                ->and(hash('sha256', $saved))->toBe(Json::string($result, 'result.structuredContent.sha256'));
+    foreach (CONTENT_EXPORT_MENU as $format => $label) {
+        $link = html_entity_decode(contentExportMatch('/<a href="([^"]+)"[^>]*><span>' . preg_quote($label, '/') . '<\/span>/', $menu)[1]);
+        $file = $browser->get($link);
+        expect($file->status)->toBe(200, $link)
+            ->and($file->header('Content-Disposition'))->toStartWith('attachment;')->toEndWith('.' . $format);
 
-            if ($format === 'pdf') {
-                expect(contentExportNormalize('pdf', $saved))->toBe(contentExportNormalize('pdf', $native->body));
-            } else {
-                expect(contentExportZipData($saved, $folder))->toBe(contentExportZipData($native->body, $folder));
-            }
-        } finally {
-            foreach (['export.json', 'export' . $suffix] as $file) {
-                if (is_file($folder . '/' . $file)) {
-                    unlink($folder . '/' . $file);
-                }
-            }
-            rmdir($folder);
+        if ($format === 'pdf') {
+            contentExportCheckPdfText($resource, $file->body);
+        } else {
+            $native = $fixtures->nativeReadAs('writer', "$resource/$id/export/zip");
+            expect(contentExportZipData($file->body, $fixtures->runPath()))->toBe(contentExportZipData($native->body, $fixtures->runPath()));
         }
     }
-})->with('content resources');
+})->with(['page' => ['pages'], 'chapter' => ['chapters'], 'book' => ['books']]);
 
 it('refuses the export of a missing chapter or book and of one that the account cannot see, with the same answer', function (string $resource, string $format): void {
     $fixtures = Fixtures::get();
