@@ -113,6 +113,21 @@ final class Fixtures
         return Json::string($this->data, 'admin_token');
     }
 
+    public function nativeReadAs(string $account, string $path): HttpResponse
+    {
+        $contents = file_get_contents($this->runPath() . '/' . $account . '-token.json');
+        $token = is_string($contents) ? json_decode($contents, true, flags: JSON_THROW_ON_ERROR) : null;
+
+        if (!is_array($token)) {
+            throw new RuntimeException('Run tests/Http/bin/setup.sh to seed the native test tokens.');
+        }
+
+        return Http::send('GET', $this->baseUrl() . '/api/' . $path, [
+            'Authorization' => Json::string($token, 'token'),
+            'Accept' => 'application/json',
+        ]);
+    }
+
     public function email(string $user): string
     {
         return Json::string($this->data, 'users.' . $user . '.email');

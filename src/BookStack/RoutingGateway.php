@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BookStackFullMcp\BookStack;
 
 use BookStack\Api\ApiTokenGuard;
+use BookStack\Http\Middleware\TrimStrings;
 use BookStackFullMcp\Tools\Operation;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -116,10 +117,12 @@ final readonly class RoutingGateway implements BookStackGateway
         $remoteAddress = $outer instanceof Request ? $outer->server('REMOTE_ADDR', '127.0.0.1') : '127.0.0.1';
         $read = $operation->method === 'GET';
 
-        return Request::create(
-            '/api/' . $path,
+        // Native REST query values arrive as strings and pass through BookStack's trim middleware.
+        $query = $read && $arguments !== [] ? '?' . http_build_query($arguments) : '';
+        $request = Request::create(
+            '/api/' . $path . $query,
             $operation->method,
-            $read ? $arguments : [],
+            [],
             [],
             [],
             [
@@ -129,6 +132,12 @@ final readonly class RoutingGateway implements BookStackGateway
             ],
             $read ? null : json_encode($arguments, JSON_THROW_ON_ERROR),
         );
+
+        if ($read) {
+            (new TrimStrings())->handle($request, static fn (): null => null);
+        }
+
+        return $request;
     }
 
     /**

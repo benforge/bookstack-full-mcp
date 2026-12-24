@@ -56,6 +56,10 @@ namespace BookStack\Access {
     }
 }
 
+namespace BookStack\Http\Middleware {
+    class TrimStrings extends \Illuminate\Foundation\Http\Middleware\TrimStrings {}
+}
+
 namespace BookStack\Api {
     use Illuminate\Auth\GuardHelpers;
     use Illuminate\Contracts\Auth\Authenticatable;
