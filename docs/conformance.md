@@ -29,17 +29,37 @@ A change of the pinned version is a change to review. The weekly check of the la
 `tests/Conformance/profiles.json` gives a decision for each scenario that the suite lists for a profile:
 
 - `run` scenarios are required. `expect: pass` needs at least one passed check and no failed check.
-  `expect: skip` needs no passed check and no failed check. The reason tells why the suite cannot check the module.
+  `expect: skip` needs a skip signal of the suite for each check. The reason tells why the suite cannot check the module.
 - `ignore` names a check of a required scenario that the suite cannot run on the module, with its reason.
   If an ignored check passes, the control fails, so that the entry goes away.
 - `not_applicable` scenarios do not run. Each one has its reason.
 
-The table gives one of these verdicts: `passed`, `skipped`, `failed`, `missing`, `not applicable`, `unclassified` or `unknown`.
+`tests/Conformance/bin/run.sh` runs each required scenario alone and records the exit code of the suite.
+The verdict uses the report (`checks.json`) and this exit code:
+
+- Each check of the report needs an `id` and one of the statuses of the suite 0.2.0:
+  `SUCCESS`, `FAILURE`, `WARNING`, `INFO` or `SKIPPED`.
+- The suite 0.2.0 exits with code 1 when a check of the scenario fails, and with code 0 when no check fails.
+  Another code, or a code that does not agree with the report, shows an error or an incomplete run.
+  For example, a run that writes a passed report and then stops with code 137 fails the control.
+- A skip signal is a check with the status `SKIPPED`, or the check that the suite 0.2.0 writes, alone,
+  when a scenario cannot run on a server without sessions:
+  `server-session-lifecycle-skipped` (`INFO`) for `server-session-lifecycle`, and
+  `server-sse-multiple-streams-session` (`WARNING`) for `server-sse-multiple-streams`.
+  A report without a passed check is not a skip signal.
+
+The table gives the exit code of each required scenario and one of these verdicts:
+`passed`, `skipped`, `failed`, `missing`, `invalid report`, `inconclusive`, `not applicable`, `unclassified` or `unknown`.
 A skipped scenario is not a success. The job fails in these cases:
 
 - A required scenario fails, or it gives another verdict than its expected verdict.
+- The exit code of the suite does not agree with the report of a required scenario (`failed`).
 - A required scenario has no checks (`missing`).
+- A check of the report has no `id` or no known status, or the report is not a JSON list (`invalid report`).
+- No check passed, and a check is not a skip signal (`inconclusive`).
 - The suite lists a scenario without a decision (`unclassified`), or a decision names a scenario that the suite does not list (`unknown`).
+
+`python3 -I tests/Integration/conformance-runner.py` checks these verdicts with a double of the suite. It needs no instance.
 
 ## How the job reaches the module
 
@@ -60,7 +80,7 @@ The reasons are in `tests/Conformance/profiles.json`. In short:
   The module exposes only the tools of its closed catalog.
 - The module declares only the `tools` capability. The scenarios for `prompts`, `resources`, `logging` and `completions` do not apply.
 - The `input-required-result-*` scenarios need tools that ask the client for input. The tools of the module do not.
-- The module is stateless and gives no `Mcp-Session-Id`. With the handshake profiles, `server-session-lifecycle` and, for 2025-11-25, `server-sse-multiple-streams` report no passed check. Their expected verdict is `skipped`.
+- The module is stateless and gives no `Mcp-Session-Id`. With the handshake profiles, `server-session-lifecycle` and, for 2025-11-25, `server-sse-multiple-streams` give the skip signal of the suite. Their expected verdict is `skipped`.
 - `authorization-code-grant` needs a person who signs in to BookStack in a browser. The HTTP checks in `tests/Http` cover the authorization code flow with PKCE.
 
 ## OAuth capabilities that are not available yet
