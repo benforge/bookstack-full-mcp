@@ -39,22 +39,52 @@ it('accepts an HTTPS client identifier with a path from an allowed origin', func
     'not a URL' => ['example-client', false],
 ]);
 
-it('reads a valid public client document', function (): void {
-    $metadata = ClientMetadataDocument::parse(CLIENT_ID, clientDocument());
+it('reads a valid public client document of a native client', function (): void {
+    $metadata = ClientMetadataDocument::parse(CLIENT_ID, clientDocument(), true);
 
     expect($metadata->clientId)->toBe(CLIENT_ID)
         ->and($metadata->name)->toBe('Example client')
-        ->and($metadata->redirectUris)->toBe(['http://127.0.0.1/callback', 'https://client.example.test/callback']);
+        ->and($metadata->redirectUris)->toBe(['http://127.0.0.1/callback', 'https://client.example.test/callback'])
+        ->and($metadata->native)->toBeTrue();
 });
 
+it('reads a valid public client document of a web client with HTTPS redirect URIs', function (): void {
+    $metadata = ClientMetadataDocument::parse(CLIENT_ID, clientDocument(['redirect_uris' => ['https://client.example.test/callback']]), false);
+
+    expect($metadata->redirectUris)->toBe(['https://client.example.test/callback'])
+        ->and($metadata->native)->toBeFalse();
+});
+
+it('accepts HTTPS redirect URIs, and plain HTTP only on the supported loopback hosts of a native client', function (string $uri): void {
+    expect(ClientMetadataDocument::parse(CLIENT_ID, clientDocument(['redirect_uris' => [$uri]]), true)->redirectUris)->toBe([$uri]);
+})->with([
+    'HTTPS' => ['https://client.example.test/callback'],
+    'HTTPS with a port and a query' => ['https://client.example.test:8443/callback?x=1'],
+    'IPv4 loopback' => ['http://127.0.0.1/callback'],
+    'IPv4 loopback with a port' => ['http://127.0.0.1:3118/callback'],
+    'IPv6 loopback' => ['http://[::1]/callback'],
+    'IPv6 loopback with a port' => ['http://[::1]:3118/callback'],
+    'localhost' => ['http://localhost/callback'],
+    'localhost with a port' => ['http://localhost:3118/callback'],
+]);
+
+it('refuses a plain HTTP loopback redirect URI of a client that the settings do not qualify as native, whatever the document says', function (array $changes): void {
+    expect(fn (): mixed => ClientMetadataDocument::parse(CLIENT_ID, clientDocument($changes), false))
+        ->toThrow(InvalidClientMetadata::class, 'redirect_uris');
+})->with([
+    'a loopback redirect URI next to an HTTPS one' => [[]],
+    'a localhost redirect URI' => [['redirect_uris' => ['http://localhost/callback']]],
+    'a document that says it is native' => [['application_type' => 'native', 'redirect_uris' => ['http://127.0.0.1/callback']]],
+]);
+
 it('uses the client identifier as the name and the authorization code grant by default', function (): void {
-    $metadata = ClientMetadataDocument::parse(CLIENT_ID, clientDocument(['client_name' => null, 'grant_types' => null, 'response_types' => null]));
+    $metadata = ClientMetadataDocument::parse(CLIENT_ID, clientDocument(['client_name' => null, 'grant_types' => null, 'response_types' => null]), true);
 
     expect($metadata->name)->toBe(CLIENT_ID);
 });
 
-it('refuses a document that does not describe a public client of this server', function (array $changes, string $reason): void {
-    expect(fn (): mixed => ClientMetadataDocument::parse(CLIENT_ID, clientDocument($changes)))
+it('refuses a document that does not describe a public client of this server, even for a native client', function (array $changes, string $reason): void {
+    expect(fn (): mixed => ClientMetadataDocument::parse(CLIENT_ID, clientDocument($changes), true))
         ->toThrow(InvalidClientMetadata::class, $reason);
 })->with([
     'another client_id' => [['client_id' => 'https://client.example.test/other.json'], 'client_id'],
@@ -64,12 +94,18 @@ it('refuses a document that does not describe a public client of this server', f
     'a redirect URI that is not a string' => [['redirect_uris' => [42]], 'redirect_uris'],
     'a relative redirect URI' => [['redirect_uris' => ['/callback']], 'redirect_uris'],
     'a redirect URI with a fragment' => [['redirect_uris' => ['https://client.example.test/callback#x']], 'redirect_uris'],
+    'a plain HTTP redirect URI outside loopback' => [['redirect_uris' => ['http://client.example.test/callback']], 'redirect_uris'],
+    'a plain HTTP redirect URI next to a valid one' => [['redirect_uris' => ['https://client.example.test/callback', 'http://client.example.test/callback']], 'redirect_uris'],
+    'a plain HTTP redirect URI on a host that only starts like a loopback host' => [['redirect_uris' => ['http://127.0.0.1.example.test/callback']], 'redirect_uris'],
+    'a plain HTTP redirect URI on a private address' => [['redirect_uris' => ['http://192.168.1.10/callback']], 'redirect_uris'],
+    'a plain HTTP redirect URI on another loopback address' => [['redirect_uris' => ['http://127.0.0.2/callback']], 'redirect_uris'],
+    'a redirect URI with another scheme' => [['redirect_uris' => ['ftp://client.example.test/callback']], 'redirect_uris'],
     'an unsupported grant type' => [['grant_types' => ['authorization_code', 'client_credentials']], 'grant_types'],
     'an unsupported response type' => [['response_types' => ['token']], 'response_types'],
     'a name that is not a string' => [['client_name' => ['x']], 'client_name'],
 ]);
 
 it('refuses a document that is not a JSON object', function (string $body): void {
-    expect(fn (): mixed => ClientMetadataDocument::parse(CLIENT_ID, $body))
+    expect(fn (): mixed => ClientMetadataDocument::parse(CLIENT_ID, $body, true))
         ->toThrow(InvalidClientMetadata::class, 'JSON object');
 })->with(['not JSON' => ['{'], 'a list' => ['[]'], 'a string' => ['"x"']]);

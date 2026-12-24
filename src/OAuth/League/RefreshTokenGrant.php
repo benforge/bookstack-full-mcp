@@ -44,6 +44,7 @@ final class RefreshTokenGrant extends LeagueRefreshTokenGrant
         $grant = $this->store->consumeRefreshToken($token, $client->getIdentifier());
 
         $this->context->bindTo($grant->resource);
+        $this->context->authorization = $grant->authorizationId;
 
         $scopes = $this->validateScopes($this->getRequestParameter('scope', $request, implode(self::SCOPE_DELIMITER_STRING, $grant->scopes)));
 

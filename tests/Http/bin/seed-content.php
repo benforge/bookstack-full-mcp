@@ -110,6 +110,9 @@ $fixtures = [
     'untrusted_cimd' => ['origin' => $untrustedCimdOrigin],
     // The settings register http://localhost/callback for this client.
     'preregistered' => ['client_id' => 'bsfm-http-preregistered', 'redirect_uri' => 'http://localhost:49152/callback'],
+    // A second preregistered client with an HTTPS redirect URI. Its client_id
+    // differs from the first one only by case.
+    'web_preregistered' => ['client_id' => 'BSFM-HTTP-PREREGISTERED', 'redirect_uri' => 'https://client.example.test/callback'],
     'admin_token' => $adminToken,
     'database' => [
         'host' => getenv('DB_HOST'),

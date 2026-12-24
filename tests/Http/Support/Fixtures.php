@@ -108,6 +108,18 @@ final class Fixtures
         );
     }
 
+    /**
+     * A second preregistered client, with an HTTPS redirect URI. Its client_id
+     * differs from the one of preregisteredClient() only by case.
+     */
+    public function webClient(): Client
+    {
+        return new Client(
+            Json::string($this->data, 'web_preregistered.client_id'),
+            Json::string($this->data, 'web_preregistered.redirect_uri'),
+        );
+    }
+
     public function adminToken(): string
     {
         return Json::string($this->data, 'admin_token');

@@ -8,7 +8,7 @@ use BookStackFullMcp\Tests\Http\Support\Installation;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 
-const HTTP_MODULE_TABLES = ['full_mcp_access_tokens', 'full_mcp_auth_codes', 'full_mcp_refresh_tokens'];
+const HTTP_MODULE_TABLES = ['full_mcp_access_tokens', 'full_mcp_auth_codes', 'full_mcp_authorizations', 'full_mcp_refresh_tokens'];
 
 it('creates no table at boot and installs the schema with an explicit and idempotent step', function (): void {
     $installation = Installation::get();
@@ -17,6 +17,7 @@ it('creates no table at boot and installs the schema with an explicit and idempo
         ->and($installation->firstInstallOutput())->toContain('created table full_mcp_auth_codes')
         ->toContain('created table full_mcp_access_tokens')
         ->toContain('created table full_mcp_refresh_tokens')
+        ->toContain('created table full_mcp_authorizations')
         ->toContain('created encryption key')
         ->toContain('created settings')
         ->and($installation->secondInstallOutput())->toContain('kept settings')

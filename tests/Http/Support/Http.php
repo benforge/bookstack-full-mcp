@@ -31,16 +31,30 @@ final class Http
      * Sends all requests before it reads the first response, so the server
      * handles them at the same time.
      *
+     * With a pause, it waits that many seconds after each request, so the
+     * server starts them in order. The callback runs after the last pause,
+     * before the first read: for example, to release a lock that the
+     * requests wait for.
+     *
      * @param list<array{string, string, array<string, string>, array<string, string>|string|null}> $requests
+     * @param (callable(): void)|null $beforeRead
      *
      * @return list<HttpResponse>
      */
-    public static function parallel(array $requests): array
+    public static function parallel(array $requests, float $pause = 0.0, ?callable $beforeRead = null): array
     {
         $sockets = [];
 
         foreach ($requests as [$method, $url, $headers, $body]) {
             $sockets[] = self::open($method, $url, $headers, $body, null);
+
+            if ($pause > 0) {
+                usleep((int) ($pause * 1_000_000));
+            }
+        }
+
+        if ($beforeRead !== null) {
+            $beforeRead();
         }
 
         return array_map(static fn ($socket): HttpResponse => self::read($socket, null), $sockets);

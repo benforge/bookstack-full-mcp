@@ -104,7 +104,11 @@ final class ClientResolver
 
             MetadataBody::checkContentCoding($response->getHeaderLine('Content-Encoding'));
 
-            return ClientMetadataDocument::parse($clientId, MetadataBody::read($stream, self::MAX_BYTES, $deadline, $setReadTimeout));
+            return ClientMetadataDocument::parse(
+                $clientId,
+                MetadataBody::read($stream, self::MAX_BYTES, $deadline, $setReadTimeout),
+                $this->data->settings()->isNative($clientId),
+            );
         } catch (InvalidClientMetadata $exception) {
             return $this->refuse($clientId, $exception->getMessage());
         } catch (RuntimeException $exception) {
