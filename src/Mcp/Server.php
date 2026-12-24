@@ -9,6 +9,7 @@ use BookStackFullMcp\Tools\ToolRegistry;
 use Illuminate\Container\Container;
 use Illuminate\Http\Request;
 use Laravel\Mcp\Server as McpServer;
+use Laravel\Mcp\Server\Contracts\Transport;
 use Laravel\Mcp\Server\Methods\CallTool;
 use Laravel\Mcp\Server\Methods\Discover;
 use Laravel\Mcp\Server\Methods\Initialize;
@@ -49,6 +50,25 @@ final class Server extends McpServer
         'subscriptions/listen' => Listen::class,
     ];
 
+    private readonly JsonArguments $arguments;
+
+    public function __construct(Transport $transport)
+    {
+        parent::__construct($transport);
+        $this->arguments = new JsonArguments();
+    }
+
+    /**
+     * Keeps the JSON objects and lists of the tool arguments apart, before
+     * Laravel MCP decodes the message to PHP arrays.
+     */
+    public function handle(string $rawMessage): void
+    {
+        $this->arguments->read($rawMessage);
+
+        parent::handle($rawMessage);
+    }
+
     protected function boot(): void
     {
         $entries = Catalog::entries();
@@ -57,7 +77,8 @@ final class Server extends McpServer
             ...array_map(static fn (CatalogEntry $entry) => $entry->operation, $entries),
         );
 
-        $this->tools = array_map(static fn (CatalogEntry $entry): CatalogTool => new CatalogTool($entry, $registry), $entries);
+        $arguments = $this->arguments;
+        $this->tools = array_map(static fn (CatalogEntry $entry): CatalogTool => new CatalogTool($entry, $registry, $arguments), $entries);
 
         // One tools/list page holds the whole catalog, also for a client that
         // does not follow nextCursor. Laravel MCP gives 15 tools by default.

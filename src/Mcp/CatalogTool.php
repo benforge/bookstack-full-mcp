@@ -15,6 +15,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Tool;
 use LogicException;
+use stdClass;
 
 /**
  * Turns one catalog entry into a Laravel MCP tool. The registry sends the
@@ -25,6 +26,7 @@ final class CatalogTool extends Tool
     public function __construct(
         private readonly CatalogEntry $entry,
         private readonly ToolRegistry $registry,
+        private readonly JsonArguments $json,
     ) {}
 
     public function name(): string
@@ -95,7 +97,8 @@ final class CatalogTool extends Tool
             return Response::error('The token does not grant the ' . $this->entry->scope . ' scope.');
         }
 
-        $arguments = $request->all();
+        // The check reads the arguments as JSON gave them: {} is not [].
+        $arguments = $this->json->members();
         $refusal = $this->refuseArguments($arguments);
 
         if ($refusal !== null) {
@@ -103,7 +106,7 @@ final class CatalogTool extends Tool
         }
 
         try {
-            $result = $this->registry->call($this->name(), $arguments);
+            $result = $this->registry->call($this->name(), $request->all());
         } catch (ExportTransferFailed $exception) {
             return Response::error($exception->getMessage());
         }
@@ -142,6 +145,7 @@ final class CatalogTool extends Tool
      * The schema of the tool is closed: every argument must be declared, the
      * required ones must be present, and each value must have its type. The
      * items of a list and the properties of an object follow their schema.
+     * A JSON object is a stdClass and a JSON list is a PHP list.
      *
      * @param array<array-key, mixed> $arguments
      */
@@ -186,13 +190,13 @@ final class CatalogTool extends Tool
             return false;
         }
 
-        if (!is_array($value)) {
-            return true;
-        }
+        if (is_array($value)) {
+            $items = $schema['items'] ?? null;
 
-        $items = $schema['items'] ?? null;
+            if (!is_array($items)) {
+                return true;
+            }
 
-        if (array_is_list($value) && is_array($items)) {
             foreach ($value as $item) {
                 if (!self::matches($item, $items)) {
                     return false;
@@ -200,6 +204,17 @@ final class CatalogTool extends Tool
             }
 
             return true;
+        }
+
+        if (!$value instanceof stdClass) {
+            return true;
+        }
+
+        $value = get_object_vars($value);
+        $minimum = $schema['minProperties'] ?? 0;
+
+        if (is_int($minimum) && count($value) < $minimum) {
+            return false;
         }
 
         $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
@@ -240,9 +255,8 @@ final class CatalogTool extends Tool
             'number' => is_int($value) || is_float($value),
             'string' => is_string($value),
             'boolean' => is_bool($value),
-            // The MCP decoder gives the same empty array for {} and [].
-            'object' => is_array($value) && $value !== [] && array_filter(array_keys($value), is_int(...)) === [],
-            'array' => is_array($value) && array_is_list($value),
+            'object' => $value instanceof stdClass,
+            'array' => is_array($value),
             default => false,
         };
     }
