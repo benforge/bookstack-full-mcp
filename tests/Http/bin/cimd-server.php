@@ -8,13 +8,23 @@ declare(strict_types=1);
  * /client.json          A valid public client.
  * /mismatch.json        A document whose client_id is not its own URL.
  * /confidential.json    A client that asks for a secret-based authentication method.
+ * /limit.json           A valid public client of exactly 5120 bytes, without a declared size.
+ * /over-limit.json      The same document with one more byte, without a declared size.
+ * /oversized.json       A body of 32 MiB, without a declared size.
  *
  * The server answers one connection at a time, which is enough for the checks.
+ * For each request, it adds one JSON line to the transfer log: the path, the
+ * body bytes that the connection accepted, and whether the full body was sent.
+ * A client that stops reading during the transfer leaves "complete" false.
  *
- * Usage: php cimd-server.php <port> <certificate-file> <key-file>
+ * Usage: php cimd-server.php <port> <certificate-file> <key-file> <transfer-log>
  */
 
-[, $port, $certificate, $key] = $argv;
+const LIMIT = 5120;
+const OVERSIZED_BYTES = 32 * 1024 * 1024;
+const CHUNK_BYTES = 64 * 1024;
+
+[, $port, $certificate, $key, $transferLog] = $argv;
 
 $origin = 'https://127.0.0.1:' . $port;
 $valid = [
@@ -26,13 +36,49 @@ $valid = [
     'token_endpoint_auth_method' => 'none',
 ];
 
+/**
+ * A valid document of the given size, padded with trailing JSON whitespace.
+ *
+ * @param array<string, mixed> $document
+ */
+function padded(array $document, int $bytes): string
+{
+    $json = json_encode($document, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+    return $json . str_repeat(' ', $bytes - strlen($json));
+}
+
+/**
+ * Each body is a list of chunks, so that a large body is never in memory at once.
+ *
+ * @return iterable<string>
+ */
+function oversized(): iterable
+{
+    yield '{"client_name":"';
+
+    $chunk = str_repeat('a', CHUNK_BYTES);
+
+    for ($sent = 0; $sent < OVERSIZED_BYTES; $sent += CHUNK_BYTES) {
+        yield $chunk;
+    }
+
+    yield '"}';
+}
+
+$encode = static fn (array $document): string => json_encode($document, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+/** @var array<string, array{body: callable(): iterable<string>, declared: bool}> $documents */
 $documents = [
-    '/client.json' => $valid,
-    '/mismatch.json' => ['client_id' => $origin . '/client.json'] + $valid,
-    '/confidential.json' => [
+    '/client.json' => ['body' => static fn (): array => [$encode($valid)], 'declared' => true],
+    '/mismatch.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/client.json'] + $valid)], 'declared' => true],
+    '/confidential.json' => ['body' => static fn (): array => [$encode([
         'client_id' => $origin . '/confidential.json',
         'token_endpoint_auth_method' => 'client_secret_basic',
-    ] + $valid,
+    ] + $valid)], 'declared' => true],
+    '/limit.json' => ['body' => static fn (): array => [padded(['client_id' => $origin . '/limit.json'] + $valid, LIMIT)], 'declared' => false],
+    '/over-limit.json' => ['body' => static fn (): array => [padded(['client_id' => $origin . '/over-limit.json'] + $valid, LIMIT + 1)], 'declared' => false],
+    '/oversized.json' => ['body' => oversized(...), 'declared' => false],
 ];
 
 $context = stream_context_create(['ssl' => ['local_cert' => $certificate, 'local_pk' => $key]]);
@@ -41,6 +87,28 @@ $server = stream_socket_server('tls://127.0.0.1:' . $port, $errorCode, $errorMes
 if ($server === false) {
     fwrite(STDERR, "Cannot listen on port $port: $errorMessage\n");
     exit(1);
+}
+
+/**
+ * Writes all the bytes, or stops when the client no longer reads or has closed the connection.
+ *
+ * @param resource $connection
+ */
+function send($connection, string $bytes): int
+{
+    $written = 0;
+
+    while ($written < strlen($bytes)) {
+        $result = @fwrite($connection, substr($bytes, $written));
+
+        if ($result === false || $result === 0) {
+            break;
+        }
+
+        $written += $result;
+    }
+
+    return $written;
 }
 
 while (true) {
@@ -59,10 +127,42 @@ while (true) {
 
     $path = parse_url(explode(' ', $requestLine)[1] ?? '/', PHP_URL_PATH);
     $document = is_string($path) ? ($documents[$path] ?? null) : null;
-    $body = $document === null ? '' : json_encode($document, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-    $status = $document === null ? '404 Not Found' : '200 OK';
 
-    fwrite($connection, "HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: " . strlen($body) . "\r\nConnection: close\r\n\r\n" . $body);
+    if ($document === null) {
+        send($connection, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        fclose($connection);
+        fwrite(STDOUT, trim($requestLine) . " -> 404 Not Found\n");
+
+        continue;
+    }
+
+    $chunks = [...$document['body']()];
+    $headers = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n";
+
+    if ($document['declared']) {
+        $headers .= 'Content-Length: ' . array_sum(array_map(strlen(...), $chunks)) . "\r\n";
+    }
+
+    $complete = send($connection, $headers . "\r\n") === strlen($headers) + 2;
+    $sent = 0;
+
+    foreach ($complete ? $chunks : [] as $chunk) {
+        $written = send($connection, $chunk);
+        $sent += $written;
+
+        if ($written < strlen($chunk)) {
+            $complete = false;
+
+            break;
+        }
+    }
+
     fclose($connection);
-    fwrite(STDOUT, trim($requestLine) . " -> $status\n");
+    file_put_contents($transferLog, json_encode([
+        'path' => $path,
+        'declared_size' => $document['declared'],
+        'body_bytes_sent' => $sent,
+        'complete' => $complete,
+    ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n", FILE_APPEND | LOCK_EX);
+    fwrite(STDOUT, trim($requestLine) . ' -> 200 OK, ' . $sent . ' body bytes' . ($complete ? '' : ', stopped by the client') . "\n");
 }

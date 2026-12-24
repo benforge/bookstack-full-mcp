@@ -60,7 +60,7 @@ mkdir -p "$run"
 chmod 700 "$run"
 stop_pid "$run/bookstack.pid"
 stop_pid "$run/cimd.pid"
-rm -f "$run/fixtures.json" "$run/install.json"
+rm -f "$run/fixtures.json" "$run/install.json" "$run/cimd-transfers.jsonl"
 
 rm -rf "$instance"
 cp -a "$base" "$instance"
@@ -133,7 +133,8 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=127.0.0.1' \
     -keyout "$run/cimd-key.pem" -out "$run/cimd-cert.pem" 2>/dev/null
 chmod 600 "$run/cimd-key.pem"
 
-nohup php "$bin/cimd-server.php" "$cimd_port" "$run/cimd-cert.pem" "$run/cimd-key.pem" > "$run/cimd.log" 2>&1 &
+nohup php "$bin/cimd-server.php" "$cimd_port" "$run/cimd-cert.pem" "$run/cimd-key.pem" "$run/cimd-transfers.jsonl" \
+    > "$run/cimd.log" 2>&1 &
 echo $! > "$run/cimd.pid"
 
 (cd "$instance/public" && PHP_CLI_SERVER_WORKERS=4 exec nohup php \

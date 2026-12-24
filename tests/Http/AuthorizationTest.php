@@ -132,6 +132,58 @@ it('refuses client metadata that asks for a confidential client', function (): v
     expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('confidential.json')]));
 });
 
+/**
+ * The last transfer of a document by the HTTPS metadata server of the checks.
+ *
+ * @return array{declared_size: bool, body_bytes_sent: int, complete: bool}
+ */
+function httpLastCimdTransfer(string $document): array
+{
+    $lines = file(Fixtures::get()->runPath() . '/cimd-transfers.jsonl', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    $found = null;
+
+    foreach ($lines === false ? [] : $lines as $line) {
+        $transfer = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+
+        if (is_array($transfer) && ($transfer['path'] ?? null) === '/' . $document) {
+            $found = $transfer;
+        }
+    }
+
+    expect($found)->not->toBeNull('The metadata server has no transfer of ' . $document);
+
+    return [
+        'declared_size' => Json::get($found ?? [], 'declared_size') === true,
+        'body_bytes_sent' => Json::int($found ?? [], 'body_bytes_sent'),
+        'complete' => Json::get($found ?? [], 'complete') === true,
+    ];
+}
+
+it('reads client metadata of exactly 5120 bytes without a declared size', function (): void {
+    $response = httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('limit.json')]);
+
+    expect($response->status)->toBe(200)
+        ->and(Html::decisionForm($response->body, 'approve'))->not->toBeNull()
+        ->and(httpLastCimdTransfer('limit.json'))->toBe(['declared_size' => false, 'body_bytes_sent' => 5120, 'complete' => true]);
+});
+
+it('refuses client metadata of 5121 bytes without a declared size', function (): void {
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('over-limit.json')]));
+    expect(httpLastCimdTransfer('over-limit.json'))->toBe(['declared_size' => false, 'body_bytes_sent' => 5121, 'complete' => true]);
+});
+
+it('stops reading oversized client metadata without a declared size during the transfer', function (): void {
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('oversized.json')]));
+    $transfer = httpLastCimdTransfer('oversized.json');
+
+    // The server could send more than the limit, then the client closed the
+    // connection before the end of the 32 MiB body.
+    expect($transfer['declared_size'])->toBeFalse()
+        ->and($transfer['body_bytes_sent'])->toBeGreaterThan(5120)
+        ->and($transfer['body_bytes_sent'])->toBeLessThan(32 * 1024 * 1024)
+        ->and($transfer['complete'])->toBeFalse();
+});
+
 it('refuses client metadata from an origin outside the allow list', function (): void {
     expectErrorPage(httpAuthorizationWith([
         'client_id' => str_replace('127.0.0.1', 'localhost', Fixtures::get()->cimdClientId()),
