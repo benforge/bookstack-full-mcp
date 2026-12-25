@@ -93,4 +93,55 @@ command=(php "$scratch/scripts/check-source-bounds.php")
 failures=0
 print_result 'scripts/Probe.php::probe has complexity 9 (maximum 8)' || failures=1
 print_result 'tests/Probe.php has 251 lines (maximum 250)' || failures=1
+rm "$scratch/scripts/Probe.php" "$scratch/tests/Probe.php"
+
+emit_closure() {
+    local branches=$1 blanks=$2 branch
+    printf '<?php\n$probe = static function (int $input): int {\n'
+    for (( branch = 1; branch <= branches; ++branch )); do
+        printf '    if ($input === %d) { return %d; }\n' "$branch" "$branch"
+    done
+    for (( line = 0; line < blanks; ++line )); do echo; done
+    printf '    return $input;\n};\n'
+}
+
+emit_arrow() {
+    local branches=$1 blanks=$2 branch
+    printf '<?php\n$probe = static fn (int $input): bool => $input === 0\n'
+    for (( branch = 1; branch < branches; ++branch )); do
+        printf '    || $input === %d\n' "$branch"
+    done
+    for (( line = 0; line < blanks; ++line )); do echo; done
+    printf '    || $input === %d;\n' "$branches"
+}
+
+emit_nested() {
+    local last=$1
+    cat <<PHP
+<?php
+function probe(bool \$input): bool
+{
+    \$nested = static fn (): bool => \$input || \$input || \$input || \$input
+        || \$input || \$input || \$input $last;
+    return \$nested() && \$input && \$input && \$input && \$input && \$input && \$input && \$input;
+}
+PHP
+}
+
+emit_closure 7 20 > "$fixtures/Closure.php"
+emit_arrow 7 21 > "$fixtures/Arrow.php"
+print_result '' || failures=1
+
+emit_closure 8 20 > "$fixtures/Closure.php"
+emit_arrow 8 21 > "$fixtures/Arrow.php"
+print_result 'src/Closure.php:2 closure has 31 lines (maximum 30)' || failures=1
+print_result 'src/Closure.php:2 closure has complexity 9 (maximum 8)' || failures=1
+print_result 'src/Arrow.php:2 arrow function has 31 lines (maximum 30)' || failures=1
+print_result 'src/Arrow.php:2 arrow function has complexity 9 (maximum 8)' || failures=1
+emit_closure 7 20 > "$fixtures/Closure.php"
+emit_arrow 7 21 > "$fixtures/Arrow.php"
+emit_nested '' > "$fixtures/Nested.php"
+print_result '' || failures=1
+emit_nested '|| $input' > "$fixtures/Nested.php"
+print_result 'src/Nested.php:4 arrow function has complexity 9 (maximum 8)' || failures=1
 exit "$failures"
