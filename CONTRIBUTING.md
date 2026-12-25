@@ -64,7 +64,6 @@ python3 tests/Integration/contributing.py
 - `tests/Integration/conformance-runner.py`
 - `tests/Integration/conformance-workflow.py`
 - `tests/Integration/contributing.py`
-- `tests/Integration/release-guide.py`
 - `tests/Integration/release-replay.py`
 
 `tests/Integration/ci-security.py` runs zizmor. Put `zizmor` on `PATH`, or set `ZIZMOR` to its path.
