@@ -46,6 +46,8 @@ Rector checks the PHP target and the selected Laravel rules.
 
 PHP Insights checks `src` and `tests` against the minimum scores in [phpinsights.php](phpinsights.php).
 Run `composer insights` to see the scores and findings for this check alone.
+`composer bounds` checks `src/`. A method has at most 30 lines and a complexity of at most 8.
+A class has at most 250 lines and an average method complexity of at most 5.
 
 ### Module dependencies
 

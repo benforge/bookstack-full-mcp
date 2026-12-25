@@ -111,15 +111,7 @@ final class GrantStore
         $authorization = is_string($authorizationId)
             ? DB::table(Schema::AUTHORIZATIONS)->where('id', $authorizationId)->lockForUpdate()->first()
             : null;
-        $row = DB::table(Schema::REFRESH_TOKENS)->where('fingerprint', $fingerprint)->lockForUpdate()->first();
-
-        if (!$row instanceof stdClass) {
-            throw OAuthServerException::invalidRefreshToken('The refresh token is unknown, used, revoked or expired.');
-        }
-
-        if (self::text($row, 'client_id') !== $clientId) {
-            throw OAuthServerException::invalidRefreshToken('The refresh token belongs to another client.');
-        }
+        $row = self::lockRefreshToken($fingerprint, $clientId);
 
         // A refresh token of an earlier version has no authorization. The
         // install step revoked it, and it changes nothing.
@@ -127,11 +119,7 @@ final class GrantStore
             throw OAuthServerException::invalidRefreshToken('The refresh token has no authorization.');
         }
 
-        if (self::revoked($row)) {
-            $this->revokeAuthorization($authorizationId);
-
-            throw ReplayedRefreshToken::invalidRefreshToken('The refresh token is used or revoked. Its authorization is revoked.');
-        }
+        $this->rejectReplay($row, $authorizationId);
 
         $grant = self::usable($row);
 
@@ -143,6 +131,30 @@ final class GrantStore
         DB::table(Schema::ACCESS_TOKENS)->where('fingerprint', self::text($row, 'access_token_fingerprint'))->update(['revoked' => true]);
 
         return $grant->withAuthorization($authorizationId);
+    }
+
+    private function rejectReplay(stdClass $row, string $authorizationId): void
+    {
+        if (self::revoked($row)) {
+            $this->revokeAuthorization($authorizationId);
+
+            throw ReplayedRefreshToken::invalidRefreshToken('The refresh token is used or revoked. Its authorization is revoked.');
+        }
+    }
+
+    private static function lockRefreshToken(string $fingerprint, string $clientId): stdClass
+    {
+        $row = DB::table(Schema::REFRESH_TOKENS)->where('fingerprint', $fingerprint)->lockForUpdate()->first();
+
+        if (!$row instanceof stdClass) {
+            throw OAuthServerException::invalidRefreshToken('The refresh token is unknown, used, revoked or expired.');
+        }
+
+        if (self::text($row, 'client_id') !== $clientId) {
+            throw OAuthServerException::invalidRefreshToken('The refresh token belongs to another client.');
+        }
+
+        return $row;
     }
 
     /**

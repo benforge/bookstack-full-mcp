@@ -6,6 +6,8 @@ namespace BookStackFullMcp\OAuth\League;
 
 use BookStackFullMcp\OAuth\GrantStore;
 use BookStackFullMcp\OAuth\ResourceContext;
+use BookStackFullMcp\OAuth\StoredGrant;
+use League\OAuth2\Server\Entities\ScopeEntityInterface;
 use DateInterval;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\Grant\RefreshTokenGrant as LeagueRefreshTokenGrant;
@@ -46,13 +48,7 @@ final class RefreshTokenGrant extends LeagueRefreshTokenGrant
         $this->context->bindTo($grant->resource);
         $this->context->authorization = $grant->authorizationId;
 
-        $scopes = $this->validateScopes($this->getRequestParameter('scope', $request, implode(self::SCOPE_DELIMITER_STRING, $grant->scopes)));
-
-        foreach ($scopes as $scope) {
-            if (!$grant->allows($scope->getIdentifier())) {
-                throw OAuthServerException::invalidScope($scope->getIdentifier());
-            }
-        }
+        $scopes = $this->rotationScopes($request, $grant);
 
         $userId = (string) $grant->userId;
         $scopes = $this->scopeRepository->finalizeScopes($scopes, $this->getIdentifier(), $client, $userId);
@@ -69,5 +65,19 @@ final class RefreshTokenGrant extends LeagueRefreshTokenGrant
         }
 
         return $responseType;
+    }
+
+    /** @return array<ScopeEntityInterface> */
+    private function rotationScopes(ServerRequestInterface $request, StoredGrant $grant): array
+    {
+        $scopes = $this->validateScopes($this->getRequestParameter('scope', $request, implode(self::SCOPE_DELIMITER_STRING, $grant->scopes)));
+
+        foreach ($scopes as $scope) {
+            if (!$grant->allows($scope->getIdentifier())) {
+                throw OAuthServerException::invalidScope($scope->getIdentifier());
+            }
+        }
+
+        return $scopes;
     }
 }

@@ -29,13 +29,19 @@ final class ClientMetadataDocument
             return false;
         }
 
-        if (isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment']) || in_array($parts['path'] ?? '', ['', '/'], true)) {
+        if (self::hasDisallowedUrlParts($parts) || in_array($parts['path'] ?? '', ['', '/'], true)) {
             return false;
         }
 
         $origin = 'https://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '');
 
         return in_array($origin, $allowedOrigins, true);
+    }
+
+    /** @param array<string, int|string> $parts */
+    private static function hasDisallowedUrlParts(array $parts): bool
+    {
+        return isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment']);
     }
 
     /**
@@ -57,16 +63,23 @@ final class ClientMetadataDocument
             throw InvalidClientMetadata::because('only public clients with the "none" authentication method are supported');
         }
 
-        $name = $document['client_name'] ?? $clientId;
-
-        if (!is_string($name)) {
-            throw InvalidClientMetadata::because('client_name is not a string');
-        }
+        $name = self::clientName($document, $clientId);
 
         self::requireSubset($document, 'grant_types', ['authorization_code'], ['authorization_code', 'refresh_token']);
         self::requireSubset($document, 'response_types', ['code'], ['code']);
 
         return new ClientMetadata($clientId, $name, self::redirectUris($document['redirect_uris'] ?? null, $native), $native);
+    }
+
+    /** @param array<array-key, mixed> $document */
+    private static function clientName(array $document, string $clientId): string
+    {
+        $name = $document['client_name'] ?? $clientId;
+        if (!is_string($name)) {
+            throw InvalidClientMetadata::because('client_name is not a string');
+        }
+
+        return $name;
     }
 
     /**

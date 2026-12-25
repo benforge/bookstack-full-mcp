@@ -45,6 +45,12 @@ final class RedirectUriMatcher
             return false;
         }
 
+        return self::matchesLoopback($loopback, $registered);
+    }
+
+    /** @param list<string> $registered */
+    private static function matchesLoopback(string $loopback, array $registered): bool
+    {
         foreach ($registered as $uri) {
             if (self::loopbackWithoutPort($uri) === $loopback) {
                 return true;

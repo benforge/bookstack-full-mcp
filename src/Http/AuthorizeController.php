@@ -65,18 +65,15 @@ final class AuthorizeController
         $pending = is_string($key) ? $request->session()->pull(self::SESSION_PREFIX . $key) : null;
         $serialized = is_array($pending) ? ($pending['request'] ?? null) : null;
         $resource = is_array($pending) ? ($pending['resource'] ?? null) : null;
-        $authorization = is_string($serialized)
-            ? unserialize($serialized, ['allowed_classes' => [AuthorizationRequest::class, ClientEntity::class, ScopeEntity::class]])
-            : null;
-        $user = $request->user();
-        $userId = $user instanceof Authenticatable ? $user->getAuthIdentifier() : null;
+        $authorization = self::pendingRequest($serialized);
+        $userId = self::userIdentifier($request->user());
 
-        if (!$authorization instanceof AuthorizationRequestInterface || !is_string($resource) || (!is_int($userId) && !is_string($userId)) || $userId === '') {
+        if ($authorization === null || !is_string($resource) || $userId === null) {
             return response()->json(['error' => 'invalid_request', 'error_description' => 'No pending authorization.'], 400);
         }
 
         $context->resource = $resource;
-        $authorization->setUser(new UserEntity((string) $userId));
+        $authorization->setUser(new UserEntity($userId));
         $authorization->setAuthorizationApproved($request->input('decision') === 'approve');
 
         try {
@@ -84,6 +81,23 @@ final class AuthorizeController
         } catch (OAuthServerException $exception) {
             return Psr::error($exception);
         }
+    }
+
+    private static function pendingRequest(mixed $serialized): ?AuthorizationRequestInterface
+    {
+        $authorization = is_string($serialized)
+            ? unserialize($serialized, ['allowed_classes' => [AuthorizationRequest::class, ClientEntity::class, ScopeEntity::class]])
+            : null;
+
+        return $authorization instanceof AuthorizationRequestInterface ? $authorization : null;
+    }
+
+    /** @return non-empty-string|null */
+    private static function userIdentifier(mixed $user): ?string
+    {
+        $id = $user instanceof Authenticatable ? $user->getAuthIdentifier() : null;
+
+        return (is_int($id) || is_string($id)) && $id !== '' ? (string) $id : null;
     }
 
     private static function userName(mixed $user): string

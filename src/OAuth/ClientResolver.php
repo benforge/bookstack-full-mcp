@@ -12,6 +12,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Stream;
 use GuzzleHttp\RequestOptions;
 use Illuminate\Support\Facades\Log;
+use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 
 /**
@@ -60,30 +61,41 @@ final class ClientResolver
         $client = new Client(['handler' => HandlerStack::create(new StreamHandler())]);
 
         try {
-            $response = $client->get($clientId, [
-                RequestOptions::ALLOW_REDIRECTS => false,
-                RequestOptions::HTTP_ERRORS => false,
-                RequestOptions::VERIFY => true,
-                // With the stream handler, this timeout applies to the
-                // connection and to each read of the response. The reads of
-                // the headers have no total limit, so a slow server of an
-                // allowed origin can make them take longer. Each read of the
-                // body gets only the time left before $deadline.
-                RequestOptions::TIMEOUT => self::TIMEOUT_SECONDS,
-                RequestOptions::READ_TIMEOUT => self::TIMEOUT_SECONDS,
-                // Without Accept-Encoding, the server may use any content
-                // coding (RFC 9110, section 12.5.3). Identity asks for none.
-                RequestOptions::HEADERS => ['Accept' => 'application/json', 'Accept-Encoding' => 'identity'],
-                RequestOptions::STREAM => true,
-                // The body stays the stream of the connection, so the timeout
-                // of each read applies to the socket. A string value would
-                // make Guzzle decode the body, so the header is set above.
-                RequestOptions::DECODE_CONTENT => false,
-            ]);
+            $response = $client->get($clientId, self::requestOptions());
         } catch (GuzzleException $exception) {
             return $this->refuse($clientId, 'the metadata document cannot be fetched: ' . $exception->getMessage());
         }
 
+        return $this->readResponse($clientId, $response, $deadline);
+    }
+
+    /** @return array<string, mixed> */
+    private static function requestOptions(): array
+    {
+        return [
+            RequestOptions::ALLOW_REDIRECTS => false,
+            RequestOptions::HTTP_ERRORS => false,
+            RequestOptions::VERIFY => true,
+            // With the stream handler, this timeout applies to the
+            // connection and to each read of the response. The reads of
+            // the headers have no total limit, so a slow server of an
+            // allowed origin can make them take longer. Each read of the
+            // body gets only the time left before $deadline.
+            RequestOptions::TIMEOUT => self::TIMEOUT_SECONDS,
+            RequestOptions::READ_TIMEOUT => self::TIMEOUT_SECONDS,
+            // Without Accept-Encoding, the server may use any content
+            // coding (RFC 9110, section 12.5.3). Identity asks for none.
+            RequestOptions::HEADERS => ['Accept' => 'application/json', 'Accept-Encoding' => 'identity'],
+            RequestOptions::STREAM => true,
+            // The body stays the stream of the connection, so the timeout
+            // of each read applies to the socket. A string value would
+            // make Guzzle decode the body, so the header is set above.
+            RequestOptions::DECODE_CONTENT => false,
+        ];
+    }
+
+    private function readResponse(string $clientId, ResponseInterface $response, float $deadline): ?ClientMetadata
+    {
         $connection = $response->getBody()->detach();
 
         if (!is_resource($connection)) {
@@ -97,6 +109,12 @@ final class ClientResolver
             (int) ceil(fmod($seconds, 1) * 1_000_000),
         );
 
+        return $this->parseResponse($clientId, $response, $stream, $deadline, $setReadTimeout);
+    }
+
+    /** @param callable(float): bool $setReadTimeout */
+    private function parseResponse(string $clientId, ResponseInterface $response, Stream $stream, float $deadline, callable $setReadTimeout): ?ClientMetadata
+    {
         try {
             if ($response->getStatusCode() !== 200) {
                 return $this->refuse($clientId, 'the metadata document has another status than 200');

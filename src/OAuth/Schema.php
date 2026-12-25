@@ -36,33 +36,9 @@ final class Schema
      */
     public static function install(): array
     {
-        $tables = [
-            self::AUTHORIZATIONS => static function (Blueprint $table): void {
-                $table->char('id', 32)->primary();
-                $table->unsignedInteger('user_id')->index();
-                $table->string('client_id', 2048);
-                $table->boolean('revoked')->default(false);
-                $table->timestamp('created_at')->useCurrent();
-            },
-            self::AUTH_CODES => static function (Blueprint $table): void {
-                $table->string('id', 100)->primary();
-                self::grantColumns($table);
-            },
-            self::ACCESS_TOKENS => static function (Blueprint $table): void {
-                $table->char('fingerprint', 64)->primary();
-                self::grantColumns($table);
-            },
-            self::REFRESH_TOKENS => static function (Blueprint $table): void {
-                $table->char('fingerprint', 64)->primary();
-                $table->char('access_token_fingerprint', 64)->index();
-                self::authorizationColumn($table);
-                self::grantColumns($table);
-            },
-        ];
-
         $created = [];
 
-        foreach ($tables as $name => $definition) {
+        foreach (self::definitions() as $name => $definition) {
             $created['table ' . $name] = !Tables::hasTable($name);
 
             if ($created['table ' . $name]) {
@@ -104,6 +80,34 @@ final class Schema
         });
 
         return $revoked;
+    }
+
+    /** @return array<string, \Closure(Blueprint): void> */
+    private static function definitions(): array
+    {
+        return [
+            self::AUTHORIZATIONS => static function (Blueprint $table): void {
+                $table->char('id', 32)->primary();
+                $table->unsignedInteger('user_id')->index();
+                $table->string('client_id', 2048);
+                $table->boolean('revoked')->default(false);
+                $table->timestamp('created_at')->useCurrent();
+            },
+            self::AUTH_CODES => static function (Blueprint $table): void {
+                $table->string('id', 100)->primary();
+                self::grantColumns($table);
+            },
+            self::ACCESS_TOKENS => static function (Blueprint $table): void {
+                $table->char('fingerprint', 64)->primary();
+                self::grantColumns($table);
+            },
+            self::REFRESH_TOKENS => static function (Blueprint $table): void {
+                $table->char('fingerprint', 64)->primary();
+                $table->char('access_token_fingerprint', 64)->index();
+                self::authorizationColumn($table);
+                self::grantColumns($table);
+            },
+        ];
     }
 
     private static function authorizationColumn(Blueprint $table): void

@@ -8,6 +8,7 @@ use BookStack\Entities\Models\Page;
 use BookStackFullMcp\BookStack\ExportTransferFailed;
 use BookStackFullMcp\BookStack\GatewayResult;
 use BookStackFullMcp\BookStack\Identity;
+use BookStackFullMcp\Tools\ExportFormat;
 use BookStackFullMcp\Tools\ToolRegistry;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -16,7 +17,6 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Tool;
 use LogicException;
-use stdClass;
 
 /**
  * Turns one catalog entry into a Laravel MCP tool. The registry sends the
@@ -100,12 +100,17 @@ final class CatalogTool extends Tool
 
         // The check reads the arguments as JSON gave them: {} is not [].
         $arguments = $this->json->members();
-        $refusal = $this->refuseArguments($arguments);
+        $refusal = CatalogArguments::refusal($arguments, $this->toArray()['inputSchema']);
 
         if ($refusal !== null) {
             return Response::error($refusal);
         }
 
+        return $this->call($request, $arguments['id'] ?? null);
+    }
+
+    private function call(Request $request, mixed $id): Response|ResponseFactory
+    {
         try {
             $result = $this->registry->call($this->name(), $request->all());
         } catch (ExportTransferFailed $exception) {
@@ -120,45 +125,30 @@ final class CatalogTool extends Tool
             return Response::error(sprintf('BookStack returned HTTP %d: %s', $result->status, $result->message()));
         }
 
+        return $this->formatResult($result, $id);
+    }
+
+    private function formatResult(GatewayResult $result, mixed $id): Response|ResponseFactory
+    {
         $operation = $this->entry->operation;
         $format = $operation->exportFormat;
         $mimeType = $format?->binaryMimeType();
 
         // A PDF or ZIP export of a page gives a link. Only pages have this link.
         if ($format !== null && $mimeType !== null && str_starts_with($operation->path, 'pages/')) {
-            // Only a complete export gives a link: HTTP 200 with the body that
-            // ExportTransfer read and checked.
-            if ($result->status !== 200 || !is_string($result->data)) {
-                return Response::error('The BookStack export did not complete.');
-            }
-
-            // The export above succeeded with the rights of the account and
-            // within the byte limit. The client gets a link to the native web
-            // export, not the bytes. BookStack checks the browser session again.
-            $page = is_int($arguments['id'] ?? null) ? Page::query()->find($arguments['id']) : null;
-
-            // A draft has no native web export route.
-            if (!$page instanceof Page || $page->draft) {
-                return Response::error('BookStack has no export link for this page.');
-            }
-
-            return Response::text(sprintf(
-                "Open this link in a web browser that is signed in to BookStack with an account that can export the page:\n%s",
-                $page->getUrl('/export/' . $format->value),
-            ));
+            return self::pageExportLink($result, $format, $id);
         }
 
         // A PDF or ZIP export of a chapter or a book gives the file in Base64.
         if ($mimeType !== null && is_string($result->data)) {
-            return Response::make(Response::text('Decode the base64 field in structuredContent to save the export.'))
-                ->withStructuredContent([
-                    'mimeType' => $mimeType,
-                    'size' => strlen($result->data),
-                    'sha256' => hash('sha256', $result->data),
-                    'base64' => base64_encode($result->data),
-                ]);
+            return self::binaryExport($result->data, $mimeType);
         }
 
+        return self::formatPayload($result);
+    }
+
+    private static function formatPayload(GatewayResult $result): Response|ResponseFactory
+    {
         if (is_array($result->data) && $result->data !== []) {
             /** @var array<string, mixed> $data */
             $data = $result->data;
@@ -169,126 +159,38 @@ final class CatalogTool extends Tool
         return Response::text($result->status === 204 ? 'Done.' : (is_string($result->data) ? $result->data : ''));
     }
 
-    /**
-     * The schema of the tool is closed: every argument must be declared, the
-     * required ones must be present, and each value must have its type. The
-     * items of a list and the properties of an object follow their schema.
-     * A JSON object is a stdClass and a JSON list is a PHP list.
-     *
-     * @param array<array-key, mixed> $arguments
-     */
-    private function refuseArguments(array $arguments): ?string
+    private static function pageExportLink(GatewayResult $result, ExportFormat $format, mixed $id): Response
     {
-        $schema = $this->toArray()['inputSchema'];
-        $properties = (array) ($schema['properties'] ?? []);
-        $required = is_array($schema['required'] ?? null) ? $schema['required'] : [];
-
-        foreach ($required as $name) {
-            if (is_string($name) && !array_key_exists($name, $arguments)) {
-                return sprintf('The "%s" argument is required.', $name);
-            }
+        // Only a complete export gives a link: HTTP 200 with the body that
+        // ExportTransfer read and checked.
+        if ($result->status !== 200 || !is_string($result->data)) {
+            return Response::error('The BookStack export did not complete.');
         }
 
-        foreach ($arguments as $name => $value) {
-            $property = $properties[$name] ?? null;
-            $type = is_array($property) ? ($property['type'] ?? null) : null;
+        // The export above succeeded with the rights of the account and
+        // within the byte limit. The client gets a link to the native web
+        // export, not the bytes. BookStack checks the browser session again.
+        $page = is_int($id) ? Page::query()->find($id) : null;
 
-            if (!is_array($property) || (!is_string($type) && !is_array($type))) {
-                return sprintf('The tool has no "%s" argument.', $name);
-            }
-
-            $typeLabel = is_string($type) ? $type : implode(' or ', array_filter($type, is_string(...)));
-
-            if (!self::hasType($value, $type)) {
-                return sprintf('The "%s" argument must be of type %s.', $name, $typeLabel);
-            }
-
-            if (!self::matches($value, $property)) {
-                return sprintf('The "%s" argument must be of type %s with the items or properties of its schema.', $name, $typeLabel);
-            }
+        // A draft has no native web export route.
+        if (!$page instanceof Page || $page->draft) {
+            return Response::error('BookStack has no export link for this page.');
         }
 
-        return null;
+        return Response::text(sprintf(
+            "Open this link in a web browser that is signed in to BookStack with an account that can export the page:\n%s",
+            $page->getUrl('/export/' . $format->value),
+        ));
     }
 
-    /**
-     * @param array<array-key, mixed> $schema
-     */
-    private static function matches(mixed $value, array $schema): bool
+    private static function binaryExport(string $data, string $mimeType): ResponseFactory
     {
-        if (!self::hasType($value, $schema['type'] ?? null)) {
-            return false;
-        }
-
-        if (is_array($value)) {
-            $items = $schema['items'] ?? null;
-
-            if (!is_array($items)) {
-                return true;
-            }
-
-            foreach ($value as $item) {
-                if (!self::matches($item, $items)) {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        if (!$value instanceof stdClass) {
-            return true;
-        }
-
-        $value = get_object_vars($value);
-        $minimum = $schema['minProperties'] ?? 0;
-
-        if (is_int($minimum) && count($value) < $minimum) {
-            return false;
-        }
-
-        $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
-        $required = is_array($schema['required'] ?? null) ? $schema['required'] : [];
-        $additional = $schema['additionalProperties'] ?? true;
-
-        foreach ($required as $name) {
-            if ((is_string($name) || is_int($name)) && !array_key_exists($name, $value)) {
-                return false;
-            }
-        }
-
-        foreach ($value as $name => $item) {
-            $property = $properties[$name] ?? $additional;
-
-            if ($property === false || (is_array($property) && !self::matches($item, $property))) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static function hasType(mixed $value, mixed $type): bool
-    {
-        if (is_array($type)) {
-            foreach ($type as $one) {
-                if (self::hasType($value, $one)) {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        return match ($type) {
-            'null' => $value === null,
-            'integer' => is_int($value),
-            'number' => is_int($value) || is_float($value),
-            'string' => is_string($value),
-            'boolean' => is_bool($value),
-            'object' => $value instanceof stdClass,
-            'array' => is_array($value),
-            default => false,
-        };
+        return Response::make(Response::text('Decode the base64 field in structuredContent to save the export.'))
+            ->withStructuredContent([
+                'mimeType' => $mimeType,
+                'size' => strlen($data),
+                'sha256' => hash('sha256', $data),
+                'base64' => base64_encode($data),
+            ]);
     }
 }
