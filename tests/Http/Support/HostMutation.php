@@ -42,10 +42,14 @@ final class HostMutation
 
     public static function beforeTest(): void
     {
-        if (self::reports() === null) {
+        $reports = self::reports();
+        if ($reports === null) {
             return;
         }
 
+        // The coverage of a test holds only the requests of that test: not the
+        // setup of the instance, an earlier test or the run of a mutant.
+        self::fragments(self::coverageDirectory($reports));
         $source = self::source();
         $module = Fixtures::get()->instancePath() . '/themes/bsfm-http-tests/modules/bookstack-full-mcp/src';
         foreach (self::sourceFiles($source) as $relative) {
@@ -60,13 +64,9 @@ final class HostMutation
             return;
         }
 
-        $directory = self::coverageDirectory($reports);
-        self::waitForRequests($directory);
         $lines = [];
-        $fragments = glob("$directory/http-*");
-        foreach ($fragments === false ? [] : $fragments as $fragment) {
+        foreach (self::fragments(self::coverageDirectory($reports)) as $fragment) {
             self::addFragment($lines, $fragment);
-            unlink($fragment);
         }
 
         $coverage = CodeCoverage::instance();
@@ -143,6 +143,25 @@ final class HostMutation
         return "$reports/coverage-$mode-$worker";
     }
 
+    /**
+     * Waits for the host requests to write their coverage, then takes the
+     * coverage fragments out of the folder.
+     *
+     * @return list<string> The content of each fragment.
+     */
+    private static function fragments(string $directory): array
+    {
+        self::waitForRequests($directory);
+        $contents = [];
+        $fragments = glob("$directory/http-*");
+        foreach ($fragments === false ? [] : $fragments as $fragment) {
+            $contents[] = (string) file_get_contents($fragment);
+            unlink($fragment);
+        }
+
+        return $contents;
+    }
+
     private static function waitForRequests(string $directory): void
     {
         for ($attempt = 0; glob("$directory/pending-*") !== []; $attempt++) {
@@ -157,9 +176,9 @@ final class HostMutation
     /** @param array<non-empty-string, array<int<1, max>, int>> $lines */
     private static function addFragment(array &$lines, string $fragment): void
     {
-        $data = json_decode((string) file_get_contents($fragment), true, flags: JSON_THROW_ON_ERROR);
+        $data = json_decode($fragment, true, flags: JSON_THROW_ON_ERROR);
         if (! is_array($data)) {
-            throw new RuntimeException("Invalid host coverage fragment $fragment.");
+            throw new RuntimeException('Invalid host coverage fragment.');
         }
 
         $source = self::source();
