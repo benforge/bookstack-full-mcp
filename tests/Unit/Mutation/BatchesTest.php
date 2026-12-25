@@ -1,0 +1,142 @@
+<?php
+
+declare(strict_types=1);
+
+use BookStackFullMcp\Tests\Mutation\Batches;
+
+/*
+ * The mutation tests of the OAuth and rights domains run in batches, so that
+ * each part is a short command. These tests make sure that the batches keep
+ * the full scope: each PHP file of a domain is in exactly one batch, and
+ * composer check runs all the batches.
+ */
+
+const MUTATION_ROOT = __DIR__ . '/../../..';
+
+/**
+ * @param array<string, string> $files Relative path and content of each file.
+ */
+function mutationFixture(array $files): string
+{
+    $root = sys_get_temp_dir() . '/bsfm-batches-' . bin2hex(random_bytes(6));
+    foreach ($files as $path => $content) {
+        if (! is_dir(dirname("$root/$path"))) {
+            mkdir(dirname("$root/$path"), 0700, true);
+        }
+
+        file_put_contents("$root/$path", $content);
+    }
+
+    return $root;
+}
+
+function removeMutationFixture(string $root): void
+{
+    $iterator = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST,
+    );
+    foreach ($iterator as $file) {
+        if ($file instanceof SplFileInfo) {
+            $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+        }
+    }
+
+    rmdir($root);
+}
+
+/**
+ * @param list<array{name: string, domain: string, mode: int, min: float, files: list<string>}> $batches
+ *
+ * @return list<string>
+ */
+function mutationProblems(array $batches): array
+{
+    $root = mutationFixture([
+        'src/OAuth/A.php' => '<?php',
+        'src/OAuth/Inner/B.php' => '<?php',
+        'src/OAuth/notes.txt' => 'not PHP',
+        'src/Http/Guard.php' => '<?php',
+        'src/Http/Other.php' => '<?php',
+    ]);
+
+    try {
+        return Batches::fromArray([
+            'domains' => ['oauth' => ['src/OAuth/', 'src/Http/Guard.php']],
+            'batches' => $batches,
+        ])->problems($root);
+    } finally {
+        removeMutationFixture($root);
+    }
+}
+
+it('puts each PHP file of the OAuth and rights domains in exactly one batch', function (): void {
+    expect(Batches::load(MUTATION_ROOT)->problems(MUTATION_ROOT))->toBe([]);
+});
+
+it('accepts batches that share out all the files of a domain', function (): void {
+    expect(mutationProblems([
+        ['name' => 'one', 'domain' => 'oauth', 'mode' => 0, 'min' => 50.0, 'files' => ['src/OAuth/A.php', 'src/Http/Guard.php']],
+        ['name' => 'two', 'domain' => 'oauth', 'mode' => 1, 'min' => 0.0, 'files' => ['src/OAuth/Inner/B.php']],
+    ]))->toBe([]);
+});
+
+it('refuses a domain file without batch', function (): void {
+    expect(mutationProblems([
+        ['name' => 'one', 'domain' => 'oauth', 'mode' => 0, 'min' => 50.0, 'files' => ['src/OAuth/A.php', 'src/Http/Guard.php']],
+    ]))->toBe(['src/OAuth/Inner/B.php is in no mutation batch.']);
+});
+
+it('refuses a file in two batches', function (): void {
+    expect(mutationProblems([
+        ['name' => 'one', 'domain' => 'oauth', 'mode' => 0, 'min' => 50.0, 'files' => ['src/OAuth/A.php', 'src/Http/Guard.php']],
+        ['name' => 'two', 'domain' => 'oauth', 'mode' => 1, 'min' => 50.0, 'files' => ['src/OAuth/Inner/B.php', 'src/OAuth/A.php']],
+    ]))->toBe(['src/OAuth/A.php is in 2 mutation batches.']);
+});
+
+it('refuses a batch file outside its domain or missing', function (): void {
+    expect(mutationProblems([
+        ['name' => 'one', 'domain' => 'oauth', 'mode' => 0, 'min' => 50.0, 'files' => ['src/OAuth/A.php', 'src/Http/Guard.php', 'src/Http/Other.php']],
+        ['name' => 'two', 'domain' => 'oauth', 'mode' => 1, 'min' => 50.0, 'files' => ['src/OAuth/Inner/B.php', 'src/OAuth/Gone.php']],
+    ]))->toBe([
+        'Batch one: src/Http/Other.php is not a PHP file of domain oauth.',
+        'Batch two: src/OAuth/Gone.php is not a PHP file of domain oauth.',
+    ]);
+});
+
+it('refuses an unknown domain, a route cache mode other than 0 or 1 and a score out of range', function (): void {
+    expect(mutationProblems([
+        ['name' => 'one', 'domain' => 'oauth', 'mode' => 2, 'min' => 100.5, 'files' => ['src/OAuth/A.php', 'src/Http/Guard.php', 'src/OAuth/Inner/B.php']],
+        ['name' => 'two', 'domain' => 'mcp', 'mode' => 0, 'min' => -1.0, 'files' => []],
+    ]))->toBe([
+        'Batch one: the route cache mode must be 0 or 1.',
+        'Batch one: the minimum score must be from 0 to 100.',
+        'Batch two: the domain mcp is unknown.',
+        'Batch two: the minimum score must be from 0 to 100.',
+        'Batch two: it has no file.',
+    ]);
+});
+
+it('refuses two batches with the same name', function (): void {
+    expect(mutationProblems([
+        ['name' => 'one', 'domain' => 'oauth', 'mode' => 0, 'min' => 50.0, 'files' => ['src/OAuth/A.php', 'src/Http/Guard.php']],
+        ['name' => 'one', 'domain' => 'oauth', 'mode' => 1, 'min' => 50.0, 'files' => ['src/OAuth/Inner/B.php']],
+    ]))->toBe(['Two batches have the name one.']);
+});
+
+it('makes composer check run all the batches', function (): void {
+    $composer = json_decode((string) file_get_contents(MUTATION_ROOT . '/composer.json'), true, flags: JSON_THROW_ON_ERROR);
+    $batches = Batches::load(MUTATION_ROOT);
+
+    expect($composer['scripts']['check'] ?? null)->toContain('@mutation')
+        ->and($composer['scripts']['mutation'] ?? null)->toBe(['Composer\\Config::disableProcessTimeout', 'scripts/check-mutation.sh'])
+        ->and($batches->select([]))->toBe($batches->batches);
+});
+
+it('selects the named batches only, and refuses an unknown name', function (): void {
+    $batches = Batches::load(MUTATION_ROOT);
+    $first = $batches->batches[0];
+
+    expect($batches->select([$first->name]))->toBe([$first])
+        ->and(fn (): array => $batches->select(['no-such-batch']))->toThrow(InvalidArgumentException::class, 'No mutation batch has the name no-such-batch.');
+});
