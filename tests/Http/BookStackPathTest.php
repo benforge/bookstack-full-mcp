@@ -187,6 +187,25 @@ it('isolates two successive requests of distinct accounts', function (): void {
         ->and(Json::get($native, 'created_by.id'))->toBe($fixtures->userId('second'));
 });
 
+it('gives the text export and the file export link of a page only to an account that can see it', function (): void {
+    $fixtures = Fixtures::get();
+    $writer = OAuth::token('writer', OAuth::READ)->accessToken;
+    $second = OAuth::token('second', OAuth::READ)->accessToken;
+    $page = ['id' => $fixtures->pageId('writer_only')];
+
+    $text = httpToolResult(Mcp::callTool($writer, 'bookstack_pages_export_plaintext', $page));
+    $link = httpToolResult(Mcp::callTool($writer, 'bookstack_pages_export_pdf', $page));
+    $refused = httpToolResult(Mcp::callTool($second, 'bookstack_pages_export_plaintext', $page));
+    $native = $fixtures->nativeReadAs('writer', 'pages/' . $page['id'] . '/export/plaintext');
+
+    expect(Json::get($text, 'isError'))->toBeFalse()
+        ->and(Json::string($text, 'content.0.text'))->toBe($native->body)
+        ->and(Json::get($link, 'isError'))->toBeFalse()
+        ->and(Json::string($link, 'content.0.text'))->toContain($fixtures->baseUrl() . '/books/', '/export/pdf')
+        ->and(Json::get($refused, 'isError'))->toBeTrue()
+        ->and(Json::encode($refused))->toContain('404');
+});
+
 it('refuses arguments outside the closed schema of a tool, before any BookStack call', function (string $tool, array $arguments): void {
     $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
     $name = 'Refused by the schema ' . bin2hex(random_bytes(4));
