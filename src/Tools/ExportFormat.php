@@ -13,6 +13,9 @@ enum ExportFormat: string
     case PlainText = 'plaintext';
     case Zip = 'zip';
 
+    /**
+     * The MIME type of a file format, or null for a text format.
+     */
     public function binaryMimeType(): ?string
     {
         return match ($this) {

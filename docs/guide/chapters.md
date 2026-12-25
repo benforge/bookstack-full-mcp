@@ -2,7 +2,7 @@
 
 Use the chapter tools to list, read, create, change, delete, and export chapters, and to move pages and chapters.
 Each call uses your BookStack account. All tools need `mcp:read` and **Access system API**.
-To use the write tools, also grant `mcp:write`. See [write consent](connect.md#choose-write-access).
+To use the write tools, also grant `mcp:write`. See [give write access](connect.md#give-write-access).
 
 ## Find the tools
 
