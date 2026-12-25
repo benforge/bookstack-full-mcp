@@ -154,7 +154,7 @@ scripts/check-mutation.sh oauth-schema rights-routing
 
 `HTTP_TEST_PROCESSES` gives the number of CPUs for each route cache mode.
 The batches of the two modes run at the same time.
-A batch stops after 7 minutes with 2 CPUs per mode, and after 14 minutes with 1 CPU.
+A batch stops after 7 minutes with 2 CPUs per mode, and after 21 minutes with 1 CPU.
 
 ### Checks with a host or a test environment
 

@@ -22,6 +22,8 @@ jobs:
       matrix:
         resolution: [locked, lowest, latest]
     runs-on: ubuntu-24.04
+    # The mutation batches take most of the job with 1 CPU per route cache mode.
+    timeout-minutes: 75
     services:
       mysql:
         image: mysql:8.4.13

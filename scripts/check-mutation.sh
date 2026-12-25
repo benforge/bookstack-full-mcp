@@ -25,8 +25,9 @@ case "$processes" in
     1 | 2) ;;
     *) echo 'Set HTTP_TEST_PROCESSES to 1 or 2 CPUs per mode.' >&2; exit 2 ;;
 esac
-# A batch takes less than 7 minutes with 2 CPUs per mode.
-limit=$((840 / processes))
+# A batch takes less than 7 minutes with 2 CPUs per mode. The limit with 1 CPU
+# only stops a batch that hangs on a slower CI runner.
+limit=$((processes == 2 ? 420 : 1260))
 
 plan=$("$pest_php" scripts/mutation-batches.php "$@")
 modes=$(cut -f2 <<<"$plan" | sort -u)
