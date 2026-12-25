@@ -116,7 +116,7 @@ for mode in $modes; do
 done
 
 # Run one batch and check its report. The plugin gives the exit code of the
-# minimum score. A report without its summary is a failure too.
+# minimum score. scripts/check-mutation-report.php finds the other problems.
 run_batch() {
     local name=$1 suite=$2 min=$3 paths=$4 cpu_list=$5 log="$reports/batch-$1.log" status=0
     SECONDS=0
@@ -124,11 +124,7 @@ run_batch() {
         -c phpunit.mutation.xml --colors=never --do-not-cache-result --mutate --parallel --no-cache \
         "--testsuite=$suite" "--path=$paths" "--min=$min" >"$log" 2>&1 || status=$?
     cat "$log"
-    if ! grep -q '^  Mutations: ' "$log" || ! grep -q '^  Score: ' "$log" \
-        || ! grep -q "^  Parallel:  $processes processes$" "$log"; then
-        echo "The mutation report of batch $name is missing."
-        status=1
-    fi
+    "$pest_php" scripts/check-mutation-report.php "$name" "$processes" "$log" || status=1
     printf 'Batch %s: %s, minimum %s %%, exit %d, %d s\n' "$name" \
         "$(grep -m1 '^  Score: ' "$log" | tr -s ' ' | sed 's/^ //')" "$min" "$status" "$SECONDS"
     return "$status"

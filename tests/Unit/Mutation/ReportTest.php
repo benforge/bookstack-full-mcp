@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+use BookStackFullMcp\Tests\Mutation\Report;
+
+/*
+ * scripts/check-mutation.sh gives the report of each batch to
+ * scripts/check-mutation-report.php. These tests use the summary lines that
+ * pest-plugin-mutate prints with --colors=never.
+ */
+
+function mutationReport(string $mutations, int $processes = 2): string
+{
+    return implode(PHP_EOL, [
+        '  Mutating application files...',
+        '  9 Mutations for 1 Files created',
+        '',
+        "  Mutations: $mutations",
+        '  Score:     66.67%',
+        '  Duration:  20.42s',
+        "  Parallel:  $processes processes",
+        '',
+    ]);
+}
+
+it('accepts a complete report', function (): void {
+    expect((new Report(mutationReport('3 untested, 6 tested')))->problems('oauth-schema', 2))->toBe([]);
+});
+
+it('refuses a report without its summary', function (string $log): void {
+    expect((new Report($log))->problems('oauth-schema', 2))
+        ->toBe(['The mutation report of batch oauth-schema is missing.']);
+})->with([
+    'empty log' => '',
+    'no mutations line' => str_replace('  Mutations: ', '  Mutation: ', mutationReport('6 tested')),
+    'no score line' => str_replace('  Score: ', '  Scores: ', mutationReport('6 tested')),
+    'other process count' => mutationReport('6 tested', 1),
+]);
+
+it('checks the report file of a batch', function (string $log, int $status, string $output): void {
+    $file = tempnam(sys_get_temp_dir(), 'bsfm-report-');
+    file_put_contents($file, $log);
+    $command = sprintf('%s scripts/check-mutation-report.php oauth-schema 2 %s', PHP_BINARY, escapeshellarg($file));
+    exec($command . ' 2>&1', $lines, $code);
+    unlink($file);
+
+    expect($code)->toBe($status)
+        ->and(implode(PHP_EOL, $lines))->toBe($output);
+})->with([
+    'complete' => [mutationReport('6 tested'), 0, ''],
+    'missing' => ['', 1, 'The mutation report of batch oauth-schema is missing.'],
+]);
