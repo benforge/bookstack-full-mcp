@@ -13,22 +13,29 @@ final class ExportTransfer
 
     public static function read(Response $response): string
     {
+        $length = self::boundedLength($response);
+        $body = $response->getContent();
+
+        if ($body === false || strlen($body) !== $length) {
+            throw new ExportTransferFailed('The BookStack export length does not match its body.');
+        }
+
+        return $body;
+    }
+
+    private static function boundedLength(Response $response): int
+    {
         $length = $response->headers->get('Content-Length');
 
         if ($length === null || preg_match('/\A[0-9]+\z/', $length) !== 1) {
             throw new ExportTransferFailed('BookStack did not provide the export length.');
         }
 
-        if ((int) $length > self::MAX_BYTES) {
+        $bytes = (int) $length;
+        if ($bytes > self::MAX_BYTES) {
             throw new ExportTransferFailed(sprintf('The BookStack export exceeds %d bytes.', self::MAX_BYTES));
         }
 
-        $body = $response->getContent();
-
-        if ($body === false || strlen($body) !== (int) $length) {
-            throw new ExportTransferFailed('The BookStack export length does not match its body.');
-        }
-
-        return $body;
+        return $bytes;
     }
 }
