@@ -75,7 +75,8 @@ def triggered(workflow, event):
     if event.name not in events:
         return False
     if event.name == "schedule":
-        return True
+        # A workflow can have several schedule events. Each event has one cron of the workflow.
+        return any(entry["cron"] == event.cron for entry in events["schedule"] or [])
     filters = events[event.name] or {}
     unknown = set(filters) - FILTERS[event.name]
     if unknown:
