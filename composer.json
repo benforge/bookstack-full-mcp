@@ -78,6 +78,8 @@
         "phpstan/phpstan": "^2.4.1",
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.1",
+        "phpunit/php-code-coverage": "^14.5.2",
+        "phpunit/phpunit": "^13.4.7",
         "rector/rector": "^2.9.7",
         "shipmonk/composer-dependency-analyser": "^1.8",
         "symfony/console": "^7.4 || ^8.0",
