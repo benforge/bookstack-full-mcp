@@ -20,6 +20,11 @@ CANDIDATE = "refs/heads/DEV-1-sample-change"
 SOURCE_CHANGE = ("src/Mcp/Server.php",)
 WORKFLOW_CHANGE = (".github/workflows/composer.yml",)
 DEPENDABOT_CHANGE = (".github/dependabot.yml",)
+DOCUMENTATION_CHANGE = ("README.md",)
+# The changes outside the paths that the audit watches.
+UNWATCHED_CHANGES = (SOURCE_CHANGE, DOCUMENTATION_CHANGE)
+NIGHTLY = "23 2 * * *"
+WEEKLY = "41 3 * * 1"
 
 COMPOSER = {f"Composer harness (PHP 8.5, {resolution})" for resolution in ("locked", "lowest", "latest")}
 HOST = {f"BookStack host (PHP {php}, {resolution})" for php in ("8.3", "8.4", "8.5") for resolution in ("locked", "latest")}
@@ -30,6 +35,8 @@ REQUIRED = COMPOSER | HOST | CONFORMANCE
 ZIZMOR = {"Security audit of the workflows and the Dependabot configuration"}
 WATCHED_PATHS = [".github/workflows/**", ".github/dependabot.yml"]
 LATEST = {"Select the latest official suite release"}
+# The workflows of the required status checks, with their schedules.
+SCHEDULES = {"bookstack.yml": [NIGHTLY], "composer.yml": [NIGHTLY], "conformance.yml": [WEEKLY]}
 
 FILTERS = {"push": {"branches", "paths"}, "pull_request": {"paths"}, "workflow_dispatch": {"inputs"}}
 FUNCTIONS = {"always()": True, "cancelled()": False, "failure()": False}
@@ -43,6 +50,7 @@ class Event:
     name: str
     ref: str = MAIN
     files: tuple = ()
+    cron: str = ""
     inputs: dict = field(default_factory=dict)
 
 
@@ -158,8 +166,10 @@ def checks(event):
 
 
 class CandidateBranchPush(TestCase):
-    def test_runs_the_required_checks_without_the_audit_for_a_source_change(self):
-        self.assertEqual(checks(Event("push", CANDIDATE, SOURCE_CHANGE)), REQUIRED)
+    def test_runs_the_required_checks_without_the_audit_for_an_unwatched_change(self):
+        for files in UNWATCHED_CHANGES:
+            with self.subTest(files=files):
+                self.assertEqual(checks(Event("push", CANDIDATE, files)), REQUIRED)
 
     def test_runs_the_required_checks_and_the_audit_for_a_watched_change(self):
         for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
@@ -179,8 +189,10 @@ class CandidateBranchPush(TestCase):
 
 
 class MainPush(TestCase):
-    def test_runs_the_required_checks_without_the_audit_for_a_source_change(self):
-        self.assertEqual(checks(Event("push", MAIN, SOURCE_CHANGE)), REQUIRED)
+    def test_runs_the_required_checks_without_the_audit_for_an_unwatched_change(self):
+        for files in UNWATCHED_CHANGES:
+            with self.subTest(files=files):
+                self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED)
 
     def test_runs_the_required_checks_and_the_audit_for_a_watched_change(self):
         for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
@@ -190,10 +202,26 @@ class MainPush(TestCase):
 
 class PullRequest(TestCase):
     def test_audits_the_workflows_only_when_they_change(self):
-        self.assertEqual(checks(Event("pull_request", "refs/pull/1/merge", SOURCE_CHANGE)), REQUIRED)
+        for files in UNWATCHED_CHANGES:
+            with self.subTest(files=files):
+                self.assertEqual(checks(Event("pull_request", "refs/pull/1/merge", files)), REQUIRED)
         for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
             with self.subTest(files=files):
                 self.assertEqual(checks(Event("pull_request", "refs/pull/1/merge", files)), REQUIRED | ZIZMOR)
+
+
+class RequiredWorkflowEvents(TestCase):
+    def test_push_and_pull_request_have_no_path_filter(self):
+        for name in SCHEDULES:
+            events = workflows()[name]["on"]
+            with self.subTest(workflow=name):
+                self.assertEqual(events["push"], {"branches": ["main", "DEV-*"]})
+                self.assertEqual(events["pull_request"], "")
+
+    def test_runs_on_its_schedules_only(self):
+        schedules = {name: [entry["cron"] for entry in workflow["on"].get("schedule", [])]
+                     for name, workflow in workflows().items()}
+        self.assertEqual({name: crons for name, crons in schedules.items() if crons}, SCHEDULES)
 
 
 class Audit(TestCase):
@@ -204,13 +232,14 @@ class Audit(TestCase):
 
 
 class Schedule(TestCase):
-    def test_runs_the_nightly_matrices_and_the_weekly_latest_suite(self):
-        runs = {name: running_jobs(workflow, Event("schedule"))
-                for name, workflow in workflows().items()}
-        self.assertEqual(sorted(name for name, jobs in runs.items() if jobs),
-                         ["bookstack.yml", "composer.yml", "conformance.yml"])
-        self.assertEqual(checks(Event("schedule")), REQUIRED | LATEST)
-        self.assertEqual(runs["conformance.yml"]["conformance"]["env"], {"SUITE_TRACK": "latest"})
+    def test_runs_the_composer_and_host_matrices_each_night(self):
+        self.assertEqual(checks(Event("schedule", cron=NIGHTLY)), COMPOSER | HOST)
+
+    def test_runs_the_latest_suite_each_week(self):
+        jobs = running_jobs(workflows()["conformance.yml"], Event("schedule", cron=WEEKLY))
+        self.assertEqual(list(jobs), ["latest", "conformance"])
+        self.assertEqual(jobs["conformance"]["env"], {"SUITE_TRACK": "latest"})
+        self.assertEqual(checks(Event("schedule", cron=WEEKLY)), CONFORMANCE | LATEST)
 
 
 class ManualRun(TestCase):
@@ -263,6 +292,14 @@ class Model(TestCase):
         for workflow, event in unknown:
             with self.subTest(workflow=workflow), self.assertRaises(AssertionError):
                 running_jobs(workflow, event)
+
+    def test_runs_a_schedule_only_for_its_cron(self):
+        for schedule in ([], "", [{"cron": NIGHTLY}]):
+            workflow = {"on": {"schedule": schedule}, "jobs": {"job": {}}}
+            with self.subTest(schedule=schedule):
+                self.assertEqual(running_jobs(workflow, Event("schedule", cron=WEEKLY)), {})
+        workflow = {"on": {"schedule": [{"cron": NIGHTLY}, {"cron": WEEKLY}]}, "jobs": {"job": {}}}
+        self.assertEqual(list(running_jobs(workflow, Event("schedule", cron=WEEKLY))), ["job"])
 
     def test_follows_the_branch_and_path_patterns(self):
         self.assertTrue(matches(["DEV-*"], "DEV-12-change"))
