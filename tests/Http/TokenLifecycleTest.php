@@ -534,7 +534,13 @@ function expectRefreshUpgradePreservesAuthorization(array $earlier, TokenSet $id
 {
     // The rows as an earlier version wrote them, without an authorization: two
     // consents of the same account and client, and a client whose client_id
-    // the MySQL collation compares as equal to the first one.
+    // the MySQL collation compares as equal to the first one. The install
+    // step also revokes the active tokens without an authorization that an
+    // earlier run on the same instance left.
+    $left = count(array_filter(
+        Database::rows('full_mcp_refresh_tokens', ['revoked' => 0]),
+        static fn (array $row): bool => $row['authorization_id'] === null,
+    ));
     Script::run('legacy-refresh-tokens.php', [Fixtures::get()->instancePath(), ...array_map(static fn (TokenSet $tokens): string => $tokens->refreshToken, $earlier)]);
     $authorizations = Database::dump('full_mcp_authorizations');
 
@@ -544,7 +550,7 @@ function expectRefreshUpgradePreservesAuthorization(array $earlier, TokenSet $id
     // request. No earlier token gets an authorization, shared or not.
     expect(httpAuthorizationsOf($earlier))->toBe([null, null, null, null])
         ->and(Database::dump('full_mcp_authorizations'))->toBe($authorizations)
-        ->and($install)->toContain('revoked 3 refresh tokens of an earlier version');
+        ->and($install)->toContain(sprintf('revoked %d refresh tokens of an earlier version', 3 + $left));
 
     foreach ($earlier as $tokens) {
         expectInvalidatedEarlierTokens($tokens);
