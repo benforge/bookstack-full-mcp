@@ -68,7 +68,8 @@ for script in scripts:
     subprocess.run(["bash", "-n"], input=script, text=True, check=True)
 commands = "\n".join(scripts)
 
-npm_steps = [step for step in steps if "npm ci" in step.get("run", "")]
+npm_steps = [step for step in steps
+             if step.get("if") == "env.SUITE_TRACK == 'pinned'" and "npm ci" in step.get("run", "")]
 if len(npm_steps) != 1 or "--ignore-scripts" not in npm_steps[0]["run"]:
     raise SystemExit("Expected one npm ci step without install scripts, from the lock file.")
 if npm_steps[0].get("working-directory") != f"{repository}/tests/Conformance":

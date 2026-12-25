@@ -124,13 +124,13 @@ jobs:
         if: env.SUITE_TRACK == 'latest'
         env:
           SUITE_VERSION: ${{ needs.latest.outputs.version }}
-        # This job tests the latest release on purpose, so no lock file applies.
-        run: | # zizmor: ignore[adhoc-packages]
+        run: |
           test -n "$SUITE_VERSION" || { echo "The suite release selection failed." >&2; exit 1; }
           folder=$(mktemp -d "$RUNNER_TEMP/conformance-suite.XXXXXX")
-          npm install --prefix "$folder" --ignore-scripts --no-audit --no-fund --save-exact \
-            --registry=https://registry.npmjs.org "@modelcontextprotocol/conformance@$SUITE_VERSION" \
-            > "$RUNNER_TEMP/conformance-install.log" 2>&1 || { echo "The selected suite release failed to install." >&2; exit 1; }
+          node -e 'console.log(JSON.stringify({private: true, dependencies: {"@modelcontextprotocol/conformance": process.env.SUITE_VERSION}}))' > "$folder/package.json"
+          cd "$folder"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
           echo "CONFORMANCE_SUITE=$folder/node_modules/.bin/conformance" >> "$GITHUB_ENV"
 
       - name: Fetch BookStack v26.12.1
