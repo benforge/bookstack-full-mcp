@@ -23,6 +23,12 @@ steps = job["steps"]
 commands = "\n".join(step.get("run", "") for step in steps)
 if "git archive HEAD" not in commands or "composer check" not in commands:
     raise SystemExit("Expected the full harness in a disposable copy.")
+full_check = next(step for step in steps if "composer check" in step.get("run", ""))
+http_env = full_check.get("env", {})
+http_variables = {"HTTP_TEST_BOOKSTACK", "HTTP_TEST_WORK", "DB_HOST", "DB_PORT",
+                  "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD"}
+if not http_variables <= http_env.keys() or "mysql" not in job.get("services", {}):
+    raise SystemExit("Expected the full harness to use a disposable BookStack host and MySQL database.")
 if not any(step.get("env", {}).get("COMPOSER_RESOLUTION") == "${{ matrix.resolution }}" for step in steps):
     raise SystemExit("Expected each job to use its own resolution.")
 
