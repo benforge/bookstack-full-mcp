@@ -59,7 +59,20 @@ $certificate = httpFixtureArgument(2);
 $key = httpFixtureArgument(3);
 $transferLog = httpFixtureArgument(4);
 
-$origin = 'https://127.0.0.1:' . $port;
+$context = stream_context_create(['ssl' => ['local_cert' => $certificate, 'local_pk' => $key]]);
+$server = stream_socket_server('tls://127.0.0.1:' . $port, $errorCode, $errorMessage, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
+
+if ($server === false) {
+    fwrite(STDERR, "Cannot listen on port $port: $errorMessage\n");
+    exit(1);
+}
+
+$address = stream_socket_get_name($server, false);
+if ($address === false) {
+    throw new RuntimeException('Cannot read the metadata server address.');
+}
+echo "Listening on $address\n";
+$origin = 'https://' . $address;
 $valid = [
     'client_id' => $origin . '/client.json',
     'client_name' => 'BookStack Full MCP test client',
@@ -194,14 +207,6 @@ $documents = [
     '/gzip.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/gzip.json'] + $valid)], 'declared' => true, 'coding' => 'gzip'],
     '/deflate.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/deflate.json'] + $valid)], 'declared' => true, 'coding' => 'deflate'],
 ];
-
-$context = stream_context_create(['ssl' => ['local_cert' => $certificate, 'local_pk' => $key]]);
-$server = stream_socket_server('tls://127.0.0.1:' . $port, $errorCode, $errorMessage, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
-
-if ($server === false) {
-    fwrite(STDERR, "Cannot listen on port $port: $errorMessage\n");
-    exit(1);
-}
 
 /**
  * Writes all the bytes, or stops when the client no longer reads or has closed the connection.

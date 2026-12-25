@@ -17,6 +17,7 @@
 #                           HTTPS port of a second metadata server, on an allowed
 #                           origin, whose certificate the instance does not trust
 #                           (default 8445).
+#   Set a port to 0 to let the operating system choose a free port.
 #   HTTP_TEST_ROUTE_CACHE   Set to 1 to cache the routes before the server starts.
 #   HTTP_TEST_MODULE_ZIP    Module ZIP to install, for example the release ZIP of
 #                           scripts/build-release.php. By default, setup.sh builds
@@ -93,6 +94,52 @@ rm -rf "$instance"
 cp -a "$base" "$instance"
 rm -rf "$instance/.git"
 
+# A self-signed certificate for the client metadata server. Only the PHP
+# server of the instance trusts it, through curl.cainfo.
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=127.0.0.1' \
+    -addext 'subjectAltName=IP:127.0.0.1' \
+    -keyout "$run/cimd-key.pem" -out "$run/cimd-cert.pem" 2>/dev/null
+chmod 600 "$run/cimd-key.pem"
+
+# Another self-signed certificate, valid for the same address. Nothing trusts it.
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=127.0.0.1' \
+    -addext 'subjectAltName=IP:127.0.0.1' \
+    -keyout "$run/cimd-untrusted-key.pem" -out "$run/cimd-untrusted-cert.pem" 2>/dev/null
+chmod 600 "$run/cimd-untrusted-key.pem"
+
+nohup php "$bin/cimd-server.php" "$cimd_port" "$run/cimd-cert.pem" "$run/cimd-key.pem" "$run/cimd-transfers.jsonl" \
+    > "$run/cimd.log" 2>&1 &
+echo $! > "$run/cimd.pid"
+
+nohup php "$bin/cimd-server.php" "$untrusted_port" "$run/cimd-untrusted-cert.pem" "$run/cimd-untrusted-key.pem" \
+    "$run/cimd-untrusted-transfers.jsonl" > "$run/cimd-untrusted.log" 2>&1 &
+echo $! > "$run/cimd-untrusted.pid"
+
+(cd "$instance/public" && PHP_CLI_SERVER_WORKERS=4 exec nohup php \
+    -d "curl.cainfo=$run/cimd-cert.pem" -d "openssl.cafile=$run/cimd-cert.pem" \
+    -S "127.0.0.1:$port" "$instance/vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php" \
+    > "$run/bookstack.log" 2>&1) &
+echo $! > "$run/bookstack.pid"
+
+bound_port() {
+    local log=$1 pid=$2 bound
+    for _ in {1..100}; do
+        bound=$(sed -nE 's/.*127\.0\.0\.1:([0-9]+)(\) started)?$/\1/p' "$log" | head -n 1)
+        if [[ -n "$bound" ]]; then
+            printf '%s\n' "$bound"
+            return
+        fi
+        kill -0 "$pid" 2>/dev/null || break
+        sleep .1
+    done
+    cat "$log" >&2
+    return 1
+}
+
+port=$(bound_port "$run/bookstack.log" "$(cat "$run/bookstack.pid")")
+cimd_port=$(bound_port "$run/cimd.log" "$(cat "$run/cimd.pid")")
+untrusted_port=$(bound_port "$run/cimd-untrusted.log" "$(cat "$run/cimd-untrusted.pid")")
+
 # Every client of the checks calls the API from 127.0.0.1. BookStack counts
 # these calls in one bucket, so the instance allows many more than the default.
 # The recycle bin keeps the deleted pages for one day, longer than one run.
@@ -164,33 +211,6 @@ php "$bin/seed-token.php" "$instance" "$run/admin-token.json"
 if [ "${HTTP_TEST_ROUTE_CACHE:-0}" = 1 ]; then
     php artisan route:cache
 fi
-
-# A self-signed certificate for the client metadata server. Only the PHP
-# server of the instance trusts it, through curl.cainfo.
-openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=127.0.0.1' \
-    -addext 'subjectAltName=IP:127.0.0.1' \
-    -keyout "$run/cimd-key.pem" -out "$run/cimd-cert.pem" 2>/dev/null
-chmod 600 "$run/cimd-key.pem"
-
-# Another self-signed certificate, valid for the same address. Nothing trusts it.
-openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=127.0.0.1' \
-    -addext 'subjectAltName=IP:127.0.0.1' \
-    -keyout "$run/cimd-untrusted-key.pem" -out "$run/cimd-untrusted-cert.pem" 2>/dev/null
-chmod 600 "$run/cimd-untrusted-key.pem"
-
-nohup php "$bin/cimd-server.php" "$cimd_port" "$run/cimd-cert.pem" "$run/cimd-key.pem" "$run/cimd-transfers.jsonl" \
-    > "$run/cimd.log" 2>&1 &
-echo $! > "$run/cimd.pid"
-
-nohup php "$bin/cimd-server.php" "$untrusted_port" "$run/cimd-untrusted-cert.pem" "$run/cimd-untrusted-key.pem" \
-    "$run/cimd-untrusted-transfers.jsonl" > "$run/cimd-untrusted.log" 2>&1 &
-echo $! > "$run/cimd-untrusted.pid"
-
-(cd "$instance/public" && PHP_CLI_SERVER_WORKERS=4 exec nohup php \
-    -d "curl.cainfo=$run/cimd-cert.pem" -d "openssl.cafile=$run/cimd-cert.pem" \
-    -S "127.0.0.1:$port" "$instance/vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php" \
-    > "$run/bookstack.log" 2>&1) &
-echo $! > "$run/bookstack.pid"
 
 for _ in $(seq 1 50); do
     if curl -fs -o /dev/null "http://127.0.0.1:$port/status"; then

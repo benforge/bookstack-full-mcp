@@ -123,14 +123,20 @@ The check fails if a report is missing. It also fails below the [coverage refere
 Enable PCOV on the PHP executables that run Pest and BookStack.
 
 1. Install BookStack in a separate folder with `composer install --no-dev`.
-2. Set `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` for a disposable MySQL database.
-3. Set `HTTP_TEST_BOOKSTACK` to the BookStack folder.
-4. Set `HTTP_TEST_WORK` to a writable private folder on disk.
-5. Run `composer check`.
+2. Start a private MySQL test service with sample data only.
+3. Set `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` for that service.
+4. Give the test account permission to create, use and drop databases with names that start with `bsfm_`.
+5. Set `HTTP_TEST_BOOKSTACK` to the BookStack folder.
+6. Set `HTTP_TEST_WORK` to a writable private folder on disk.
+7. Run `composer check`.
 
-The runner builds each instance in a new folder under `HTTP_TEST_WORK`.
-After each run, it stops the instance processes and removes the instance folder.
-The header of `tests/Http/bin/run-installed.sh` lists its other settings.
+Set `HTTP_TEST_PROCESSES` to the number of Pest workers per HTTP mode. The default is 1.
+Both modes run at the same time. Set the value to 2 for four HTTP workers in total.
+The unit suite runs first and uses the same total process budget.
+
+Each HTTP worker uses its own database, BookStack folder and loopback ports.
+The runner stops the worker services, drops their databases and removes their folders on exit.
+The header of `tests/Http/bin/run-installed.sh` lists the settings for standalone HTTP runs.
 
 ### Checks with a host or a test environment
 
@@ -138,6 +144,7 @@ The header of `tests/Http/bin/run-installed.sh` lists its other settings.
 - `composer check` runs the guard probes in `tests/Integration/marker-harness.sh`, `tests/Integration/source-bounds.sh`, `tests/Integration/coverage-harness.sh` and `tests/Integration/check-policy.sh`.
 - `tests/Integration/script-analysis.sh` checks the analysis scope in a disposable copy with Composer dependencies and a private `TMPDIR`.
 - `tests/Integration/php-harness.sh` needs a disposable copy with Composer dependencies and a private `TMPDIR`.
+- Run `tests/Integration/parallel-http.sh success` and `tests/Integration/parallel-http.sh failure` on the HTTP test bench to check worker isolation and cleanup.
 - `tests/Integration/run-installed.sh` needs the BookStack folder and the test database of the [HTTP checks](#http-checks-of-the-installed-module). Its header lists its settings.
 - `tests/Integration/release-provenance.py` needs the BookStack folder of the HTTP checks in `HTTP_TEST_BOOKSTACK`. Its header lists its settings.
 - `tests/Integration/provision-worktree.sh` runs `composer install` in a Git worktree without a `vendor` folder. Run it from the root of such a worktree.
