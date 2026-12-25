@@ -27,9 +27,7 @@ final class AppendIssuer
             return $response;
         }
 
-        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
-
-        if (!isset($query['code']) && !isset($query['error'])) {
+        if (!self::hasAuthorizationResult($location)) {
             return $response;
         }
 
@@ -37,5 +35,12 @@ final class AppendIssuer
         $response->headers->set('Location', $location . $separator . http_build_query(['iss' => Endpoints::issuer()]));
 
         return $response;
+    }
+
+    private static function hasAuthorizationResult(string $location): bool
+    {
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        return isset($query['code']) || isset($query['error']);
     }
 }

@@ -8,6 +8,7 @@ use BookStack\Api\ApiTokenGuard;
 use BookStack\Http\Middleware\TrimStrings;
 use BookStackFullMcp\Tools\Operation;
 use Illuminate\Auth\AuthManager;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Container\Container;
 use Illuminate\Http\Request;
@@ -43,25 +44,35 @@ final readonly class RoutingGateway implements BookStackGateway
         $identity = $this->app->make(Identity::class);
         $inner = $this->internalRequest($operation, $arguments);
 
-        $outer = $this->app->make('request');
-        $auth = $this->app->make('auth');
-        $events = $this->app->make('events');
-        $router = $this->app->make('router');
+        return $this->dispatch($inner, $operation, $identity, $this->routingContext());
+    }
+
+    private function routingContext(): BookStackRoutingContext
+    {
+        $outer = $this->resolveHostBinding('request');
+        $auth = $this->resolveHostBinding('auth');
+        $events = $this->resolveHostBinding('events');
+        $router = $this->resolveHostBinding('router');
 
         if (!$outer instanceof Request || !$auth instanceof AuthManager || !$events instanceof Dispatcher || !$router instanceof Router) {
             throw new LogicException('The BookStack application is not ready for an internal call.');
         }
 
-        $guard = $auth->guard('api');
+        return new BookStackRoutingContext($outer, $auth, $events, $router);
+    }
+
+    private function dispatch(Request $inner, Operation $operation, Identity $identity, BookStackRoutingContext $context): GatewayResult
+    {
+        $guard = $context->auth->guard('api');
 
         if (!$guard instanceof ApiTokenGuard) {
             throw new LogicException('The BookStack "api" guard is not the API token guard.');
         }
 
-        $defaultGuard = $auth->getDefaultDriver();
+        $defaultGuard = $context->auth->getDefaultDriver();
         $previousUser = $guard->hasUser() ? $guard->user() : null;
         $previousRoute = $this->app->bound(Route::class) ? $this->app->make(Route::class) : null;
-        $internalRouter = self::routerFor($inner, $router, $events, $this->app);
+        $internalRouter = self::routerFor($inner, $context->router, $context->events, $this->app);
 
         $this->useRequest($inner);
 
@@ -73,24 +84,40 @@ final readonly class RoutingGateway implements BookStackGateway
                 return new GatewayResult(200, ExportTransfer::read($response));
             }
         } finally {
-            if ($previousUser === null) {
-                $guard->forgetUser();
-            } else {
-                $guard->setUser($previousUser);
-            }
-
-            $auth->shouldUse($defaultGuard);
-
-            if ($previousRoute === null) {
-                $this->app->forgetInstance(Route::class);
-            } else {
-                $this->app->instance(Route::class, $previousRoute);
-            }
-
-            $this->useRequest($outer);
+            $this->restoreContext($context, $guard, $defaultGuard, $previousUser, $previousRoute);
         }
 
         return self::result($response);
+    }
+
+    private function restoreContext(
+        BookStackRoutingContext $context,
+        ApiTokenGuard $guard,
+        string $defaultGuard,
+        ?Authenticatable $previousUser,
+        ?Route $previousRoute,
+    ): void {
+        if ($previousUser === null) {
+            $guard->forgetUser();
+        } else {
+            $guard->setUser($previousUser);
+        }
+
+        $context->auth->shouldUse($defaultGuard);
+
+        if ($previousRoute === null) {
+            $this->app->forgetInstance(Route::class);
+        } else {
+            $this->app->instance(Route::class, $previousRoute);
+        }
+
+        $this->useRequest($context->request);
+    }
+
+    private function resolveHostBinding(string $name): mixed
+    {
+        // The host can replace these bindings at runtime.
+        return $this->app->make($name);
     }
 
     /**
@@ -98,26 +125,9 @@ final readonly class RoutingGateway implements BookStackGateway
      */
     private function internalRequest(Operation $operation, array $arguments): Request
     {
-        $path = $operation->path;
+        $path = self::bindRouteArguments($operation, $arguments);
 
-        foreach ($arguments as $name => $value) {
-            if (!str_contains($path, '{' . $name . '}')) {
-                continue;
-            }
-
-            if (!is_int($value) && !is_string($value)) {
-                throw new InvalidArgumentException(sprintf('The "%s" argument must be an integer or a string.', $name));
-            }
-
-            $path = str_replace('{' . $name . '}', rawurlencode((string) $value), $path);
-            unset($arguments[$name]);
-        }
-
-        if (preg_match('/\{[^}]+\}/', $path) === 1) {
-            throw new InvalidArgumentException(sprintf('The route %s needs more arguments.', $operation->path));
-        }
-
-        $outer = $this->app->make('request');
+        $outer = $this->resolveHostBinding('request');
         $remoteAddress = $outer instanceof Request ? $outer->server('REMOTE_ADDR', '127.0.0.1') : '127.0.0.1';
         $read = $operation->method === 'GET';
 
@@ -141,6 +151,31 @@ final readonly class RoutingGateway implements BookStackGateway
         (new TrimStrings())->handle($request, static fn (): null => null);
 
         return $request;
+    }
+
+    /** @param array<string, mixed> $arguments */
+    private static function bindRouteArguments(Operation $operation, array &$arguments): string
+    {
+        $path = $operation->path;
+
+        foreach ($arguments as $name => $value) {
+            if (!str_contains($path, '{' . $name . '}')) {
+                continue;
+            }
+
+            if (!is_int($value) && !is_string($value)) {
+                throw new InvalidArgumentException(sprintf('The "%s" argument must be an integer or a string.', $name));
+            }
+
+            $path = str_replace('{' . $name . '}', rawurlencode((string) $value), $path);
+            unset($arguments[$name]);
+        }
+
+        if (preg_match('/\{[^}]+\}/', $path) === 1) {
+            throw new InvalidArgumentException(sprintf('The route %s needs more arguments.', $operation->path));
+        }
+
+        return $path;
     }
 
     /**

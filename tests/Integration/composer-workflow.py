@@ -10,14 +10,10 @@ import yaml
 root = Path(__file__).resolve().parents[2]
 workflow_path = root / ".github/workflows/composer.yml"
 if not workflow_path.is_file():
-    raise SystemExit("Missing Composer workflow. Expected pull_request and push to main.")
+    raise SystemExit("Missing Composer workflow.")
 
 workflow = yaml.load(workflow_path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
-events = workflow["on"]
-if events.get("pull_request") != "" or events.get("push") != {"branches": ["main"]}:
-    raise SystemExit("Expected all pull requests and pushes to main.")
-if not events.get("schedule") or "workflow_dispatch" not in events:
-    raise SystemExit("Expected a nightly run and a manual run of the Composer matrix.")
+# tests/Integration/ci-triggers.py checks the events that run the workflow.
 
 job = workflow["jobs"]["check"]
 strategy = job["strategy"]
@@ -27,6 +23,12 @@ steps = job["steps"]
 commands = "\n".join(step.get("run", "") for step in steps)
 if "git archive HEAD" not in commands or "composer check" not in commands:
     raise SystemExit("Expected the full harness in a disposable copy.")
+full_check = next(step for step in steps if "composer check" in step.get("run", ""))
+http_env = full_check.get("env", {})
+http_variables = {"HTTP_TEST_BOOKSTACK", "HTTP_TEST_WORK", "DB_HOST", "DB_PORT",
+                  "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD"}
+if not http_variables <= http_env.keys() or "mysql" not in job.get("services", {}):
+    raise SystemExit("Expected the full harness to use a disposable BookStack host and MySQL database.")
 if not any(step.get("env", {}).get("COMPOSER_RESOLUTION") == "${{ matrix.resolution }}" for step in steps):
     raise SystemExit("Expected each job to use its own resolution.")
 
@@ -53,6 +55,23 @@ with tempfile.TemporaryDirectory() as work:
     print("Incompatible fixture: Composer rejected PHP >=99 with exit code 2 and no lock file.")
 
 manifest = json.loads((root / "composer.json").read_text(encoding="utf-8"))
+check = manifest["scripts"]["check"]
+if "@markers" not in check:
+    raise SystemExit("Expected composer check to reject suppression markers.")
+if "@bounds" not in check:
+    raise SystemExit("Expected composer check to enforce the source bounds.")
+if "@insights" not in check or "@coverage" not in check:
+    raise SystemExit("Expected composer check to run PHP Insights and the combined coverage check.")
+coverage = manifest["scripts"].get("coverage", [])
+if "scripts/check-coverage.sh" not in coverage:
+    raise SystemExit("Expected composer coverage to run the coverage harness.")
+harness = (root / "scripts/check-coverage.sh").read_text(encoding="utf-8")
+for command in ("--coverage-clover", "for mode in 0 1;", 'run-installed.sh "$mode"', "check-line-coverage.php"):
+    if command not in harness:
+        raise SystemExit(f"Coverage harness does not run {command}.")
+setup_php = next(step for step in steps if step.get("uses", "").startswith("shivammathur/setup-php@"))
+if setup_php["with"].get("coverage") != "pcov":
+    raise SystemExit("Expected PCOV in each Composer matrix job.")
 minimum_tools = {"phpstan/phpstan": "^2.4.1", "rector/rector": "^2.9.7"}
 wrong_tools = [
     f"{tool}: expected {expected}, found {manifest['require-dev'].get(tool)}"

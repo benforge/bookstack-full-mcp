@@ -15,7 +15,8 @@ Install these tools:
 - [curl](https://curl.se/download.html) and a Linux system for `tests/Integration/conformance-runner.py`. This check reads `/proc`.
 - [Git](https://git-scm.com/downloads) and Bash. Some checks run them.
 
-Then run the Composer commands from the root of the repository:
+Prepare the [HTTP test bench](#http-checks-of-the-installed-module).
+Run the Composer commands from the root of the repository:
 
 ```sh
 composer install
@@ -38,8 +39,18 @@ In the pull request, give the full SHA of the commit, each command that you ran,
 
 ## Checks
 
-`composer check` runs the commands of the `check` script in `composer.json`.
-`composer insights` gives a PHP Insights measure. It does not block a change.
+`composer check` runs the commands in the `check` script in `composer.json`.
+Pest runs the unit tests, the PHP and security presets, and the module architecture tests.
+PHPStan uses Larastan and a Testbench application with the BookStack user model from the stubs.
+Rector checks the PHP target and the selected Laravel rules.
+
+PHP Insights checks `module/`, `src/`, `tests/` and `scripts/` against the minimum scores in [phpinsights.php](phpinsights.php).
+Run `composer insights` to see the scores and findings for this check alone.
+`composer bounds` checks those same folders. A method, named function, closure or arrow function has at most 30 lines and a complexity of at most 8.
+The complexity of each function counts only the decisions in its own body.
+A class has at most 250 lines and an average method complexity of at most 5.
+`composer markers` rejects suppressions, test skips, exclusive tests, targeted exclusions and tolerated CI failures.
+The full harness also checks the required steps and thresholds.
 
 ### Module dependencies
 
@@ -59,14 +70,18 @@ python3 tests/Integration/contributing.py
 
 - `tests/Integration/bookstack-workflow.py`
 - `tests/Integration/ci-security.py`
+- `tests/Integration/ci-triggers.py`
 - `tests/Integration/composer-workflow.py`
 - `tests/Integration/conformance-runner.py`
 - `tests/Integration/conformance-workflow.py`
 - `tests/Integration/contributing.py`
 - `tests/Integration/release-replay.py`
+- `tests/Integration/test-doubles.sh`
 
 `tests/Integration/ci-security.py` runs zizmor. Put `zizmor` on `PATH`, or set `ZIZMOR` to its path.
-In CI, the `zizmor` workflow audits the workflows and the Dependabot configuration when a pull request or a push to `main` changes them. A finding or a file that does not parse makes it fail.
+A candidate branch is a branch whose name matches the pattern `DEV-*`. The `*` does not match `/`, so a push to `DEV-1/change` starts no workflow.
+In CI, the `zizmor` workflow audits the workflows and the Dependabot configuration when a pull request, a push to `main` or a push to a candidate branch changes them. A finding or a file that does not parse makes it fail.
+The Composer, BookStack host and MCP conformance workflows run on each pull request and each push to `main` or to a candidate branch. Their 12 jobs are the required status checks of `main`. The `zizmor` job is not a required check, because it runs only when a change touches `.github/workflows/**` or `.github/dependabot.yml`.
 
 - [MCP conformance](docs/conformance.md) tells how CI runs the official MCP conformance suite.
 - [Release ZIP](docs/release-zip.md) tells how CI builds and tests the module ZIP.
@@ -102,22 +117,27 @@ Then open `http://localhost:4173/bookstack-full-mcp/`.
 ### HTTP checks of the installed module
 
 The checks in `tests/Http` install the module in a disposable BookStack instance and call it over HTTP.
+The full harness runs them with and without the route cache.
+It combines the lines covered by Pest and the BookStack processes in both modes.
+The check fails if a report is missing. It also fails below the [coverage reference](scripts/check-line-coverage.php).
+Enable PCOV on the PHP executables that run Pest and BookStack.
 
 1. Install BookStack in a separate folder with `composer install --no-dev`.
-2. Set `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` for an empty test database.
-3. Run the checks without and with the BookStack route cache:
+2. Set `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` for a disposable MySQL database.
+3. Set `HTTP_TEST_BOOKSTACK` to the BookStack folder.
+4. Set `HTTP_TEST_WORK` to a writable private folder on disk.
+5. Run `composer check`.
 
-   ```sh
-   HTTP_TEST_BOOKSTACK=BOOKSTACK_FOLDER tests/Http/bin/run-installed.sh 0
-   HTTP_TEST_BOOKSTACK=BOOKSTACK_FOLDER tests/Http/bin/run-installed.sh 1
-   ```
-
-`BOOKSTACK_FOLDER` is the BookStack folder.
-The script builds the instance in a new private folder, runs the checks, then stops its processes and removes the folder.
+The runner builds each instance in a new folder under `HTTP_TEST_WORK`.
+After each run, it stops the instance processes and removes the instance folder.
 The header of `tests/Http/bin/run-installed.sh` lists its other settings.
 
 ### Checks with a host or a test environment
 
+- `tests/Integration/architecture-harness.sh` and `tests/Integration/http-harness.sh` need a disposable copy with Composer dependencies and a private `TMPDIR`.
+- `composer check` runs the guard probes in `tests/Integration/marker-harness.sh`, `tests/Integration/source-bounds.sh`, `tests/Integration/coverage-harness.sh` and `tests/Integration/check-policy.sh`.
+- `tests/Integration/script-analysis.sh` checks the analysis scope in a disposable copy with Composer dependencies and a private `TMPDIR`.
+- `tests/Integration/php-harness.sh` needs a disposable copy with Composer dependencies and a private `TMPDIR`.
 - `tests/Integration/run-installed.sh` needs the BookStack folder and the test database of the [HTTP checks](#http-checks-of-the-installed-module). Its header lists its settings.
 - `tests/Integration/release-provenance.py` needs the BookStack folder of the HTTP checks in `HTTP_TEST_BOOKSTACK`. Its header lists its settings.
 - `tests/Integration/provision-worktree.sh` runs `composer install` in a Git worktree without a `vendor` folder. Run it from the root of such a worktree.

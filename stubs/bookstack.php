@@ -50,11 +50,42 @@ namespace BookStack\Entities\Models {
     /**
      * @property bool $draft
      */
-    class Page extends Model
+    /** @property int $id */
+    abstract class Entity extends Model {}
+
+    class Book extends Entity {}
+
+    /** @property bool $draft */
+    class Page extends Entity
     {
         public function getUrl(string $path = ''): string
         {
             return '';
+        }
+    }
+}
+
+namespace BookStack\Entities\Repos {
+    use BookStack\Entities\Models\Entity;
+    use BookStack\Entities\Models\Page;
+
+    class PageRepo
+    {
+        public function getNewDraftPage(Entity $parent): Page
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+    }
+}
+
+namespace BookStack\Entities\Tools {
+    use BookStack\Entities\Models\Entity;
+
+    class TrashCan
+    {
+        public function destroyEntity(Entity $entity): int
+        {
+            throw new \LogicException('The BookStack host provides this method.');
         }
     }
 }
@@ -80,6 +111,9 @@ namespace BookStack\Api {
     use Illuminate\Contracts\Auth\Authenticatable;
     use Illuminate\Contracts\Auth\Guard;
 
+    /** @property string $token_id */
+    class ApiToken extends \BookStack\App\Model {}
+
     class ApiTokenGuard implements Guard
     {
         use GuardHelpers;
@@ -104,6 +138,7 @@ namespace BookStack\Theming {
     {
         const APP_BOOT = 'app_boot';
         const ROUTES_REGISTER_WEB_AUTH = 'routes_register_web_auth';
+        const PAGE_CONTENT_PRE_STORE = 'page_content_pre_store';
     }
 }
 

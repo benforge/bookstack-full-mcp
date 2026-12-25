@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- HTTP checks of the module. They need a disposable instance built by
-     tests/Http/bin/setup.sh and are not part of composer check. -->
+<!-- The HTTP runner builds a disposable instance before calling Pest. -->
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="vendor/autoload.php"

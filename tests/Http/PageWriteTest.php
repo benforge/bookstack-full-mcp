@@ -187,29 +187,7 @@ it('creates a page directly in a book from HTML and a page under a chapter of a 
     $writer = $fixtures->userId('writer');
     $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
     $suffix = bin2hex(random_bytes(4));
-    $inputs = [
-        'book' => ['book_id' => $fixtures->bookId(), 'html' => HTTP_WRITE_HTML],
-        'chapter' => ['chapter_id' => $fixtures->chapterId(), 'markdown' => HTTP_WRITE_MARKDOWN],
-    ];
-    $pages = [];
-
-    foreach ($inputs as $parent => $input) {
-        $mcpName = sprintf('MCP %s write %s', $parent, $suffix);
-        $mcp = httpWriteResult(Mcp::callTool($token, 'bookstack_pages_create', $input + ['name' => $mcpName]));
-        $rest = $fixtures->nativeAs('writer', 'POST', 'pages', $input + ['name' => sprintf('REST %s write %s', $parent, $suffix)]);
-        $mcpId = Json::int($mcp, 'structuredContent.id');
-        $restId = Json::int($rest->json(), 'id');
-
-        expect(Json::get($mcp, 'isError'))->toBeFalse()
-            ->and($rest->status)->toBe(200)
-            ->and(Json::get($mcp, 'structuredContent.name'))->toBe($mcpName)
-            ->and(httpPageName($mcpId))->toBe($mcpName)
-            ->and(httpWrittenPage($mcpId))->toBe(httpWrittenPage($restId))
-            ->and(httpPageAudit($mcpId))->toBe([['page_create', $writer]])
-            ->and(httpPageAudit($restId))->toBe([['page_create', $writer]]);
-
-        $pages[$parent] = ['mcp' => $mcpId, 'rest' => $restId];
-    }
+    $pages = createPageWriteTwins($fixtures, $token, $suffix, $writer);
 
     $book = httpWrittenPage($pages['book']['mcp']);
     $chapter = httpWrittenPage($pages['chapter']['mcp']);
@@ -228,11 +206,7 @@ it('creates a page directly in a book from HTML and a page under a chapter of a 
         ->and($chapter['markdown'])->toBe(HTTP_WRITE_MARKDOWN)
         ->and($chapter['html'])->toContain('<em>Markdown</em>');
 
-    foreach ([$book, $chapter] as $page) {
-        expect($page['draft'])->toBeFalse()
-            ->and($page['revision_count'])->toBe(1)
-            ->and([$page['created_by'], $page['updated_by'], $page['owned_by']])->toBe([$writer, $writer, $writer]);
-    }
+    expectPublishedPageOwnership($book, $chapter, $writer);
 
     return $pages;
 });
@@ -243,57 +217,13 @@ it('updates each page in place, then sends it to the recycle bin, with one call 
     $writer = $fixtures->userId('writer');
     $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
     $suffix = bin2hex(random_bytes(4));
-    $changes = [
-        'book' => ['html' => '<p>Updated from <strong>HTML</strong>.</p>'],
-        'chapter' => ['markdown' => "Updated from *Markdown*.\n"],
-    ];
-    $parents = [];
-
-    foreach ($changes as $parent => $change) {
-        ['mcp' => $mcpId, 'rest' => $restId] = $pages[$parent];
-        $before = httpWrittenPage($mcpId);
-        $mcpName = sprintf('MCP %s updated %s', $parent, $suffix);
-        $mcp = httpWriteResult(Mcp::callTool($token, 'bookstack_pages_update', ['id' => $mcpId, 'name' => $mcpName] + $change));
-        $rest = $fixtures->nativeAs('writer', 'PUT', 'pages/' . $restId, ['name' => sprintf('REST %s updated %s', $parent, $suffix)] + $change);
-        $after = httpWrittenPage($mcpId);
-
-        expect(Json::get($mcp, 'isError'))->toBeFalse()
-            ->and($rest->status)->toBe(200)
-            ->and(Json::get($mcp, 'structuredContent.id'))->toBe($mcpId)
-            ->and(Json::get($rest->json(), 'id'))->toBe($restId)
-            ->and(httpPageName($mcpId))->toBe($mcpName)
-            ->and($after)->toBe(httpWrittenPage($restId))
-            ->and([$after['book_id'], $after['chapter_id']])->toBe([$before['book_id'], $before['chapter_id']])
-            ->and($after['revision_count'])->toBe(2)
-            ->and($after['updated_by'])->toBe($writer)
-            ->and($after['html'])->not->toBe($before['html']);
-
-        $parents[$parent] = [$after['book_id'], $after['chapter_id']];
-    }
+    $parents = updatePageWriteTwins($fixtures, $token, $suffix, $writer, $pages);
 
     expect(httpWrittenPage($pages['book']['mcp'])['html'])->toContain('Updated from <strong>HTML</strong>.')
         // The global middleware of BookStack trims the input strings of REST.
         ->and(httpWrittenPage($pages['chapter']['mcp'])['markdown'])->toBe('Updated from *Markdown*.');
 
-    foreach ($pages as $parent => ['mcp' => $mcpId, 'rest' => $restId]) {
-        $mcp = Mcp::callTool($token, 'bookstack_pages_delete', ['id' => $mcpId]);
-        $result = httpWriteResult($mcp);
-        $rest = $fixtures->nativeAs('writer', 'DELETE', 'pages/' . $restId);
-        $bin = httpRecycleBin($mcpId);
-
-        expect(Json::get($result, 'isError'))->toBeFalse()
-            ->and(Json::get($result, 'structuredContent'))->toBeNull()
-            ->and(Json::string($result, 'content.0.text'))->toBe('Done.')
-            ->and([$rest->status, $rest->body])->toBe([204, ''])
-            ->and($fixtures->nativeReadAs('writer', 'pages/' . $mcpId)->status)->toBe(404)
-            ->and($fixtures->nativeReadAs('writer', 'pages/' . $restId)->status)->toBe(404)
-            ->and($bin)->toHaveCount(1)
-            ->and($bin)->toBe(httpRecycleBin($restId))
-            ->and($bin[0]['deleted_by'] ?? null)->toBe($writer)
-            ->and([$bin[0]['book_id'] ?? null, $bin[0]['chapter_id'] ?? null])->toBe($parents[$parent])
-            ->and(httpPageAudit($mcpId))->toBe([['page_create', $writer], ['page_update', $writer], ['page_delete', $writer]])
-            ->and(httpPageAudit($restId))->toBe(httpPageAudit($mcpId));
-    }
+    deletePageWriteTwins($fixtures, $token, $writer, $pages, $parents);
 })->depends('it creates a page directly in a book from HTML and a page under a chapter of a second book from Markdown, as REST does');
 
 it('refuses every write with a read-only consent, without a change or a disclosure', function (): void {
@@ -310,17 +240,7 @@ it('refuses every write with a read-only consent, without a change or a disclosu
     $token = OAuth::token('writer', OAuth::READ)->accessToken;
     $refusedName = 'Refused with read consent ' . $suffix;
 
-    foreach ([
-        ['bookstack_pages_create', ['book_id' => $fixtures->bookId(), 'name' => $refusedName, 'html' => '<p>Refused.</p>']],
-        ['bookstack_pages_update', ['id' => $target, 'name' => $refusedName]],
-        ['bookstack_pages_delete', ['id' => $target]],
-    ] as [$tool, $arguments]) {
-        $response = Mcp::callTool($token, $tool, $arguments);
-
-        expect($response->status)->toBe(403)
-            ->and($response->header('WWW-Authenticate'))->toContain('error="insufficient_scope"')->toContain('scope="mcp:read mcp:write"')
-            ->and($response->body)->not->toContain($suffix);
-    }
+    expectReadConsentPageRefusals($token, $fixtures->bookId(), $target, $refusedName, $suffix);
 
     expect(httpWrittenPage($target))->toBe($before)
         ->and(httpPageName($target))->toBe('Read-only consent target ' . $suffix)
@@ -344,28 +264,7 @@ it('refuses the writes of an account without the BookStack right as REST does, w
     $auditBefore = [$target => httpPageAudit($target), $hidden => httpPageAudit($hidden)];
     $token = OAuth::token('reader', OAuth::WRITE)->accessToken;
     $refusedName = 'Refused for the reader ' . $suffix;
-    $cases = [
-        'create in a book' => ['bookstack_pages_create', 'POST', 'pages', ['book_id' => $fixtures->bookId(), 'name' => $refusedName, 'html' => '<p>Refused.</p>'], 403],
-        'create under a chapter' => ['bookstack_pages_create', 'POST', 'pages', ['chapter_id' => $fixtures->chapterId(), 'name' => $refusedName, 'markdown' => 'Refused.'], 403],
-        'update a visible page' => ['bookstack_pages_update', 'PUT', 'pages/' . $target, ['id' => $target, 'name' => $refusedName], 403],
-        'delete a visible page' => ['bookstack_pages_delete', 'DELETE', 'pages/' . $target, ['id' => $target], 403],
-        'update a hidden page' => ['bookstack_pages_update', 'PUT', 'pages/' . $hidden, ['id' => $hidden, 'name' => $refusedName], 404],
-        'delete a hidden page' => ['bookstack_pages_delete', 'DELETE', 'pages/' . $hidden, ['id' => $hidden], 404],
-    ];
-
-    foreach ($cases as $case => [$tool, $method, $path, $arguments, $status]) {
-        $mcp = Mcp::callTool($token, $tool, $arguments);
-        $rest = $fixtures->nativeAs('reader', $method, $path, array_diff_key($arguments, ['id' => true]));
-        $result = httpWriteResult($mcp);
-
-        expect($rest->status)->toBe($status, $case)
-            ->and(Json::get($result, 'isError'))->toBeTrue()
-            ->and(Json::get($result, 'structuredContent'))->toBeNull()
-            ->and(Json::string($result, 'content.0.text'))
-            ->toBe(sprintf('BookStack returned HTTP %d: %s', $status, Json::string($rest->json(), 'error.message')))
-            ->and($mcp->body)->not->toContain('Writer only')
-            ->and($mcp->body)->not->toContain('Kept content');
-    }
+    expectPagePermissionRefusals($fixtures, $token, $target, $hidden, $refusedName);
 
     expect(httpWrittenPage($target))->toBe($before[$target])
         ->and(httpWrittenPage($hidden))->toBe($before[$hidden])
@@ -391,42 +290,7 @@ it('refuses a page creation in a hidden book and under a hidden chapter as REST 
     ];
 
     foreach ($cases as $type => [$field, $content, $book]) {
-        $parent = $fixtures->hiddenParentId($type);
-        $path = $type . 's/' . $parent;
-        $parentName = Json::string($fixtures->nativeApi('GET', $path)->json(), 'name');
-        $parentRows = array_map(
-            static fn (array $row): array => [$row['id'], $row['name'], $row['book_id'], $row['deleted_at']],
-            Database::rows('entities', ['type' => $type, 'id' => $parent]),
-        );
-        $rows = ['before' => httpPageRows($field, $parent)];
-        $drafts = httpDrafts('writer');
-        $creates = httpCreateCount($writer);
-        $names = ['mcp' => sprintf('MCP hidden %s %s', $type, $suffix), 'rest' => sprintf('REST hidden %s %s', $type, $suffix)];
-        $input = [$field => $parent] + $content;
-
-        $mcp = Mcp::callTool($token, 'bookstack_pages_create', $input + ['name' => $names['mcp']]);
-        $rows['after the MCP refusal'] = httpPageRows($field, $parent);
-        $rest = $fixtures->nativeAs('writer', 'POST', 'pages', $input + ['name' => $names['rest']]);
-        $rows['after the REST refusal'] = httpPageRows($field, $parent);
-        $result = httpWriteResult($mcp);
-
-        expect(Json::get($result, 'isError'))->toBeTrue($type)
-            ->and(Json::get($result, 'structuredContent'))->toBeNull()
-            ->and(Json::string($result, 'content.0.text'))
-            ->toBe('BookStack returned HTTP 404: ' . Json::string($rest->json(), 'error.message'))
-            ->and($mcp->body)->not->toContain($parentName)
-            ->and($mcp->body)->not->toContain($suffix)
-            ->and($rest->status)->toBe(404, $type)
-            ->and(httpPagesNamed($names['mcp']))->toBe(0)
-            ->and(httpPagesNamed($names['rest']))->toBe(0)
-            ->and(httpDrafts('writer'))->toBe($drafts)
-            ->and(httpCreateCount($writer))->toBe($creates)
-            // The writer does not see the parent, so BookStack does not find it.
-            ->and($fixtures->nativeReadAs('writer', $path)->status)->toBe(404, $type)
-            // The direct reads target the hidden parent of the fixtures, and only this parent.
-            ->and($parentRows)->toBe([[$parent, $parentName, $book, null]], $type)
-            ->and($rows['after the MCP refusal'])->toBe($rows['before'], sprintf('Page rows of the hidden %s after the MCP refusal', $type))
-            ->and($rows['after the REST refusal'])->toBe($rows['before'], sprintf('Page rows of the hidden %s after the REST refusal', $type));
+        expectHiddenParentWriteRefusal($fixtures, $type, $field, $content, $book, $suffix, $writer, $token);
     }
 });
 
@@ -447,6 +311,223 @@ it('updates and deletes the own pages of an account with the own rights only, an
     $auditBefore = httpPageAudit($other);
     $change = ['html' => '<p>Updated by the owner.</p>'];
 
+    expectOwnerPageUpdate($fixtures, $token, $own, $owner, $suffix, $change);
+
+    expectOtherOwnerPageRefusal($fixtures, $token, $other, $writer, $suffix, $change, $before, $auditBefore);
+
+    expectOwnerPageDeletion($fixtures, $token, $own, $owner);
+});
+
+it('leaves the same state as REST after a failed native publication of the draft', function (): void {
+    $fixtures = Fixtures::get();
+    $writer = $fixtures->userId('writer');
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $suffix = bin2hex(random_bytes(4));
+    $input = ['book_id' => $fixtures->bookId(), 'html' => '<p>' . HTTP_PUBLICATION_FAILURE . ' ' . $suffix . '</p>'];
+    $createsBefore = httpCreateCount($writer);
+
+    $drafts = httpDrafts('writer');
+    $mcp = Mcp::callTool($token, 'bookstack_pages_create', $input + ['name' => 'MCP failed publication ' . $suffix]);
+    $mcpDrafts = array_diff_key(httpDrafts('writer'), $drafts);
+    $drafts = httpDrafts('writer');
+    $rest = $fixtures->nativeAs('writer', 'POST', 'pages', $input + ['name' => 'REST failed publication ' . $suffix]);
+    $restDrafts = array_diff_key(httpDrafts('writer'), $drafts);
+    $result = httpWriteResult($mcp);
+
+    expectFailedPublicationState($fixtures, $mcp, $rest, $result, $mcpDrafts, $restDrafts, $writer, $suffix, $createsBefore);
+});
+
+/** @return array<string, array{mcp: int, rest: int}> */
+function createPageWriteTwins(Fixtures $fixtures, string $token, string $suffix, int $writer): array
+{
+    $inputs = [
+        'book' => ['book_id' => $fixtures->bookId(), 'html' => HTTP_WRITE_HTML],
+        'chapter' => ['chapter_id' => $fixtures->chapterId(), 'markdown' => HTTP_WRITE_MARKDOWN],
+    ];
+    $pages = [];
+
+    foreach ($inputs as $parent => $input) {
+        $mcpName = sprintf('MCP %s write %s', $parent, $suffix);
+        $mcp = httpWriteResult(Mcp::callTool($token, 'bookstack_pages_create', $input + ['name' => $mcpName]));
+        $rest = $fixtures->nativeAs('writer', 'POST', 'pages', $input + ['name' => sprintf('REST %s write %s', $parent, $suffix)]);
+        $mcpId = Json::int($mcp, 'structuredContent.id');
+        $restId = Json::int($rest->json(), 'id');
+
+        expect(Json::get($mcp, 'isError'))->toBeFalse()
+            ->and($rest->status)->toBe(200)
+            ->and(Json::get($mcp, 'structuredContent.name'))->toBe($mcpName)
+            ->and(httpPageName($mcpId))->toBe($mcpName)
+            ->and(httpWrittenPage($mcpId))->toBe(httpWrittenPage($restId))
+            ->and(httpPageAudit($mcpId))->toBe([['page_create', $writer]])
+            ->and(httpPageAudit($restId))->toBe([['page_create', $writer]]);
+
+        $pages[$parent] = ['mcp' => $mcpId, 'rest' => $restId];
+    }
+
+    return $pages;
+}
+
+/**
+ * @param array{book: array{mcp: int, rest: int}, chapter: array{mcp: int, rest: int}} $pages
+ * @return array<string, array{mixed, mixed}>
+ */
+function updatePageWriteTwins(Fixtures $fixtures, string $token, string $suffix, int $writer, array $pages): array
+{
+    $changes = [
+        'book' => ['html' => '<p>Updated from <strong>HTML</strong>.</p>'],
+        'chapter' => ['markdown' => "Updated from *Markdown*.\n"],
+    ];
+    $parents = [];
+    foreach ($changes as $parent => $change) {
+        ['mcp' => $mcpId, 'rest' => $restId] = $pages[$parent];
+        $before = httpWrittenPage($mcpId);
+        $mcpName = sprintf('MCP %s updated %s', $parent, $suffix);
+        $mcp = httpWriteResult(Mcp::callTool($token, 'bookstack_pages_update', ['id' => $mcpId, 'name' => $mcpName] + $change));
+        $rest = $fixtures->nativeAs('writer', 'PUT', 'pages/' . $restId, ['name' => sprintf('REST %s updated %s', $parent, $suffix)] + $change);
+        $after = httpWrittenPage($mcpId);
+
+        expect(Json::get($mcp, 'isError'))->toBeFalse()
+            ->and($rest->status)->toBe(200)
+            ->and(Json::get($mcp, 'structuredContent.id'))->toBe($mcpId)
+            ->and(Json::get($rest->json(), 'id'))->toBe($restId)
+            ->and(httpPageName($mcpId))->toBe($mcpName)
+            ->and($after)->toBe(httpWrittenPage($restId))
+            ->and([$after['book_id'], $after['chapter_id']])->toBe([$before['book_id'], $before['chapter_id']])
+            ->and($after['revision_count'])->toBe(2)
+            ->and($after['updated_by'])->toBe($writer)
+            ->and($after['html'])->not->toBe($before['html']);
+
+        $parents[$parent] = [$after['book_id'], $after['chapter_id']];
+    }
+    return $parents;
+}
+
+/**
+ * @param array<string, array{mcp: int, rest: int}> $pages
+ * @param array<string, array{mixed, mixed}> $parents
+ */
+function deletePageWriteTwins(Fixtures $fixtures, string $token, int $writer, array $pages, array $parents): void
+{
+    foreach ($pages as $parent => ['mcp' => $mcpId, 'rest' => $restId]) {
+        $mcp = Mcp::callTool($token, 'bookstack_pages_delete', ['id' => $mcpId]);
+        $result = httpWriteResult($mcp);
+        $rest = $fixtures->nativeAs('writer', 'DELETE', 'pages/' . $restId);
+        $bin = httpRecycleBin($mcpId);
+
+        expect(Json::get($result, 'isError'))->toBeFalse()
+            ->and(Json::get($result, 'structuredContent'))->toBeNull()
+            ->and(Json::string($result, 'content.0.text'))->toBe('Done.')
+            ->and([$rest->status, $rest->body])->toBe([204, ''])
+            ->and($fixtures->nativeReadAs('writer', 'pages/' . $mcpId)->status)->toBe(404)
+            ->and($fixtures->nativeReadAs('writer', 'pages/' . $restId)->status)->toBe(404)
+            ->and($bin)->toHaveCount(1)
+            ->and($bin)->toBe(httpRecycleBin($restId))
+            ->and($bin[0]['deleted_by'] ?? null)->toBe($writer)
+            ->and([$bin[0]['book_id'] ?? null, $bin[0]['chapter_id'] ?? null])->toBe($parents[$parent])
+            ->and(httpPageAudit($mcpId))->toBe([['page_create', $writer], ['page_update', $writer], ['page_delete', $writer]])
+            ->and(httpPageAudit($restId))->toBe(httpPageAudit($mcpId));
+    }
+}
+
+function expectReadConsentPageRefusals(string $token, int $book, int $target, string $refusedName, string $suffix): void
+{
+    foreach ([
+        ['bookstack_pages_create', ['book_id' => $book, 'name' => $refusedName, 'html' => '<p>Refused.</p>']],
+        ['bookstack_pages_update', ['id' => $target, 'name' => $refusedName]],
+        ['bookstack_pages_delete', ['id' => $target]],
+    ] as [$tool, $arguments]) {
+        $response = Mcp::callTool($token, $tool, $arguments);
+
+        expect($response->status)->toBe(403)
+            ->and($response->header('WWW-Authenticate'))->toContain('error="insufficient_scope"')->toContain('scope="mcp:read mcp:write"')
+            ->and($response->body)->not->toContain($suffix);
+    }
+}
+
+function expectPagePermissionRefusals(Fixtures $fixtures, string $token, int $target, int $hidden, string $refusedName): void
+{
+    $cases = [
+        'create in a book' => ['bookstack_pages_create', 'POST', 'pages', ['book_id' => $fixtures->bookId(), 'name' => $refusedName, 'html' => '<p>Refused.</p>'], 403],
+        'create under a chapter' => ['bookstack_pages_create', 'POST', 'pages', ['chapter_id' => $fixtures->chapterId(), 'name' => $refusedName, 'markdown' => 'Refused.'], 403],
+        'update a visible page' => ['bookstack_pages_update', 'PUT', 'pages/' . $target, ['id' => $target, 'name' => $refusedName], 403],
+        'delete a visible page' => ['bookstack_pages_delete', 'DELETE', 'pages/' . $target, ['id' => $target], 403],
+        'update a hidden page' => ['bookstack_pages_update', 'PUT', 'pages/' . $hidden, ['id' => $hidden, 'name' => $refusedName], 404],
+        'delete a hidden page' => ['bookstack_pages_delete', 'DELETE', 'pages/' . $hidden, ['id' => $hidden], 404],
+    ];
+
+    foreach ($cases as $case => [$tool, $method, $path, $arguments, $status]) {
+        $mcp = Mcp::callTool($token, $tool, $arguments);
+        $rest = $fixtures->nativeAs('reader', $method, $path, array_diff_key($arguments, ['id' => true]));
+        $result = httpWriteResult($mcp);
+
+        expect($rest->status)->toBe($status, $case)
+            ->and(Json::get($result, 'isError'))->toBeTrue()
+            ->and(Json::get($result, 'structuredContent'))->toBeNull()
+            ->and(Json::string($result, 'content.0.text'))
+            ->toBe(sprintf('BookStack returned HTTP %d: %s', $status, Json::string($rest->json(), 'error.message')))
+            ->and($mcp->body)->not->toContain('Writer only')
+            ->and($mcp->body)->not->toContain('Kept content');
+    }
+}
+
+/**
+ * @param array<string, string> $content
+ * @return array{int, string, string, list<array<array-key, mixed>>, array<string, mixed>, array<int, array<string, mixed>>, int, array{mcp: string, rest: string}, HttpResponse, HttpResponse, array<array-key, mixed>}
+ */
+function tryPageWriteInHiddenParent(Fixtures $fixtures, string $type, string $field, array $content, string $suffix, int $writer, string $token): array
+{
+    $parent = $fixtures->hiddenParentId($type);
+    $path = $type . 's/' . $parent;
+    $parentName = Json::string($fixtures->nativeApi('GET', $path)->json(), 'name');
+    $parentRows = array_map(
+        static fn (array $row): array => [$row['id'], $row['name'], $row['book_id'], $row['deleted_at']],
+        Database::rows('entities', ['type' => $type, 'id' => $parent]),
+    );
+    $rows = ['before' => httpPageRows($field, $parent)];
+    $drafts = httpDrafts('writer');
+    $creates = httpCreateCount($writer);
+    $names = ['mcp' => sprintf('MCP hidden %s %s', $type, $suffix), 'rest' => sprintf('REST hidden %s %s', $type, $suffix)];
+    $input = [$field => $parent] + $content;
+
+    $mcp = Mcp::callTool($token, 'bookstack_pages_create', $input + ['name' => $names['mcp']]);
+    $rows['after the MCP refusal'] = httpPageRows($field, $parent);
+    $rest = $fixtures->nativeAs('writer', 'POST', 'pages', $input + ['name' => $names['rest']]);
+    $rows['after the REST refusal'] = httpPageRows($field, $parent);
+    $result = httpWriteResult($mcp);
+
+    return [$parent, $path, $parentName, $parentRows, $rows, $drafts, $creates, $names, $mcp, $rest, $result];
+}
+
+/** @param array<string, string> $content */
+function expectHiddenParentWriteRefusal(Fixtures $fixtures, string $type, string $field, array $content, ?int $book, string $suffix, int $writer, string $token): void
+{
+        [$parent, $path, $parentName, $parentRows, $rows, $drafts, $creates, $names, $mcp, $rest, $result] = tryPageWriteInHiddenParent($fixtures, $type, $field, $content, $suffix, $writer, $token);
+
+    expect(Json::get($result, 'isError'))->toBeTrue($type)
+        ->and(Json::get($result, 'structuredContent'))->toBeNull()
+        ->and(Json::string($result, 'content.0.text'))
+        ->toBe('BookStack returned HTTP 404: ' . Json::string($rest->json(), 'error.message'))
+        ->and($mcp->body)->not->toContain($parentName)
+        ->and($mcp->body)->not->toContain($suffix)
+        ->and($rest->status)->toBe(404, $type)
+        ->and(httpPagesNamed($names['mcp']))->toBe(0)
+        ->and(httpPagesNamed($names['rest']))->toBe(0)
+        ->and(httpDrafts('writer'))->toBe($drafts)
+        ->and(httpCreateCount($writer))->toBe($creates)
+        // The writer does not see the parent, so BookStack does not find it.
+        ->and($fixtures->nativeReadAs('writer', $path)->status)->toBe(404, $type)
+        // The direct reads target the hidden parent of the fixtures, and only this parent.
+        ->and($parentRows)->toBe([[$parent, $parentName, $book, null]], $type)
+        ->and($rows['after the MCP refusal'])->toBe($rows['before'], sprintf('Page rows of the hidden %s after the MCP refusal', $type))
+        ->and($rows['after the REST refusal'])->toBe($rows['before'], sprintf('Page rows of the hidden %s after the REST refusal', $type));
+}
+
+/**
+ * @param array{mcp: int, rest: int} $own
+ * @param array{html: string} $change
+ */
+function expectOwnerPageUpdate(Fixtures $fixtures, string $token, array $own, int $owner, string $suffix, array $change): void
+{
     $mcp = httpWriteResult(Mcp::callTool($token, 'bookstack_pages_update', ['id' => $own['mcp'], 'name' => 'Own MCP updated ' . $suffix] + $change));
     $rest = $fixtures->nativeAs('owner', 'PUT', 'pages/' . $own['rest'], ['name' => 'Own REST updated ' . $suffix] + $change);
     $updated = httpWrittenPage($own['mcp']);
@@ -458,7 +539,15 @@ it('updates and deletes the own pages of an account with the own rights only, an
         ->and($updated)->toBe(httpWrittenPage($own['rest']))
         ->and($updated['revision_count'])->toBe(2)
         ->and([$updated['created_by'], $updated['updated_by'], $updated['owned_by']])->toBe([$owner, $owner, $owner]);
+}
 
+/**
+ * @param array{html: string} $change
+ * @param array<string, mixed> $before
+ * @param list<array{mixed, mixed}> $auditBefore
+ */
+function expectOtherOwnerPageRefusal(Fixtures $fixtures, string $token, int $other, int $writer, string $suffix, array $change, array $before, array $auditBefore): void
+{
     $refusedName = 'Refused for the owner ' . $suffix;
 
     foreach ([
@@ -485,7 +574,11 @@ it('updates and deletes the own pages of an account with the own rights only, an
         ->and(httpPagesNamed($refusedName))->toBe(0)
         // The owner sees the page of the other account.
         ->and($fixtures->nativeReadAs('owner', 'pages/' . $other)->status)->toBe(200);
+}
 
+/** @param array{mcp: int, rest: int} $own */
+function expectOwnerPageDeletion(Fixtures $fixtures, string $token, array $own, int $owner): void
+{
     $mcp = httpWriteResult(Mcp::callTool($token, 'bookstack_pages_delete', ['id' => $own['mcp']]));
     $rest = $fixtures->nativeAs('owner', 'DELETE', 'pages/' . $own['rest']);
     $bin = httpRecycleBin($own['mcp']);
@@ -500,24 +593,15 @@ it('updates and deletes the own pages of an account with the own rights only, an
         ->and($bin[0]['deleted_by'] ?? null)->toBe($owner)
         ->and(httpPageAudit($own['mcp']))->toBe([['page_create', $owner], ['page_update', $owner], ['page_delete', $owner]])
         ->and(httpPageAudit($own['rest']))->toBe(httpPageAudit($own['mcp']));
-});
+}
 
-it('leaves the same state as REST after a failed native publication of the draft', function (): void {
-    $fixtures = Fixtures::get();
-    $writer = $fixtures->userId('writer');
-    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
-    $suffix = bin2hex(random_bytes(4));
-    $input = ['book_id' => $fixtures->bookId(), 'html' => '<p>' . HTTP_PUBLICATION_FAILURE . ' ' . $suffix . '</p>'];
-    $createsBefore = httpCreateCount($writer);
-
-    $drafts = httpDrafts('writer');
-    $mcp = Mcp::callTool($token, 'bookstack_pages_create', $input + ['name' => 'MCP failed publication ' . $suffix]);
-    $mcpDrafts = array_diff_key(httpDrafts('writer'), $drafts);
-    $drafts = httpDrafts('writer');
-    $rest = $fixtures->nativeAs('writer', 'POST', 'pages', $input + ['name' => 'REST failed publication ' . $suffix]);
-    $restDrafts = array_diff_key(httpDrafts('writer'), $drafts);
-    $result = httpWriteResult($mcp);
-
+/**
+ * @param array<array-key, mixed> $result
+ * @param array<int, array<string, mixed>> $mcpDrafts
+ * @param array<int, array<string, mixed>> $restDrafts
+ */
+function expectFailedPublicationState(Fixtures $fixtures, HttpResponse $mcp, HttpResponse $rest, array $result, array $mcpDrafts, array $restDrafts, int $writer, string $suffix, int $createsBefore): void
+{
     expect($rest->status)->toBe(500)
         ->and(Json::get($result, 'isError'))->toBeTrue()
         ->and(Json::get($result, 'structuredContent'))->toBeNull()
@@ -534,4 +618,17 @@ it('leaves the same state as REST after a failed native publication of the draft
         ->and(httpPagesNamed('MCP failed publication ' . $suffix))->toBe(0)
         ->and(httpPagesNamed('REST failed publication ' . $suffix))->toBe(0)
         ->and(httpCreateCount($writer))->toBe($createsBefore);
-});
+}
+
+/**
+ * @param array<string, mixed> $book
+ * @param array<string, mixed> $chapter
+ */
+function expectPublishedPageOwnership(array $book, array $chapter, int $writer): void
+{
+    foreach ([$book, $chapter] as $page) {
+        expect($page['draft'])->toBeFalse()
+            ->and($page['revision_count'])->toBe(1)
+            ->and([$page['created_by'], $page['updated_by'], $page['owned_by']])->toBe([$writer, $writer, $writer]);
+    }
+}

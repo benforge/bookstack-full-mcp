@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - main
+      # The branches of the candidates for main.
+      - 'DEV-*'
   schedule:
     - cron: '23 2 * * *'
   workflow_dispatch:
@@ -20,6 +22,22 @@ jobs:
       matrix:
         resolution: [locked, lowest, latest]
     runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:8.4.13
+        # These values are fixtures for the disposable database.
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-fixture
+          MYSQL_DATABASE: bookstack_ci
+          MYSQL_USER: bookstack_ci
+          MYSQL_PASSWORD: ci-db-fixture
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,13 +46,34 @@ jobs:
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.5'
-          extensions: dom, mbstring, simplexml, tokenizer, xml, xmlwriter, zip
-          coverage: none
+          extensions: curl, dom, fileinfo, gd, mbstring, pdo_mysql, simplexml, tokenizer, xml, xmlwriter, zip
+          coverage: pcov
           tools: composer:2.11.4
+
+      - name: Install the locked BookStack host
+        env:
+          COMPOSER_RESOLUTION: locked
+        run: |
+          git init "$RUNNER_TEMP/bookstack-source"
+          git -C "$RUNNER_TEMP/bookstack-source" fetch --depth 1 https://github.com/BookStackApp/BookStack.git e3198608d9f6c797ab31fec8b3fa38821ed45f33
+          mkdir "$RUNNER_TEMP/bookstack"
+          git -C "$RUNNER_TEMP/bookstack-source" archive FETCH_HEAD | tar -xf - -C "$RUNNER_TEMP/bookstack"
+          harness="$PWD/scripts/ci-composer.sh"
+          cd "$RUNNER_TEMP/bookstack"
+          cp .env.example .env
+          "$harness" host
+          git -C "$RUNNER_TEMP/bookstack-source" show FETCH_HEAD:composer.lock | cmp composer.lock -
 
       - name: Install dependencies and run the harness in a disposable copy
         env:
           COMPOSER_RESOLUTION: ${{ matrix.resolution }}
+          HTTP_TEST_BOOKSTACK: ${{ runner.temp }}/bookstack
+          HTTP_TEST_WORK: ${{ runner.temp }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.mysql.ports['3306'] }}
+          DB_DATABASE: bookstack_ci
+          DB_USERNAME: bookstack_ci
+          DB_PASSWORD: ci-db-fixture
         run: |
           work=$(mktemp -d "$RUNNER_TEMP/composer-harness.XXXXXX")
           git archive HEAD | tar -xf - -C "$work"

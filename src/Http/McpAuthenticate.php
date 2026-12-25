@@ -12,6 +12,7 @@ use BookStackFullMcp\Mcp\Catalog;
 use BookStackFullMcp\Module\Endpoints;
 use BookStackFullMcp\OAuth\GrantStore;
 use BookStackFullMcp\OAuth\Scopes;
+use BookStackFullMcp\OAuth\StoredGrant;
 use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Http\Request;
@@ -42,9 +43,8 @@ final readonly class McpAuthenticate
             return self::challenge(401, null);
         }
 
-        $grant = $this->store->usableAccessToken($token);
-
-        if ($grant === null || $grant->resource !== Endpoints::resource()) {
+        $grant = $this->accessGrant($token);
+        if ($grant === null) {
             return self::challenge(401, 'invalid_token');
         }
 
@@ -54,17 +54,47 @@ final readonly class McpAuthenticate
             return self::challenge(401, 'invalid_token');
         }
 
-        if (!$user->can(Permission::AccessApi) || !$user->hasAppAccess() || $this->loginService->awaitingEmailConfirmation($user)) {
+        if (!$this->hasApiAccess($user)) {
             return response()->json(['error' => 'forbidden', 'error_description' => 'The BookStack account has no API access.'], 403);
         }
 
+        $missingScope = self::missingScope($request, $grant);
+        if ($missingScope !== null) {
+            return self::challenge(403, 'insufficient_scope', implode(' ', array_unique([Scopes::READ, $missingScope])));
+        }
+
+        return $this->withIdentity($request, $next, new Identity($user, $grant->scopes));
+    }
+
+    private static function missingScope(Request $request, StoredGrant $grant): ?string
+    {
         foreach (self::requiredScopes($request) as $scope) {
             if (!$grant->allows($scope)) {
-                return self::challenge(403, 'insufficient_scope', implode(' ', array_unique([Scopes::READ, $scope])));
+                return $scope;
             }
         }
 
-        $this->app->instance(Identity::class, new Identity($user, $grant->scopes));
+        return null;
+    }
+
+    private function accessGrant(string $token): ?StoredGrant
+    {
+        $grant = $this->store->usableAccessToken($token);
+
+        return $grant !== null && $grant->resource === Endpoints::resource() ? $grant : null;
+    }
+
+    private function hasApiAccess(User $user): bool
+    {
+        return $user->can(Permission::AccessApi)
+            && $user->hasAppAccess()
+            && !$this->loginService->awaitingEmailConfirmation($user);
+    }
+
+    /** @param Closure(Request): Response $next */
+    private function withIdentity(Request $request, Closure $next, Identity $identity): Response
+    {
+        $this->app->instance(Identity::class, $identity);
 
         try {
             return $next($request);
@@ -85,16 +115,25 @@ final readonly class McpAuthenticate
         $scopes = [Scopes::READ];
 
         foreach ($messages as $message) {
-            $params = is_array($message) && ($message['method'] ?? null) === 'tools/call' ? ($message['params'] ?? null) : null;
-            $name = is_array($params) ? ($params['name'] ?? null) : null;
-            $entry = is_string($name) ? Catalog::find($name) : null;
-
-            if ($entry !== null) {
-                $scopes[] = $entry->scope;
+            $scope = self::toolScope($message);
+            if ($scope !== null) {
+                $scopes[] = $scope;
             }
         }
 
         return array_values(array_unique($scopes));
+    }
+
+    private static function toolScope(mixed $message): ?string
+    {
+        if (!is_array($message) || ($message['method'] ?? null) !== 'tools/call') {
+            return null;
+        }
+
+        $params = $message['params'] ?? null;
+        $name = is_array($params) ? ($params['name'] ?? null) : null;
+
+        return is_string($name) ? Catalog::find($name)?->scope : null;
     }
 
     private static function challenge(int $status, ?string $error, ?string $scope = null): Response

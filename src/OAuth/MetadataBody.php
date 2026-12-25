@@ -63,12 +63,7 @@ final class MetadataBody
                 throw InvalidClientMetadata::because('the client cannot limit the read time of the document');
             }
 
-            try {
-                $body .= $stream->read($limit + 1 - strlen($body));
-            } catch (RuntimeException $exception) {
-                // With PHP 8.3, a read of a TLS stream fails when its timeout expires.
-                throw microtime(true) > $deadline ? self::tooLong() : $exception;
-            }
+            $body .= self::readChunk($stream, $limit + 1 - strlen($body), $deadline);
 
             if (strlen($body) > $limit) {
                 throw InvalidClientMetadata::because(sprintf('the document is larger than %d bytes (the client read %d bytes)', $limit, strlen($body)));
@@ -80,6 +75,16 @@ final class MetadataBody
         }
 
         return $body;
+    }
+
+    private static function readChunk(StreamInterface $stream, int $length, float $deadline): string
+    {
+        try {
+            return $stream->read($length);
+        } catch (RuntimeException $exception) {
+            // With PHP 8.3, a read of a TLS stream fails when its timeout expires.
+            throw microtime(true) > $deadline ? self::tooLong() : $exception;
+        }
     }
 
     private static function tooLong(): InvalidClientMetadata

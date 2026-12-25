@@ -12,18 +12,19 @@ declare(strict_types=1);
  *   php new-draft.php <instance> destroy <page-id>
  */
 
-[, $instance, $action] = $argv;
+require_once __DIR__ . '/host.php';
 
-require $instance . '/vendor/autoload.php';
-$app = require $instance . '/bootstrap/app.php';
-$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$instance = httpFixtureArgument(1);
+$action = httpFixtureArgument(2);
+
+$app = bootBookStackFixture($instance);
 
 if ($action === 'create') {
-    Illuminate\Support\Facades\Auth::login(BookStack\Users\Models\User::query()->findOrFail((int) $argv[3]));
-    $book = BookStack\Entities\Models\Book::query()->findOrFail((int) $argv[4]);
+    Illuminate\Support\Facades\Auth::login(BookStack\Users\Models\User::query()->findOrFail((int) httpFixtureArgument(3)));
+    $book = BookStack\Entities\Models\Book::query()->findOrFail((int) httpFixtureArgument(4));
     echo $app->make(BookStack\Entities\Repos\PageRepo::class)->getNewDraftPage($book)->id;
 } elseif ($action === 'destroy') {
-    $page = BookStack\Entities\Models\Page::query()->findOrFail((int) $argv[3]);
+    $page = BookStack\Entities\Models\Page::query()->findOrFail((int) httpFixtureArgument(3));
     $app->make(BookStack\Entities\Tools\TrashCan::class)->destroyEntity($page);
 } else {
     fwrite(STDERR, "Unknown action $action\n");

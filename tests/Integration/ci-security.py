@@ -21,8 +21,6 @@ ZIZMOR_WORKFLOW = WORKFLOWS / "zizmor.yml"
 DEPENDABOT = ROOT / ".github/dependabot.yml"
 CONFORMANCE = WORKFLOWS / "conformance.yml"
 ZIZMOR_CONFIGURATIONS = ["zizmor.yml", "zizmor.yaml", ".github/zizmor.yml", ".github/zizmor.yaml"]
-ADHOC_IGNORE = "# zizmor: ignore[adhoc-packages]"
-WATCHED_PATHS = [".github/workflows/**", ".github/dependabot.yml"]
 FULL_SHA_PIN = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
 
 UNSAFE_WORKFLOW = """\
@@ -118,12 +116,6 @@ class ZizmorWorkflow(TestCase):
         self.assertTrue(ZIZMOR_WORKFLOW.is_file(), "Missing .github/workflows/zizmor.yml")
         self.workflow = load(ZIZMOR_WORKFLOW)
 
-    def test_runs_when_a_workflow_or_the_dependabot_configuration_changes(self):
-        events = self.workflow["on"]
-        self.assertEqual(sorted(events), ["pull_request", "push"])
-        self.assertEqual(events["pull_request"], {"paths": WATCHED_PATHS})
-        self.assertEqual(events["push"], {"branches": ["main"], "paths": WATCHED_PATHS})
-
     def test_has_no_permission_except_reading_contents(self):
         self.assertEqual(self.workflow["permissions"], {})
         jobs = self.workflow["jobs"]
@@ -208,52 +200,39 @@ class Zizmor(TestCase):
             self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
-class AdhocPackagesException(TestCase):
-    """The weekly job tests the latest suite release on purpose, so no lock file applies.
-
-    conformance-workflow.py checks that this track runs on main only, from a
-    job with read access, and that the pinned track uses npm ci.
-    """
-
+class LatestSuiteInstall(TestCase):
     def setUp(self):
-        self.source = CONFORMANCE.read_text(encoding="utf-8")
         steps = load(CONFORMANCE)["jobs"]["conformance"]["steps"]
         self.step = next(step for step in steps if step.get("if") == "env.SUITE_TRACK == 'latest'")
 
-    def test_only_the_latest_suite_install_ignores_a_finding(self):
-        ignores = [(path.name, line.strip()) for path in sorted((ROOT / ".github").rglob("*.y*ml"))
-                   for line in path.read_text(encoding="utf-8").splitlines() if re.search(r"#\s*zizmor:", line)]
-        self.assertEqual(ignores, [("conformance.yml", f"run: | {ADHOC_IGNORE}")])
-        first_command = self.step["run"].splitlines()[0]
-        self.assertIn(f"{ADHOC_IGNORE}\n          {first_command}\n", self.source)
+    def test_workflows_have_no_zizmor_suppressions(self):
+        for path in sorted((ROOT / ".github").rglob("*.y*ml")):
+            with self.subTest(file=path.name):
+                self.assertNotRegex(path.read_text(encoding="utf-8"), r"#\s*zizmor:")
         for name in ZIZMOR_CONFIGURATIONS:
             with self.subTest(configuration=name):
                 self.assertFalse((ROOT / name).exists())
         self.assertNotIn("config", zizmor_action()["with"])
 
-    def test_installs_the_selected_release_without_scripts_in_a_disposable_folder(self):
+    def test_locks_the_selected_release_then_installs_from_the_lock(self):
         self.assertEqual(self.step["env"], {"SUITE_VERSION": "${{ needs.latest.outputs.version }}"})
-        self.assertNotIn("working-directory", self.step)
         command = self.step["run"]
-        for detail in ('folder=$(mktemp -d "$RUNNER_TEMP/', "npm install --prefix \"$folder\"",
-                       "--ignore-scripts", "--save-exact",
-                       '"@modelcontextprotocol/conformance@$SUITE_VERSION"'):
-            with self.subTest(detail=detail):
-                self.assertIn(detail, command)
+        manifest = command.find('> "$folder/package.json"')
+        lock = command.find("npm install --package-lock-only --ignore-scripts")
+        install = command.find("npm ci --ignore-scripts")
+        self.assertGreaterEqual(manifest, 0)
+        self.assertLess(manifest, lock)
+        self.assertLess(lock, install)
+        self.assertIn('"@modelcontextprotocol/conformance": process.env.SUITE_VERSION', command)
 
-    def test_other_findings_stay_active(self):
-        cases = {
-            "conformance.yml": (self.source.replace(f" {ADHOC_IGNORE}", ""), {}),
-            "adhoc.yml": (self.source, {"workflows/adhoc.yml": ADHOC_WORKFLOW}),
-        }
-        for flagged, (conformance, fixtures) in cases.items():
-            with self.subTest(flagged=flagged), tempfile.TemporaryDirectory() as folder:
-                shutil.copytree(ROOT / ".github", Path(folder) / ".github")
-                write_fixtures(folder, {"workflows/conformance.yml": conformance, **fixtures})
-                result = zizmor(folder)
-                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("[adhoc-packages]", result.stdout)
-                self.assertIn(f"workflows/{flagged}", result.stdout)
+    def test_an_adhoc_install_still_fails_the_audit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copytree(ROOT / ".github", Path(folder) / ".github")
+            write_fixtures(folder, {"workflows/adhoc.yml": ADHOC_WORKFLOW})
+            result = zizmor(folder)
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("[adhoc-packages]", result.stdout)
+            self.assertIn("workflows/adhoc.yml", result.stdout)
 
 
 if __name__ == "__main__":

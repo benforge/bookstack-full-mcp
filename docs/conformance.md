@@ -1,8 +1,9 @@
 # MCP conformance
 
 The `MCP conformance` workflow runs the official MCP conformance suite against the installed module.
-It runs the pinned suite for each pull request and each push to `main`.
-The weekly run on `main` uses the latest npm release. Each run has one job for each profile:
+It runs the pinned suite for each pull request, each push to `main` and each push to a branch whose name matches the pattern `DEV-*`. The `*` does not match `/`.
+The weekly run on `main` uses the latest npm release. Each job makes a lock file for the selected release and installs from it.
+Each run has one job for each profile:
 
 - `2026-07-28`, with `server/discover` and no handshake.
 - `2025-11-25`, with `initialize`.

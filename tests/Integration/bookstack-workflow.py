@@ -14,11 +14,7 @@ if not workflow_path.is_file():
 
 source = workflow_path.read_text(encoding="utf-8")
 workflow = yaml.load(source, Loader=yaml.BaseLoader)
-events = workflow["on"]
-if events.get("pull_request") != "" or events.get("push") != {"branches": ["main"]}:
-    raise SystemExit("Expected all pull requests and pushes to main.")
-if not events.get("schedule") or "workflow_dispatch" not in events:
-    raise SystemExit("Expected a nightly run and a manual run of the BookStack matrix.")
+# tests/Integration/ci-triggers.py checks the events that run the workflow.
 
 job = workflow["jobs"]["host"]
 if workflow.get("permissions") is not None or job["permissions"] != {"contents": "read"}:

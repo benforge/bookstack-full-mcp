@@ -100,11 +100,7 @@ final readonly class Settings
         $valid = [];
 
         foreach ($origins as $origin) {
-            $parts = is_string($origin) ? parse_url($origin) : false;
-            $exact = is_array($parts) && isset($parts['host'])
-                && $origin === 'https://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '');
-
-            if (!is_string($origin) || !$exact) {
+            if (!is_string($origin) || !self::isHttpsOrigin($origin)) {
                 throw InvalidSettings::because('client_metadata_origins must hold HTTPS origins without a path, such as "https://claude.ai"');
             }
 
@@ -112,6 +108,14 @@ final readonly class Settings
         }
 
         return $valid;
+    }
+
+    private static function isHttpsOrigin(string $origin): bool
+    {
+        $parts = parse_url($origin);
+
+        return is_array($parts) && isset($parts['host'])
+            && $origin === 'https://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '');
     }
 
     /**
@@ -150,24 +154,48 @@ final readonly class Settings
         $valid = [];
 
         foreach ($clients as $client) {
-            $clientId = is_array($client) ? ($client['client_id'] ?? null) : null;
-
-            if (!is_array($client) || !is_string($clientId) || $clientId === '' || isset($valid[$clientId])) {
+            if (!is_array($client)) {
                 throw InvalidSettings::because('each client needs its own non-empty client_id');
             }
 
-            $name = $client['client_name'] ?? $clientId;
-            $native = in_array($clientId, $nativeClientIds, true);
-
-            try {
-                $redirectUris = ClientMetadataDocument::redirectUris($client['redirect_uris'] ?? null, $native);
-            } catch (InvalidClientMetadata) {
-                throw InvalidSettings::because('the redirect_uris of client "' . $clientId . '" are not valid: ' . ClientMetadataDocument::REDIRECT_URI_RULE);
+            $clientId = self::clientId($client);
+            if (isset($valid[$clientId])) {
+                throw InvalidSettings::because('each client needs its own non-empty client_id');
             }
 
-            $valid[$clientId] = new ClientMetadata($clientId, is_string($name) ? $name : $clientId, $redirectUris, $native);
+            $valid[$clientId] = self::clientMetadata($client, $clientId, in_array($clientId, $nativeClientIds, true));
         }
 
         return $valid;
+    }
+
+    /**
+     * @param array<array-key, mixed> $client
+     * @return non-empty-string
+     */
+    private static function clientId(array $client): string
+    {
+        $id = $client['client_id'] ?? null;
+        if (!is_string($id) || $id === '') {
+            throw InvalidSettings::because('each client needs its own non-empty client_id');
+        }
+
+        return $id;
+    }
+
+    /**
+     * @param array<array-key, mixed> $client
+     * @param non-empty-string $clientId
+     */
+    private static function clientMetadata(array $client, string $clientId, bool $native): ClientMetadata
+    {
+        $name = $client['client_name'] ?? $clientId;
+        try {
+            $redirectUris = ClientMetadataDocument::redirectUris($client['redirect_uris'] ?? null, $native);
+        } catch (InvalidClientMetadata) {
+            throw InvalidSettings::because('the redirect_uris of client "' . $clientId . '" are not valid: ' . ClientMetadataDocument::REDIRECT_URI_RULE);
+        }
+
+        return new ClientMetadata($clientId, is_string($name) ? $name : $clientId, $redirectUris, $native);
     }
 }

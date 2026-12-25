@@ -77,37 +77,7 @@ it('reads, refuses the write, asks for the write consent and creates a page, for
     $refused = Mcp::callTool($read['tokens']->accessToken, 'bookstack_pages_create', httpNewPage($name));
     $pagesAfterRefusal = httpPageCount($name);
 
-    $write = httpConsent('writer', OAuth::WRITE);
-    $created = httpToolResult(Mcp::callTool($write['tokens']->accessToken, 'bookstack_pages_create', httpNewPage($name), Mcp::MODERN));
-    $pageId = Json::int($created, 'structuredContent.id');
-    $nativePage = $fixtures->nativeApi('GET', 'pages/' . $pageId)->json();
-    $audit = $fixtures->nativeApi('GET', 'audit-log?' . http_build_query([
-        'filter' => ['type' => 'page_create', 'loggable_id' => $pageId],
-    ]))->json();
-    $readGrant = httpStoredGrant($read['tokens']->accessToken);
-    $writeGrant = httpStoredGrant($write['tokens']->accessToken);
-
-    expect($read['consent'])->toContain('mcp:read')
-        ->and($read['consent'])->not->toContain('mcp:write')
-        ->and($read['tokens']->scope)->toBe(OAuth::READ)
-        ->and(Json::get($readResult, 'isError'))->toBeFalse()
-        ->and(Json::get($readResult, 'structuredContent.id'))->toBe($shared)
-        ->and(Json::get($readResult, 'structuredContent.name'))->toBe(Json::get($nativeRead, 'name'))
-        ->and(Json::get($readResult, 'structuredContent.html'))->toBe(Json::get($nativeRead, 'html'))
-        ->and($refused->status)->toBe(403)
-        ->and($refused->header('WWW-Authenticate'))->toContain('error="insufficient_scope"')->toContain('scope="mcp:read mcp:write"')
-        ->and($pagesAfterRefusal)->toBe(0)
-        ->and($write['consent'])->toContain('mcp:write')
-        ->and($write['tokens']->scope)->toBe(OAuth::WRITE)
-        ->and($readGrant['user_id'] ?? null)->toBe($fixtures->userId('writer'))
-        ->and($writeGrant['user_id'] ?? null)->toBe($fixtures->userId('writer'))
-        ->and($writeGrant['client_id'] ?? null)->toBe($readGrant['client_id'] ?? null)->toBe($fixtures->cimdClient()->id)
-        ->and(Json::get($created, 'isError'))->toBeFalse()
-        ->and(Json::get($nativePage, 'name'))->toBe($name)
-        ->and(Json::get($nativePage, 'book_id'))->toBe($fixtures->bookId())
-        ->and(Json::get($nativePage, 'created_by.id'))->toBe($fixtures->userId('writer'))
-        ->and(Json::get($audit, 'total'))->toBe(1)
-        ->and(Json::get($audit, 'data.0.user_id'))->toBe($fixtures->userId('writer'));
+    expectWriteConsentPage($fixtures, $shared, $name, $read, $readResult, $nativeRead, $refused, $pagesAfterRefusal);
 });
 
 it('lets BookStack refuse a write after the account loses the create right', function (): void {
@@ -172,17 +142,11 @@ it('gives back the Laravel context after internal calls of distinct accounts tha
     }
 
     $checks = Json::array($result, 'unchanged');
-    $changed = [];
-
-    foreach ($checks as $moment => $items) {
-        foreach (is_array($items) ? $items : [] as $item => $same) {
-            if ($same !== true) {
-                $changed[] = $moment . ': ' . $item;
-            }
-        }
-    }
+    $changed = routingProbeChanges($checks);
 
     expect(Json::get($result, 'statuses'))->toBe(['writer' => 200, 'second' => 404, 'writer again' => 200])
+        ->and(Json::get($result, 'unknown'))->toBe('Unknown tool "bookstack_unknown_probe".')
+        ->and(Json::get($result, 'unknown dispatched'))->toBeFalse()
         ->and(Json::get($result, 'zip'))->toBe(200)
         ->and(Json::get($result, 'error'))->toBe('Probe failure after the internal route matched.')
         ->and(array_keys($checks))->toBe(['after writer', 'after second', 'after writer again', 'after ZIP', 'after error'])
@@ -236,3 +200,75 @@ it('refuses arguments outside the closed schema of a tool, before any BookStack 
     'a string for an integer' => ['bookstack_pages_read', ['id' => '1/../2']],
     'an integer for a string' => ['bookstack_pages_create', ['book_id' => 1, 'name' => 42, 'html' => '<p>x</p>']],
 ]);
+
+/**
+ * @param array{consent: string|null, tokens: TokenSet} $read
+ * @param array<array-key, mixed> $readResult
+ * @param array<array-key, mixed> $nativeRead
+ */
+function expectWriteConsentPage(Fixtures $fixtures, int $shared, string $name, array $read, array $readResult, array $nativeRead, HttpResponse $refused, int $pagesAfterRefusal): void
+{
+    $write = httpConsent('writer', OAuth::WRITE);
+    $created = httpToolResult(Mcp::callTool($write['tokens']->accessToken, 'bookstack_pages_create', httpNewPage($name), Mcp::MODERN));
+    $pageId = Json::int($created, 'structuredContent.id');
+    $nativePage = $fixtures->nativeApi('GET', 'pages/' . $pageId)->json();
+    $audit = $fixtures->nativeApi('GET', 'audit-log?' . http_build_query([
+        'filter' => ['type' => 'page_create', 'loggable_id' => $pageId],
+    ]))->json();
+    $readGrant = httpStoredGrant($read['tokens']->accessToken);
+    $writeGrant = httpStoredGrant($write['tokens']->accessToken);
+
+    expect($read['consent'])->toContain('mcp:read')
+        ->and($read['consent'])->not->toContain('mcp:write')
+        ->and($read['tokens']->scope)->toBe(OAuth::READ)
+        ->and(Json::get($readResult, 'isError'))->toBeFalse()
+        ->and(Json::get($readResult, 'structuredContent.id'))->toBe($shared)
+        ->and(Json::get($readResult, 'structuredContent.name'))->toBe(Json::get($nativeRead, 'name'))
+        ->and(Json::get($readResult, 'structuredContent.html'))->toBe(Json::get($nativeRead, 'html'))
+        ->and($refused->status)->toBe(403)
+        ->and($refused->header('WWW-Authenticate'))->toContain('error="insufficient_scope"')->toContain('scope="mcp:read mcp:write"')
+        ->and($pagesAfterRefusal)->toBe(0);
+    expectPageCreatedWithWriteConsent($fixtures, $write, $readGrant, $writeGrant, $created, $nativePage, $name, $audit);
+}
+
+/**
+ * @param array{consent: string|null, tokens: TokenSet} $write
+ * @param array<array-key, mixed> $readGrant
+ * @param array<array-key, mixed> $writeGrant
+ * @param array<array-key, mixed> $created
+ * @param array<array-key, mixed> $nativePage
+ * @param array<array-key, mixed> $audit
+ */
+function expectPageCreatedWithWriteConsent(Fixtures $fixtures, array $write, array $readGrant, array $writeGrant, array $created, array $nativePage, string $name, array $audit): void
+{
+    expect($write['consent'])->toContain('mcp:write')
+        ->and($write['tokens']->scope)->toBe(OAuth::WRITE)
+        ->and($readGrant['user_id'] ?? null)->toBe($fixtures->userId('writer'))
+        ->and($writeGrant['user_id'] ?? null)->toBe($fixtures->userId('writer'))
+        ->and($writeGrant['client_id'] ?? null)->toBe($readGrant['client_id'] ?? null)->toBe($fixtures->cimdClient()->id)
+        ->and(Json::get($created, 'isError'))->toBeFalse()
+        ->and(Json::get($nativePage, 'name'))->toBe($name)
+        ->and(Json::get($nativePage, 'book_id'))->toBe($fixtures->bookId())
+        ->and(Json::get($nativePage, 'created_by.id'))->toBe($fixtures->userId('writer'))
+        ->and(Json::get($audit, 'total'))->toBe(1)
+        ->and(Json::get($audit, 'data.0.user_id'))->toBe($fixtures->userId('writer'));
+}
+
+/**
+ * @param array<array-key, mixed> $checks
+ * @return list<string>
+ */
+function routingProbeChanges(array $checks): array
+{
+    $changed = [];
+
+    foreach ($checks as $moment => $items) {
+        foreach (is_array($items) ? $items : [] as $item => $same) {
+            if ($same !== true) {
+                $changed[] = $moment . ': ' . $item;
+            }
+        }
+    }
+
+    return $changed;
+}

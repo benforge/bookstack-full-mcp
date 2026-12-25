@@ -34,29 +34,48 @@
     "minimum-stability": "stable",
     "scripts": {
         "check": [
+            "@markers",
+            "scripts/check-http.sh",
             "@composer validate --no-interaction",
             "@composer audit --no-interaction",
-            "@test",
             "@analyse",
             "@rector",
-            "@deps"
+            "@deps",
+            "@insights",
+            "@bounds",
+            "bash scripts/test-harness-guards.sh",
+            "@coverage"
         ],
         "test": "pest",
         "analyse": "phpstan analyse --no-progress",
         "rector": "rector process --dry-run --no-progress-bar",
         "deps": "composer-dependency-analyser",
-        "insights": "phpinsights analyse src tests --no-interaction"
+        "insights": "phpinsights analyse module src tests scripts --no-interaction",
+        "bounds": "@php scripts/check-source-bounds.php",
+        "coverage": [
+            "Composer\\Config::disableProcessTimeout",
+            "scripts/check-coverage.sh"
+        ],
+        "coverage:verify": "@php scripts/check-line-coverage.php",
+        "markers": "@php scripts/check-markers.php"
     },
     "require-dev": {
+        "ext-curl": "*",
         "ext-pdo": "*",
         "ext-zip": "*",
         "ext-zlib": "*",
+        "larastan/larastan": "^3.16",
+        "nikic/php-parser": "^5.0",
         "nunomaduro/phpinsights": "^2.15",
+        "orchestra/testbench": "^11.5",
         "pestphp/pest": "^5.5",
+        "pestphp/pest-plugin-arch": "^5.0",
         "phpstan/phpstan": "^2.4.1",
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.1",
         "rector/rector": "^2.9.7",
-        "shipmonk/composer-dependency-analyser": "^1.8"
+        "shipmonk/composer-dependency-analyser": "^1.8",
+        "symfony/console": "^7.4 || ^8.0",
+        "symfony/yaml": "^7.4 || ^8.0"
     }
 }

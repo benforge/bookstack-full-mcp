@@ -10,14 +10,14 @@ declare(strict_types=1);
  * Usage: php seed-token.php <bookstack-dir> <output-file> [email]
  */
 
-[, $instance, $output] = $argv;
+require_once __DIR__ . '/host.php';
 
-require $instance . '/vendor/autoload.php';
+$instance = httpFixtureArgument(1);
+$output = httpFixtureArgument(2);
 
-$app = require $instance . '/bootstrap/app.php';
-$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+bootBookStackFixture($instance);
 
-$user = BookStack\Users\Models\User::query()->where('email', '=', $argv[3] ?? 'admin@admin.com')->firstOrFail();
+$user = BookStack\Users\Models\User::query()->where('email', '=', httpFixtureArguments()[3] ?? 'admin@admin.com')->firstOrFail();
 $secret = Illuminate\Support\Str::random(32);
 
 $token = new BookStack\Api\ApiToken();

@@ -1,0 +1,170 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BookStackFullMcp\Mcp;
+
+use stdClass;
+
+/** Validates the closed input schema of a catalog tool. */
+final class CatalogArguments
+{
+    /**
+     * @param array<array-key, mixed> $arguments
+     * @param array<array-key, mixed> $schema
+     */
+    public static function refusal(array $arguments, array $schema): ?string
+    {
+        $properties = (array) ($schema['properties'] ?? []);
+        $required = self::schemaArray($schema['required'] ?? null);
+        $missing = self::missingRequired($arguments, $required, false);
+        if ($missing !== null) {
+            return sprintf('The "%s" argument is required.', $missing);
+        }
+
+        foreach ($arguments as $name => $value) {
+            $refusal = self::refuseArgument($name, $value, $properties[$name] ?? null);
+            if ($refusal !== null) {
+                return $refusal;
+            }
+        }
+
+        return null;
+    }
+
+    private static function refuseArgument(int|string $name, mixed $value, mixed $property): ?string
+    {
+        $type = is_array($property) ? ($property['type'] ?? null) : null;
+        if (!is_array($property) || (!is_string($type) && !is_array($type))) {
+            return sprintf('The tool has no "%s" argument.', $name);
+        }
+
+        $label = is_string($type) ? $type : implode(' or ', array_filter($type, is_string(...)));
+        if (!self::hasType($value, $type)) {
+            return sprintf('The "%s" argument must be of type %s.', $name, $label);
+        }
+
+        if (!self::matches($value, $property)) {
+            return sprintf('The "%s" argument must be of type %s with the items or properties of its schema.', $name, $label);
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<array-key, mixed> $values
+     * @param array<array-key, mixed> $required
+     */
+    private static function missingRequired(array $values, array $required, bool $numeric): int|string|null
+    {
+        foreach ($required as $name) {
+            if ((is_string($name) || ($numeric && is_int($name))) && !array_key_exists($name, $values)) {
+                return $name;
+            }
+        }
+
+        return null;
+    }
+
+    /** @param array<array-key, mixed> $schema */
+    private static function matches(mixed $value, array $schema): bool
+    {
+        if (!self::hasType($value, $schema['type'] ?? null)) {
+            return false;
+        }
+
+        if (is_array($value)) {
+            return self::matchesItems($value, $schema['items'] ?? null);
+        }
+
+        return !$value instanceof stdClass || self::matchesProperties(get_object_vars($value), $schema);
+    }
+
+    /** @param array<array-key, mixed> $values */
+    private static function matchesItems(array $values, mixed $schema): bool
+    {
+        if (!is_array($schema)) {
+            return true;
+        }
+
+        foreach ($values as $item) {
+            if (!self::matches($item, $schema)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param array<array-key, mixed> $values
+     * @param array<array-key, mixed> $schema
+     */
+    private static function matchesProperties(array $values, array $schema): bool
+    {
+        $minimum = $schema['minProperties'] ?? 0;
+        if (is_int($minimum) && count($values) < $minimum) {
+            return false;
+        }
+
+        $properties = self::schemaArray($schema['properties'] ?? null);
+        $required = self::schemaArray($schema['required'] ?? null);
+        $additional = $schema['additionalProperties'] ?? true;
+        if (self::missingRequired($values, $required, true) !== null) {
+            return false;
+        }
+
+        foreach ($values as $name => $item) {
+            if (!self::matchesProperty($item, $properties[$name] ?? $additional)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function matchesProperty(mixed $value, mixed $property): bool
+    {
+        return $property !== false && (!is_array($property) || self::matches($value, $property));
+    }
+
+    /** @return array<array-key, mixed> */
+    private static function schemaArray(mixed $value): array
+    {
+        return is_array($value) ? $value : [];
+    }
+
+    private static function hasType(mixed $value, mixed $type): bool
+    {
+        if (!is_array($type)) {
+            return self::matchesType($value, $type);
+        }
+
+        foreach ($type as $one) {
+            if (self::hasType($value, $one)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function matchesType(mixed $value, mixed $type): bool
+    {
+        return match ($type) {
+            'null' => $value === null,
+            'integer' => is_int($value),
+            'number' => self::isNumber($value),
+            'string' => is_string($value),
+            'boolean' => is_bool($value),
+            'object' => $value instanceof stdClass,
+            'array' => is_array($value),
+            default => false,
+        };
+    }
+
+    private static function isNumber(mixed $value): bool
+    {
+        return is_int($value) || is_float($value);
+    }
+}

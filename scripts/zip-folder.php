@@ -9,7 +9,8 @@ declare(strict_types=1);
  * Usage: php scripts/zip-folder.php <folder> <zip-file>
  */
 
-if ($argc !== 3) {
+$argv ??= [];
+if (count($argv) !== 3) {
     fwrite(STDERR, "Usage: php scripts/zip-folder.php <folder> <zip-file>\n");
     exit(2);
 }
@@ -21,7 +22,7 @@ $name = basename($folder);
 $paths = [];
 
 foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($folder, FilesystemIterator::SKIP_DOTS)) as $file) {
-    if ($file->isFile()) {
+    if ($file instanceof SplFileInfo && $file->isFile()) {
         $paths[] = substr($file->getPathname(), strlen($folder) + 1);
     }
 }
@@ -39,7 +40,7 @@ foreach ($paths as $path) {
     $zip->addFile($folder . '/' . $path, $name . '/' . $path);
 }
 
-if (!$zip->close()) {
+if (! $zip->close()) {
     fwrite(STDERR, "Cannot write $output\n");
     exit(1);
 }

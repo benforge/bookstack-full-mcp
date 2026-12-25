@@ -87,32 +87,7 @@ it('returns a link to the native export of a PDF or ZIP file, in text only', fun
         ->and(parse_url($url, PHP_URL_QUERY))->toBeNull()
         ->and(parse_url($url, PHP_URL_FRAGMENT))->toBeNull();
 
-    // The signed-in browser of an account that can export gets the file.
-    $download = Browser::signedIn('writer')->get($url);
-    $native = $fixtures->nativeReadAs('writer', "pages/$page/export/$format");
-    $slug = Json::string($fixtures->nativeReadAs('writer', "pages/$page")->json(), 'slug');
-
-    expect($download->status)->toBe(200)
-        ->and($download->header('Content-Type'))->toBe('application/octet-stream')
-        ->and($download->header('Content-Disposition'))->toBe("attachment; filename*=UTF-8''$slug.$format");
-
-    if ($format === 'zip') {
-        expect($download->body)->toStartWith("PK\x03\x04")
-            ->and(exportZipEntries($download->body, $fixtures->runPath()))
-            ->toBe(exportZipEntries($native->body, $fixtures->runPath()));
-    } else {
-        expect($download->body)->toStartWith('%PDF-')->toContain('startxref', '%%EOF')
-            ->and(strlen($download->body))->toBe(strlen($native->body));
-    }
-
-    // Without a session, or for an account that cannot see the page, BookStack gives no file.
-    foreach (['anonymous' => Browser::anonymous(), 'reader' => Browser::signedIn('reader')] as $account => $browser) {
-        $refused = $browser->get($url);
-
-        expect($refused->status)->not->toBe(200, $account)
-            ->and($refused->body)->not->toStartWith('%PDF-')
-            ->and($refused->body)->not->toStartWith("PK\x03\x04");
-    }
+    expectPrivatePageDownload($fixtures, $page, $format, $url);
 })->with('page file export formats');
 
 /** @return array<array-key, mixed> */
@@ -208,6 +183,45 @@ it('enforces the export byte limit', function (string $format, int $extraBytes, 
     expect($page->status)->toBe(200);
     $id = Json::int($page->json(), 'id');
 
+    expectPageExportLimit($fixtures, $token, $id, $format, $allowed, $limit, $extraBytes);
+})->with([
+    'at the limit' => ['plaintext', 0, true],
+    'one byte above the limit' => ['plaintext', 1, false],
+    'ZIP above the limit' => ['zip', 0, false],
+]);
+
+function expectPrivatePageDownload(Fixtures $fixtures, int $page, string $format, string $url): void
+{
+    // The signed-in browser of an account that can export gets the file.
+    $download = Browser::signedIn('writer')->get($url);
+    $native = $fixtures->nativeReadAs('writer', "pages/$page/export/$format");
+    $slug = Json::string($fixtures->nativeReadAs('writer', "pages/$page")->json(), 'slug');
+
+    expect($download->status)->toBe(200)
+        ->and($download->header('Content-Type'))->toBe('application/octet-stream')
+        ->and($download->header('Content-Disposition'))->toBe("attachment; filename*=UTF-8''$slug.$format");
+
+    if ($format === 'zip') {
+        expect($download->body)->toStartWith("PK\x03\x04")
+            ->and(exportZipEntries($download->body, $fixtures->runPath()))
+            ->toBe(exportZipEntries($native->body, $fixtures->runPath()));
+    } else {
+        expect($download->body)->toStartWith('%PDF-')->toContain('startxref', '%%EOF')
+            ->and(strlen($download->body))->toBe(strlen($native->body));
+    }
+
+    // Without a session, or for an account that cannot see the page, BookStack gives no file.
+    foreach (['anonymous' => Browser::anonymous(), 'reader' => Browser::signedIn('reader')] as $account => $browser) {
+        $refused = $browser->get($url);
+
+        expect($refused->status)->not->toBe(200, $account)
+            ->and($refused->body)->not->toStartWith('%PDF-')
+            ->and($refused->body)->not->toStartWith("PK\x03\x04");
+    }
+}
+
+function expectPageExportLimit(Fixtures $fixtures, string $token, int $id, string $format, bool $allowed, int $limit, int $extraBytes): void
+{
     try {
         $native = $fixtures->nativeReadAs('writer', "pages/$id/export/$format");
         expect($native->status)->toBe(200);
@@ -225,8 +239,4 @@ it('enforces the export byte limit', function (string $format, int $extraBytes, 
     } finally {
         expect($fixtures->nativeApi('DELETE', "pages/$id")->status)->toBe(204);
     }
-})->with([
-    'at the limit' => ['plaintext', 0, true],
-    'one byte above the limit' => ['plaintext', 1, false],
-    'ZIP above the limit' => ['zip', 0, false],
-]);
+}

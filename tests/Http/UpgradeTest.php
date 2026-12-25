@@ -22,8 +22,7 @@ it('keeps the settings, the keys and the grants when the installer replaces the 
     $data = $installation->dataPath();
     $settings = hash_file('sha256', $data . '/settings.json');
     $key = hash_file('sha256', $data . '/encryption.key');
-    $marker = $installation->moduleFolder() . '/replaced-by-the-installer';
-    file_put_contents($marker, 'This file must disappear.');
+    $marker = markModuleForReplacement($installation);
 
     $tokens = OAuth::issue('writer', OAuth::READ);
     $pending = OAuth::code('writer', OAuth::READ);
@@ -35,15 +34,8 @@ it('keeps the settings, the keys and the grants when the installer replaces the 
     $readAfterReplacement = Mcp::callTool($tokens->accessToken, 'bookstack_pages_read', ['id' => $shared]);
     $exchange = OAuth::exchange($pending['code'], $pending['verifier']);
 
-    expect($output)->not->toContain('created');
-    expect($output)->toContain('Replacing existing module')
-        ->toContain('kept settings')
-        ->toContain('kept encryption key')
-        ->and(is_file($marker))->toBeFalse()
-        ->and(is_file($installation->moduleFolder() . '/bookstack-module.json'))->toBeTrue()
-        ->and(hash_file('sha256', $data . '/settings.json'))->toBe($settings)
-        ->and(hash_file('sha256', $data . '/encryption.key'))->toBe($key)
-        ->and($readAfterInstall->status)->toBe(200)
+    expectReplacedModuleFiles($installation, $output, $marker, $settings, $key);
+    expect($readAfterInstall->status)->toBe(200)
         ->and(Json::get($readAfterInstall->json(), 'result.isError'))->toBeFalse()
         ->and(Json::get($readAfterInstall->json(), 'result.structuredContent.id'))->toBe($shared)
         ->and($readAfterReplacement->status)->toBe(200)
@@ -79,17 +71,7 @@ it('refuses settings of an earlier version with a plain HTTP loopback redirect U
     assert(is_array($settings));
 
     try {
-        unset($settings['native_client_ids']);
-        httpWriteSettings($file, $settings);
-
-        expect($install)->toThrow(RuntimeException::class, $refusal);
-        $refused = $authorize();
-
-        // The client_id of the other preregistered client differs only by case.
-        $settings['native_client_ids'] = [Fixtures::get()->webClient()->id];
-        httpWriteSettings($file, $settings);
-
-        expect($install)->toThrow(RuntimeException::class, $refusal);
+        $refused = expectMissingNativeClientRejection($file, $settings, $install, $authorize, $refusal);
 
         $settings['native_client_ids'] = [$native->id];
         httpWriteSettings($file, $settings);
@@ -99,9 +81,57 @@ it('refuses settings of an earlier version with a plain HTTP loopback redirect U
         file_put_contents($file, $current);
     }
 
+    expectLoopbackUpgradeResults($refused, $output, $accepted);
+});
+
+function markModuleForReplacement(Installation $installation): string
+{
+    $marker = $installation->moduleFolder() . '/replaced-by-the-installer';
+    file_put_contents($marker, 'This file must disappear.');
+
+    return $marker;
+}
+
+function expectLoopbackUpgradeResults(HttpResponse $refused, string $output, HttpResponse $accepted): void
+{
     expect($refused->header('Location'))->toBeNull()
         ->and($refused->status)->toBeGreaterThanOrEqual(400)
         ->and($output)->toContain('kept settings')
         ->and($accepted->status)->toBe(200)
         ->and($accepted->body)->toContain('BookStack Full MCP preregistered test client');
-});
+}
+
+function expectReplacedModuleFiles(Installation $installation, string $output, string $marker, string|false $settings, string|false $key): void
+{
+    $data = $installation->dataPath();
+    expect($output)->not->toContain('created');
+    expect($output)->toContain('Replacing existing module')
+        ->toContain('kept settings')
+        ->toContain('kept encryption key')
+        ->and(is_file($marker))->toBeFalse()
+        ->and(is_file($installation->moduleFolder() . '/bookstack-module.json'))->toBeTrue()
+        ->and(hash_file('sha256', $data . '/settings.json'))->toBe($settings)
+        ->and(hash_file('sha256', $data . '/encryption.key'))->toBe($key);
+}
+
+/**
+ * @param array<array-key, mixed> $settings
+ * @param Closure(): string $install
+ * @param Closure(): HttpResponse $authorize
+ */
+function expectMissingNativeClientRejection(string $file, array $settings, Closure $install, Closure $authorize, string $refusal): HttpResponse
+{
+    unset($settings['native_client_ids']);
+    httpWriteSettings($file, $settings);
+
+    expect($install)->toThrow(RuntimeException::class, $refusal);
+    $refused = $authorize();
+
+    // The client_id of the other preregistered client differs only by case.
+    $settings['native_client_ids'] = [Fixtures::get()->webClient()->id];
+    httpWriteSettings($file, $settings);
+
+    expect($install)->toThrow(RuntimeException::class, $refusal);
+
+    return $refused;
+}

@@ -15,11 +15,7 @@ if not workflow_path.is_file():
 
 source = workflow_path.read_text(encoding="utf-8")
 workflow = yaml.load(source, Loader=yaml.BaseLoader)
-events = workflow["on"]
-if events.get("pull_request") != "" or events.get("push") != {"branches": ["main"]}:
-    raise SystemExit("Expected all pull requests and pushes to main.")
-if not events.get("schedule") or "workflow_dispatch" not in events:
-    raise SystemExit("Expected a weekly run and a manual run of the latest suite.")
+# tests/Integration/ci-triggers.py checks the events that run the workflow.
 if "github.ref == 'refs/heads/main'" not in source:
     raise SystemExit("Expected the latest suite to run on main only.")
 
@@ -72,7 +68,8 @@ for script in scripts:
     subprocess.run(["bash", "-n"], input=script, text=True, check=True)
 commands = "\n".join(scripts)
 
-npm_steps = [step for step in steps if "npm ci" in step.get("run", "")]
+npm_steps = [step for step in steps
+             if step.get("if") == "env.SUITE_TRACK == 'pinned'" and "npm ci" in step.get("run", "")]
 if len(npm_steps) != 1 or "--ignore-scripts" not in npm_steps[0]["run"]:
     raise SystemExit("Expected one npm ci step without install scripts, from the lock file.")
 if npm_steps[0].get("working-directory") != f"{repository}/tests/Conformance":

@@ -41,7 +41,7 @@ function run(array $command): string
 {
     $process = proc_open($command, [1 => ['pipe', 'w'], 2 => STDERR], $pipes);
 
-    if (!is_resource($process)) {
+    if (! is_resource($process)) {
         fail('Cannot run ' . $command[0] . '.');
     }
 
@@ -57,9 +57,10 @@ function run(array $command): string
     return $output;
 }
 
+$argv ??= [];
 $resolution = $argv[3] ?? 'locked';
 
-if ($argc < 3 || $argc > 4 || !in_array($resolution, ['locked', 'lowest', 'latest'], true)) {
+if (count($argv) < 3 || count($argv) > 4 || ! in_array($resolution, ['locked', 'lowest', 'latest'], true)) {
     fwrite(STDERR, "Usage: php scripts/build-release.php <bookstack-folder> <output-folder> [locked|lowest|latest]\n");
     exit(2);
 }
@@ -68,7 +69,7 @@ $repository = dirname(__DIR__);
 $host = realpath($argv[1]);
 $output = $argv[2];
 
-if ($host === false || !is_file($host . '/version')) {
+if ($host === false || ! is_file($host . '/version')) {
     fail("No BookStack host at {$argv[1]}.");
 }
 
@@ -106,7 +107,7 @@ $measure = json_decode(run([
 
 run(['rm', '-rf', '--', $output . '/build', $source, $output . '/source.tar']);
 
-if (!is_array($measure) || ($measure['version'] ?? null) !== $version) {
+if (! is_array($measure) || ($measure['version'] ?? null) !== $version) {
     fail('The check of the ZIP gave another module version.');
 }
 

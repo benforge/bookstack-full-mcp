@@ -13,11 +13,11 @@ declare(strict_types=1);
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-[, $instance] = $argv;
+require_once __DIR__ . '/host.php';
 
-require $instance . '/vendor/autoload.php';
-$app = require $instance . '/bootstrap/app.php';
-$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$instance = httpFixtureArgument(1);
+
+bootBookStackFixture($instance);
 
 if (Schema::hasColumn('full_mcp_refresh_tokens', 'authorization_id')) {
     Schema::table('full_mcp_refresh_tokens', static function (Blueprint $table): void {

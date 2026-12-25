@@ -16,8 +16,11 @@ declare(strict_types=1);
  * Usage: php write-settings.php <instance-path> <cimd-origin>...
  */
 
-[, $instance] = $argv;
-$cimdOrigins = array_slice($argv, 2);
+require_once __DIR__ . '/host.php';
+
+$instance = httpFixtureArgument(1);
+
+$cimdOrigins = array_slice(httpFixtureArguments(), 2);
 
 $nativeDocuments = [
     'client.json', 'mismatch.json', 'confidential.json', 'plain-http.json', 'limit.json', 'over-limit.json',

@@ -38,11 +38,7 @@ final class DataFolder
             return $this->settings;
         }
 
-        $content = @file_get_contents($this->file(self::SETTINGS));
-
-        if (!is_string($content)) {
-            throw InvalidSettings::because('the settings file is missing; run "php artisan bookstack-full-mcp:install"');
-        }
+        $content = $this->readPrivateFile(self::SETTINGS, 'the settings file is missing; run "php artisan bookstack-full-mcp:install"');
 
         try {
             $settings = json_decode($content, true, flags: JSON_THROW_ON_ERROR);
@@ -55,13 +51,21 @@ final class DataFolder
 
     public function encryptionKey(): Key
     {
-        $content = @file_get_contents($this->file(self::ENCRYPTION_KEY));
-
-        if (!is_string($content)) {
-            throw InvalidSettings::because('the encryption key is missing; run "php artisan bookstack-full-mcp:install"');
-        }
+        $content = $this->readPrivateFile(self::ENCRYPTION_KEY, 'the encryption key is missing; run "php artisan bookstack-full-mcp:install"');
 
         return Key::loadFromAsciiSafeString(trim($content));
+    }
+
+    private function readPrivateFile(string $name, string $reason): string
+    {
+        $path = $this->file($name);
+        $content = is_file($path) && is_readable($path) ? file_get_contents($path) : false;
+
+        if ($content === false) {
+            throw InvalidSettings::because($reason);
+        }
+
+        return $content;
     }
 
     /**

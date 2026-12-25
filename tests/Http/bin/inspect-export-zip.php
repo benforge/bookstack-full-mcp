@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/host.php';
+
 /** Opens a page export with the ZIP extension of the BookStack host. */
 $zip = new ZipArchive();
-if ($zip->open($argv[1], ZipArchive::CHECKCONS) !== true) {
+if ($zip->open(httpFixtureArgument(1), ZipArchive::CHECKCONS) !== true) {
     throw new RuntimeException('Cannot open the page export ZIP.');
 }
 

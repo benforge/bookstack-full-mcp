@@ -1,4 +1,5 @@
 includes:
+    - vendor/larastan/larastan/extension.neon
     - vendor/phpstan/phpstan-strict-rules/rules.neon
     - vendor/phpstan/phpstan-deprecation-rules/rules.neon
 
@@ -10,11 +11,9 @@ parameters:
     paths:
         - module
         - src
+        - scripts
         - tests
     scanFiles:
         # Signatures of the BookStack classes that the host provides.
         - stubs/bookstack.php
     tmpDir: .phpstan.cache
-    excludePaths:
-        # Scripts that run on the test instance with its own autoloader.
-        - tests/Http/bin
