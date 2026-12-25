@@ -92,8 +92,8 @@ function checkCoveragePolicy(string $root): void
     $reference = integerConstants("$root/scripts/check-line-coverage.php");
     $covered = $reference['REFERENCE_COVERED_LINES'] ?? 0;
     $total = $reference['REFERENCE_EXECUTABLE_LINES'] ?? 0;
-    if ($total < 1 || $covered > $total || $covered * 1288 < $total * 1193) {
-        throw new RuntimeException('Coverage floor must be at least 1193 / 1288.');
+    if ($total < 1 || $covered > $total || $covered * 1293 < $total * 1198) {
+        throw new RuntimeException('Coverage floor must be at least 1198 / 1293.');
     }
 }
 

@@ -17,16 +17,16 @@ import xml.etree.ElementTree as ET
 
 work = Path(sys.argv[1])
 source = work / "src" / "Example.php"
-source.write_text("<?php\n" + "echo 'probe';\n" * 1288)
+source.write_text("<?php\n" + "echo 'probe';\n" * 1293)
 
 root = ET.Element("coverage")
 project = ET.SubElement(root, "project")
 file = ET.SubElement(project, "file", name=str(source))
-for number in range(2, 1290):
-    ET.SubElement(file, "line", type="stmt", num=str(number), count=str(int(number < 1193)))
+for number in range(2, 1295):
+    ET.SubElement(file, "line", type="stmt", num=str(number), count=str(int(number < 1198)))
 ET.ElementTree(root).write(work / "unit.xml")
 
-for mode, lines in enumerate(([2, 1193], [2, int(sys.argv[2])])):
+for mode, lines in enumerate(([2, 1198], [2, int(sys.argv[2])])):
     (work / f"http-{mode}" / "http-fixture").write_text(json.dumps({
         "Example.php": {"sha256": hashlib.sha256(source.read_bytes()).hexdigest(), "lines": lines},
     }))
@@ -45,12 +45,12 @@ expect_result() {
     printf 'Coverage reported "%s" (exit %s).\n' "$expected_text" "$status"
 }
 
-fixture 1194
-expect_result 0 '1193 / 1288 executable lines covered'
-fixture 1193
-expect_result 1 '1192 / 1288 executable lines covered'
+fixture 1199
+expect_result 0 '1198 / 1293 executable lines covered'
+fixture 1198
+expect_result 1 '1197 / 1293 executable lines covered'
 unlink "$work/http-1/http-fixture"
 expect_result 2 'Missing HTTP coverage for route cache mode 1'
-fixture 1194
+fixture 1199
 printf '\n// stale coverage witness\n' >> "$work/src/Example.php"
 expect_result 2 'HTTP coverage source differs: Example.php'

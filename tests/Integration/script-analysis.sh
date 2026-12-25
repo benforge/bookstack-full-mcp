@@ -41,9 +41,9 @@ function home(): \Illuminate\Http\RedirectResponse
     return redirect()->route('home');
 }
 
-function dumpSample(): void
+final class AnalysisProbe
 {
-    var_dump('sample');
+    public string $sample = 'sample';
 }
 PHP
 
@@ -52,7 +52,7 @@ expect_rejection RedirectRouteToToRouteHelperRector composer rector
 # Insights reports each finding, and uses the aggregate score as its exit status.
 status=0
 composer insights -- --format=json > "$work/output" 2>&1 || status=$?
-if grep -Fq '"file":"scripts/AnalysisProbe.php"' "$work/output"; then
+if grep -Fq -e '"file":"scripts\/AnalysisProbe.php"' -e '"file":"scripts/AnalysisProbe.php"' "$work/output"; then
     printf 'Insights detected scripts/AnalysisProbe.php (exit %s).\n' "$status"
 else
     printf 'Insights missed scripts/AnalysisProbe.php (exit %s).\n' "$status" >&2

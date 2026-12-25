@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-const REFERENCE_COVERED_LINES = 1193;
-const REFERENCE_EXECUTABLE_LINES = 1288;
+const REFERENCE_COVERED_LINES = 1198;
+const REFERENCE_EXECUTABLE_LINES = 1293;
 
 /**
  * @return array<string, array<int, bool>> Executable lines and their unit hits.

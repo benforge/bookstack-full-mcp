@@ -25,7 +25,7 @@ witness() {
 
 witness phpstan.neon 's/level: 10/level: 5/' 'PHPStan level must be 10'
 witness scripts/check-source-bounds.php 's/MAX_METHOD_LINES = 30/MAX_METHOD_LINES = 300/' 'MAX_METHOD_LINES must be at most 30'
-witness scripts/check-line-coverage.php 's/REFERENCE_COVERED_LINES = [0-9]*/REFERENCE_COVERED_LINES = 100/' 'Coverage floor must be at least 1193 / 1288'
+witness scripts/check-line-coverage.php 's/REFERENCE_COVERED_LINES = [0-9]*/REFERENCE_COVERED_LINES = 100/' 'Coverage floor must be at least 1198 / 1293'
 witness composer.json '/"@insights",/d' 'Missing required composer check step: @insights'
 witness composer.json '/"@markers",/d' 'Missing required composer check step: @markers'
 witness composer.json 's/phpinsights analyse module src tests scripts --no-interaction/true/' 'Required composer check command changed: @insights'
