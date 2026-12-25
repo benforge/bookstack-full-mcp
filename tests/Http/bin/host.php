@@ -3,9 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
-use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Application;
-use Illuminate\Http\Request;
 
 /** @return list<string> */
 function httpFixtureArguments(): array
@@ -20,7 +18,7 @@ function httpFixtureArgument(int $position): string
     return httpFixtureArguments()[$position] ?? throw new InvalidArgumentException("Missing fixture argument $position.");
 }
 
-function bootBookStackFixture(string $instance, ?Request $request = null): Application
+function loadBookStackFixture(string $instance): Application
 {
     require_once $instance . '/vendor/autoload.php';
     $app = require $instance . '/bootstrap/app.php';
@@ -28,12 +26,13 @@ function bootBookStackFixture(string $instance, ?Request $request = null): Appli
         throw new RuntimeException('BookStack did not return a Laravel application.');
     }
 
-    if ($request === null) {
-        $app->make(ConsoleKernel::class)->bootstrap();
-    } else {
-        $app->instance('request', $request);
-        $app->make(HttpKernel::class)->bootstrap();
-    }
+    return $app;
+}
+
+function bootBookStackFixture(string $instance): Application
+{
+    $app = loadBookStackFixture($instance);
+    $app->make(ConsoleKernel::class)->bootstrap();
 
     return $app;
 }
