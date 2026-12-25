@@ -22,14 +22,21 @@ You need shell access to the BookStack server.
    Answer `yes` to confirm the installation.
    If BookStack has no theme folder, answer `yes` to create one.
    See [BookStack module installation](https://www.bookstackapp.com/docs/admin/commands/#install-theme-system-module).
-3. Create the module data:
+3. If the installer created a theme folder, enable this theme. Add this line to the BookStack `.env` file:
+
+   ```text
+   APP_THEME=THEME_FOLDER
+   ```
+
+   `THEME_FOLDER` is the name that the installer shows in its message `You will need to set APP_THEME=THEME_FOLDER in your BookStack env configuration to enable this theme!`.
+4. Create the module data:
 
    ```sh
    php artisan bookstack-full-mcp:install
    ```
 
    The command creates the `storage/bookstack-full-mcp` folder, the settings, an encryption key, and the database tables.
-4. If you use the BookStack route cache, make it again:
+5. If you use the BookStack route cache, make it again:
 
    ```sh
    php artisan route:cache
