@@ -56,6 +56,8 @@ with tempfile.TemporaryDirectory() as work:
 
 manifest = json.loads((root / "composer.json").read_text(encoding="utf-8"))
 check = manifest["scripts"]["check"]
+if "@bounds" not in check:
+    raise SystemExit("Expected composer check to enforce the source bounds.")
 if "@insights" not in check or "@coverage" not in check:
     raise SystemExit("Expected composer check to run PHP Insights and the combined coverage check.")
 coverage = manifest["scripts"].get("coverage", [])
