@@ -19,7 +19,8 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 
-require_once __DIR__ . '/../../Doubles/bookstack-models.php';
+require_once __DIR__ . '/../../Doubles/BookStack/User.php';
+require_once __DIR__ . '/../../Doubles/BookStack/Page.php';
 
 const EXPORT_PAGE_ID = 7;
 

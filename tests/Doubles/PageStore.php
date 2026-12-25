@@ -7,7 +7,7 @@ namespace BookStackFullMcp\Tests\Doubles;
 use BookStack\Entities\Models\Page;
 
 /**
- * The pages that the Page double of tests/Doubles/bookstack-models.php finds by ID.
+ * The pages that the BookStack Page double finds by ID.
  */
 final class PageStore
 {
