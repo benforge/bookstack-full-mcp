@@ -75,6 +75,7 @@ In CI, the `zizmor` workflow audits the workflows and the Dependabot configurati
 
 The `site` folder builds a documentation site with [VitePress](https://vitepress.dev/) from the guide in `docs/guide`.
 Change the guide, not the site. The site adds only its home page, `site/index.md`, and its theme.
+Write the guide in Markdown that GitHub shows. When commands differ by client or by system, put one block for each after the other, and give a tab name after the language, for example ```` ```sh [Claude Code] ````. The site shows these blocks in tabs.
 You need [Node.js](https://nodejs.org/en/download) and npm.
 
 Run the commands from the `site` folder:
