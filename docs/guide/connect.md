@@ -89,11 +89,11 @@ codex mcp login bookstack --scopes mcp:read,mcp:write
 
 Remove the saved sign-in from the client:
 
-```sh
+```sh [Claude Code]
 claude mcp logout bookstack
 ```
 
-```sh
+```sh [Codex CLI]
 codex mcp logout bookstack
 ```
 

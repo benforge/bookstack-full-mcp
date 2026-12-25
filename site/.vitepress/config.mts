@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vitepress'
+import { defineConfig, type MarkdownRenderer } from 'vitepress'
 
 const repository = 'https://github.com/benforge/bookstack-full-mcp'
 const base = '/bookstack-full-mcp/'
@@ -14,6 +14,25 @@ const guidePages = [...read('index.md').matchAll(/^(?:\d+\.|-) \[([^\]]+)\]\(([\
 const linkedPages = new Set(readdirSync(guide).filter((name) => name.endsWith('.md'))
     .flatMap((name) => [...read(name).matchAll(/\]\(\.\.\/\.\.\/([\w.-]+\.md)[#)]/g)].map(([, page]) => page)))
 
+// Puts adjacent code blocks with a tab name, such as ```sh [Claude Code], in one VitePress group of tabs.
+// The guide stays standard Markdown: GitHub ignores the tab name and shows the blocks one after the other.
+function codeTabs(md: MarkdownRenderer) {
+    md.core.ruler.after('block', 'code_tabs', (state) => {
+        const tokens = state.tokens
+        const tab = (index: number, level: number) =>
+            tokens[index]?.type === 'fence' && tokens[index].level === level && /\[.+\]/.test(tokens[index].info)
+        for (let start = 0; start < tokens.length; start++) {
+            const level = tokens[start].level
+            if (!tab(start, level)) continue
+            let end = start
+            while (tab(end + 1, level)) end++
+            tokens.splice(end + 1, 0, new state.Token('container_code-group_close', 'div', -1))
+            tokens.splice(start, 0, new state.Token('container_code-group_open', 'div', 1))
+            start = end + 2
+        }
+    })
+}
+
 export default defineConfig({
     lang: 'en-US',
     title: 'BookStack Full MCP',
@@ -23,6 +42,7 @@ export default defineConfig({
     // The site pages are the home page, the guide, and the pages that the guide links to. All other files are excluded.
     srcExclude: [`!(${['docs', 'site', ...linkedPages].join('|')})/**`, 'docs/!(guide)/**', 'site/!(index.md)/**'],
     rewrites: { 'site/index.md': 'index.md' },
+    markdown: { config: codeTabs },
     vite: {
         publicDir: 'site/public',
         // The guide is outside the site folder: its pages take Vue from the site dependencies.
