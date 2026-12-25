@@ -12,7 +12,10 @@ use Illuminate\Http\Request;
 
 it('gives the PSR-7 request the string values of each header as a list', function (): void {
     $request = Request::create('https://bookstack.test/mcp/oauth/token', 'POST');
-    $request->headers->set('X-Values', [null, 'second']);
+    $request->headers->set('X-Values', null);
+    $request->headers->set('X-Values', 'second', false);
+
+    expect($request->headers->all('X-Values'))->toBe([null, 'second']);
 
     expect(Psr::request($request)->getHeader('X-Values'))->toBe(['second']);
 });
