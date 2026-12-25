@@ -37,7 +37,8 @@ PHP
     php vendor/bin/pest --colors=never --filter="$rule" > "$output" 2>&1 || status=$?
     rm -f "$probe"
     probe=
-    if [[ "$status" -ne 1 ]] || ! grep -Fq 'HarnessArchitectureProbe' "$output" || ! grep -Fq "$target" "$output"; then
+    local diagnostic="Expecting 'BookStackFullMcp\\$source' not to use 'BookStackFullMcp\\${target%%\\*}'."
+    if [[ "$status" -ne 1 ]] || ! grep -Fq "$diagnostic" "$output"; then
         printf 'Expected %s to reject %s (exit %s).\n' "$rule" "$target" "$status" >&2
         cat "$output" >&2
         return 1
