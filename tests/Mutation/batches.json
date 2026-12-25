@@ -114,7 +114,7 @@
             "name": "oauth-token",
             "domain": "oauth",
             "mode": 0,
-            "min": 69.23,
+            "min": 73.43,
             "files": [
                 "src/Http/MetadataController.php",
                 "src/Http/Psr.php",
