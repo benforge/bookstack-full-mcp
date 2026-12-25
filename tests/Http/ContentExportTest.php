@@ -346,39 +346,12 @@ it('returns the native chapter or book export in a private tool result', functio
         return;
     }
 
-    $data = Json::array($result, 'result.structuredContent');
-    $bytes = base64_decode(Json::string($data, 'base64'), true);
-    expect(array_keys($data))->toBe(['mimeType', 'size', 'sha256', 'base64'])
-        ->and($bytes)->toBeString()
-        ->and($data['mimeType'] ?? null)->toBe($mime)
-        ->and($data['size'] ?? null)->toBe(strlen((string) $bytes))
-        ->and($data['sha256'] ?? null)->toBe(hash('sha256', (string) $bytes));
-    $bytes = (string) $bytes;
-
-    if ($format === 'pdf') {
-        expect(count(contentExportPdfObjects($bytes)))->toBe(count(contentExportPdfObjects($native->body)))
-            ->and(contentExportNormalize('pdf', $bytes))->toBe(contentExportNormalize('pdf', $native->body))
-            ->and($bytes)->toContain('/Title (' . contentExportPdfString($resource === 'books' ? 'Export test book' : 'Export test chapter') . ')');
-        // The same PDF from REST and MCP can still miss a visible page or show the hidden one.
-        contentExportCheckPdfText($resource, $native->body);
-        contentExportCheckPdfText($resource, $bytes);
-
-        return;
-    }
-
-    $zip = contentExportZipData($bytes, $fixtures->runPath());
-    expect($zip)->toBe(contentExportZipData($native->body, $fixtures->runPath()))
-        ->and(Json::get($zip, ($resource === 'books' ? 'book' : 'chapter') . '.id'))->toBe($id)
-        ->and(contentExportZipPages($resource, $zip))->toBe(contentExportPages($resource))
-        ->and(contentExportJson($zip))->not->toContain(...CONTENT_EXPORT_HIDDEN);
+    expectBinaryContentExport($result, $native, $mime, $format, $fixtures, $resource, $id);
 })->with('content exports');
 
 it('gives the PDF and ZIP files of a page, a chapter, and a book through the Export menu of BookStack, as the guide says', function (string $resource): void {
     $fixtures = Fixtures::get();
-    $guide = (string) file_get_contents(dirname(__DIR__, 2) . '/docs/guide/pages.md');
-    $procedure = contentExportMatch('/^## Retrieve an export\n(.*?)(?=^## |\z)/ms', $guide)[1];
-    expect($procedure)->toContain('**Export**', '**' . CONTENT_EXPORT_MENU['pdf'] . '**', '**' . CONTENT_EXPORT_MENU['zip'] . '**');
-    expect($procedure)->not->toContain('```sh', 'python');
+    expectExportGuideProcedure();
 
     $id = $resource === 'pages' ? $fixtures->pageId('writer_only') : contentExportTree()[$resource];
     $item = $fixtures->nativeReadAs('writer', "$resource/$id");
@@ -399,19 +372,7 @@ it('gives the PDF and ZIP files of a page, a chapter, and a book through the Exp
     $menu = contentExportMatch('/(<div[^>]*\bid="export-menu".*?<\/ul>)/s', $view->body)[1];
     expect($menu)->toContain('<span>Export</span>');
 
-    foreach (CONTENT_EXPORT_MENU as $format => $label) {
-        $link = html_entity_decode(contentExportMatch('/<a href="([^"]+)"[^>]*><span>' . preg_quote($label, '/') . '<\/span>/', $menu)[1]);
-        $file = $browser->get($link);
-        expect($file->status)->toBe(200, $link)
-            ->and($file->header('Content-Disposition'))->toStartWith('attachment;')->toEndWith('.' . $format);
-
-        if ($format === 'pdf') {
-            contentExportCheckPdfText($resource, $file->body);
-        } else {
-            $native = $fixtures->nativeReadAs('writer', "$resource/$id/export/zip");
-            expect(contentExportZipData($file->body, $fixtures->runPath()))->toBe(contentExportZipData($native->body, $fixtures->runPath()));
-        }
-    }
+    expectNativeExportMenuLinks($browser, $menu, $resource, $fixtures, $id);
 })->with(['page' => ['pages'], 'chapter' => ['chapters'], 'book' => ['books']]);
 
 it('refuses the export of a missing chapter or book and of one that the account cannot see, with the same answer', function (string $resource, string $format): void {
@@ -467,3 +428,58 @@ afterAll(function (): void {
         unset($GLOBALS['contentExportTree']);
     }
 });
+
+/** @param array<array-key, mixed> $result */
+function expectBinaryContentExport(array $result, HttpResponse $native, string $mime, string $format, Fixtures $fixtures, string $resource, int $id): void
+{
+    $data = Json::array($result, 'result.structuredContent');
+    $bytes = base64_decode(Json::string($data, 'base64'), true);
+    expect(array_keys($data))->toBe(['mimeType', 'size', 'sha256', 'base64'])
+        ->and($bytes)->toBeString()
+        ->and($data['mimeType'] ?? null)->toBe($mime)
+        ->and($data['size'] ?? null)->toBe(strlen((string) $bytes))
+        ->and($data['sha256'] ?? null)->toBe(hash('sha256', (string) $bytes));
+    $bytes = (string) $bytes;
+
+    if ($format === 'pdf') {
+        expect(count(contentExportPdfObjects($bytes)))->toBe(count(contentExportPdfObjects($native->body)))
+            ->and(contentExportNormalize('pdf', $bytes))->toBe(contentExportNormalize('pdf', $native->body))
+            ->and($bytes)->toContain('/Title (' . contentExportPdfString($resource === 'books' ? 'Export test book' : 'Export test chapter') . ')');
+        // The same PDF from REST and MCP can still miss a visible page or show the hidden one.
+        contentExportCheckPdfText($resource, $native->body);
+        contentExportCheckPdfText($resource, $bytes);
+
+        return;
+    }
+
+    $zip = contentExportZipData($bytes, $fixtures->runPath());
+    expect($zip)->toBe(contentExportZipData($native->body, $fixtures->runPath()))
+        ->and(Json::get($zip, ($resource === 'books' ? 'book' : 'chapter') . '.id'))->toBe($id)
+        ->and(contentExportZipPages($resource, $zip))->toBe(contentExportPages($resource))
+        ->and(contentExportJson($zip))->not->toContain(...CONTENT_EXPORT_HIDDEN);
+}
+
+function expectExportGuideProcedure(): void
+{
+    $guide = (string) file_get_contents(dirname(__DIR__, 2) . '/docs/guide/pages.md');
+    $procedure = contentExportMatch('/^## Retrieve an export\n(.*?)(?=^## |\z)/ms', $guide)[1];
+    expect($procedure)->toContain('**Export**', '**' . CONTENT_EXPORT_MENU['pdf'] . '**', '**' . CONTENT_EXPORT_MENU['zip'] . '**');
+    expect($procedure)->not->toContain('```sh', 'python');
+}
+
+function expectNativeExportMenuLinks(Browser $browser, string $menu, string $resource, Fixtures $fixtures, int $id): void
+{
+    foreach (CONTENT_EXPORT_MENU as $format => $label) {
+        $link = html_entity_decode(contentExportMatch('/<a href="([^"]+)"[^>]*><span>' . preg_quote($label, '/') . '<\/span>/', $menu)[1]);
+        $file = $browser->get($link);
+        expect($file->status)->toBe(200, $link)
+            ->and($file->header('Content-Disposition'))->toStartWith('attachment;')->toEndWith('.' . $format);
+
+        if ($format === 'pdf') {
+            contentExportCheckPdfText($resource, $file->body);
+        } else {
+            $native = $fixtures->nativeReadAs('writer', "$resource/$id/export/zip");
+            expect(contentExportZipData($file->body, $fixtures->runPath()))->toBe(contentExportZipData($native->body, $fixtures->runPath()));
+        }
+    }
+}

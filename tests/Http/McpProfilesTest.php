@@ -158,26 +158,7 @@ it('declares only the tools capability and refuses the methods of the other capa
         ->and(array_keys(Json::array($negotiation->json(), 'result.capabilities')))->toBe(['tools']);
 
     // The methods of the prompts, resources and completions capabilities, which the module does not declare.
-    $undeclared = [
-        'prompts/list' => [],
-        'prompts/get' => ['name' => 'any_prompt'],
-        'resources/list' => [],
-        'resources/read' => ['uri' => 'file:///any'],
-        'resources/templates/list' => [],
-        'completion/complete' => [
-            'ref' => ['type' => 'ref/prompt', 'name' => 'any_prompt'],
-            'argument' => ['name' => 'any', 'value' => ''],
-        ],
-    ];
-
-    $answers = [];
-    foreach ($undeclared as $method => $params) {
-        $response = httpRequest($token, $method, $params, $profile);
-        $answers[$method] = [Json::get($response->json(), 'error.code'), Json::get($response->json(), 'result')];
-    }
-
-    // JSON-RPC "Method not found", with no result.
-    expect($answers)->toBe(array_fill_keys(array_keys($undeclared), [-32601, null]));
+    expectUndeclaredMcpMethods($token, $profile);
 
     // The tools methods stay available.
     expect(Json::array(httpListTools($token, $profile)->json(), 'result.tools'))->toHaveCount(count(HTTP_EXPECTED_TOOLS));
@@ -203,61 +184,56 @@ it('refuses a tool that is not in the closed registry', function (string $profil
     expect(Json::get($response->json(), 'error.message'))->toContain('bookstack_users_delete')->toContain('not found');
 })->with('profiles');
 
+const HTTP_EXPECTED_SCHEMAS = [
+    'bookstack_books_create' => [['name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'image' => ['null'], 'default_template_id' => ['integer', 'null']], ['name']],
+    'bookstack_books_delete' => [['id' => 'integer'], ['id']],
+    'bookstack_books_export_html' => [['id' => 'integer'], ['id']],
+    'bookstack_books_export_markdown' => [['id' => 'integer'], ['id']],
+    'bookstack_books_export_pdf' => [['id' => 'integer'], ['id']],
+    'bookstack_books_export_plaintext' => [['id' => 'integer'], ['id']],
+    'bookstack_books_export_zip' => [['id' => 'integer'], ['id']],
+    'bookstack_books_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
+    'bookstack_books_read' => [['id' => 'integer'], ['id']],
+    'bookstack_books_update' => [['id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'image' => ['null'], 'default_template_id' => ['integer', 'null']], ['id']],
+    'bookstack_chapters_create' => [['book_id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array'], ['book_id', 'name']],
+    'bookstack_chapters_delete' => [['id' => 'integer'], ['id']],
+    'bookstack_chapters_export_html' => [['id' => 'integer'], ['id']],
+    'bookstack_chapters_export_markdown' => [['id' => 'integer'], ['id']],
+    'bookstack_chapters_export_pdf' => [['id' => 'integer'], ['id']],
+    'bookstack_chapters_export_plaintext' => [['id' => 'integer'], ['id']],
+    'bookstack_chapters_export_zip' => [['id' => 'integer'], ['id']],
+    'bookstack_chapters_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
+    'bookstack_chapters_read' => [['id' => 'integer'], ['id']],
+    'bookstack_chapters_update' => [['id' => 'integer', 'book_id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array'], ['id']],
+    'bookstack_pages_create' => [['book_id' => 'integer', 'chapter_id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string', 'tags' => 'array'], ['name']],
+    'bookstack_pages_delete' => [['id' => 'integer'], ['id']],
+    'bookstack_pages_export_html' => [['id' => 'integer'], ['id']],
+    'bookstack_pages_export_markdown' => [['id' => 'integer'], ['id']],
+    'bookstack_pages_export_pdf' => [['id' => 'integer'], ['id']],
+    'bookstack_pages_export_plaintext' => [['id' => 'integer'], ['id']],
+    'bookstack_pages_export_zip' => [['id' => 'integer'], ['id']],
+    'bookstack_pages_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
+    'bookstack_pages_read' => [['id' => 'integer'], ['id']],
+    'bookstack_pages_update' => [['id' => 'integer', 'book_id' => 'integer', 'chapter_id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string', 'tags' => 'array'], ['id']],
+    'bookstack_search' => [['query' => 'string', 'page' => 'integer', 'count' => 'integer'], ['query']],
+    'bookstack_search_book' => [['id' => 'integer', 'query' => 'string', 'page' => 'integer', 'count' => 'integer'], ['id', 'query']],
+    'bookstack_search_chapter' => [['id' => 'integer', 'query' => 'string', 'page' => 'integer', 'count' => 'integer'], ['id', 'query']],
+    'bookstack_shelves_create' => [['name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'image' => ['null'], 'books' => 'array'], ['name']],
+    'bookstack_shelves_delete' => [['id' => 'integer'], ['id']],
+    'bookstack_shelves_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
+    'bookstack_shelves_read' => [['id' => 'integer'], ['id']],
+    'bookstack_shelves_update' => [['id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'image' => ['null'], 'books' => 'array'], ['id']],
+    'bookstack_tags_names' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
+    'bookstack_tags_values_for_name' => [['name' => 'string', 'count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], ['name']],
+];
 it('publishes the same closed schemas in each profile', function (string $profile): void {
     $token = OAuth::token('writer', OAuth::READ)->accessToken;
     $list = httpListTools($token, $profile);
     expect($list->status)->toBe(200);
 
-    $schemas = [];
-    foreach (Json::array($list->json(), 'result.tools') as $tool) {
-        expect($tool)->toBeArray();
-        if (is_array($tool)) {
-            $schemas[Json::string($tool, 'name')] = Json::array($tool, 'inputSchema');
-        }
-    }
+    $schemas = profileToolSchemas($list);
 
-    $expected = [
-        'bookstack_books_create' => [['name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'image' => ['null'], 'default_template_id' => ['integer', 'null']], ['name']],
-        'bookstack_books_delete' => [['id' => 'integer'], ['id']],
-        'bookstack_books_export_html' => [['id' => 'integer'], ['id']],
-        'bookstack_books_export_markdown' => [['id' => 'integer'], ['id']],
-        'bookstack_books_export_pdf' => [['id' => 'integer'], ['id']],
-        'bookstack_books_export_plaintext' => [['id' => 'integer'], ['id']],
-        'bookstack_books_export_zip' => [['id' => 'integer'], ['id']],
-        'bookstack_books_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
-        'bookstack_books_read' => [['id' => 'integer'], ['id']],
-        'bookstack_books_update' => [['id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'image' => ['null'], 'default_template_id' => ['integer', 'null']], ['id']],
-        'bookstack_chapters_create' => [['book_id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array'], ['book_id', 'name']],
-        'bookstack_chapters_delete' => [['id' => 'integer'], ['id']],
-        'bookstack_chapters_export_html' => [['id' => 'integer'], ['id']],
-        'bookstack_chapters_export_markdown' => [['id' => 'integer'], ['id']],
-        'bookstack_chapters_export_pdf' => [['id' => 'integer'], ['id']],
-        'bookstack_chapters_export_plaintext' => [['id' => 'integer'], ['id']],
-        'bookstack_chapters_export_zip' => [['id' => 'integer'], ['id']],
-        'bookstack_chapters_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
-        'bookstack_chapters_read' => [['id' => 'integer'], ['id']],
-        'bookstack_chapters_update' => [['id' => 'integer', 'book_id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array'], ['id']],
-        'bookstack_pages_create' => [['book_id' => 'integer', 'chapter_id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string', 'tags' => 'array'], ['name']],
-        'bookstack_pages_delete' => [['id' => 'integer'], ['id']],
-        'bookstack_pages_export_html' => [['id' => 'integer'], ['id']],
-        'bookstack_pages_export_markdown' => [['id' => 'integer'], ['id']],
-        'bookstack_pages_export_pdf' => [['id' => 'integer'], ['id']],
-        'bookstack_pages_export_plaintext' => [['id' => 'integer'], ['id']],
-        'bookstack_pages_export_zip' => [['id' => 'integer'], ['id']],
-        'bookstack_pages_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
-        'bookstack_pages_read' => [['id' => 'integer'], ['id']],
-        'bookstack_pages_update' => [['id' => 'integer', 'book_id' => 'integer', 'chapter_id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string', 'tags' => 'array'], ['id']],
-        'bookstack_search' => [['query' => 'string', 'page' => 'integer', 'count' => 'integer'], ['query']],
-        'bookstack_search_book' => [['id' => 'integer', 'query' => 'string', 'page' => 'integer', 'count' => 'integer'], ['id', 'query']],
-        'bookstack_search_chapter' => [['id' => 'integer', 'query' => 'string', 'page' => 'integer', 'count' => 'integer'], ['id', 'query']],
-        'bookstack_shelves_create' => [['name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'image' => ['null'], 'books' => 'array'], ['name']],
-        'bookstack_shelves_delete' => [['id' => 'integer'], ['id']],
-        'bookstack_shelves_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
-        'bookstack_shelves_read' => [['id' => 'integer'], ['id']],
-        'bookstack_shelves_update' => [['id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'image' => ['null'], 'books' => 'array'], ['id']],
-        'bookstack_tags_names' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
-        'bookstack_tags_values_for_name' => [['name' => 'string', 'count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], ['name']],
-    ];
+    $expected = HTTP_EXPECTED_SCHEMAS;
 
     expect(array_keys($schemas))->toEqualCanonicalizing(array_keys($expected));
 
@@ -272,42 +248,9 @@ it('publishes the same closed schemas in each profile', function (string $profil
             ))->toBe($properties);
     }
 
-    // The native rules of the page name: required with at most 255 characters on create, at least 1 on update.
-    $createName = Json::array($schemas['bookstack_pages_create'] ?? [], 'properties.name');
-    $updateName = Json::array($schemas['bookstack_pages_update'] ?? [], 'properties.name');
-    expect([$createName['minLength'] ?? null, $createName['maxLength'] ?? null])->toBe([null, 255])
-        ->and([$updateName['minLength'] ?? null, $updateName['maxLength'] ?? null])->toBe([1, 255]);
+    expectProfileNameAndDescriptionLimits($schemas);
 
-    foreach (['chapters', 'books', 'shelves'] as $resource) {
-        foreach (['create' => null, 'update' => 1] as $action => $minimum) {
-            $properties = Json::array($schemas['bookstack_' . $resource . '_' . $action] ?? [], 'properties');
-
-            expect([Json::get($properties, 'name.minLength'), Json::get($properties, 'name.maxLength')])->toBe([$minimum, 255])
-                ->and(Json::get($properties, 'description.maxLength'))->toBe(1900)
-                ->and(Json::get($properties, 'description_html.maxLength'))->toBe(2000);
-        }
-    }
-
-    foreach (['chapters', 'books', 'shelves', 'pages'] as $resource) {
-        foreach (['create', 'update'] as $action) {
-            $tags = Json::array($schemas['bookstack_' . $resource . '_' . $action] ?? [], 'properties.tags.items');
-
-            expect($tags['type'] ?? null)->toBe('object')
-                ->and($tags['additionalProperties'] ?? null)->toBeFalse()
-                ->and($tags['required'] ?? null)->toBe(['name'])
-                ->and([Json::get($tags, 'properties.name.type'), Json::get($tags, 'properties.value.type')])->toBe(['string', 'string']);
-        }
-    }
-
-    foreach (['create', 'update'] as $action) {
-        expect(Json::get($schemas['bookstack_shelves_' . $action] ?? [], 'properties.books.items.type'))->toBe('integer');
-    }
-
-    foreach (['bookstack_pages_list', 'bookstack_chapters_list', 'bookstack_books_list', 'bookstack_shelves_list'] as $tool) {
-        $filter = Json::array($schemas[$tool] ?? [], 'properties.filter');
-        expect($filter['minProperties'] ?? null)->toBe(1)
-            ->and(Json::get($filter, 'additionalProperties.type'))->toBe(['string', 'number', 'boolean']);
-    }
+    expectProfileCollectionSchemas($schemas);
 })->with('profiles');
 
 it('matches a filtered page list with sort, count and offset for both accounts', function (string $profile): void {
@@ -343,36 +286,7 @@ it('matches a filtered search and a page read at the same rights', function (str
     $page = $fixtures->pageId('writer_only');
     $arguments = ['query' => ' {type:page} {in_name:Writer only test page} ', 'count' => 1];
 
-    foreach (['writer', 'second', 'writer'] as $account) {
-        $token = OAuth::token($account, OAuth::READ)->accessToken;
-        $nativeRead = $fixtures->nativeReadAs($account, 'pages/' . $page);
-        $read = Mcp::callTool($token, 'bookstack_pages_read', ['id' => $page], $profile);
-        $visible = $account === 'writer';
-
-        expect($nativeRead->status)->toBe($visible ? 200 : 404)
-            ->and($read->status)->toBe(200)
-            ->and(Json::get($read->json(), 'result.isError'))->toBe(!$visible);
-
-        if ($visible) {
-            expect(Json::get($read->json(), 'result.structuredContent'))->toBe($nativeRead->json());
-        } else {
-            expect(Json::string($read->json(), 'result.content.0.text'))->toContain('BookStack returned HTTP 404')
-                ->and(Json::get($read->json(), 'result.structuredContent'))->toBeNull();
-        }
-
-        foreach ([1, 2] as $number) {
-            $arguments['page'] = $number;
-            $native = $fixtures->nativeReadAs($account, 'search?' . http_build_query($arguments));
-            $mcp = Mcp::callTool($token, 'bookstack_search', $arguments, $profile);
-
-            expect($native->status)->toBe(200)
-                ->and(Json::get($native->json(), 'total'))->toBe($visible ? 1 : 0)
-                ->and(Json::get($native->json(), 'data.0.id'))->toBe($visible && $number === 1 ? $page : null)
-                ->and($mcp->status)->toBe(200)
-                ->and(Json::get($mcp->json(), 'result.isError'))->toBeFalse()
-                ->and(Json::get($mcp->json(), 'result.structuredContent'))->toBe($native->json());
-        }
-    }
+    expectProfileReadRights($fixtures, $page, $arguments, $profile);
 })->with('profiles');
 
 it('refuses undeclared arguments and incorrect types in each profile', function (string $profile): void {
@@ -410,9 +324,118 @@ it('refuses write arguments outside the closed schemas in each profile, before a
     $before = $fixtures->nativeReadAs('writer', 'pages/' . $page)->json();
     $chapterId = $fixtures->chapterId();
     $chapterBefore = $fixtures->nativeReadAs('writer', 'chapters/' . $chapterId)->json();
+    $cases = [...invalidProfilePageArguments($fixtures, $page, $name), ...invalidProfileChapterArguments($fixtures, $chapterId, $name)];
+
+    foreach ($cases as [$tool, $arguments, $message]) {
+        $response = Mcp::callTool($token, $tool, $arguments, $profile);
+        expect($response->status)->toBe(200)
+            ->and(Json::get($response->json(), 'result.isError'))->toBeTrue()
+            ->and(Json::string($response->json(), 'result.content.0.text'))->toContain($message)
+            ->and($response->body)->not->toContain('BookStack returned');
+    }
+
+    expectInvalidWritesLeaveContent($fixtures, $page, $chapterId, $name, $before, $chapterBefore);
+})->with('profiles');
+
+/** @param array<string, array<array-key, mixed>> $schemas */
+function expectProfileNameAndDescriptionLimits(array $schemas): void
+{
+    // The native rules of the page name: required with at most 255 characters on create, at least 1 on update.
+    $createName = Json::array($schemas['bookstack_pages_create'] ?? [], 'properties.name');
+    $updateName = Json::array($schemas['bookstack_pages_update'] ?? [], 'properties.name');
+    expect([$createName['minLength'] ?? null, $createName['maxLength'] ?? null])->toBe([null, 255])
+        ->and([$updateName['minLength'] ?? null, $updateName['maxLength'] ?? null])->toBe([1, 255]);
+
+    foreach (['chapters', 'books', 'shelves'] as $resource) {
+        foreach (['create' => null, 'update' => 1] as $action => $minimum) {
+            $properties = Json::array($schemas['bookstack_' . $resource . '_' . $action] ?? [], 'properties');
+
+            expect([Json::get($properties, 'name.minLength'), Json::get($properties, 'name.maxLength')])->toBe([$minimum, 255])
+                ->and(Json::get($properties, 'description.maxLength'))->toBe(1900)
+                ->and(Json::get($properties, 'description_html.maxLength'))->toBe(2000);
+        }
+    }
+}
+
+/** @param array<string, array<array-key, mixed>> $schemas */
+function expectProfileCollectionSchemas(array $schemas): void
+{
+    foreach (['chapters', 'books', 'shelves', 'pages'] as $resource) {
+        foreach (['create', 'update'] as $action) {
+            $tags = Json::array($schemas['bookstack_' . $resource . '_' . $action] ?? [], 'properties.tags.items');
+
+            expect($tags['type'] ?? null)->toBe('object')
+                ->and($tags['additionalProperties'] ?? null)->toBeFalse()
+                ->and($tags['required'] ?? null)->toBe(['name'])
+                ->and([Json::get($tags, 'properties.name.type'), Json::get($tags, 'properties.value.type')])->toBe(['string', 'string']);
+        }
+    }
+
+    foreach (['create', 'update'] as $action) {
+        expect(Json::get($schemas['bookstack_shelves_' . $action] ?? [], 'properties.books.items.type'))->toBe('integer');
+    }
+
+    foreach (['bookstack_pages_list', 'bookstack_chapters_list', 'bookstack_books_list', 'bookstack_shelves_list'] as $tool) {
+        $filter = Json::array($schemas[$tool] ?? [], 'properties.filter');
+        expect($filter['minProperties'] ?? null)->toBe(1)
+            ->and(Json::get($filter, 'additionalProperties.type'))->toBe(['string', 'number', 'boolean']);
+    }
+}
+
+function expectUndeclaredMcpMethods(string $token, string $profile): void
+{
+    $undeclared = [
+        'prompts/list' => [],
+        'prompts/get' => ['name' => 'any_prompt'],
+        'resources/list' => [],
+        'resources/read' => ['uri' => 'file:///any'],
+        'resources/templates/list' => [],
+        'completion/complete' => [
+            'ref' => ['type' => 'ref/prompt', 'name' => 'any_prompt'],
+            'argument' => ['name' => 'any', 'value' => ''],
+        ],
+    ];
+
+    $answers = [];
+    foreach ($undeclared as $method => $params) {
+        $response = httpRequest($token, $method, $params, $profile);
+        $answers[$method] = [Json::get($response->json(), 'error.code'), Json::get($response->json(), 'result')];
+    }
+
+    // JSON-RPC "Method not found", with no result.
+    expect($answers)->toBe(array_fill_keys(array_keys($undeclared), [-32601, null]));
+}
+
+/** @param array{query: string, count: int} $arguments */
+function expectProfileReadRights(Fixtures $fixtures, int $page, array $arguments, string $profile): void
+{
+    foreach (['writer', 'second', 'writer'] as $account) {
+        $token = OAuth::token($account, OAuth::READ)->accessToken;
+        $nativeRead = $fixtures->nativeReadAs($account, 'pages/' . $page);
+        $read = Mcp::callTool($token, 'bookstack_pages_read', ['id' => $page], $profile);
+        $visible = $account === 'writer';
+
+        expect($nativeRead->status)->toBe($visible ? 200 : 404)
+            ->and($read->status)->toBe(200)
+            ->and(Json::get($read->json(), 'result.isError'))->toBe(!$visible);
+
+        if ($visible) {
+            expect(Json::get($read->json(), 'result.structuredContent'))->toBe($nativeRead->json());
+        } else {
+            expect(Json::string($read->json(), 'result.content.0.text'))->toContain('BookStack returned HTTP 404')
+                ->and(Json::get($read->json(), 'result.structuredContent'))->toBeNull();
+        }
+
+        expectProfileSearchRights($fixtures, $account, $token, $arguments, $profile, $visible, $page);
+    }
+}
+
+/** @return list<array{string, array<string, mixed>, string}> */
+function invalidProfilePageArguments(Fixtures $fixtures, int $page, string $name): array
+{
     $create = ['book_id' => $fixtures->bookId(), 'name' => $name, 'html' => '<p>Refused.</p>'];
-    $chapter = ['book_id' => $fixtures->bookId(), 'name' => $name];
-    $cases = [
+
+    return [
         ['bookstack_pages_create', $create + ['tags' => [['value' => 'Test']]], '"tags" argument must be of type array with the items'],
         ['bookstack_pages_create', $create + ['priority' => 1], 'no "priority" argument'],
         ['bookstack_pages_create', ['book_id' => (string) $fixtures->bookId()] + $create, 'must be of type integer'],
@@ -426,6 +449,15 @@ it('refuses write arguments outside the closed schemas in each profile, before a
         ['bookstack_pages_delete', ['id' => $page, 'name' => $name], 'no "name" argument'],
         ['bookstack_pages_delete', ['id' => (string) $page], 'must be of type integer'],
         ['bookstack_pages_delete', [], '"id" argument is required'],
+    ];
+}
+
+/** @return list<array{string, array<string, mixed>, string}> */
+function invalidProfileChapterArguments(Fixtures $fixtures, int $chapterId, string $name): array
+{
+    $chapter = ['book_id' => $fixtures->bookId(), 'name' => $name];
+
+    return [
         ['bookstack_chapters_create', ['name' => $name], '"book_id" argument is required'],
         ['bookstack_chapters_create', ['book_id' => $fixtures->bookId()], '"name" argument is required'],
         ['bookstack_chapters_create', $chapter + ['priority' => 1], 'no "priority" argument'],
@@ -440,6 +472,64 @@ it('refuses write arguments outside the closed schemas in each profile, before a
         ['bookstack_chapters_create', $chapter + ['tags' => [['name' => 'Kind', 'order' => 1]]], '"tags" argument must be of type array with the items'],
         ['bookstack_chapters_create', $chapter + ['tags' => [['Kind', 'Test']]], '"tags" argument must be of type array with the items'],
         ['bookstack_chapters_create', $chapter + ['tags' => ['Kind']], '"tags" argument must be of type array with the items'],
+        ...invalidExistingChapterArguments($fixtures, $chapterId, $name),
+    ];
+}
+
+/**
+ * @param array<array-key, mixed> $before
+ * @param array<array-key, mixed> $chapterBefore
+ */
+function expectInvalidWritesLeaveContent(Fixtures $fixtures, int $page, int $chapterId, string $name, array $before, array $chapterBefore): void
+{
+    $after = $fixtures->nativeReadAs('writer', 'pages/' . $page);
+    $pages = $fixtures->nativeApi('GET', 'pages?' . http_build_query(['filter' => ['name' => $name]]));
+    $chapterAfter = $fixtures->nativeReadAs('writer', 'chapters/' . $chapterId);
+    $chapters = $fixtures->nativeApi('GET', 'chapters?' . http_build_query(['filter' => ['name' => $name]]));
+
+    expect($after->status)->toBe(200)
+        ->and($after->json())->toBe($before)
+        ->and(Json::get($pages->json(), 'total'))->toBe(0)
+        ->and($chapterAfter->status)->toBe(200)
+        ->and($chapterAfter->json())->toBe($chapterBefore)
+        ->and(Json::get($chapters->json(), 'total'))->toBe(0);
+}
+
+/** @return array<string, array<array-key, mixed>> */
+function profileToolSchemas(HttpResponse $list): array
+{
+    $schemas = [];
+    foreach (Json::array($list->json(), 'result.tools') as $tool) {
+        expect($tool)->toBeArray();
+        if (is_array($tool)) {
+            $schemas[Json::string($tool, 'name')] = Json::array($tool, 'inputSchema');
+        }
+    }
+
+    return $schemas;
+}
+
+/** @param array{query: string, count: int, page?: int} $arguments */
+function expectProfileSearchRights(Fixtures $fixtures, string $account, string $token, array $arguments, string $profile, bool $visible, int $page): void
+{
+    foreach ([1, 2] as $number) {
+        $arguments['page'] = $number;
+        $native = $fixtures->nativeReadAs($account, 'search?' . http_build_query($arguments));
+        $mcp = Mcp::callTool($token, 'bookstack_search', $arguments, $profile);
+
+        expect($native->status)->toBe(200)
+            ->and(Json::get($native->json(), 'total'))->toBe($visible ? 1 : 0)
+            ->and(Json::get($native->json(), 'data.0.id'))->toBe($visible && $number === 1 ? $page : null)
+            ->and($mcp->status)->toBe(200)
+            ->and(Json::get($mcp->json(), 'result.isError'))->toBeFalse()
+            ->and(Json::get($mcp->json(), 'result.structuredContent'))->toBe($native->json());
+    }
+}
+
+/** @return list<array{string, array<string, mixed>, string}> */
+function invalidExistingChapterArguments(Fixtures $fixtures, int $chapterId, string $name): array
+{
+    return [
         ['bookstack_chapters_update', ['id' => $chapterId, 'book_id' => (string) $fixtures->bookId()], 'must be of type integer'],
         ['bookstack_chapters_update', ['id' => $chapterId, 'tags' => [[]]], '"tags" argument must be of type array with the items'],
         ['bookstack_chapters_update', ['id' => $chapterId, 'tags' => (object) []], 'must be of type array'],
@@ -453,24 +543,4 @@ it('refuses write arguments outside the closed schemas in each profile, before a
         ['bookstack_chapters_list', ['filter' => (object) []], 'must be of type object'],
         ['bookstack_chapters_list', ['filter' => ['name' => ['nested']]], 'must be of type object'],
     ];
-
-    foreach ($cases as [$tool, $arguments, $message]) {
-        $response = Mcp::callTool($token, $tool, $arguments, $profile);
-        expect($response->status)->toBe(200)
-            ->and(Json::get($response->json(), 'result.isError'))->toBeTrue()
-            ->and(Json::string($response->json(), 'result.content.0.text'))->toContain($message)
-            ->and($response->body)->not->toContain('BookStack returned');
-    }
-
-    $after = $fixtures->nativeReadAs('writer', 'pages/' . $page);
-    $pages = $fixtures->nativeApi('GET', 'pages?' . http_build_query(['filter' => ['name' => $name]]));
-    $chapterAfter = $fixtures->nativeReadAs('writer', 'chapters/' . $chapterId);
-    $chapters = $fixtures->nativeApi('GET', 'chapters?' . http_build_query(['filter' => ['name' => $name]]));
-
-    expect($after->status)->toBe(200)
-        ->and($after->json())->toBe($before)
-        ->and(Json::get($pages->json(), 'total'))->toBe(0)
-        ->and($chapterAfter->status)->toBe(200)
-        ->and($chapterAfter->json())->toBe($chapterBefore)
-        ->and(Json::get($chapters->json(), 'total'))->toBe(0);
-})->with('profiles');
+}

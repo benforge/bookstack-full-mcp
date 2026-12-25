@@ -390,35 +390,7 @@ it('decides each scenario of the three profiles with a reason', function (): voi
         $legs = Json::array($profiles, (string) $profile);
         expect(array_keys($legs))->toBe(['server', 'authorization']);
 
-        foreach (array_keys($legs) as $name) {
-            $leg = Json::array($legs, (string) $name);
-            $run = Json::array($leg, 'run');
-            $notApplicable = Json::array($leg, 'not_applicable');
-            expect(array_keys($leg))->toBe(['run', 'not_applicable'])
-                ->and(array_intersect_key($run, $notApplicable))->toBe([]);
-
-            foreach (array_keys($run) as $scenario) {
-                $entry = Json::array($run, (string) $scenario);
-                $expect = Json::string($entry, 'expect');
-                expect($expect)->toBeIn(['pass', 'skip']);
-
-                $reasons = Json::get($entry, 'ignore') ?? [];
-                expect($reasons)->toBeArray();
-                $reasons = is_array($reasons) ? $reasons : [];
-
-                if ($expect === 'skip') {
-                    $reasons[] = Json::string($entry, 'reason');
-                }
-
-                foreach ($reasons as $reason) {
-                    expect(is_string($reason) && trim($reason) !== '')->toBeTrue();
-                }
-            }
-
-            foreach ($notApplicable as $reason) {
-                expect(is_string($reason) && trim($reason) !== '')->toBeTrue();
-            }
-        }
+        expectConformanceLegDecisions($legs);
     }
 });
 
@@ -431,3 +403,43 @@ it('pins the reviewed release of the official suite', function (): void {
         ->and(Json::string($suite, 'integrity'))
         ->toBe('sha512-Z9uY8+/QmyzxQ48gC5dof0gsg3GVwbyOVF2AHe2GmHFzFLaRpz926sPqRkhjAJ9V6rMkqn76U/cnhgHSFKeXGg==');
 });
+
+/** @param array<array-key, mixed> $legs */
+function expectConformanceLegDecisions(array $legs): void
+{
+    foreach (array_keys($legs) as $name) {
+        $leg = Json::array($legs, (string) $name);
+        $run = Json::array($leg, 'run');
+        $notApplicable = Json::array($leg, 'not_applicable');
+        expect(array_keys($leg))->toBe(['run', 'not_applicable'])
+            ->and(array_intersect_key($run, $notApplicable))->toBe([]);
+
+        expectConformanceScenarioReasons($run);
+
+        foreach ($notApplicable as $reason) {
+            expect(is_string($reason) && trim($reason) !== '')->toBeTrue();
+        }
+    }
+}
+
+/** @param array<array-key, mixed> $run */
+function expectConformanceScenarioReasons(array $run): void
+{
+    foreach (array_keys($run) as $scenario) {
+        $entry = Json::array($run, (string) $scenario);
+        $expect = Json::string($entry, 'expect');
+        expect($expect)->toBeIn(['pass', 'skip']);
+
+        $reasons = Json::get($entry, 'ignore') ?? [];
+        expect($reasons)->toBeArray();
+        $reasons = is_array($reasons) ? $reasons : [];
+
+        if ($expect === 'skip') {
+            $reasons[] = Json::string($entry, 'reason');
+        }
+
+        foreach ($reasons as $reason) {
+            expect(is_string($reason) && trim($reason) !== '')->toBeTrue();
+        }
+    }
+}

@@ -35,6 +35,7 @@ use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Request as RequestFacade;
+use Illuminate\Foundation\Application;
 
 require_once __DIR__ . '/host.php';
 
@@ -55,14 +56,7 @@ $state = static function () use ($app, $router, $auth): array {
         throw new RuntimeException('The fixture cannot read the guard state and request callbacks.');
     }
 
-    $users = [];
-    foreach ($guards as $name => $guard) {
-        if (!$guard instanceof Guard) {
-            throw new RuntimeException('The fixture found a value that is not an authentication guard.');
-        }
-
-        $users[$name] = $guard->hasUser() ? $guard->user()?->getAuthIdentifier() : null;
-    }
+    $users = routingProbeGuardUsers($guards);
 
     $requestCallbacks = $callbacks['request'] ?? [];
     if (!is_array($requestCallbacks)) {
@@ -109,20 +103,66 @@ Event::listen(RouteMatched::class, static function (RouteMatched $event) use ($c
 });
 
 $router->get('__routing-probe', static function () use ($app, $auth, $state, $compare, $control, $firstUserId, $secondUserId, $pageId) {
-    // Resolve the default and "api" guards, as a request that already used them would.
-    $auth->guard();
-    $auth->guard('api');
-
+    $accounts = routingProbeAccounts($auth, $firstUserId, $secondUserId);
     $operation = new Operation('bookstack_pages_read', 'GET', 'pages/{id}');
     $gateway = $app->make(RoutingGateway::class);
     $registry = new ToolRegistry($gateway, $operation);
-    $accounts = [
-        'writer' => User::query()->findOrFail($firstUserId),
-        'second' => User::query()->findOrFail($secondUserId),
-        'writer again' => User::query()->findOrFail($firstUserId),
-    ];
 
     $before = $state();
+    [$statuses, $unchanged] = routingProbeReadPages($app, $registry, $operation, $pageId, $accounts, $state, $compare, $before);
+
+    $beforeUnknown = $control->matchedApiRoutes;
+    $unknown = routingProbeUnknownTool($registry);
+
+    $unknownDispatched = $control->matchedApiRoutes !== $beforeUnknown;
+
+    $zip = routingProbeExportZip($app, $gateway, $accounts['writer'], $pageId);
+    $unchanged['after ZIP'] = $compare($before, $state());
+
+    $control->failInternalCall = true;
+    $error = routingProbeFailedRead($app, $gateway, $accounts['writer'], $operation, $pageId);
+    $unchanged['after error'] = $compare($before, $state());
+
+    return response()->json([
+        'statuses' => $statuses,
+        'unknown' => $unknown,
+        'unknown dispatched' => $unknownDispatched,
+        'zip' => $zip?->status,
+        'error' => $error,
+        'unchanged' => $unchanged,
+    ]);
+});
+$router->getRoutes()->refreshNameLookups();
+
+echo $router->dispatch($outer)->getContent() . PHP_EOL;
+
+/**
+ * @param array<array-key, mixed> $guards
+ * @return array<array-key, mixed>
+ */
+function routingProbeGuardUsers(array $guards): array
+{
+    $users = [];
+    foreach ($guards as $name => $guard) {
+        if (!$guard instanceof Guard) {
+            throw new RuntimeException('The fixture found a value that is not an authentication guard.');
+        }
+
+        $users[$name] = $guard->hasUser() ? $guard->user()?->getAuthIdentifier() : null;
+    }
+
+    return $users;
+}
+
+/**
+ * @param array<string, User> $accounts
+ * @param Closure(): array<string, mixed> $state
+ * @param Closure(array<string, mixed>, array<string, mixed>): array<array-key, bool> $compare
+ * @param array<string, mixed> $before
+ * @return array{array<string, int>, array<string, array<array-key, bool>>}
+ */
+function routingProbeReadPages(Application $app, ToolRegistry $registry, Operation $operation, int $pageId, array $accounts, Closure $state, Closure $compare, array $before): array
+{
     $statuses = [];
     $unchanged = [];
 
@@ -138,7 +178,11 @@ $router->get('__routing-probe', static function () use ($app, $auth, $state, $co
         $unchanged['after ' . $label] = $compare($before, $state());
     }
 
-    $beforeUnknown = $control->matchedApiRoutes;
+    return [$statuses, $unchanged];
+}
+
+function routingProbeUnknownTool(ToolRegistry $registry): ?string
+{
     $unknown = null;
 
     try {
@@ -147,17 +191,23 @@ $router->get('__routing-probe', static function () use ($app, $auth, $state, $co
         $unknown = $exception->getMessage();
     }
 
-    $unknownDispatched = $control->matchedApiRoutes !== $beforeUnknown;
+    return $unknown;
+}
 
-    $app->instance(Identity::class, new Identity($accounts['writer'], ['mcp:read']));
+function routingProbeExportZip(Application $app, RoutingGateway $gateway, User $user, int $pageId): ?GatewayResult
+{
+    $app->instance(Identity::class, new Identity($user, ['mcp:read']));
     $zipOperation = Catalog::find('bookstack_pages_export_zip')?->operation;
     $zip = $zipOperation === null ? null : $gateway->send($zipOperation, ['id' => $pageId]);
     $app->forgetInstance(Identity::class);
-    $unchanged['after ZIP'] = $compare($before, $state());
 
-    $control->failInternalCall = true;
+    return $zip;
+}
+
+function routingProbeFailedRead(Application $app, RoutingGateway $gateway, User $user, Operation $operation, int $pageId): ?string
+{
     $error = null;
-    $app->instance(Identity::class, new Identity($accounts['writer'], ['mcp:read']));
+    $app->instance(Identity::class, new Identity($user, ['mcp:read']));
 
     try {
         $gateway->send($operation, ['id' => $pageId]);
@@ -166,17 +216,20 @@ $router->get('__routing-probe', static function () use ($app, $auth, $state, $co
     }
 
     $app->forgetInstance(Identity::class);
-    $unchanged['after error'] = $compare($before, $state());
 
-    return response()->json([
-        'statuses' => $statuses,
-        'unknown' => $unknown,
-        'unknown dispatched' => $unknownDispatched,
-        'zip' => $zip?->status,
-        'error' => $error,
-        'unchanged' => $unchanged,
-    ]);
-});
-$router->getRoutes()->refreshNameLookups();
+    return $error;
+}
 
-echo $router->dispatch($outer)->getContent() . PHP_EOL;
+/** @return array<string, User> */
+function routingProbeAccounts(AuthManager $auth, int $firstUserId, int $secondUserId): array
+{
+    // Resolve the default and "api" guards, as a request that already used them would.
+    $auth->guard();
+    $auth->guard('api');
+
+    return [
+        'writer' => User::query()->findOrFail($firstUserId),
+        'second' => User::query()->findOrFail($secondUserId),
+        'writer again' => User::query()->findOrFail($firstUserId),
+    ];
+}

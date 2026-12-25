@@ -46,7 +46,8 @@ Rector checks the PHP target and the selected Laravel rules.
 
 PHP Insights checks `module/`, `src/`, `tests/` and `scripts/` against the minimum scores in [phpinsights.php](phpinsights.php).
 Run `composer insights` to see the scores and findings for this check alone.
-`composer bounds` checks those same folders. A method or named function has at most 30 lines and a complexity of at most 8.
+`composer bounds` checks those same folders. A method, named function, closure or arrow function has at most 30 lines and a complexity of at most 8.
+The complexity of each function counts only the decisions in its own body.
 A class has at most 250 lines and an average method complexity of at most 5.
 `composer markers` rejects suppressions, test skips, exclusive tests, targeted exclusions and tolerated CI failures.
 The full harness also checks the required steps and thresholds.

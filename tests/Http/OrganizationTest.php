@@ -148,37 +148,7 @@ it('lists and reads existing books and shelves as REST does', function (): void 
         'fallback_permissions' => ['inheriting' => false] + $none,
     ])->status)->toBe(200);
 
-    foreach (['books' => [$book, $hidden], 'shelves' => [$shelves[0], $hiddenShelf]] as $resource => [$id, $hiddenId]) {
-        $pageIds = [];
-        foreach ([0, 1] as $offset) {
-            $arguments = ['count' => 1, 'offset' => $offset, 'sort' => '-id'];
-            $rest = $fixtures->nativeReadAs('reader', $resource . '?' . http_build_query($arguments));
-            $mcp = organizationContent(organizationCall($token, $resource, 'list', $arguments));
-
-            expect($rest->status)->toBe(200)
-                ->and($mcp)->toBe($rest->json())
-                ->and(Json::array($mcp, 'data'))->toHaveCount(1)
-                ->and(Json::get($mcp, 'data.0.id'))->not->toBe($hiddenId);
-            $pageIds[] = Json::int($mcp, 'data.0.id');
-        }
-
-        expect($pageIds[0])->not->toBe($pageIds[1]);
-        $arguments = ['filter' => ['name' => 'Missing ' . bin2hex(random_bytes(5))]];
-        $rest = $fixtures->nativeReadAs('reader', $resource . '?' . http_build_query($arguments));
-        expect($rest->status)->toBe(200)
-            ->and(organizationContent(organizationCall($token, $resource, 'list', $arguments)))
-            ->toBe($rest->json())->toBe(['data' => [], 'total' => 0]);
-        expect(organizationContent(organizationCall($token, $resource, 'read', ['id' => $id])))
-            ->toBe(organizationRead($resource, $id, 'reader'));
-
-        foreach ([$hiddenId, 99999999] as $absent) {
-            organizationError(
-                organizationCall($token, $resource, 'read', ['id' => $absent]),
-                $fixtures->nativeReadAs('reader', $resource . '/' . $absent),
-                404,
-            );
-        }
-    }
+    expectOrganizationReadParity($fixtures, $token, ['books' => [$book, $hidden], 'shelves' => [$shelves[0], $hiddenShelf]]);
 
     expect(Json::get(organizationRead('books', $book, 'reader'), 'contents.0.id'))->toBe($fixtures->chapterId())
         ->and(organizationBookIds($shelves[0], 'reader'))->toBe([$book]);
@@ -201,44 +171,9 @@ it('creates and updates tags as REST does', function (string $resource, string $
         default => ['book_id' => $fixtures->bookId(), 'html' => '<p>Initial page.</p>'],
     };
     [$mcpId, $restId] = organizationCreateTwins($token, $resource, $fields + ['tags' => $initial]);
-    $mcpCreated = organizationRead($resource, $mcpId);
-    $restCreated = organizationRead($resource, $restId);
-    expect(organizationTags($mcpCreated))->toBe([['Kind', 'Old'], ['Flag', '']])
-        ->and(organizationTags($mcpCreated))->toBe(organizationTags($restCreated));
+    expectInitialOrganizationTags($resource, $mcpId, $restId, $writer);
 
-    foreach (['created_by', 'updated_by', 'owned_by'] as $identity) {
-        expect(Json::get($mcpCreated, $identity . '.id'))->toBe($writer)
-            ->and(Json::get($restCreated, $identity . '.id'))->toBe($writer);
-    }
-
-    foreach ($changes as [$change, $tags]) {
-        $name = 'Updated ' . bin2hex(random_bytes(5));
-        $fields = match ($resource) {
-            'books' => ['description' => ' Updated description. ', 'default_template_id' => null, 'image' => null],
-            'shelves' => ['description_html' => '<p>Updated <strong>description</strong>.</p>', 'image' => null],
-            default => [],
-        };
-
-        $payload = ['name' => $name] + $change + $fields;
-        $mcp = organizationContent(organizationCall($token, $resource, 'update', ['id' => $mcpId] + $payload));
-        $rest = $fixtures->nativeAs('writer', 'PUT', $resource . '/' . $restId, $payload);
-        expect($rest->status)->toBe(200)
-            ->and(array_keys($mcp))->toBe(array_keys($rest->json()))
-            ->and(Json::get($mcp, 'name'))->toBe($name)
-            ->and(Json::get($mcp, 'id'))->toBe($mcpId);
-
-        $mcpState = organizationRead($resource, $mcpId);
-        $restState = organizationRead($resource, $restId);
-        expect(organizationTags($mcpState))->toBe($tags)
-            ->and(organizationTags($mcpState))->toBe(organizationTags($restState))
-            ->and(Json::get($mcpState, 'updated_by.id'))->toBe($writer);
-
-        if ($resource !== 'pages') {
-            expect(Json::get($mcpState, 'description'))->toBe('Updated description.')
-                ->and(Json::get($mcpState, 'description_html'))->toBe(Json::get($restState, 'description_html'))
-                ->and(Json::get($mcpState, 'cover'))->toBeNull();
-        }
-    }
+    expectOrganizationTagUpdates($fixtures, $token, $resource, $mcpId, $restId, $writer, $changes);
 
     $expectedAudit = [[$type . '_create', $writer], ...array_fill(0, 3, [$type . '_update', $writer])];
     expect(organizationAudit($type, $mcpId))->toBe($expectedAudit)
@@ -263,41 +198,9 @@ it('changes ordered shelf links like REST and keeps books when the shelf is dele
         expect($fixtures->nativeApi('PUT', 'shelves/' . $id, ['books' => [$second, $first, $hidden]])->status)->toBe(200);
     }
 
-    foreach ([
-        [['books' => [$third, $first, $second]], [$third, $first, $second]],
-        [[], [$third, $first, $second]],
-        [['books' => [$second, $third]], [$second, $third]],
-        [['books' => []], []],
-        [['books' => [$first]], [$first]],
-    ] as [$change, $visible]) {
-        $payload = ['name' => 'Ordered shelf ' . bin2hex(random_bytes(5))] + $change;
-        $mcp = organizationContent(organizationCall($token, 'shelves', 'update', ['id' => $mcpId] + $payload));
-        $rest = $fixtures->nativeAs('writer', 'PUT', 'shelves/' . $restId, $payload);
-        expect($rest->status)->toBe(200)
-            ->and(Json::get($mcp, 'id'))->toBe($mcpId)
-            ->and(organizationBookIds($mcpId))->toBe($visible)
-            ->and(organizationBookIds($mcpId))->toBe(organizationBookIds($restId))
-            ->and(organizationLinks($mcpId))->toBe(organizationLinks($restId))
-            ->and(array_column(organizationLinks($mcpId), 0))->toBe([...$visible, $hidden]);
-    }
+    expectShelfLinkUpdates($fixtures, $token, $mcpId, $restId, $first, $second, $third, $hidden);
 
-    $links = organizationLinks($mcpId);
-    $audit = organizationAudit('bookshelf', $mcpId);
-    expect($audit)->toBe(organizationAudit('bookshelf', $restId));
-    organizationDeleted(
-        organizationCall($token, 'shelves', 'delete', ['id' => $mcpId]),
-        $fixtures->nativeAs('writer', 'DELETE', 'shelves/' . $restId),
-    );
-
-    foreach ([$mcpId, $restId] as $id) {
-        expect($fixtures->nativeReadAs('writer', 'shelves/' . $id)->status)->toBe(404)
-            ->and(organizationLinks($id))->toBe($links)
-            ->and(organizationAudit('bookshelf', $id))->toBe([...$audit, ['bookshelf_delete', $writer]]);
-    }
-    expect($fixtures->nativeReadAs('writer', 'books/' . $first)->status)->toBe(200)
-        ->and($fixtures->nativeApi('GET', 'books/' . $hidden)->status)->toBe(200)
-        ->and(array_column(Json::array(organizationRead('books', $first), 'shelves'), 'id'))
-        ->not->toContain($mcpId, $restId);
+    expectShelfDeletion($fixtures, $token, $mcpId, $restId, $writer, $first, $hidden);
 });
 
 it('deletes books with their chapters and pages and keeps the remaining shelf books as REST does', function (): void {
@@ -306,24 +209,7 @@ it('deletes books with their chapters and pages and keeps the remaining shelf bo
     $writer = $fixtures->userId('writer');
     $kept = $fixtures->bookId();
     [$mcpId, $restId] = organizationCreateTwins($token, 'books', []);
-    $trees = [];
-
-    foreach ([$mcpId, $restId] as $book) {
-        /** @param array<string, mixed> $payload */
-        $post = static function (string $resource, array $payload) use ($fixtures): int {
-            $response = $fixtures->nativeAs('writer', 'POST', $resource, $payload);
-            expect($response->status)->toBe(200);
-
-            return Json::int($response->json(), 'id');
-        };
-        $chapter = $post('chapters', ['name' => 'Chapter to delete', 'book_id' => $book]);
-        $nested = $post('pages', ['name' => 'Nested page to delete', 'chapter_id' => $chapter, 'html' => '<p>Nested.</p>']);
-        $direct = $post('pages', ['name' => 'Direct page to delete', 'book_id' => $book, 'html' => '<p>Direct.</p>']);
-        $shelf = $post('shelves', ['name' => 'Shelf to keep', 'books' => [$book, $kept]]);
-        expect(organizationBookIds($shelf))->toBe([$book, $kept])
-            ->and(Json::array(organizationRead('books', $book), 'contents'))->toHaveCount(2);
-        $trees[$book] = [$chapter, $nested, $direct, $shelf, organizationLinks($shelf)];
-    }
+    $trees = seedOrganizationBookTrees($fixtures, $mcpId, $restId, $kept);
 
     organizationDeleted(
         organizationCall($token, 'books', 'delete', ['id' => $mcpId]),
@@ -352,50 +238,7 @@ it('refuses book and shelf writes without consent or BookStack rights and preser
     $readerToken = OAuth::token('reader', OAuth::WRITE)->accessToken;
     $book = $fixtures->bookId();
 
-    foreach (['books' => 'book', 'shelves' => 'bookshelf'] as $resource => $type) {
-        $extra = $resource === 'shelves' ? ['books' => [$book]] : [];
-        $target = Json::int($fixtures->nativeAs('writer', 'POST', $resource, ['name' => 'Unchanged ' . $type] + $extra)->json(), 'id');
-        $before = organizationRead($resource, $target);
-        $audit = organizationAudit($type, $target);
-        $links = $resource === 'shelves' ? organizationLinks($target) : [];
-        $name = 'Refused ' . bin2hex(random_bytes(5));
-        $payload = ['name' => $name] + ($resource === 'shelves' ? ['books' => []] : []);
-
-        foreach ([
-            ['create', 'POST', $resource, $payload, $payload],
-            ['update', 'PUT', $resource . '/' . $target, ['id' => $target] + $payload, $payload],
-            ['delete', 'DELETE', $resource . '/' . $target, ['id' => $target], []],
-        ] as [$action, $method, $path, $arguments, $body]) {
-            $refused = Mcp::callTool($readConsent, 'bookstack_' . $resource . '_' . $action, $arguments);
-            expect($refused->status)->toBe(403)
-                ->and($refused->header('WWW-Authenticate'))->toContain('error="insufficient_scope"');
-            organizationError(
-                organizationCall($readerToken, $resource, $action, $arguments),
-                $fixtures->nativeAs('reader', $method, $path, $body),
-                403,
-            );
-        }
-
-        foreach ([
-            ['create', 'POST', $resource, ['name' => ''], [], 422],
-            ['update', 'PUT', $resource . '/' . $target, ['id' => $target, 'description' => str_repeat('x', 1901)], ['id'], 422],
-            ['update', 'PUT', $resource . '/99999999', ['id' => 99999999] + $payload, ['id'], 404],
-            ['delete', 'DELETE', $resource . '/99999999', ['id' => 99999999], ['id'], 404],
-        ] as [$action, $method, $path, $arguments, $exclude, $status]) {
-            organizationError(
-                organizationCall($writerToken, $resource, $action, $arguments),
-                $fixtures->nativeAs('writer', $method, $path, array_diff_key($arguments, array_fill_keys($exclude, true))),
-                $status,
-            );
-        }
-
-        expect(organizationRead($resource, $target))->toBe($before)
-            ->and(organizationAudit($type, $target))->toBe($audit)
-            ->and(Json::get($fixtures->nativeReadAs('writer', $resource . '?' . http_build_query(['filter' => ['name' => $name]]))->json(), 'total'))->toBe(0);
-        if ($resource === 'shelves') {
-            expect(organizationLinks($target))->toBe($links);
-        }
-    }
+    expectOrganizationWriteRefusals($fixtures, $book, $writerToken, $readConsent, $readerToken);
 });
 
 it('refuses malformed book and shelf arguments before changing existing links', function (): void {
@@ -406,6 +249,217 @@ it('refuses malformed book and shelf arguments before changing existing links', 
     $before = organizationRead('shelves', $id);
     $audit = organizationAudit('bookshelf', $id);
 
+    expectInvalidOrganizationArguments($token, $id);
+
+    foreach ([(object) [], [$fixtures->bookId(), '1'], [[$fixtures->bookId()]]] as $wrong) {
+        foreach (['create' => ['name' => 'Invalid new shelf'], 'update' => ['id' => $id, 'name' => 'Invalid update']] as $action => $fields) {
+            $mcp = organizationCall($token, 'shelves', $action, $fields + ['books' => $wrong]);
+            expect(Json::get($mcp, 'isError'))->toBeTrue()
+                ->and(Json::string($mcp, 'content.0.text'))->toContain('"books" argument must be of type array');
+        }
+    }
+
+    expect(organizationLinks($id))->toBe($links)
+        ->and(organizationRead('shelves', $id))->toBe($before)
+        ->and(organizationAudit('bookshelf', $id))->toBe($audit);
+});
+
+function expectPagedOrganizationList(Fixtures $fixtures, string $resource, string $token, int $hiddenId): void
+{
+    $pageIds = [];
+    foreach ([0, 1] as $offset) {
+        $arguments = ['count' => 1, 'offset' => $offset, 'sort' => '-id'];
+        $rest = $fixtures->nativeReadAs('reader', $resource . '?' . http_build_query($arguments));
+        $mcp = organizationContent(organizationCall($token, $resource, 'list', $arguments));
+
+        expect($rest->status)->toBe(200)
+            ->and($mcp)->toBe($rest->json())
+            ->and(Json::array($mcp, 'data'))->toHaveCount(1)
+            ->and(Json::get($mcp, 'data.0.id'))->not->toBe($hiddenId);
+        $pageIds[] = Json::int($mcp, 'data.0.id');
+    }
+
+    expect($pageIds[0])->not->toBe($pageIds[1]);
+}
+
+/** @param array<string, array{int, int}> $resources */
+function expectOrganizationReadParity(Fixtures $fixtures, string $token, array $resources): void
+{
+    foreach ($resources as $resource => [$id, $hiddenId]) {
+        expectPagedOrganizationList($fixtures, $resource, $token, $hiddenId);
+        $arguments = ['filter' => ['name' => 'Missing ' . bin2hex(random_bytes(5))]];
+        $rest = $fixtures->nativeReadAs('reader', $resource . '?' . http_build_query($arguments));
+        expect($rest->status)->toBe(200)
+            ->and(organizationContent(organizationCall($token, $resource, 'list', $arguments)))
+            ->toBe($rest->json())->toBe(['data' => [], 'total' => 0]);
+        expect(organizationContent(organizationCall($token, $resource, 'read', ['id' => $id])))
+            ->toBe(organizationRead($resource, $id, 'reader'));
+
+        foreach ([$hiddenId, 99999999] as $absent) {
+            organizationError(
+                organizationCall($token, $resource, 'read', ['id' => $absent]),
+                $fixtures->nativeReadAs('reader', $resource . '/' . $absent),
+                404,
+            );
+        }
+    }
+}
+
+/** @param list<array{array<string, mixed>, list<array{string, string}>}> $changes */
+function expectOrganizationTagUpdates(Fixtures $fixtures, string $token, string $resource, int $mcpId, int $restId, int $writer, array $changes): void
+{
+    foreach ($changes as [$change, $tags]) {
+        $name = 'Updated ' . bin2hex(random_bytes(5));
+        $fields = match ($resource) {
+            'books' => ['description' => ' Updated description. ', 'default_template_id' => null, 'image' => null],
+            'shelves' => ['description_html' => '<p>Updated <strong>description</strong>.</p>', 'image' => null],
+            default => [],
+        };
+        $payload = ['name' => $name] + $change + $fields;
+        $mcp = organizationContent(organizationCall($token, $resource, 'update', ['id' => $mcpId] + $payload));
+        $rest = $fixtures->nativeAs('writer', 'PUT', $resource . '/' . $restId, $payload);
+        expect($rest->status)->toBe(200)
+            ->and(array_keys($mcp))->toBe(array_keys($rest->json()))
+            ->and(Json::get($mcp, 'name'))->toBe($name)
+            ->and(Json::get($mcp, 'id'))->toBe($mcpId);
+
+        $mcpState = organizationRead($resource, $mcpId);
+        $restState = organizationRead($resource, $restId);
+        expect(organizationTags($mcpState))->toBe($tags)
+            ->and(organizationTags($mcpState))->toBe(organizationTags($restState))
+            ->and(Json::get($mcpState, 'updated_by.id'))->toBe($writer);
+
+        if ($resource !== 'pages') {
+            expect(Json::get($mcpState, 'description'))->toBe('Updated description.')
+                ->and(Json::get($mcpState, 'description_html'))->toBe(Json::get($restState, 'description_html'))
+                ->and(Json::get($mcpState, 'cover'))->toBeNull();
+        }
+    }
+}
+
+function expectShelfDeletion(Fixtures $fixtures, string $token, int $mcpId, int $restId, int $writer, int $first, int $hidden): void
+{
+    $links = organizationLinks($mcpId);
+    $audit = organizationAudit('bookshelf', $mcpId);
+    expect($audit)->toBe(organizationAudit('bookshelf', $restId));
+    organizationDeleted(
+        organizationCall($token, 'shelves', 'delete', ['id' => $mcpId]),
+        $fixtures->nativeAs('writer', 'DELETE', 'shelves/' . $restId),
+    );
+
+    foreach ([$mcpId, $restId] as $id) {
+        expect($fixtures->nativeReadAs('writer', 'shelves/' . $id)->status)->toBe(404)
+            ->and(organizationLinks($id))->toBe($links)
+            ->and(organizationAudit('bookshelf', $id))->toBe([...$audit, ['bookshelf_delete', $writer]]);
+    }
+    expect($fixtures->nativeReadAs('writer', 'books/' . $first)->status)->toBe(200)
+        ->and($fixtures->nativeApi('GET', 'books/' . $hidden)->status)->toBe(200)
+        ->and(array_column(Json::array(organizationRead('books', $first), 'shelves'), 'id'))
+        ->not->toContain($mcpId, $restId);
+}
+
+function expectShelfLinkUpdates(Fixtures $fixtures, string $token, int $mcpId, int $restId, int $first, int $second, int $third, int $hidden): void
+{
+    foreach ([
+        [['books' => [$third, $first, $second]], [$third, $first, $second]],
+        [[], [$third, $first, $second]],
+        [['books' => [$second, $third]], [$second, $third]],
+        [['books' => []], []],
+        [['books' => [$first]], [$first]],
+    ] as [$change, $visible]) {
+        $payload = ['name' => 'Ordered shelf ' . bin2hex(random_bytes(5))] + $change;
+        $mcp = organizationContent(organizationCall($token, 'shelves', 'update', ['id' => $mcpId] + $payload));
+        $rest = $fixtures->nativeAs('writer', 'PUT', 'shelves/' . $restId, $payload);
+        expect($rest->status)->toBe(200)
+            ->and(Json::get($mcp, 'id'))->toBe($mcpId)
+            ->and(organizationBookIds($mcpId))->toBe($visible)
+            ->and(organizationBookIds($mcpId))->toBe(organizationBookIds($restId))
+            ->and(organizationLinks($mcpId))->toBe(organizationLinks($restId))
+            ->and(array_column(organizationLinks($mcpId), 0))->toBe([...$visible, $hidden]);
+    }
+}
+
+/** @return array<int, array{int, int, int, int, array<array-key, mixed>}> */
+function seedOrganizationBookTrees(Fixtures $fixtures, int $mcpId, int $restId, int $kept): array
+{
+    $trees = [];
+
+    foreach ([$mcpId, $restId] as $book) {
+        /** @param array<string, mixed> $payload */
+        $post = static function (string $resource, array $payload) use ($fixtures): int {
+            $response = $fixtures->nativeAs('writer', 'POST', $resource, $payload);
+            expect($response->status)->toBe(200);
+
+            return Json::int($response->json(), 'id');
+        };
+        $chapter = $post('chapters', ['name' => 'Chapter to delete', 'book_id' => $book]);
+        $nested = $post('pages', ['name' => 'Nested page to delete', 'chapter_id' => $chapter, 'html' => '<p>Nested.</p>']);
+        $direct = $post('pages', ['name' => 'Direct page to delete', 'book_id' => $book, 'html' => '<p>Direct.</p>']);
+        $shelf = $post('shelves', ['name' => 'Shelf to keep', 'books' => [$book, $kept]]);
+        expect(organizationBookIds($shelf))->toBe([$book, $kept])
+            ->and(Json::array(organizationRead('books', $book), 'contents'))->toHaveCount(2);
+        $trees[$book] = [$chapter, $nested, $direct, $shelf, organizationLinks($shelf)];
+    }
+
+    return $trees;
+}
+
+/** @param array<string, mixed> $payload */
+function expectOrganizationWriteErrors(Fixtures $fixtures, string $resource, int $target, array $payload, string $writerToken, string $readConsent, string $readerToken): void
+{
+    foreach ([
+        ['create', 'POST', $resource, $payload, $payload],
+        ['update', 'PUT', $resource . '/' . $target, ['id' => $target] + $payload, $payload],
+        ['delete', 'DELETE', $resource . '/' . $target, ['id' => $target], []],
+    ] as [$action, $method, $path, $arguments, $body]) {
+        $refused = Mcp::callTool($readConsent, 'bookstack_' . $resource . '_' . $action, $arguments);
+        expect($refused->status)->toBe(403)
+            ->and($refused->header('WWW-Authenticate'))->toContain('error="insufficient_scope"');
+        organizationError(
+            organizationCall($readerToken, $resource, $action, $arguments),
+            $fixtures->nativeAs('reader', $method, $path, $body),
+            403,
+        );
+    }
+
+    foreach ([
+        ['create', 'POST', $resource, ['name' => ''], [], 422],
+        ['update', 'PUT', $resource . '/' . $target, ['id' => $target, 'description' => str_repeat('x', 1901)], ['id'], 422],
+        ['update', 'PUT', $resource . '/99999999', ['id' => 99999999] + $payload, ['id'], 404],
+        ['delete', 'DELETE', $resource . '/99999999', ['id' => 99999999], ['id'], 404],
+    ] as [$action, $method, $path, $arguments, $exclude, $status]) {
+        organizationError(
+            organizationCall($writerToken, $resource, $action, $arguments),
+            $fixtures->nativeAs('writer', $method, $path, array_diff_key($arguments, array_fill_keys($exclude, true))),
+            $status,
+        );
+    }
+}
+
+function expectOrganizationWriteRefusals(Fixtures $fixtures, int $book, string $writerToken, string $readConsent, string $readerToken): void
+{
+    foreach (['books' => 'book', 'shelves' => 'bookshelf'] as $resource => $type) {
+        $extra = $resource === 'shelves' ? ['books' => [$book]] : [];
+        $target = Json::int($fixtures->nativeAs('writer', 'POST', $resource, ['name' => 'Unchanged ' . $type] + $extra)->json(), 'id');
+        $before = organizationRead($resource, $target);
+        $audit = organizationAudit($type, $target);
+        $links = $resource === 'shelves' ? organizationLinks($target) : [];
+        $name = 'Refused ' . bin2hex(random_bytes(5));
+        $payload = ['name' => $name] + ($resource === 'shelves' ? ['books' => []] : []);
+
+        expectOrganizationWriteErrors($fixtures, $resource, $target, $payload, $writerToken, $readConsent, $readerToken);
+
+        expect(organizationRead($resource, $target))->toBe($before)
+            ->and(organizationAudit($type, $target))->toBe($audit)
+            ->and(Json::get($fixtures->nativeReadAs('writer', $resource . '?' . http_build_query(['filter' => ['name' => $name]]))->json(), 'total'))->toBe(0);
+        if ($resource === 'shelves') {
+            expect(organizationLinks($target))->toBe($links);
+        }
+    }
+}
+
+function expectInvalidOrganizationArguments(string $token, int $id): void
+{
     foreach (['books', 'shelves'] as $resource) {
         foreach ([
             ['list', ['unexpected' => true], 'has no "unexpected" argument'],
@@ -421,16 +475,17 @@ it('refuses malformed book and shelf arguments before changing existing links', 
                 ->and(Json::string($mcp, 'content.0.text'))->toContain($message);
         }
     }
+}
 
-    foreach ([(object) [], [$fixtures->bookId(), '1'], [[$fixtures->bookId()]]] as $wrong) {
-        foreach (['create' => ['name' => 'Invalid new shelf'], 'update' => ['id' => $id, 'name' => 'Invalid update']] as $action => $fields) {
-            $mcp = organizationCall($token, 'shelves', $action, $fields + ['books' => $wrong]);
-            expect(Json::get($mcp, 'isError'))->toBeTrue()
-                ->and(Json::string($mcp, 'content.0.text'))->toContain('"books" argument must be of type array');
-        }
+function expectInitialOrganizationTags(string $resource, int $mcpId, int $restId, int $writer): void
+{
+    $mcpCreated = organizationRead($resource, $mcpId);
+    $restCreated = organizationRead($resource, $restId);
+    expect(organizationTags($mcpCreated))->toBe([['Kind', 'Old'], ['Flag', '']])
+        ->and(organizationTags($mcpCreated))->toBe(organizationTags($restCreated));
+
+    foreach (['created_by', 'updated_by', 'owned_by'] as $identity) {
+        expect(Json::get($mcpCreated, $identity . '.id'))->toBe($writer)
+            ->and(Json::get($restCreated, $identity . '.id'))->toBe($writer);
     }
-
-    expect(organizationLinks($id))->toBe($links)
-        ->and(organizationRead('shelves', $id))->toBe($before)
-        ->and(organizationAudit('bookshelf', $id))->toBe($audit);
-});
+}

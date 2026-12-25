@@ -77,15 +77,7 @@ it('keeps paged search results inside the requested book or chapter', function (
     }
     expect($found)->toEqualCanonicalizing($pages);
 
-    foreach ([['count' => 101], ['page' => 0]] as $invalid) {
-        $query = ['query' => 'Scopefixture'] + $invalid;
-        $native = $fixtures->nativeReadAs('reader', $path . '?' . http_build_query($query));
-        $mcp = Mcp::callTool($token, 'bookstack_' . $tool, ['id' => $id] + $query);
-        expect($native->status)->toBe(422)
-            ->and($mcp->status)->toBe(200)
-            ->and(Json::get($mcp->json(), 'result.isError'))->toBeTrue()
-            ->and(Json::string($mcp->json(), 'result.content.0.text'))->toContain('BookStack returned HTTP 422');
-    }
+    expectInvalidSearchPages($fixtures, $token, $path, $tool, $id);
 })->with(['book', 'chapter']);
 
 it('lists distinct visible tag names and counts with the native name filter and offset', function (): void {
@@ -126,3 +118,16 @@ it('lists distinct values for one visible tag name and applies the native value 
         expect($empty)->toEqual(['data' => [], 'total' => 0]);
     }
 });
+
+function expectInvalidSearchPages(Fixtures $fixtures, string $token, string $path, string $tool, int $id): void
+{
+    foreach ([['count' => 101], ['page' => 0]] as $invalid) {
+        $query = ['query' => 'Scopefixture'] + $invalid;
+        $native = $fixtures->nativeReadAs('reader', $path . '?' . http_build_query($query));
+        $mcp = Mcp::callTool($token, 'bookstack_' . $tool, ['id' => $id] + $query);
+        expect($native->status)->toBe(422)
+            ->and($mcp->status)->toBe(200)
+            ->and(Json::get($mcp->json(), 'result.isError'))->toBeTrue()
+            ->and(Json::string($mcp->json(), 'result.content.0.text'))->toContain('BookStack returned HTTP 422');
+    }
+}

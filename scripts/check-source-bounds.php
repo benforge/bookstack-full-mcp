@@ -92,8 +92,9 @@ function countDecisions(mixed $value): int
     }
 
     $decisions = (int) isDecision($value);
-    foreach ($value->getSubNodeNames() as $name) {
-        $decisions += countDecisions($value->$name);
+    $children = array_intersect_key(get_object_vars($value), array_fill_keys($value->getSubNodeNames(), true));
+    foreach ($children as $child) {
+        $decisions += countDecisions($child);
     }
 
     return $decisions;
