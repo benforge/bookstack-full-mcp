@@ -56,10 +56,18 @@ with tempfile.TemporaryDirectory() as work:
 
 manifest = json.loads((root / "composer.json").read_text(encoding="utf-8"))
 check = manifest["scripts"]["check"]
-if "@insights" not in check or not all(
-    f"tests/Http/bin/run-installed.sh {mode}" in check for mode in (0, 1)
-):
-    raise SystemExit("Expected composer check to run PHP Insights and both HTTP modes.")
+if "@insights" not in check or "@coverage" not in check:
+    raise SystemExit("Expected composer check to run PHP Insights and the combined coverage check.")
+coverage = manifest["scripts"].get("coverage")
+if coverage != "scripts/check-coverage.sh":
+    raise SystemExit("Expected composer coverage to run the coverage harness.")
+harness = (root / coverage).read_text(encoding="utf-8")
+for command in ("--coverage-clover", "for mode in 0 1;", 'run-installed.sh "$mode"', "check-line-coverage.php"):
+    if command not in harness:
+        raise SystemExit(f"Coverage harness does not run {command}.")
+setup_php = next(step for step in steps if step.get("uses", "").startswith("shivammathur/setup-php@"))
+if setup_php["with"].get("coverage") != "pcov":
+    raise SystemExit("Expected PCOV in each Composer matrix job.")
 minimum_tools = {"phpstan/phpstan": "^2.4.1", "rector/rector": "^2.9.7"}
 wrong_tools = [
     f"{tool}: expected {expected}, found {manifest['require-dev'].get(tool)}"
