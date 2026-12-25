@@ -1,0 +1,18 @@
+<?php
+
+declare(strict_types=1);
+
+use BookStackFullMcp\Http\Psr;
+use Illuminate\Http\Request;
+
+/*
+ * Symfony accepts null in the values of a header. A PSR-7 header has string
+ * values only, and League reads the first value of a header at index 0.
+ */
+
+it('gives the PSR-7 request the string values of each header as a list', function (): void {
+    $request = Request::create('https://bookstack.test/mcp/oauth/token', 'POST');
+    $request->headers->set('X-Values', [null, 'second']);
+
+    expect(Psr::request($request)->getHeader('X-Values'))->toBe(['second']);
+});

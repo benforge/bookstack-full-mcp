@@ -10,6 +10,7 @@
     <testsuites>
         <testsuite name="oauth">
             <directory>tests/Unit/OAuth</directory>
+            <directory>tests/Unit/Http</directory>
             <file>tests/Http/DiscoveryTest.php</file>
             <file>tests/Http/AuthorizationTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>
