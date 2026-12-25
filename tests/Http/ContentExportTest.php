@@ -419,7 +419,7 @@ it('gives the PDF and ZIP files of a page, a chapter, and a book through the Exp
     $menu = contentExportMatch('/(<div[^>]*\bid="export-menu".*?<\/ul>)/s', $view->body)[1];
     expect($menu)->toContain('<span>Export</span>');
 
-    expectNativeExportMenuLinks($browser, $menu, $resource, $fixtures, $id);
+    expectNativeExportMenuLinks($browser, $menu, $resource, $fixtures, $id, $path);
 })->with(['page' => ['pages'], 'chapter' => ['chapters'], 'book' => ['books']]);
 
 it('refuses the export of a missing chapter or book and of one that the account cannot see, with the same answer', function (string $resource, string $format): void {
@@ -521,16 +521,23 @@ function expectBinaryExportContents(HttpResponse $native, string $bytes, string 
 
 function expectExportGuideProcedure(): void
 {
-    $guide = (string) file_get_contents(dirname(__DIR__, 2) . '/docs/guide/pages.md');
-    $procedure = contentExportMatch('/^## Retrieve an export\n(.*?)(?=^## |\z)/ms', $guide)[1];
+    $guide = (string) file_get_contents(dirname(__DIR__, 2) . '/docs/guide/use.md');
+    $procedure = contentExportMatch('/^## Export\n(.*?)(?=^## |\z)/ms', $guide)[1];
     expect($procedure)->toContain('**Export**', '**' . CONTENT_EXPORT_MENU['pdf'] . '**', '**' . CONTENT_EXPORT_MENU['zip'] . '**');
     expect($procedure)->not->toContain('```sh', 'python');
 }
 
-function expectNativeExportMenuLinks(Browser $browser, string $menu, string $resource, Fixtures $fixtures, int $id): void
+function expectNativeExportMenuLinks(Browser $browser, string $menu, string $resource, Fixtures $fixtures, int $id, string $path): void
 {
     foreach (CONTENT_EXPORT_MENU as $format => $label) {
         $link = html_entity_decode(contentExportMatch('/<a href="([^"]+)"[^>]*><span>' . preg_quote($label, '/') . '<\/span>/', $menu)[1]);
+        expect($link)->toBe($fixtures->baseUrl() . "/books/$path/export/$format");
+
+        // The chapter and book tests already open these same native links.
+        if ($resource !== 'pages') {
+            continue;
+        }
+
         $file = $browser->get($link);
         expect($file->status)->toBe(200, $link)
             ->and($file->header('Content-Disposition'))->toStartWith('attachment;')->toEndWith('.' . $format);

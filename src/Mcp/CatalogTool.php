@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Mcp;
 
-use BookStack\Entities\Models\Page;
 use BookStackFullMcp\BookStack\ExportTransferFailed;
 use BookStackFullMcp\BookStack\GatewayResult;
 use BookStackFullMcp\BookStack\Identity;
-use BookStackFullMcp\Tools\ExportFormat;
 use BookStackFullMcp\Tools\ToolRegistry;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -106,10 +104,10 @@ final class CatalogTool extends Tool
             return Response::error($refusal);
         }
 
-        return $this->call($request, $arguments['id'] ?? null);
+        return $this->call($request);
     }
 
-    private function call(Request $request, mixed $id): Response|ResponseFactory
+    private function call(Request $request): Response|ResponseFactory
     {
         try {
             $result = $this->registry->call($this->name(), $request->all());
@@ -125,26 +123,9 @@ final class CatalogTool extends Tool
             return Response::error(sprintf('BookStack returned HTTP %d: %s', $result->status, $result->message()));
         }
 
-        return $this->formatResult($result, $id);
-    }
-
-    private function formatResult(GatewayResult $result, mixed $id): Response|ResponseFactory
-    {
-        $operation = $this->entry->operation;
-        $format = $operation->exportFormat;
-        $mimeType = $format?->binaryMimeType();
-
-        // A PDF or ZIP export of a page gives a link. Only pages have this link.
-        if ($format !== null && $mimeType !== null && str_starts_with($operation->path, 'pages/')) {
-            return self::pageExportLink($result, $format, $id);
-        }
-
-        // A PDF or ZIP export of a chapter or a book gives the file in Base64.
-        if ($mimeType !== null && is_string($result->data)) {
-            return self::binaryExport($result->data, $mimeType);
-        }
-
-        return self::formatPayload($result);
+        return $this->entry->operation->exportFormat?->isFile() === true
+            ? self::exportLink($result)
+            : self::formatPayload($result);
     }
 
     private static function formatPayload(GatewayResult $result): Response|ResponseFactory
@@ -159,38 +140,19 @@ final class CatalogTool extends Tool
         return Response::text($result->status === 204 ? 'Done.' : (is_string($result->data) ? $result->data : ''));
     }
 
-    private static function pageExportLink(GatewayResult $result, ExportFormat $format, mixed $id): Response
+    private static function exportLink(GatewayResult $result): Response
     {
-        // Only a complete export gives a link: HTTP 200 with the body that
-        // ExportTransfer read and checked.
-        if ($result->status !== 200 || !is_string($result->data)) {
-            return Response::error('The BookStack export did not complete.');
-        }
-
-        // The export above succeeded with the rights of the account and
-        // within the byte limit. The client gets a link to the native web
-        // export, not the bytes. BookStack checks the browser session again.
-        $page = is_int($id) ? Page::query()->find($id) : null;
-
-        // A draft has no native web export route.
-        if (!$page instanceof Page || $page->draft) {
+        if ($result->status === 204) {
             return Response::error('BookStack has no export link for this page.');
         }
 
-        return Response::text(sprintf(
-            "Open this link in a web browser that is signed in to BookStack with an account that can export the page:\n%s",
-            $page->getUrl('/export/' . $format->value),
-        ));
-    }
+        if ($result->status !== 200 || !is_string($result->data) || $result->data === '') {
+            return Response::error('The BookStack export did not complete.');
+        }
 
-    private static function binaryExport(string $data, string $mimeType): ResponseFactory
-    {
-        return Response::make(Response::text('Decode the base64 field in structuredContent to save the export.'))
-            ->withStructuredContent([
-                'mimeType' => $mimeType,
-                'size' => strlen($data),
-                'sha256' => hash('sha256', $data),
-                'base64' => base64_encode($data),
-            ]);
+        return Response::text(sprintf(
+            "Open this link in a web browser that is signed in to BookStack with an account that can export this content:\n%s",
+            $result->data,
+        ));
     }
 }

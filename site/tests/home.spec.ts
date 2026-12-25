@@ -81,7 +81,7 @@ test('gives a concrete example that links to the guide', async ({ page }) => {
     const example = page.locator('.vp-doc').filter({ has: page.locator('h2') })
     await expect(example.locator('h2').first()).toBeVisible()
     await expect(example.locator('pre code').first()).not.toBeEmpty()
-    await expect(example.locator(`a[href^="${route('docs/guide/pages.md')}"]`).first()).toBeVisible()
+    await expect(example.locator(`a[href^="${route('docs/guide/use.md')}"]`).first()).toBeVisible()
 })
 
 test('links each feature to its guide page', async ({ page }) => {

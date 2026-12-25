@@ -11,7 +11,7 @@ Use this page to find the cause of a common error and the action that removes it
 | `BookStack returned HTTP 403` or `HTTP 404` | Check the page ID and your permissions on the page and its book in BookStack. |
 | `The token does not grant the mcp:write scope.` | [Give write access](connect.md#give-write-access). |
 | `BookStack returned HTTP 429` | BookStack limits the API calls of each account. Wait one minute, or ask the administrator to increase `API_REQUESTS_PER_MIN` in the BookStack `.env` file. |
-| `The BookStack export exceeds 1048576 bytes.` | Use the export menu in BookStack. See [Retrieve an export](pages.md#retrieve-an-export). |
-| `BookStack has no export link for this page.` | The page is a draft. [PDF and ZIP links](pages.md#export-a-page) exist only for a published page. |
-| An export link opens the BookStack sign-in page. | Sign in to the same BookStack site in this browser, then [open the link](pages.md#export-a-page) again. |
+| `The BookStack export exceeds 1048576 bytes.` | Use the export menu in BookStack. See [Export](use.md#export). |
+| `BookStack has no export link for this page.` | The page is a draft. [PDF and ZIP links](use.md#export) exist only for a published page. |
+| An export link opens the BookStack sign-in page. | Sign in to the same BookStack site in this browser, then [open the link](use.md#export) again. |
 | The session expires, or your permissions change. | Sign in again when the client asks. Check your permissions in BookStack before you repeat a change. |

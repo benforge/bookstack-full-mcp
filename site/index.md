@@ -21,13 +21,13 @@ hero:
 features:
   - title: Find and read
     details: Search all of BookStack or one book or chapter, then read the pages that you need.
-    link: /docs/guide/pages
+    link: /docs/guide/use#find-and-read
   - title: Write and organize
     details: Create, change, and delete pages, chapters, books, and shelves. Move pages and chapters, and set tags.
-    link: /docs/guide/chapters
+    link: /docs/guide/use#create-and-modify
   - title: Export content
     details: Get pages, chapters, and books as HTML, PDF, plain text, Markdown, or ZIP.
-    link: /docs/guide/pages
+    link: /docs/guide/use#export
   - title: Keep your permissions
     details: Each call uses the BookStack account that signs in, with its roles and permissions. You approve read or write access.
     link: /docs/guide/connect
@@ -42,4 +42,4 @@ Search BookStack for pages about backups.
 ```
 
 The client searches with your account. It finds only the pages that you can see in BookStack.
-See [how to read, change, and export pages](/docs/guide/pages).
+See [how to use BookStack from your client](/docs/guide/use).

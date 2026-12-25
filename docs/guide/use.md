@@ -1,0 +1,81 @@
+# Use BookStack from your client
+
+Ask your connected client to find, change, organize, export, or delete content in BookStack. Use the names you see in BookStack. If two items have the same name, also give the book or chapter name.
+
+Your BookStack role needs **Access system API**. BookStack also checks the permissions of your account on each item. For changes, [give the client write access](connect.md#give-write-access). See [BookStack roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-permissions/).
+
+## Find and read
+
+```text
+Find pages about backups in the Operations book.
+```
+
+```text
+Read the Restore checklist page in the Operations book.
+```
+
+The client lists matching pages or reads the page you named. You need permission to view the content. BookStack includes only the items you can see. You can also ask to search all of BookStack or to search inside one chapter.
+
+## Create and modify
+
+```text
+In the Draft procedures chapter of the Operations book, create a page called Backup rotation with the text "Keep seven daily copies."
+```
+
+```text
+Rename the Restore checklist page in the Operations book to Restore procedure.
+```
+
+BookStack saves the new page in the chapter or changes the existing page. To create content, you need permission to view its parent and create content there. To modify an item, you need permission to view and edit it. If a change times out, check BookStack before you ask again.
+
+## Organize
+
+```text
+Move the Restore procedure page in the Operations book into the Recovery chapter of that book.
+```
+
+```text
+Add the Operations book to the Team guides shelf. Keep the other books in their current order.
+```
+
+```text
+Set the Topic tag on the Restore procedure page in the Operations book to Recovery. Keep its other tags.
+```
+
+- A page or chapter moves with its content. You need permission to update and delete the item, and to create that type of item in the destination. BookStack refuses the move if you lack permission to create there.
+- The book appears on the shelf. You need permission to edit the shelf and view the book. BookStack preserves links to books you cannot view.
+- The page gets the requested tag value. You need permission to edit the page. Tell your client which tags to keep when you change tags. See [BookStack tags](https://www.bookstackapp.com/docs/user/tags/).
+
+## Export
+
+```text
+Give me a PDF download link for the Restore procedure page in the Operations book.
+```
+
+```text
+Give me a ZIP download link for the Recovery chapter in the Operations book.
+```
+
+```text
+Give me a PDF download link for the Operations book.
+```
+
+You need permission to view the item and your role must have **Export content**. PDF and ZIP exports of pages, chapters, and books give you a link, including for large files. Draft pages have no export link.
+
+Open the link in a browser signed in to the same BookStack site. The browser account also needs permission to view and export the item. BookStack builds the file with the content that the browser account can see.
+
+You can also open the item in BookStack, select **Export**, then select **PDF File** or **Portable ZIP**.
+
+```text
+Export the Restore procedure page in the Operations book as Markdown.
+```
+
+HTML, plain text, and Markdown come back as text. The client can receive up to 1,048,576 bytes per text export. For a larger text export, use **Export** in BookStack. See [BookStack export formats](https://www.bookstackapp.com/docs/user/export-import/#exporting).
+
+## Delete
+
+```text
+Delete the Backup rotation page from the Draft procedures chapter of the Operations book.
+```
+
+You need permission to view and delete the item. BookStack sends it to the recycle bin. When you delete a book or chapter, its contents go with it. When you delete a shelf, its books remain available. See [BookStack recycle bin](https://www.bookstackapp.com/docs/admin/other-config/#recycle-bin-lifetime).

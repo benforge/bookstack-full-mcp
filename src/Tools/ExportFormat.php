@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Tools;
 
-/** A native BookStack page export format. */
+/** A native BookStack export format. */
 enum ExportFormat: string
 {
     case Html = 'html';
@@ -13,15 +13,8 @@ enum ExportFormat: string
     case PlainText = 'plaintext';
     case Zip = 'zip';
 
-    /**
-     * The MIME type of a file format, or null for a text format.
-     */
-    public function binaryMimeType(): ?string
+    public function isFile(): bool
     {
-        return match ($this) {
-            self::Pdf => 'application/pdf',
-            self::Zip => 'application/zip',
-            default => null,
-        };
+        return $this === self::Pdf || $this === self::Zip;
     }
 }

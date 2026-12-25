@@ -47,20 +47,49 @@ namespace BookStack\Users\Models {
 namespace BookStack\Entities\Models {
     use BookStack\App\Model;
 
-    /**
-     * @property bool $draft
-     */
     /** @property int $id */
-    abstract class Entity extends Model {}
-
-    class Book extends Entity {}
-
-    /** @property bool $draft */
-    class Page extends Entity
+    abstract class Entity extends Model
     {
         public function getUrl(string $path = ''): string
         {
             return '';
+        }
+    }
+
+    class Book extends Entity {}
+
+    class Chapter extends Entity {}
+
+    /** @property bool $draft */
+    class Page extends Entity {}
+}
+
+namespace BookStack\Entities\Queries {
+    use BookStack\Entities\Models\Book;
+    use BookStack\Entities\Models\Chapter;
+    use BookStack\Entities\Models\Page;
+
+    class BookQueries
+    {
+        public function findVisibleByIdOrFail(int $id): Book
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+    }
+
+    class ChapterQueries
+    {
+        public function findVisibleByIdOrFail(int $id): Chapter
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+    }
+
+    class PageQueries
+    {
+        public function findVisibleByIdOrFail(int $id): Page
+        {
+            throw new \LogicException('The BookStack host provides this method.');
         }
     }
 }

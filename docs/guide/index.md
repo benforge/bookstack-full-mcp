@@ -4,10 +4,8 @@ Use this guide to install the module, connect an MCP client, and work with BookS
 
 1. [Install the module](install.md). For a BookStack administrator.
 2. [Connect a client](connect.md).
-3. [Work with pages](pages.md).
-4. [Manage chapters and move content](chapters.md).
-5. [Manage books and shelves](organization.md).
-6. [Troubleshoot](troubleshoot.md).
+3. [Use BookStack from your client](use.md).
+4. [Troubleshoot](troubleshoot.md).
 
 ## Report a problem
 

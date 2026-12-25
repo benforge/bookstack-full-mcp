@@ -29,7 +29,7 @@ Use this page to connect an MCP client to BookStack with your BookStack account.
    ```
 
    Claude Code asks for `mcp:read` and `mcp:write`. [Sign in](#sign-in).
-3. Start Claude Code with `claude` and [ask for a page](pages.md#read-and-search).
+3. Start Claude Code with `claude` and [ask for a page](use.md#find-and-read).
 
 See [Claude Code MCP](https://code.claude.com/docs/en/mcp).
 
@@ -52,7 +52,7 @@ See [Claude Code MCP](https://code.claude.com/docs/en/mcp).
    ```
 
    [Sign in](#sign-in) and select **Approve**.
-3. Start Codex with `codex` and [ask for a page](pages.md#read-and-search).
+3. Start Codex with `codex` and [ask for a page](use.md#find-and-read).
 
 See [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
 

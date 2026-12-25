@@ -8,7 +8,7 @@ Each call uses the BookStack account of the person who signs in, with the permis
 
 1. [Install the module](docs/guide/install.md) on the BookStack server.
 2. [Connect your client](docs/guide/connect.md) and sign in with your BookStack account.
-3. Ask the client to find, read, or change a page. See [work with pages](docs/guide/pages.md).
+3. Ask the client to find, read, or change a page. See [use BookStack from your client](docs/guide/use.md).
 
 ## Documentation
 
