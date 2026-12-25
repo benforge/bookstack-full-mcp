@@ -30,6 +30,21 @@ function httpPageCount(string $name): int
 }
 
 /**
+ * Gives the role of the "revocable" account its seeded rights minus the
+ * removed ones. A test calls it first, so it does not depend on an earlier run.
+ *
+ * @param list<string> $removed
+ */
+function httpRevocableRights(array $removed = []): HttpResponse
+{
+    $fixtures = Fixtures::get();
+
+    return $fixtures->nativeApi('PUT', 'roles/' . $fixtures->roleId('revocable'), [
+        'permissions' => array_values(array_diff($fixtures->contentPermissions(), $removed)),
+    ]);
+}
+
+/**
  * @return array<string, mixed>
  */
 function httpNewPage(string $name): array
@@ -81,14 +96,12 @@ it('reads, refuses the write, asks for the write consent and creates a page, for
 });
 
 it('lets BookStack refuse a write after the account loses the create right', function (): void {
-    $fixtures = Fixtures::get();
+    expect(httpRevocableRights()->status)->toBe(200);
     $write = httpConsent('revocable', OAuth::WRITE);
 
     $allowed = httpToolResult(Mcp::callTool($write['tokens']->accessToken, 'bookstack_pages_create', httpNewPage('Before right removal ' . bin2hex(random_bytes(4)))));
 
-    $update = $fixtures->nativeApi('PUT', 'roles/' . $fixtures->roleId('revocable'), [
-        'permissions' => array_values(array_diff($fixtures->contentPermissions(), ['page-create-all'])),
-    ]);
+    $update = httpRevocableRights(['page-create-all']);
     $name = 'After right removal ' . bin2hex(random_bytes(4));
     $refused = httpToolResult(Mcp::callTool($write['tokens']->accessToken, 'bookstack_pages_create', httpNewPage($name)));
 
@@ -100,16 +113,12 @@ it('lets BookStack refuse a write after the account loses the create right', fun
 });
 
 it('refuses every MCP call after the account loses API access', function (): void {
-    $fixtures = Fixtures::get();
+    expect(httpRevocableRights()->status)->toBe(200);
     $read = OAuth::issue('revocable', OAuth::READ);
 
-    expect(Mcp::initialize($read->accessToken, Mcp::CURRENT)->status)->toBe(200);
-
-    $fixtures->nativeApi('PUT', 'roles/' . $fixtures->roleId('revocable'), [
-        'permissions' => array_values(array_diff($fixtures->contentPermissions(), ['access-api'])),
-    ]);
-
-    expect(Mcp::initialize($read->accessToken, Mcp::CURRENT)->status)->toBe(403);
+    expect(Mcp::initialize($read->accessToken, Mcp::CURRENT)->status)->toBe(200)
+        ->and(httpRevocableRights(['access-api'])->status)->toBe(200)
+        ->and(Mcp::initialize($read->accessToken, Mcp::CURRENT)->status)->toBe(403);
 });
 
 it('keeps the native authentication of /api', function (): void {
