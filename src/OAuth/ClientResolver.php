@@ -79,10 +79,10 @@ final class ClientResolver
             // With the stream handler, this timeout applies to the
             // connection and to each read of the response. The reads of
             // the headers have no total limit, so a slow server of an
-            // allowed origin can make them take longer. Each read of the
-            // body gets only the time left before $deadline.
+            // allowed origin can make them take longer. MetadataBody sets
+            // the timeout of each read of the body to the time left before
+            // $deadline, so a read timeout option would have no effect.
             RequestOptions::TIMEOUT => self::TIMEOUT_SECONDS,
-            RequestOptions::READ_TIMEOUT => self::TIMEOUT_SECONDS,
             // Without Accept-Encoding, the server may use any content
             // coding (RFC 9110, section 12.5.3). Identity asks for none.
             RequestOptions::HEADERS => ['Accept' => 'application/json', 'Accept-Encoding' => 'identity'],
