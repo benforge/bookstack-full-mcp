@@ -49,5 +49,13 @@ PHP
 
 expect_rejection larastan.noEnvCallsOutsideOfConfig composer analyse -- --error-format=json
 expect_rejection RedirectRouteToToRouteHelperRector composer rector
-expect_rejection 'scripts/AnalysisProbe.php' composer insights
+# Insights reports each finding, and uses the aggregate score as its exit status.
+status=0
+composer insights -- --format=json > "$work/output" 2>&1 || status=$?
+if grep -Fq '"file":"scripts/AnalysisProbe.php"' "$work/output"; then
+    printf 'Insights detected scripts/AnalysisProbe.php (exit %s).\n' "$status"
+else
+    printf 'Insights missed scripts/AnalysisProbe.php (exit %s).\n' "$status" >&2
+    failures=1
+fi
 exit "$failures"

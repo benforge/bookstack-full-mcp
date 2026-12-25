@@ -11,6 +11,7 @@ return RectorConfig::configure()
     ->withPaths([
         __DIR__ . '/module',
         __DIR__ . '/src',
+        __DIR__ . '/scripts',
         __DIR__ . '/tests',
     ])
     ->withCache(__DIR__ . '/.rector.cache')

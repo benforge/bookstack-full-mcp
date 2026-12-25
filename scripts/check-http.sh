@@ -2,6 +2,8 @@
 # Check the disposable host and database settings before Composer runs the harness.
 set -euo pipefail
 
+php scripts/check-policy.php
+
 for variable in DB_DATABASE DB_USERNAME DB_PASSWORD HTTP_TEST_BOOKSTACK HTTP_TEST_WORK; do
     if [[ -z "${!variable:-}" ]]; then
         printf '%s is not set.\n' "$variable" >&2

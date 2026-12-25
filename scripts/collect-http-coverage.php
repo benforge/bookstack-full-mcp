@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 $reports = getenv('BSFM_HTTP_COVERAGE');
-if ($reports === false || $reports === '' || !is_dir($reports)) {
+if ($reports === false || $reports === '' || ! is_dir($reports)) {
     throw new RuntimeException('HTTP coverage requires a report directory.');
 }
 
@@ -13,7 +13,7 @@ register_shutdown_function(static function () use ($reports): void {
     pcov\stop();
     $coverage = [];
     foreach (pcov\collect() as $file => $lines) {
-        if (preg_match('~/(?:modules|build)/bookstack-full-mcp/src/(.+\.php)$~D', $file, $match) !== 1) {
+        if (! is_array($lines) || preg_match('~/(?:modules|build)/bookstack-full-mcp/src/(.+\.php)$~D', $file, $match) !== 1) {
             continue;
         }
 
@@ -24,7 +24,7 @@ register_shutdown_function(static function () use ($reports): void {
 
         $coverage[$match[1]] = [
             'sha256' => $hash,
-            'lines' => array_keys(array_filter($lines, static fn (int $hit): bool => $hit > 0)),
+            'lines' => array_keys(array_filter($lines, static fn (mixed $hit): bool => is_int($hit) && $hit > 0)),
         ];
     }
 

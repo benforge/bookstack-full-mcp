@@ -82,10 +82,31 @@ final class Http
     {
         $parts = parse_url($url);
 
-        if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'http' || !isset($parts['host'])) {
+        if (! is_array($parts) || ($parts['scheme'] ?? '') !== 'http' || ! isset($parts['host'])) {
             throw new RuntimeException(sprintf('Only plain HTTP test URLs are supported: %s', $url));
         }
 
+        $port = $parts['port'] ?? 80;
+        $target = ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '');
+        $request = self::wireRequest($method, $parts['host'], $port, $target, $headers, $body, $cookies);
+        $socket = stream_socket_client(sprintf('tcp://%s:%d', $parts['host'], $port), $errorCode, $errorMessage, 10);
+
+        if ($socket === false) {
+            throw new RuntimeException(sprintf('%s %s failed: %s', $method, $url, $errorMessage));
+        }
+
+        stream_set_timeout($socket, 30);
+        fwrite($socket, $request);
+
+        return $socket;
+    }
+
+    /**
+     * @param array<string, string> $headers
+     * @param array<string, string>|string|null $body
+     */
+    private static function wireRequest(string $method, string $host, int $port, string $target, array $headers, array|string|null $body, ?CookieJar $cookies): string
+    {
         if (is_array($body)) {
             $headers += ['Content-Type' => 'application/x-www-form-urlencoded'];
             $body = http_build_query($body);
@@ -95,26 +116,15 @@ final class Http
             $headers['Cookie'] = $cookies->header();
         }
 
-        $port = $parts['port'] ?? 80;
-        $target = ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '');
         $body ??= '';
 
-        $request = sprintf("%s %s HTTP/1.1\r\nHost: %s:%d\r\nConnection: close\r\nContent-Length: %d\r\n", $method, $target, $parts['host'], $port, strlen($body));
+        $request = sprintf("%s %s HTTP/1.1\r\nHost: %s:%d\r\nConnection: close\r\nContent-Length: %d\r\n", $method, $target, $host, $port, strlen($body));
 
         foreach ($headers as $name => $value) {
             $request .= $name . ': ' . $value . "\r\n";
         }
 
-        $socket = stream_socket_client(sprintf('tcp://%s:%d', $parts['host'], $port), $errorCode, $errorMessage, 10);
-
-        if ($socket === false) {
-            throw new RuntimeException(sprintf('%s %s failed: %s', $method, $url, $errorMessage));
-        }
-
-        stream_set_timeout($socket, 30);
-        fwrite($socket, $request . "\r\n" . $body);
-
-        return $socket;
+        return $request . "\r\n" . $body;
     }
 
     /**

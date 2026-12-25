@@ -11,7 +11,9 @@ declare(strict_types=1);
  * Exit code: 0 when each scenario gives its expected verdict, 1 otherwise, 2 for a usage error.
  */
 
+use BookStackFullMcp\Tests\Conformance\Reports;
 use BookStackFullMcp\Tests\Conformance\Verdict;
+use BookStackFullMcp\Tests\Conformance\VerdictTable;
 
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
@@ -38,10 +40,10 @@ foreach (LEGS as $leg => $prefix) {
     $codes = is_file($codeFile) ? file_get_contents($codeFile) : false;
     $rows[$leg] = Verdict::judge(
         $decisions,
-        Verdict::listed(is_string($listing) ? $listing : ''),
-        Verdict::results($folder . '/' . $leg, $prefix),
-        Verdict::codes(is_string($codes) ? $codes : ''),
-        Verdict::outputs($folder, $leg),
+        Reports::listed(is_string($listing) ? $listing : ''),
+        Reports::results($folder . '/' . $leg, $prefix),
+        Reports::codes(is_string($codes) ? $codes : ''),
+        Reports::outputs($folder, $leg),
     );
 }
 
@@ -49,11 +51,11 @@ $all = array_merge(...array_values($rows));
 $failed = count(array_filter($all, static fn (array $row): bool => !$row['ok']));
 $totals = sprintf("\n%d scenarios, %d failed controls.\n", count($all), $failed);
 
-echo Verdict::markdown($profile, $rows) . $totals;
+echo VerdictTable::markdown($profile, $rows) . $totals;
 $summary = getenv('GITHUB_STEP_SUMMARY');
 
 if (is_string($summary) && $summary !== '') {
-    file_put_contents($summary, Verdict::markdown($profile, $rows, public: true) . $totals, FILE_APPEND);
+    file_put_contents($summary, VerdictTable::markdown($profile, $rows, public: true) . $totals, FILE_APPEND);
 }
 
 exit($failed === 0 && $all !== [] ? 0 : 1);

@@ -26,7 +26,7 @@ PHP
 
 expect_result() {
     local expected=$1 status=0
-    composer markers -- "$work" > "$work/output" 2>&1 || status=$?
+    php scripts/check-markers.php "$work" > "$work/output" 2>&1 || status=$?
     if [[ -z "$expected" && "$status" -eq 0 ]]; then
         echo 'The check accepted words in PHP test data.'
     elif [[ -n "$expected" && "$status" -eq 1 ]] && grep -Fq "$expected" "$work/output"; then

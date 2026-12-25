@@ -44,11 +44,12 @@ Pest runs the unit tests, the PHP and security presets, and the module architect
 PHPStan uses Larastan and a Testbench application with the BookStack user model from the stubs.
 Rector checks the PHP target and the selected Laravel rules.
 
-PHP Insights checks `src` and `tests` against the minimum scores in [phpinsights.php](phpinsights.php).
+PHP Insights checks `module/`, `src/`, `tests/` and `scripts/` against the minimum scores in [phpinsights.php](phpinsights.php).
 Run `composer insights` to see the scores and findings for this check alone.
-`composer bounds` checks `src/`. A method has at most 30 lines and a complexity of at most 8.
+`composer bounds` checks those same folders. A method or named function has at most 30 lines and a complexity of at most 8.
 A class has at most 250 lines and an average method complexity of at most 5.
-`composer markers` rejects suppressions, test skips, targeted exclusions, tolerated CI failures and lower scores.
+`composer markers` rejects suppressions, test skips, exclusive tests, targeted exclusions and tolerated CI failures.
+The full harness also checks the required steps and thresholds.
 
 ### Module dependencies
 
@@ -105,8 +106,8 @@ The header of `tests/Http/bin/run-installed.sh` lists its other settings.
 ### Checks with a host or a test environment
 
 - `tests/Integration/architecture-harness.sh` and `tests/Integration/http-harness.sh` need a disposable copy with Composer dependencies and a private `TMPDIR`.
-- `tests/Integration/coverage-harness.sh` and `tests/Integration/source-bounds.sh` need Composer dependencies and a private `TMPDIR`.
-- `tests/Integration/marker-harness.sh` needs Composer dependencies and a private `TMPDIR`.
+- `composer check` runs the guard probes in `tests/Integration/marker-harness.sh`, `tests/Integration/source-bounds.sh`, `tests/Integration/coverage-harness.sh` and `tests/Integration/check-policy.sh`.
+- `tests/Integration/script-analysis.sh` checks the analysis scope in a disposable copy with Composer dependencies and a private `TMPDIR`.
 - `tests/Integration/php-harness.sh` needs a disposable copy with Composer dependencies and a private `TMPDIR`.
 - `tests/Integration/run-installed.sh` needs the BookStack folder and the test database of the [HTTP checks](#http-checks-of-the-installed-module). Its header lists its settings.
 - `tests/Integration/release-provenance.py` needs the BookStack folder of the HTTP checks in `HTTP_TEST_BOOKSTACK`. Its header lists its settings.

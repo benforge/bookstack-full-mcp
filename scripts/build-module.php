@@ -17,9 +17,10 @@ declare(strict_types=1);
  * Usage: php scripts/build-module.php <bookstack-folder> <output-folder> [locked|lowest|latest]
  */
 
+$argv ??= [];
 $resolution = $argv[3] ?? 'locked';
 
-if ($argc < 3 || $argc > 4 || !in_array($resolution, ['locked', 'lowest', 'latest'], true)) {
+if (count($argv) < 3 || count($argv) > 4 || ! in_array($resolution, ['locked', 'lowest', 'latest'], true)) {
     fwrite(STDERR, "Usage: php scripts/build-module.php <bookstack-folder> <output-folder> [locked|lowest|latest]\n");
     exit(2);
 }
@@ -27,27 +28,61 @@ if ($argc < 3 || $argc > 4 || !in_array($resolution, ['locked', 'lowest', 'lates
 [, $host, $output] = $argv;
 $repository = dirname(__DIR__);
 
-$installed = json_decode((string) file_get_contents($host . '/vendor/composer/installed.json'), true, flags: JSON_THROW_ON_ERROR);
-$manifest = json_decode((string) file_get_contents($repository . '/composer.json'), true, flags: JSON_THROW_ON_ERROR);
+/** @return array<array-key, mixed> */
+function readManifest(string $file): array
+{
+    $input = file_get_contents($file);
+    $manifest = $input === false ? null : json_decode($input, true, flags: JSON_THROW_ON_ERROR);
+    if (! is_array($manifest)) {
+        throw new RuntimeException("Cannot read the manifest at $file.");
+    }
 
-if (!empty($installed['dev'])) {
+    return $manifest;
+}
+
+/** @return array{name: string, version: string} */
+function packageIdentity(mixed $package): array
+{
+    if (! is_array($package) || ! is_string($package['name'] ?? null) || ! is_string($package['version_normalized'] ?? null)) {
+        throw new RuntimeException('An installed host package has no name or version.');
+    }
+
+    return ['name' => $package['name'], 'version' => $package['version_normalized']];
+}
+
+/** @param array<string, string> $constraints */
+function addConstraints(array &$constraints, mixed $declarations, string $version): void
+{
+    foreach (is_array($declarations) ? $declarations : [] as $name => $constraint) {
+        if (! is_string($name) || ! is_string($constraint)) {
+            throw new RuntimeException('Invalid replace or provide constraint in the host manifest.');
+        }
+
+        $constraints[$name] = $constraint === 'self.version' ? $version : $constraint;
+    }
+}
+
+$installed = readManifest($host . '/vendor/composer/installed.json');
+$manifest = readManifest($repository . '/composer.json');
+
+if (($installed['dev'] ?? false) !== false) {
     fwrite(STDERR, "The host has development packages. Install it with \"composer install --no-dev\".\n");
     exit(2);
+}
+
+$packages = $installed['packages'] ?? null;
+if (! is_array($packages)) {
+    throw new RuntimeException('The host manifest has no installed package list.');
 }
 
 $replace = [];
 $provide = [];
 
-foreach ($installed['packages'] as $package) {
-    $replace[$package['name']] = $package['version_normalized'];
-
-    foreach ($package['replace'] ?? [] as $name => $constraint) {
-        $replace[$name] = $constraint === 'self.version' ? $package['version_normalized'] : $constraint;
-    }
-
-    foreach ($package['provide'] ?? [] as $name => $constraint) {
-        $provide[$name] = $constraint === 'self.version' ? $package['version_normalized'] : $constraint;
-    }
+foreach ($packages as $package) {
+    $identity = packageIdentity($package);
+    $replace[$identity['name']] = $identity['version'];
+    addConstraints($replace, is_array($package) ? ($package['replace'] ?? null) : null, $identity['version']);
+    addConstraints($provide, is_array($package) ? ($package['provide'] ?? null) : null, $identity['version']);
 }
 
 if (is_dir($output)) {
@@ -61,7 +96,8 @@ $copy = static function (string $from, string $to) use (&$copy): void {
     if (is_dir($from)) {
         mkdir($to, 0755, true);
 
-        foreach (scandir($from) ?: [] as $entry) {
+        $entries = scandir($from);
+        foreach ($entries === false ? [] : $entries as $entry) {
             if ($entry !== '.' && $entry !== '..') {
                 $copy($from . '/' . $entry, $to . '/' . $entry);
             }
@@ -79,6 +115,12 @@ foreach (['bookstack-module.json', 'functions.php', 'templates'] as $entry) {
 
 $copy($repository . '/src', $output . '/src');
 $copy($repository . '/LICENSE', $output . '/LICENSE');
+
+foreach (['name', 'description', 'license', 'require', 'autoload'] as $field) {
+    if (! array_key_exists($field, $manifest)) {
+        throw new RuntimeException("The repository manifest has no $field.");
+    }
+}
 
 $moduleManifest = [
     'name' => $manifest['name'],

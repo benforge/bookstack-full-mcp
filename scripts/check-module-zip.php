@@ -30,7 +30,7 @@ function fail(string $message): never
     exit(1);
 }
 
-$arguments = array_slice($argv, 1);
+$arguments = array_slice($argv ?? [], 1);
 $file = array_shift($arguments);
 $forbidden = [];
 
@@ -71,7 +71,7 @@ for ($index = 0; $index < $zip->numFiles; $index++) {
     $total += $stat['size'];
     $names[] = $stat['name'];
 
-    if (!str_ends_with($stat['name'], '/')) {
+    if (! str_ends_with($stat['name'], '/')) {
         $files++;
     }
 }
@@ -99,7 +99,7 @@ if ($manifestName === null) {
 $folder = dirname($manifestName);
 
 foreach ($names as $index => $name) {
-    if (!str_starts_with($name, $folder . '/') || str_contains('/' . $name . '/', '/../')) {
+    if (! str_starts_with($name, $folder . '/') || str_contains('/' . $name . '/', '/../')) {
         fail("The entry $name is outside the module folder $folder/.");
     }
 
@@ -131,10 +131,10 @@ $zip->close();
 
 // The same rules as BookStack\Theming\ThemeModule::fromJson().
 if (
-    !is_array($manifest)
-    || !is_string($manifest['name'] ?? null) || $manifest['name'] === ''
-    || !is_string($manifest['description'] ?? null)
-    || !is_string($manifest['version'] ?? null)
+    ! is_array($manifest)
+    || ! is_string($manifest['name'] ?? null) || $manifest['name'] === ''
+    || ! is_string($manifest['description'] ?? null)
+    || ! is_string($manifest['version'] ?? null)
     || preg_match('/^v?\d+\.\d+\.\d+(-.*)?$/', $manifest['version']) !== 1
 ) {
     fail("The $manifestName file needs a name, a description and a semantic version.");

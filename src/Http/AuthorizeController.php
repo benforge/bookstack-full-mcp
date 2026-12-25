@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace BookStackFullMcp\Http;
 
 use BookStackFullMcp\Module\Endpoints;
-use BookStackFullMcp\OAuth\League\ClientEntity;
-use BookStackFullMcp\OAuth\League\ScopeEntity;
 use BookStackFullMcp\OAuth\League\Scopes;
 use BookStackFullMcp\OAuth\League\UserEntity;
 use BookStackFullMcp\OAuth\ResourceContext;
@@ -16,8 +14,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use League\OAuth2\Server\AuthorizationServer;
 use League\OAuth2\Server\Exception\OAuthServerException;
-use League\OAuth2\Server\RequestTypes\AuthorizationRequest;
-use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -32,17 +28,15 @@ final class AuthorizeController
 
     public function show(Request $request, AuthorizationServer $server): Response
     {
+        $psr = Psr::request($request);
         try {
-            $authorization = $server->validateAuthorizationRequest(Psr::request($request));
+            $authorization = $server->validateAuthorizationRequest($psr);
         } catch (OAuthServerException $exception) {
             return Psr::error($exception);
         }
 
         $key = Str::random(40);
-        $request->session()->put(self::SESSION_PREFIX . $key, [
-            'request' => serialize($authorization),
-            'resource' => Endpoints::resource(),
-        ]);
+        $request->session()->put(self::SESSION_PREFIX . $key, PendingAuthorization::sessionData($psr, Endpoints::resource()));
 
         $client = $authorization->getClient();
         $user = $request->user();
@@ -62,34 +56,23 @@ final class AuthorizeController
     public function decide(Request $request, AuthorizationServer $server, ResourceContext $context): Response
     {
         $key = $request->input('authorization');
-        $pending = is_string($key) ? $request->session()->pull(self::SESSION_PREFIX . $key) : null;
-        $serialized = is_array($pending) ? ($pending['request'] ?? null) : null;
-        $resource = is_array($pending) ? ($pending['resource'] ?? null) : null;
-        $authorization = self::pendingRequest($serialized);
+        $pending = PendingAuthorization::fromSession(is_string($key) ? $request->session()->pull(self::SESSION_PREFIX . $key) : null);
         $userId = self::userIdentifier($request->user());
 
-        if ($authorization === null || !is_string($resource) || $userId === null) {
+        if (! $pending instanceof PendingAuthorization || $userId === null) {
             return response()->json(['error' => 'invalid_request', 'error_description' => 'No pending authorization.'], 400);
         }
 
-        $context->resource = $resource;
-        $authorization->setUser(new UserEntity($userId));
-        $authorization->setAuthorizationApproved($request->input('decision') === 'approve');
-
+        $context->resource = $pending->resource;
         try {
+            $authorization = $server->validateAuthorizationRequest($pending->request(Endpoints::authorization()));
+            $authorization->setUser(new UserEntity($userId));
+            $authorization->setAuthorizationApproved($request->input('decision') === 'approve');
+
             return Psr::response($server->completeAuthorizationRequest($authorization, Psr::newResponse()));
         } catch (OAuthServerException $exception) {
             return Psr::error($exception);
         }
-    }
-
-    private static function pendingRequest(mixed $serialized): ?AuthorizationRequestInterface
-    {
-        $authorization = is_string($serialized)
-            ? unserialize($serialized, ['allowed_classes' => [AuthorizationRequest::class, ClientEntity::class, ScopeEntity::class]])
-            : null;
-
-        return $authorization instanceof AuthorizationRequestInterface ? $authorization : null;
     }
 
     /** @return non-empty-string|null */

@@ -35,7 +35,7 @@ PY
 
 expect_result() {
     local expected_status=$1 expected_text=$2 status=0
-    composer coverage:verify -- "$work" "$work/src" > "$work/output" 2>&1 || status=$?
+    php scripts/check-line-coverage.php "$work" "$work/src" > "$work/output" 2>&1 || status=$?
     if [[ "$status" -ne "$expected_status" ]] || ! grep -Fq "$expected_text" "$work/output"; then
         printf 'Expected "%s" (exit %s), got exit %s.\n' "$expected_text" "$expected_status" "$status" >&2
         cat "$work/output" >&2

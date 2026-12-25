@@ -11,6 +11,7 @@ parameters:
     paths:
         - module
         - src
+        - scripts
         - tests
     scanFiles:
         # Signatures of the BookStack classes that the host provides.

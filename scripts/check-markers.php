@@ -9,142 +9,175 @@ use PhpParser\NodeFinder;
 use PhpParser\ParserFactory;
 use Symfony\Component\Yaml\Yaml;
 
-require dirname(__DIR__) . '/vendor/autoload.php';
+require __DIR__ . '/check-policy.php';
 
 /** @return list<string> */
-function sourceFiles(string $root): array
+function trackedPaths(string $root): array
 {
-    if (file_exists("$root/.git")) {
-        $command = ['git', '-C', $root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'];
-        $process = proc_open($command, [1 => ['pipe', 'w']], $pipes);
-        if (!is_resource($process)) {
-            throw new RuntimeException('Cannot list repository files.');
-        }
-
-        $paths = stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-        if (proc_close($process) !== 0 || $paths === false) {
-            throw new RuntimeException('Cannot list repository files.');
-        }
-
-        return explode("\0", rtrim($paths, "\0"));
+    $command = ['git', '-C', $root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'];
+    $process = proc_open($command, [1 => ['pipe', 'w']], $pipes);
+    if (! is_resource($process) || ! is_resource($pipes[1] ?? null)) {
+        throw new RuntimeException('Cannot list repository files.');
     }
 
-    $directories = new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS);
+    $paths = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    if (proc_close($process) !== 0 || $paths === false) {
+        throw new RuntimeException('Cannot list repository files.');
+    }
+
+    return explode("\0", rtrim($paths, "\0"));
+}
+
+/** @return iterable<string> */
+function sourceFiles(string $root): iterable
+{
+    if (file_exists("$root/.git")) {
+        yield from trackedPaths($root);
+
+        return;
+    }
+
     $files = new RecursiveIteratorIterator(new RecursiveCallbackFilterIterator(
-        $directories,
-        static fn (SplFileInfo $file): bool => !$file->isDir() || !in_array($file->getFilename(), [
+        new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
+        static fn (SplFileInfo $file): bool => ! $file->isDir() || ! in_array($file->getFilename(), [
             '.git', '.paperclip', '.phpstan.cache', '.phpunit.cache', '.rector.cache', 'node_modules', 'vendor',
         ], true),
     ));
-
-    $paths = [];
     foreach ($files as $file) {
-        $paths[] = substr($file->getPathname(), strlen($root) + 1);
+        if ($file instanceof SplFileInfo) {
+            yield substr($file->getPathname(), strlen($root) + 1);
+        }
     }
-
-    sort($paths);
-
-    return $paths;
 }
 
-/** @return list<string> */
-function phpMarkers(string $source, string $path): array
+/** @return iterable<string> */
+function tokenMarkers(string $source, string $path): iterable
 {
-    $issues = [];
     foreach (PhpToken::tokenize($source) as $token) {
         if ($token->is('@')) {
-            $issues[] = "$path:$token->line PHP error suppression";
+            yield "$path:$token->line PHP error suppression";
         } elseif ($token->is([T_COMMENT, T_DOC_COMMENT])
-            && preg_match('~(?:@(?:phpstan-ignore|psalm-(?:suppress|ignore)|codeCoverageIgnore|noinspection)|phpcs:\s*(?:ignore|disable))~i', $token->text) === 1) {
-            $issues[] = "$path:$token->line analysis suppression";
+            && preg_match('~(?:@(?:phpstan-ignore|psalm-(?:suppress|ignore)|codeCoverageIgnore|codingStandardsIgnore|noinspection)|phpcs:\s*(?:ignore|disable))~i', $token->text) === 1) {
+            yield "$path:$token->line analysis suppression";
+        }
+    }
+}
+
+function callMarker(string $name, string $path): ?string
+{
+    if (str_starts_with($path, 'tests/')) {
+        $testMarker = match ($name) {
+            'skip', 'skipif', 'skipunless', 'marktestskipped', 'marktestincomplete', 'todo' => 'skipped test',
+            'only' => 'exclusive test selection',
+            default => null,
+        };
+        if ($testMarker !== null) {
+            return $testMarker;
         }
     }
 
-    if (str_ends_with($path, '.blade.php')) {
-        return $issues;
-    }
-
-    $parser = (new ParserFactory())->createForNewestSupportedVersion();
-    $nodes = $parser->parse($source) ?? [];
-    $finder = new NodeFinder();
-    $calls = $finder->find($nodes, static fn (Node $node): bool => $node instanceof Expr\MethodCall || $node instanceof Expr\StaticCall);
-    foreach ($calls as $call) {
-        $name = $call->name instanceof Identifier ? $call->name->toLowerString() : '';
-        $line = $call->getStartLine();
-        if (str_starts_with($path, 'tests/') && in_array($name, ['skip', 'skipif', 'skipunless', 'marktestskipped', 'marktestincomplete', 'todo'], true)) {
-            $issues[] = "$path:$line skipped test";
-        } elseif (in_array($name, ['withskip', 'addpathtoexclude', 'addpathstoexclude', 'addpathregextoexclude', 'addpathregexestoexclude'], true)) {
-            $issues[] = "$path:$line targeted analysis exclusion";
-        } elseif (in_array($name, ['ignoreunknownclassesregex', 'ignoreunknownclasses', 'ignoreunknownfunctions', 'ignoreunknownfunctionsregex', 'ignoreerrors'], true)) {
-            $issues[] = "$path:$line analysis suppression";
-        }
-    }
-
-    if ($path === 'phpinsights.php') {
-        $issues = [...$issues, ...insightsThresholds($finder, $nodes)];
-    }
-
-    return $issues;
+    return match ($name) {
+        'ignoring', 'withskip', 'withskippath', 'withskippaths', 'addpathtoexclude', 'addpathstoexclude',
+        'addpathregextoexclude', 'addpathregexestoexclude' => 'targeted analysis exclusion',
+        'ignoreunknownclassesregex', 'ignoreunknownclasses', 'ignoreunknownfunctions', 'ignoreunknownfunctionsregex',
+        'ignoreerrors', 'ignoreerrorsonpackage', 'ignoreerrorsonpath' => 'analysis suppression',
+        default => null,
+    };
 }
 
 /**
- * @param list<Node> $nodes
- * @return list<string>
+ * @phpstan-assert-if-true (Expr\MethodCall|Expr\StaticCall|Expr\NullsafeMethodCall)&object{name: Identifier} $node
  */
-function insightsThresholds(NodeFinder $finder, array $nodes): array
+function isNamedCall(Node $node): bool
+{
+    return ($node instanceof Expr\MethodCall || $node instanceof Expr\StaticCall || $node instanceof Expr\NullsafeMethodCall)
+        && $node->name instanceof Identifier;
+}
+
+/**
+ * @param array<Node> $nodes
+ * @return iterable<string>
+ */
+function phpCalls(NodeFinder $finder, array $nodes, string $path): iterable
+{
+    foreach ($finder->find($nodes, static fn (Node $node): bool => $node instanceof Expr\MethodCall || $node instanceof Expr\StaticCall || $node instanceof Expr\NullsafeMethodCall) as $call) {
+        if (! isNamedCall($call)) {
+            continue;
+        }
+
+        $name = $call->name->toLowerString();
+        $label = callMarker($name, $path);
+        if ($label !== null) {
+            yield "$path:{$call->getStartLine()} $label ($name)";
+        }
+    }
+
+    foreach ($finder->findInstanceOf($nodes, Node\Attribute::class) as $attribute) {
+        if (strtolower($attribute->name->getLast()) === 'codecoverageignore') {
+            yield "$path:{$attribute->getStartLine()} analysis suppression (CodeCoverageIgnore)";
+        }
+    }
+}
+
+/**
+ * @param array<Node> $nodes
+ * @return iterable<string>
+ */
+function insightsPolicy(NodeFinder $finder, array $nodes): iterable
 {
     $floors = ['min-quality' => 82, 'min-complexity' => 83, 'min-architecture' => 94, 'min-style' => 87];
     $values = [];
     foreach ($finder->findInstanceOf($nodes, Node\ArrayItem::class) as $item) {
-        if ($item->key instanceof Node\Scalar\String_ && array_key_exists($item->key->value, $floors)) {
-            $values[$item->key->value][] = $item->value instanceof Node\Scalar\Int_ ? $item->value->value : null;
+        if (! $item->key instanceof Node\Scalar\String_) {
+            continue;
         }
+
+        $key = $item->key->value;
+        if (in_array($key, ['exclude', 'remove'], true)) {
+            yield "phpinsights.php: targeted analysis exclusion ($key)";
+        }
+
+        $values[$key][] = $item->value instanceof Node\Scalar\Int_ ? $item->value->value : null;
     }
 
-    $issues = [];
     foreach ($floors as $name => $floor) {
         $matches = $values[$name] ?? [];
-        if (count($matches) !== 1 || !is_int($matches[0]) || $matches[0] < $floor) {
-            $issues[] = "phpinsights.php: $name is below $floor or is missing.";
+        if (count($matches) !== 1 || ($matches[0] ?? 0) < $floor) {
+            yield "phpinsights.php: $name is below $floor or is missing.";
         }
     }
-
-    return $issues;
 }
 
-/** @return list<string> */
-function configurationMarkers(string $source, string $path): array
+/** @return iterable<string> */
+function phpMarkers(string $source, string $path): iterable
 {
-    $issues = [];
-    $patterns = [];
-    if (str_ends_with($path, '.neon')) {
-        $patterns = [
+    yield from tokenMarkers($source, $path);
+    if (str_ends_with($path, '.blade.php')) {
+        return;
+    }
+
+    $nodes = (new ParserFactory())->createForNewestSupportedVersion()->parse($source) ?? [];
+    $finder = new NodeFinder();
+    yield from phpCalls($finder, $nodes, $path);
+    if ($path === 'phpinsights.php') {
+        yield from insightsPolicy($finder, $nodes);
+    }
+}
+
+/** @return array<string, string> */
+function markerPatterns(string $path): array
+{
+    return match (true) {
+        str_ends_with($path, '.neon') => [
             'targeted analysis exclusion' => '~^\s*(?:excludePaths|exclude_analyse):~m',
             'analysis suppression' => '~^\s*ignoreErrors:~m',
             'analysis baseline' => '~^\s*-\s*[^#\r\n]*baseline[^#\r\n]*\.neon\b~mi',
-        ];
-    } elseif (str_ends_with($path, '.sh')) {
-        $patterns = ['analysis suppression' => '~^\h*#\h*shellcheck\h+disable=~m'];
-    } elseif (str_starts_with($path, '.github/') && preg_match('~\.ya?ml$~', $path) === 1) {
-        $patterns = ['analysis suppression' => '~(?:^|\h)#\h*zizmor:\h*ignore\[~m'];
-        if (str_starts_with($path, '.github/workflows/')) {
-            $workflow = Yaml::parse($source);
-            foreach (is_array($workflow) ? ($workflow['jobs'] ?? []) : [] as $job) {
-                if (is_array($job) && jobToleratesFailure($job)) {
-                    $issues[] = "$path: tolerated CI failure";
-                }
-            }
-        }
-    }
-
-    foreach ($patterns as $label => $pattern) {
-        if (preg_match($pattern, $source) === 1) {
-            $issues[] = "$path: $label";
-        }
-    }
-
-    return $issues;
+        ],
+        str_ends_with($path, '.sh') => ['analysis suppression' => '~^\h*#\h*shellcheck\h+disable=~m'],
+        str_starts_with($path, '.github/') => ['analysis suppression' => '~(?:^|\h)#\h*zizmor:\h*ignore\[~m'],
+        default => [],
+    };
 }
 
 /** @param array<array-key, mixed> $job */
@@ -163,40 +196,95 @@ function jobToleratesFailure(array $job): bool
     return false;
 }
 
+/** @return iterable<string> */
+function workflowMarkers(string $source, string $path): iterable
+{
+    $workflow = Yaml::parse($source);
+    $jobs = is_array($workflow) ? ($workflow['jobs'] ?? null) : null;
+    foreach (is_array($jobs) ? $jobs : [] as $job) {
+        if (is_array($job) && jobToleratesFailure($job)) {
+            yield "$path: tolerated CI failure";
+        }
+    }
+}
+
+/** @return iterable<string> */
+function configurationMarkers(string $source, string $path): iterable
+{
+    foreach (markerPatterns($path) as $label => $pattern) {
+        if (preg_match($pattern, $source) === 1) {
+            yield "$path: $label";
+        }
+    }
+
+    if (str_starts_with($path, '.github/workflows/') && preg_match('~\.ya?ml$~', $path) === 1) {
+        yield from workflowMarkers($source, $path);
+    }
+
+    if (preg_match('~(?:^|/)phpunit[^/]*\.xml(?:\.dist)?$~', $path) === 1) {
+        $document = simplexml_load_string($source, options: LIBXML_NONET);
+        if ($document === false) {
+            throw new RuntimeException("Cannot parse $path.");
+        }
+
+        foreach (phpunitExclusions($document) as $exclusion) {
+            yield "$path: targeted PHPUnit exclusion ({$exclusion->getName()})";
+        }
+    }
+}
+
+/** @return array<SimpleXMLElement> */
+function phpunitExclusions(SimpleXMLElement $document): array
+{
+    $nodes = $document->xpath('//exclude');
+
+    return is_array($nodes) ? $nodes : [];
+}
+
+/** @return iterable<string> */
+function fileMarkers(string $root, string $path): iterable
+{
+    if (! is_file("$root/$path")) {
+        return;
+    }
+
+    if (preg_match('~(?:^|/)[^/]*baseline[^/]*\.(?:neon|xml|json)$~i', $path) === 1) {
+        yield "$path: analysis baseline";
+    }
+
+    if (preg_match('~\.(?:php|sh|neon|ya?ml|xml)(?:\.dist)?$~', $path) !== 1) {
+        return;
+    }
+
+    $source = policySource("$root/$path");
+    yield from str_ends_with($path, '.php') ? phpMarkers($source, $path) : configurationMarkers($source, $path);
+}
+
 $root = realpath($argv[1] ?? dirname(__DIR__));
-if ($root === false || !is_dir($root)) {
+if ($root === false || ! is_dir($root)) {
     fwrite(STDERR, "Repository directory does not exist.\n");
     exit(2);
 }
 
-$issues = [];
-foreach (sourceFiles($root) as $path) {
-    if (!is_file("$root/$path")) {
-        continue;
+try {
+    if (! isset($argv[1])) {
+        checkHarnessPolicy($root);
     }
 
-    if (preg_match('~(?:^|/)[^/]*baseline[^/]*\.(?:neon|xml|json)$~i', $path) === 1) {
-        $issues[] = "$path: analysis baseline";
+    $valid = is_file("$root/phpinsights.php");
+    if (! $valid) {
+        fwrite(STDERR, "Missing phpinsights.php with the approved scores.\n");
     }
 
-    if (preg_match('~\.(?:php|sh|neon|ya?ml)$~', $path) !== 1) {
-        continue;
+    foreach (sourceFiles($root) as $path) {
+        foreach (fileMarkers($root, $path) as $issue) {
+            fwrite(STDERR, $issue . "\n");
+            $valid = false;
+        }
     }
 
-    $source = file_get_contents("$root/$path");
-    if ($source === false) {
-        throw new RuntimeException("Cannot read $path.");
-    }
-
-    $found = str_ends_with($path, '.php') ? phpMarkers($source, $path) : configurationMarkers($source, $path);
-    $issues = [...$issues, ...$found];
-}
-
-if (!is_file("$root/phpinsights.php")) {
-    $issues[] = 'Missing phpinsights.php with the approved scores.';
-}
-
-if ($issues !== []) {
-    fwrite(STDERR, implode("\n", $issues) . "\n");
+    exit($valid ? 0 : 1);
+} catch (RuntimeException | JsonException | PhpParser\Error $exception) {
+    fwrite(STDERR, $exception->getMessage() . "\n");
     exit(1);
 }

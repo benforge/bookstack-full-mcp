@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\Conformance\Reports;
 use BookStackFullMcp\Tests\Conformance\Verdict;
+use BookStackFullMcp\Tests\Conformance\VerdictTable;
 use BookStackFullMcp\Tests\Http\Support\Json;
 
 /**
@@ -243,11 +245,11 @@ it('accepts the same report and exit code 1 at the normal end of the suite', fun
 });
 
 it('reads the output of the suite for each scenario of one leg', function (): void {
-    expect(Verdict::outputs(__DIR__ . '/outputs', 'server'))->toBe([
+    expect(Reports::outputs(__DIR__ . '/outputs', 'server'))->toBe([
         'server-stateless' => "Test Results:\nPassed: 1/1, 0 failed, 0 warnings\n",
         'tools-list' => "Server test error: Error\n",
     ])
-        ->and(Verdict::outputs(__DIR__ . '/outputs', 'authorization'))->toBe([
+        ->and(Reports::outputs(__DIR__ . '/outputs', 'authorization'))->toBe([
             'authorization-server-metadata-endpoint' => "Test Results:\nPassed: 1/1, 0 failed, 0 warnings\n",
         ]);
 });
@@ -255,7 +257,7 @@ it('reads the output of the suite for each scenario of one leg', function (): vo
 it('reads the exit code of each scenario that the runner recorded', function (): void {
     $output = "tools-list 0\nserver-stateless 1\nping 137\nnot a line\ncaching x\n";
 
-    expect(Verdict::codes($output))->toBe(['tools-list' => 0, 'server-stateless' => 1, 'ping' => 137]);
+    expect(Reports::codes($output))->toBe(['tools-list' => 0, 'server-stateless' => 1, 'ping' => 137]);
 });
 
 it('fails a required scenario with an incomplete report', function (mixed $report, string $problem): void {
@@ -338,11 +340,11 @@ it('reads the scenario names of the suite listing', function (): void {
         . "  - server-initialize [2025-06-18,2025-11-25]\n"
         . "  - tools-list [2025-06-18,2025-11-25,2026-07-28,draft]\n";
 
-    expect(Verdict::listed($output))->toBe(['server-initialize', 'tools-list']);
+    expect(Reports::listed($output))->toBe(['server-initialize', 'tools-list']);
 });
 
 it('reads one checks file for each scenario folder of the suite', function (): void {
-    $results = Verdict::results(__DIR__ . '/results', 'server-');
+    $results = Reports::results(__DIR__ . '/results', 'server-');
 
     expect(array_keys($results))->toBe(['server-stateless', 'tools-list'])
         ->and($results['tools-list'])->toEqual([
@@ -352,7 +354,7 @@ it('reads one checks file for each scenario folder of the suite', function (): v
 });
 
 it('keeps the JSON type of an incomplete checks file', function (): void {
-    $results = Verdict::results(__DIR__ . '/results-invalid', 'server-');
+    $results = Reports::results(__DIR__ . '/results-invalid', 'server-');
 
     expect($results)->toEqual([
         'caching' => conformanceCheck('caching', 'SUCCESS'),
@@ -371,7 +373,7 @@ it('keeps the JSON type of an incomplete checks file', function (): void {
 
 it('writes one table row for each scenario of the profile', function (): void {
     $outputs = array_map(conformanceEnd(...), conformanceResults());
-    $markdown = Verdict::markdown('2026-07-28', ['server' => Verdict::judge(conformanceLeg(), CONFORMANCE_LISTED, conformanceResults(), conformanceCodes(), $outputs)]);
+    $markdown = VerdictTable::markdown('2026-07-28', ['server' => Verdict::judge(conformanceLeg(), CONFORMANCE_LISTED, conformanceResults(), conformanceCodes(), $outputs)]);
 
     expect($markdown)->toStartWith('### MCP conformance 2026-07-28')
         ->toContain('| server | tools-list | passed |')

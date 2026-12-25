@@ -71,13 +71,18 @@ function contentExportTree(): array
     $hidden = $create('pages', ['chapter_id' => $chapter, 'name' => CONTENT_EXPORT_HIDDEN[0], 'html' => '<p>' . CONTENT_EXPORT_HIDDEN[1] . '</p>']);
     $create('pages', ['book_id' => $book, 'name' => 'Export book page', 'markdown' => "# Book section\n\nVisible text at the book root."]);
 
+    contentExportHidePage($fixtures, $hidden);
+
+    return $GLOBALS['contentExportTree'] = ['books' => $book, 'chapters' => $chapter];
+}
+
+function contentExportHidePage(Fixtures $fixtures, int $hidden): void
+{
     $none = ['view' => false, 'create' => false, 'update' => false, 'delete' => false];
     $permissions = $fixtures->nativeApi('PUT', 'content-permissions/page/' . $hidden, [
         'fallback_permissions' => ['inheriting' => false] + $none,
     ]);
     expect($permissions->status)->toBe(200, $permissions->body);
-
-    return $GLOBALS['contentExportTree'] = ['books' => $book, 'chapters' => $chapter];
 }
 
 /**

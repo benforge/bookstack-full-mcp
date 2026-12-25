@@ -6,7 +6,7 @@ scratch=$(mktemp -d "${TMPDIR:?Set TMPDIR to a private directory on disk}/source
 trap 'find "$scratch" -depth -delete' EXIT
 fixtures="$scratch/src"
 mkdir "$fixtures"
-command=(composer bounds -- "$fixtures")
+command=(php scripts/check-source-bounds.php "$fixtures")
 
 print_result() {
     local expected=$1 status=0
