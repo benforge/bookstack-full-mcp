@@ -1,8 +1,10 @@
 # Security policy
 
-## Version status
+## Supported versions
 
-Version 0.1 is in development. There is no published version with security support yet.
+Version 0.2.0 is the first published version.
+Only the latest published version gets security fixes.
+To get a fix, update to the latest version.
 
 ## Private reports
 
