@@ -50,7 +50,8 @@
         "rector": "rector process --dry-run --no-progress-bar",
         "deps": "composer-dependency-analyser",
         "insights": "phpinsights analyse src tests --no-interaction",
-        "bounds": "@php scripts/check-source-bounds.php"
+        "bounds": "@php scripts/check-source-bounds.php",
+        "coverage:verify": "@php scripts/check-line-coverage.php"
     },
     "require-dev": {
         "ext-pdo": "*",
