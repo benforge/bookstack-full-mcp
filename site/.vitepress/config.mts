@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
 
@@ -6,9 +6,13 @@ const repository = 'https://github.com/benforge/bookstack-full-mcp'
 const base = '/bookstack-full-mcp/'
 
 // The guide in docs/guide is the only source of the guide pages. The sidebar follows the list of its index page.
-const guideIndex = readFileSync(new URL('../../docs/guide/index.md', import.meta.url), 'utf8')
-const guidePages = [...guideIndex.matchAll(/^(?:\d+\.|-) \[([^\]]+)\]\(([\w-]+)\.md\)/gm)]
+const guide = new URL('../../docs/guide/', import.meta.url)
+const read = (page: string) => readFileSync(new URL(page, guide), 'utf8')
+const guidePages = [...read('index.md').matchAll(/^(?:\d+\.|-) \[([^\]]+)\]\(([\w-]+)\.md\)/gm)]
     .map(([, text, page]) => ({ text, link: `/docs/guide/${page}` }))
+// The pages at the root of the repository that the guide links to, such as the release notes.
+const linkedPages = new Set(readdirSync(guide).filter((name) => name.endsWith('.md'))
+    .flatMap((name) => [...read(name).matchAll(/\]\(\.\.\/\.\.\/([\w.-]+\.md)[#)]/g)].map(([, page]) => page)))
 
 export default defineConfig({
     lang: 'en-US',
@@ -17,7 +21,7 @@ export default defineConfig({
     base,
     srcDir: '..',
     // The site pages are the home page, the guide, and the pages that the guide links to. All other files are excluded.
-    srcExclude: ['!(docs|site|SECURITY.md)/**', 'docs/!(guide)/**', 'site/!(index.md)/**'],
+    srcExclude: [`!(${['docs', 'site', ...linkedPages].join('|')})/**`, 'docs/!(guide)/**', 'site/!(index.md)/**'],
     rewrites: { 'site/index.md': 'index.md' },
     vite: {
         publicDir: 'site/public',
