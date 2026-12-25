@@ -50,9 +50,32 @@ for (const source of guidePages()) {
         await expect(blocks).toHaveCount(expected.length)
         for (const [index, fence] of expected.entries()) {
             const block = blocks.nth(index)
+            // A block with a tab name in the guide is in a group of tabs. All other blocks stand alone.
+            const tab = await block.evaluate((node) => {
+                const group = node.closest('.vp-code-group')
+                if (!group) return null
+                const label = group.querySelectorAll<HTMLLabelElement>('.tabs label')[[...node.parentElement!.children].indexOf(node)]
+                return { text: label.textContent, id: label.htmlFor }
+            })
+            expect(tab?.text, `Tab of block ${index + 1}`).toBe(fence.tab)
+            if (tab) await page.locator(`label[for="${tab.id}"]`).click()
+            await expect(block).toBeVisible()
             await expect(block.locator('pre code')).toHaveText(fence.code, { useInnerText: true })
             await block.locator('button.copy').click()
             expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(fence.code)
         }
     })
+
+    test(`${source} uses only Markdown that GitHub shows`, () => {
+        expect(read(join(root, source))).not.toMatch(/^ *(:::|<<<)/m)
+    })
 }
+
+test('shows the commands that stop access in one tab for each client', async ({ page }) => {
+    await open(page, route('docs/guide/connect.md'))
+    // The groups of tabs between the "Stop access" title and the next title.
+    const groups = page.locator('xpath=//h2[@id="stop-access"]/following-sibling::div[contains(@class, "vp-code-group")]'
+        + '[preceding-sibling::h2[1][@id="stop-access"]]')
+    await expect(groups).toHaveCount(1)
+    await expect(groups.locator('.tabs label')).toHaveText(['Claude Code', 'Codex CLI'])
+})

@@ -46,16 +46,19 @@ export function title(markdown: string): string {
 
 export interface Fence {
     language: string
+    // The tab name in brackets after the language, such as [Claude Code]. GitHub does not show it.
+    tab?: string
     code: string
 }
 
 // The fenced code blocks of a Markdown page, as a reader sees them on GitHub.
 export function fences(markdown: string): Fence[] {
     const blocks: Fence[] = []
-    const fence = /^( *)```(\S*)[^\n]*\n([\s\S]*?)^\1```$/gm
-    for (const [, indent, language, code] of markdown.matchAll(fence)) {
+    const fence = /^( *)```(\S*)([^\n]*)\n([\s\S]*?)^\1```$/gm
+    for (const [, indent, language, info, code] of markdown.matchAll(fence)) {
         const lines = code.replace(/\n$/, '').split('\n')
-        blocks.push({ language, code: lines.map((line) => line.slice(indent.length)).join('\n') })
+        const tab = info.match(/\[(.+)\]/)?.[1]
+        blocks.push({ language, tab, code: lines.map((line) => line.slice(indent.length)).join('\n') })
     }
     return blocks
 }
