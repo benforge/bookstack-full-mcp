@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-it('keeps API syntax out of the usage guide', function (string $marker): void {
-    $path = dirname(__DIR__, 3) . '/docs/guide/use.md';
-    expect(is_file($path))->toBeTrue('The usage guide must exist.');
+it('keeps API syntax out of the user guide', function (string $page, string $marker): void {
+    $path = dirname(__DIR__, 3) . '/docs/guide/' . $page;
+    expect(is_file($path))->toBeTrue("The guide page {$page} must exist.");
     expect((string) file_get_contents($path))->not->toMatch($marker);
-})->with([
+})->with(['use.md', 'troubleshoot.md'])->with([
     'tool name' => '/\bbookstack_\w*/i',
     'JSON fence' => '/^\h*(?:`{3,}|~{3,})\h*json\b/im',
-    'ID marker' => '/\b(?:ID|[A-Z]+(?:_[A-Z]+)*_ID)\b/',
+    'ID marker' => '/\b(?:ids?|\w+_id)\b/i',
     'search filter' => '/\{[a-z][\w-]*\s*:[^}]*\}/i',
     'search tag' => '/\[[^\]\n]+=[^\]\n]+\](?!\()/',
     'search operator' => '/(?:^|\s)[+-]"[^"\n]+"/m',
