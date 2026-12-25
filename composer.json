@@ -49,13 +49,15 @@
         "analyse": "phpstan analyse --no-progress",
         "rector": "rector process --dry-run --no-progress-bar",
         "deps": "composer-dependency-analyser",
-        "insights": "phpinsights analyse src tests --no-interaction"
+        "insights": "phpinsights analyse src tests --no-interaction",
+        "bounds": "@php scripts/check-source-bounds.php"
     },
     "require-dev": {
         "ext-pdo": "*",
         "ext-zip": "*",
         "ext-zlib": "*",
         "larastan/larastan": "^3.16",
+        "nikic/php-parser": "^5.0",
         "nunomaduro/phpinsights": "^2.15",
         "orchestra/testbench": "^11.5",
         "pestphp/pest": "^5.5",
