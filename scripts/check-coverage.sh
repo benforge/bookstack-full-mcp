@@ -14,6 +14,12 @@ for binary in "$BSFM_COVERAGE_PHP" "$pest_php"; do
     fi
 done
 
+processes=${HTTP_TEST_PROCESSES:-1}
+case "$processes" in
+    1 | 2) ;;
+    *) echo 'Set HTTP_TEST_PROCESSES to 1 or 2 workers per mode.' >&2; exit 2 ;;
+esac
+
 umask 077
 reports=$(mktemp -d "$HTTP_TEST_WORK/bsfm-coverage.XXXXXX")
 trap 'find "$reports" -depth -delete' EXIT
@@ -22,12 +28,11 @@ mkdir "$reports/bin"
 ln -s "$PWD/scripts/coverage-php.sh" "$reports/bin/php"
 export BSFM_COVERAGE_COLLECTOR="$PWD/scripts/collect-http-coverage.php"
 
-timeout --kill-after=20s 445s "$pest_php" -d pcov.enabled=1 vendor/bin/pest --coverage-clover "$reports/unit.xml"
+mkdir "$reports/unit-tmp"
+TMPDIR="$reports/unit-tmp" timeout --kill-after=20s 445s "$pest_php" -d pcov.enabled=1 vendor/bin/pest \
+    --parallel "--processes=$((2 * processes))" --coverage-clover "$reports/unit.xml"
 
-for mode in 0 1; do
-    mkdir "$reports/http-$mode"
-    PATH="$reports/bin:$PATH" BSFM_HTTP_COVERAGE="$reports/http-$mode" HTTP_TEST_PEST_PHP="$pest_php" \
-        timeout --kill-after=20s 445s tests/Http/bin/run-installed.sh "$mode"
-done
+TIMEFORMAT='HTTP modes, including setup and cleanup: %R s'
+time timeout --kill-after=20s 445s scripts/run-parallel.sh "$reports" "$pest_php" "$processes"
 
 "$pest_php" scripts/check-line-coverage.php "$reports"

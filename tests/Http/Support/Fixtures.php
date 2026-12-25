@@ -24,8 +24,7 @@ final class Fixtures
             return self::$instance;
         }
 
-        $file = getenv('HTTP_TEST_FIXTURES');
-        $file = is_string($file) && $file !== '' ? $file : '/tmp/bookstack-full-mcp-http/run/fixtures.json';
+        $file = self::fixtureFile();
         $content = is_file($file) ? file_get_contents($file) : false;
 
         if (!is_string($content)) {
@@ -239,5 +238,22 @@ final class Fixtures
         }
 
         return Http::json($method, $url, $payload, $headers);
+    }
+
+    private static function fixtureFile(): string
+    {
+        $directory = getenv('HTTP_TEST_FIXTURES_DIR');
+        if ($directory !== false) {
+            $worker = getenv('TEST_TOKEN');
+            if (! in_array($worker, ['1', '2'], true)) {
+                throw new RuntimeException('The HTTP suite requires a Pest worker token.');
+            }
+
+            return "{$directory}/{$worker}.json";
+        }
+
+        $file = getenv('HTTP_TEST_FIXTURES');
+
+        return is_string($file) && $file !== '' ? $file : '/tmp/bookstack-full-mcp-http/run/fixtures.json';
     }
 }

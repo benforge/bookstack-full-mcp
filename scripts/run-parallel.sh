@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Start and supervise the BookStack instances for both route cache modes.
+set -euo pipefail
+
+reports=$1
+pest_php=$2
+processes=$3
+stop="$reports/stop"
+declare -a workers=() worker_logs=() suites=()
+
+cleanup() {
+    local status=$?
+    trap - EXIT INT TERM HUP
+    touch "$stop"
+    if (( ${#suites[@]} != 0 )); then
+        local pid
+        for pid in $(jobs -pr); do
+            if [[ " ${suites[*]} " == *" $pid "* ]]; then
+                kill -TERM "$pid" 2>/dev/null || true
+            fi
+        done
+        wait "${suites[@]}" || true
+    fi
+    local worker
+    for worker in "${!workers[@]}"; do
+        if ! wait "${workers[worker]}"; then
+            cat "${worker_logs[worker]}" >&2
+            status=1
+        fi
+    done
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# All workers install the same archive into separate copies of BookStack.
+if [[ -z "${HTTP_TEST_MODULE_ZIP:-}" ]]; then
+    "$BSFM_COVERAGE_PHP" scripts/build-module.php "$HTTP_TEST_BOOKSTACK" "$reports/build/bookstack-full-mcp"
+    export HTTP_TEST_MODULE_ZIP="$reports/bookstack-full-mcp.zip"
+    "$BSFM_COVERAGE_PHP" scripts/zip-folder.php "$reports/build/bookstack-full-mcp" "$HTTP_TEST_MODULE_ZIP"
+fi
+
+for mode in 0 1; do
+    mkdir -p "$reports/http-$mode" "$reports/fixtures-$mode" "$reports/tmp-$mode"
+    for ((worker = 1; worker <= processes; worker++)); do
+        log="$reports/bench-$mode-$worker.log"
+        BSFM_HTTP_WORKER_SLOT="$reports/fixtures-$mode/$worker.json" BSFM_HTTP_STOP="$stop" \
+            BSFM_HTTP_COVERAGE="$reports/http-$mode" PATH="$reports/bin:$PATH" \
+            TMPDIR="$reports/tmp-$mode" tests/Http/bin/run-installed.sh "$mode" \
+            >"$log" 2>&1 &
+        workers+=("$!")
+        worker_logs+=("$log")
+    done
+done
+
+for mode in 0 1; do
+    for ((worker = 1; worker <= processes; worker++)); do
+        pid=${workers[mode * processes + worker - 1]}
+        while [[ ! -L "$reports/fixtures-$mode/$worker.json" ]]; do
+            if ! kill -0 "$pid" 2>/dev/null; then
+                exit 1
+            fi
+            sleep .1
+        done
+    done
+done
+
+echo "Starting both HTTP modes with $processes Pest workers per mode."
+for mode in 0 1; do
+    (
+        export HTTP_TEST_ROUTE_CACHE=$mode HTTP_TEST_FIXTURES_DIR="$reports/fixtures-$mode"
+        export TMPDIR="$reports/tmp-$mode" BSFM_HTTP_COVERAGE="$reports/http-$mode"
+        export PATH="$reports/bin:$PATH"
+        # BookStack CLI calls must use the database in the worker's .env.
+        unset DB_DATABASE
+        TIMEFORMAT="HTTP mode $mode: %R s (Pest)"
+        time "$pest_php" vendor/bin/pest -c phpunit.http.xml --parallel "--processes=$processes" \
+            --do-not-cache-result --colors=never
+    ) >"$reports/pest-$mode.log" 2>&1 &
+    suites+=("$!")
+done
+
+status=0
+for mode in 0 1; do
+    wait "${suites[mode]}" || status=$?
+    printf '\nHTTP mode %s\n' "$mode"
+    cat "$reports/pest-$mode.log"
+done
+suites=()
+exit "$status"

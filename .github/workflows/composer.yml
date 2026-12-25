@@ -64,11 +64,23 @@ jobs:
           "$harness" host
           git -C "$RUNNER_TEMP/bookstack-source" show FETCH_HEAD:composer.lock | cmp composer.lock -
 
+      - name: Allow the test account to create worker databases
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          docker exec -i "$MYSQL_CONTAINER" sh -eu -c '
+            export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+            exec mysql --user=root
+          ' <<'SQL'
+          GRANT ALL ON `bsfm\_%`.* TO 'bookstack_ci'@'%';
+          SQL
+
       - name: Install dependencies and run the harness in a disposable copy
         env:
           COMPOSER_RESOLUTION: ${{ matrix.resolution }}
           HTTP_TEST_BOOKSTACK: ${{ runner.temp }}/bookstack
           HTTP_TEST_WORK: ${{ runner.temp }}
+          HTTP_TEST_PROCESSES: '1'
           DB_HOST: 127.0.0.1
           DB_PORT: ${{ job.services.mysql.ports['3306'] }}
           DB_DATABASE: bookstack_ci

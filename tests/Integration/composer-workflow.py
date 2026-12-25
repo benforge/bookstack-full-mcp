@@ -66,9 +66,15 @@ coverage = manifest["scripts"].get("coverage", [])
 if "scripts/check-coverage.sh" not in coverage:
     raise SystemExit("Expected composer coverage to run the coverage harness.")
 harness = (root / "scripts/check-coverage.sh").read_text(encoding="utf-8")
-for command in ("--coverage-clover", "for mode in 0 1;", 'run-installed.sh "$mode"', "check-line-coverage.php"):
+for command in ("--coverage-clover", "--parallel", "--processes=", "scripts/run-parallel.sh", "check-line-coverage.php"):
     if command not in harness:
         raise SystemExit(f"Coverage harness does not run {command}.")
+http_runner = (root / "scripts/run-parallel.sh").read_text(encoding="utf-8")
+for command in ("for mode in 0 1;", 'run-installed.sh "$mode"', "--parallel", "--processes="):
+    if command not in http_runner:
+        raise SystemExit(f"HTTP harness does not run {command}.")
+if http_env.get("HTTP_TEST_PROCESSES") not in {"1", "2"}:
+    raise SystemExit("Expected an explicit budget for each HTTP mode in CI.")
 setup_php = next(step for step in steps if step.get("uses", "").startswith("shivammathur/setup-php@"))
 if setup_php["with"].get("coverage") != "pcov":
     raise SystemExit("Expected PCOV in each Composer matrix job.")
