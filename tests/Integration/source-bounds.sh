@@ -6,10 +6,11 @@ scratch=$(mktemp -d "${TMPDIR:?Set TMPDIR to a private directory on disk}/source
 trap 'find "$scratch" -depth -delete' EXIT
 fixtures="$scratch/src"
 mkdir "$fixtures"
+command=(composer bounds -- "$fixtures")
 
 print_result() {
     local expected=$1 status=0
-    composer bounds -- "$fixtures" > "$scratch/output" 2>&1 || status=$?
+    "${command[@]}" > "$scratch/output" 2>&1 || status=$?
     if [[ -z "$expected" && "$status" -eq 0 ]]; then
         echo 'Bounds accepted the exact limits.'
     elif [[ -n "$expected" && "$status" -eq 1 ]] && grep -Fq "$expected" "$scratch/output"; then
@@ -75,3 +76,21 @@ print_result 'Probe.php::thirtyOneLines has 31 lines (maximum 30)'
 
 emit_class 0 240 > "$fixtures/Probe.php"
 print_result 'Probe.php has 251 lines (maximum 250)'
+
+mkdir "$scratch/scripts" "$scratch/tests"
+{
+    printf '<?php\nfunction probe(int $input): int\n{\n'
+    for (( branch = 1; branch <= 8; ++branch )); do
+        printf '    if ($input === %d) { return %d; }\n' "$branch" "$branch"
+    done
+    printf '    return 0;\n}\n'
+} > "$scratch/scripts/Probe.php"
+emit_class 0 240 > "$scratch/tests/Probe.php"
+unlink "$fixtures/Probe.php"
+cp scripts/check-source-bounds.php "$scratch/scripts/"
+ln -s "$PWD/vendor" "$scratch/vendor"
+command=(php "$scratch/scripts/check-source-bounds.php")
+failures=0
+print_result 'scripts/Probe.php::probe has complexity 9 (maximum 8)' || failures=1
+print_result 'tests/Probe.php has 251 lines (maximum 250)' || failures=1
+exit "$failures"

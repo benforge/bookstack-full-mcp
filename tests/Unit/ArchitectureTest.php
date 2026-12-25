@@ -16,6 +16,10 @@ arch('Security preset', function (): void {
     expect('unserialize')->toOnlyBeUsedIn(AuthorizeController::class);
 });
 
+arch('Consent uses the session API for validated requests', function (): void {
+    expect(AuthorizeController::class)->not->toUse(['serialize', 'unserialize']);
+});
+
 arch('OAuth is independent of the MCP server', function (): void {
     expect('BookStackFullMcp\OAuth')->not->toUse('BookStackFullMcp\Mcp');
 });

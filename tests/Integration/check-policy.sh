@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+work=$(mktemp -d "${TMPDIR:?Set TMPDIR to a private directory on disk}/check-policy.XXXXXX")
+trap 'find "$work" -depth -delete' EXIT
+mkdir "$work/scripts"
+ln -s "$PWD/vendor" "$work/vendor"
+cp composer.json phpstan.neon phpinsights.php "$work"
+cp scripts/{check-source-bounds.php,check-line-coverage.php,check-markers.php,check-http.sh} "$work/scripts/"
+failures=0
+
+witness() {
+    local file=$1 change=$2 diagnostic=$3 status=0
+    sed "$change" "$file" > "$work/$file"
+    (cd "$work" && env -u DB_DATABASE composer check) > "$work/output" 2>&1 || status=$?
+    if [[ "$status" -eq 1 ]] && grep -Fq "$diagnostic" "$work/output"; then
+        printf 'composer check rejected "%s" (exit %s).\n' "$diagnostic" "$status"
+    else
+        printf 'Expected "%s" (exit 1), got exit %s.\n' "$diagnostic" "$status" >&2
+        tail -10 "$work/output" >&2
+        failures=1
+    fi
+    cp "$file" "$work/$file"
+}
+
+witness phpstan.neon 's/level: 10/level: 5/' 'PHPStan level must be 10'
+witness scripts/check-source-bounds.php 's/MAX_METHOD_LINES = 30/MAX_METHOD_LINES = 300/' 'MAX_METHOD_LINES must be at most 30'
+witness scripts/check-line-coverage.php 's/REFERENCE_COVERED_LINES = [0-9]*/REFERENCE_COVERED_LINES = 100/' 'Coverage floor must be at least 1193 / 1288'
+witness composer.json '/"@insights",/d' 'Missing required composer check step: @insights'
+exit "$failures"

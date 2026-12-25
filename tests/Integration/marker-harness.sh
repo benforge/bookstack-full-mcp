@@ -41,8 +41,10 @@ expect_result() {
 witness() {
     local file=$1 content=$2 diagnostic=$3
     printf '%s\n' "$content" > "$work/$file"
-    expect_result "$diagnostic"
+    local result=0
+    expect_result "$diagnostic" || result=$?
     unlink "$work/$file"
+    return "$result"
 }
 
 expect_result ''
@@ -55,3 +57,26 @@ witness .github/workflows/sample.yml $'jobs:\n  example:\n    continue-on-error:
 witness .github/workflows/sample.yml $'jobs:\n  example:\n    steps:\n      - run: echo sample # zizmor: ignore[adhoc-packages]' 'analysis suppression'
 sed -i 's/min-quality.*82/min-quality\x27 => 81/' "$work/phpinsights.php"
 expect_result 'min-quality is below 82'
+
+# Restore the configuration before testing each independent marker.
+sed -i "s/min-quality.*81/min-quality' => 82/" "$work/phpinsights.php"
+failures=0
+probe() {
+    witness "$@" || failures=1
+}
+probe tests/Ignore.php '<?php arch("fixture")->ignoring("example");' 'targeted analysis exclusion'
+probe tests/Only.php '<?php it("fixture")->only();' 'exclusive test selection'
+probe src/Ignore.php '<?php #[CodeCoverageIgnore] function sample(): void {}' 'analysis suppression'
+probe src/Style.php '<?php // @codingStandardsIgnoreLine' 'analysis suppression'
+probe rector.php '<?php return $config->withSkipPath("src");' 'targeted analysis exclusion'
+probe composer-dependency-analyser.php '<?php return $config->ignoreErrorsOnPackage("example/package");' 'analysis suppression'
+probe composer-dependency-analyser.php '<?php return $config->ignoreErrorsOnPath("src");' 'analysis suppression'
+probe phpunit.xml '<phpunit><source><exclude><directory>src</directory></exclude></source></phpunit>' 'targeted PHPUnit exclusion'
+probe phpunit.http.xml '<phpunit><groups><exclude><group>sample</group></exclude></groups></phpunit>' 'targeted PHPUnit exclusion'
+
+cp "$work/phpinsights.php" "$work/config"
+for key in exclude remove; do
+    sed "/^return \[/a\    '$key' => ['sample']," "$work/config" > "$work/phpinsights.php"
+    expect_result "phpinsights.php: targeted analysis exclusion ($key)" || failures=1
+done
+exit "$failures"
