@@ -16,18 +16,18 @@ arch('Security preset', function (): void {
     expect('unserialize')->toOnlyBeUsedIn(AuthorizeController::class);
 });
 
-arch('OAuth is independent of the MCP server')
-    ->expect('BookStackFullMcp\OAuth')
-    ->not->toUse('BookStackFullMcp\Mcp');
+arch('OAuth is independent of the MCP server', function (): void {
+    expect('BookStackFullMcp\OAuth')->not->toUse('BookStackFullMcp\Mcp');
+});
 
-arch('Tools do not depend on HTTP adapters')
-    ->expect('BookStackFullMcp\Tools')
-    ->not->toUse('BookStackFullMcp\Http');
+arch('Tools do not depend on HTTP adapters', function (): void {
+    expect('BookStackFullMcp\Tools')->not->toUse('BookStackFullMcp\Http');
+});
 
-arch('BookStack routing does not depend on OAuth')
-    ->expect('BookStackFullMcp\BookStack')
-    ->not->toUse('BookStackFullMcp\OAuth');
+arch('BookStack routing does not depend on OAuth', function (): void {
+    expect('BookStackFullMcp\BookStack')->not->toUse('BookStackFullMcp\OAuth');
+});
 
-arch('The MCP server does not depend on installation')
-    ->expect('BookStackFullMcp\Mcp')
-    ->not->toUse('BookStackFullMcp\Console');
+arch('The MCP server does not depend on installation', function (): void {
+    expect('BookStackFullMcp\Mcp')->not->toUse('BookStackFullMcp\Console');
+});
