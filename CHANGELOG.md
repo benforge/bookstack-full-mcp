@@ -1,14 +1,29 @@
 # Changelog
 
-## Unreleased · 0.1
+## v0.2.0
 
-- Add BookStack OAuth sign-in, client metadata and preregistered public clients, and separate read and write consent.
-- Revoke an authorization when its client presents a replaced refresh token again. The client must ask for consent again.
-- Revoke at the install step the refresh tokens and access tokens issued before the module recorded each consent. Their clients must ask for consent again, once.
+### Sign-in and permissions
+
+- Add BookStack OAuth sign-in. Each MCP call uses the BookStack account that signs in, with the permissions of that account.
+- Accept clients from their client metadata document and public clients that the module settings list. Ask for read and write consent separately.
 - Accept only HTTPS redirect URIs. Accept plain HTTP redirect URIs on a loopback host only for the clients listed in `native_client_ids`. Only their port can change. Refuse redirect URIs with a control character.
-- Add MCP page listing, page reading, and search with the current BookStack account permissions.
-- Add page creation in existing books and chapters, in-place updates, and deletion to the BookStack recycle bin.
-- Export pages, chapters, and books as HTML, plain text, or Markdown up to 1 MiB. PDF and ZIP exports give a link to the native BookStack download.
+- Revoke an authorization when its client presents a replaced refresh token again. The client must ask for consent again.
+
+### Content
+
+- Add tools to list, read, create, update, and delete pages, chapters, books, and shelves. A deleted page, chapter, or book goes to the BookStack recycle bin.
+- Move a page into another book or chapter, and move a chapter with its pages into another book.
+- Set the tags of pages, chapters, books, and shelves. Set the ordered books of a shelf.
+- Search all the content, or the content of one book or chapter. List the tag names and the values of one tag name.
+
+### Exports
+
+- Export pages, chapters, and books as HTML, plain text, and Markdown text.
+- Give the PDF and ZIP export of a published page, a chapter, or a book as a link to the native BookStack download.
+- Refuse an export larger than 1 MiB.
+
+### Install and tests
+
 - Provide a BookStack theme module and a repeatable command to set up module data.
-- Exercise MCP profiles 2026-07-28, 2025-11-25, and 2025-06-18 in the installed-module HTTP tests.
 - Test BookStack v26.12.1 with PHP 8.3, 8.4, and 8.5, with and without the route cache.
+- Exercise MCP profiles 2026-07-28, 2025-11-25, and 2025-06-18 in the installed-module HTTP tests.

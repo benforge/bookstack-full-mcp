@@ -47,29 +47,20 @@ Keep `storage/bookstack-full-mcp` private and include it in your backups.
    ```
 
    When BookStack finds the installed module, choose **Replace existing module**.
-3. In `storage/bookstack-full-mcp/settings.json`, find each redirect URI that starts with `http://`.
-   - If the client is a [native client](#allow-a-client) and the host is `127.0.0.1`, `[::1]`, or `localhost`, add its exact `client_id` to `native_client_ids`.
-   - Otherwise, replace the URI with the HTTPS callback of the client.
-4. If a native client uses a client metadata document with a plain HTTP loopback redirect URI, add the URL of the document to `native_client_ids`.
-   Until you add it, the module refuses the client at sign-in and logs `redirect_uris` as the reason.
-5. Run the install step again:
+3. Run the install step again:
 
    ```sh
    php artisan bookstack-full-mcp:install
    ```
 
    If the step names a client and its `redirect_uris`, correct that client and run the step again.
-6. If you use the BookStack route cache, make it again:
+4. If you use the BookStack route cache, make it again:
 
    ```sh
    php artisan route:cache
    ```
 
 The module keeps its settings, its key, and its data.
-The install step revokes the refresh tokens and access tokens that the module issued before it recorded each consent.
-It prints the number of refresh tokens that it revokes.
-The users of these clients must sign in and approve access again, once.
-Access approved after the upgrade is not affected. A second run revokes nothing.
 
 ## Allow a client
 
