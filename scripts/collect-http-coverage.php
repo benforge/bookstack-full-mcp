@@ -7,9 +7,27 @@ if ($reports === false || $reports === '' || ! is_dir($reports)) {
     throw new RuntimeException('HTTP coverage requires a report directory.');
 }
 
+// A web request marks itself as pending until its report is written, because
+// the client can read the response before the shutdown functions end.
+$pending = PHP_SAPI === 'cli-server' ? $reports . '/pending-' . bin2hex(random_bytes(12)) : null;
+if ($pending !== null && file_put_contents($pending, '') !== 0) {
+    throw new RuntimeException('Cannot mark the HTTP coverage request.');
+}
+
 pcov\start();
 
-register_shutdown_function(static function () use ($reports): void {
+register_shutdown_function(static function () use ($reports, $pending): void {
+    try {
+        writeHttpCoverage($reports);
+    } finally {
+        if ($pending !== null) {
+            unlink($pending);
+        }
+    }
+});
+
+function writeHttpCoverage(string $reports): void
+{
     pcov\stop();
     $coverage = [];
     foreach (pcov\collect() as $file => $lines) {
@@ -37,4 +55,4 @@ register_shutdown_function(static function () use ($reports): void {
     if (file_put_contents($output, $json) !== strlen($json)) {
         throw new RuntimeException('Cannot write the HTTP coverage report.');
     }
-});
+}

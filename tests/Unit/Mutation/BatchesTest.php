@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Mutation\Batches;
 
 /*
@@ -128,8 +129,10 @@ it('makes composer check run all the batches', function (): void {
     $composer = json_decode((string) file_get_contents(MUTATION_ROOT . '/composer.json'), true, flags: JSON_THROW_ON_ERROR);
     $batches = Batches::load(MUTATION_ROOT);
 
-    expect($composer['scripts']['check'] ?? null)->toContain('@mutation')
-        ->and($composer['scripts']['mutation'] ?? null)->toBe(['Composer\\Config::disableProcessTimeout', 'scripts/check-mutation.sh'])
+    expect($composer)->toBeArray();
+    assert(is_array($composer));
+    expect(Json::array($composer, 'scripts.check'))->toContain('@mutation')
+        ->and(Json::array($composer, 'scripts.mutation'))->toBe(['Composer\\Config::disableProcessTimeout', 'scripts/check-mutation.sh'])
         ->and($batches->select([]))->toBe($batches->batches);
 });
 
@@ -138,5 +141,5 @@ it('selects the named batches only, and refuses an unknown name', function (): v
     $first = $batches->batches[0];
 
     expect($batches->select([$first->name]))->toBe([$first])
-        ->and(fn (): array => $batches->select(['no-such-batch']))->toThrow(InvalidArgumentException::class, 'No mutation batch has the name no-such-batch.');
+        ->and(static fn (): array => $batches->select(['no-such-batch']))->toThrow(InvalidArgumentException::class, 'No mutation batch has the name no-such-batch.');
 });

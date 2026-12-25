@@ -138,6 +138,24 @@ Each HTTP worker uses its own database, BookStack folder and loopback ports.
 The runner stops the worker services, drops their databases and removes their folders on exit.
 The header of `tests/Http/bin/run-installed.sh` lists the settings for standalone HTTP runs.
 
+### Mutation tests of OAuth and the rights
+
+`composer mutation` runs Pest mutation tests on the OAuth and rights code, after the other steps of `composer check`.
+It uses the settings of the [HTTP checks](#http-checks-of-the-installed-module).
+[tests/Mutation/batches.json](tests/Mutation/batches.json) divides the code into batches. Each batch has its route cache mode and its minimum score.
+Each PHP file of the two domains is in exactly one batch. A unit test checks this.
+The check fails when a batch is below its minimum score, or when the report of a batch is missing.
+
+To run some batches only, give their names:
+
+```sh
+scripts/check-mutation.sh oauth-schema rights-routing
+```
+
+`HTTP_TEST_PROCESSES` gives the number of CPUs for each route cache mode.
+The batches of the two modes run at the same time.
+A batch stops after 7 minutes with 2 CPUs per mode, and after 14 minutes with 1 CPU.
+
 ### Checks with a host or a test environment
 
 - `tests/Integration/architecture-harness.sh` and `tests/Integration/http-harness.sh` need a disposable copy with Composer dependencies and a private `TMPDIR`.

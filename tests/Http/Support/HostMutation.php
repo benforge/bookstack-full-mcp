@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BookStackFullMcp\Tests\Http\Support;
+
+use PHPUnit\Runner\CodeCoverage;
+use RuntimeException;
+use SebastianBergmann\CodeCoverage\Data\RawCodeCoverageData;
+
+/**
+ * Connects Pest mutation testing to the disposable BookStack host of the worker.
+ *
+ * scripts/check-mutation.sh sets BSFM_MUTATION_REPORTS. Without it, these
+ * hooks do nothing, so the normal HTTP suites do not change.
+ *
+ * - Before each HTTP test, the module of the worker instance gets the source of
+ *   the repository, with the mutant of this Pest process if there is one.
+ * - After each HTTP test of the first run, the host lines of the test go into
+ *   the coverage of the test, so the plugin knows which tests cover a mutant.
+ */
+final class HostMutation
+{
+    private const string MUTANT_ORIGINAL = 'PEST_MUTATION_TESTING';
+
+    private const string MUTANT_FILE = 'PEST_MUTATION_FILE';
+
+    /**
+     * The plugin gives each mutant a time limit of the first run plus 20 %. A
+     * mutant that no test kills runs its covering tests in series, so the first
+     * run is serial too. pest-plugin-mutate 5.0.2 removes --parallel from its
+     * own arguments only, and Pest reads it again from argv when it handles them.
+     */
+    public static function serialFirstRun(): void
+    {
+        if (self::reports() === null || getenv(self::MUTANT_ORIGINAL) !== false || !  is_array($_SERVER['argv'] ?? null)) {
+            return;
+        }
+
+        $_SERVER['argv'] = array_values(array_filter($_SERVER['argv'], static fn (mixed $argument): bool => $argument !== '--parallel'));
+    }
+
+    public static function beforeTest(): void
+    {
+        if (self::reports() === null) {
+            return;
+        }
+
+        $source = self::source();
+        $module = Fixtures::get()->instancePath() . '/themes/bsfm-http-tests/modules/bookstack-full-mcp/src';
+        foreach (self::sourceFiles($source) as $relative) {
+            self::install(self::wanted("$source/$relative"), "$module/$relative");
+        }
+    }
+
+    public static function afterTest(): void
+    {
+        $reports = self::reports();
+        if ($reports === null || getenv(self::MUTANT_ORIGINAL) !== false) {
+            return;
+        }
+
+        $directory = self::coverageDirectory($reports);
+        self::waitForRequests($directory);
+        $lines = [];
+        $fragments = glob("$directory/http-*");
+        foreach ($fragments === false ? [] : $fragments as $fragment) {
+            self::addFragment($lines, $fragment);
+            unlink($fragment);
+        }
+
+        $coverage = CodeCoverage::instance();
+        if ($lines !== [] && $coverage->isActive()) {
+            $coverage->codeCoverage()->append(RawCodeCoverageData::fromLineCoverage($lines));
+        }
+    }
+
+    private static function reports(): ?string
+    {
+        $reports = getenv('BSFM_MUTATION_REPORTS');
+
+        return is_string($reports) && $reports !== '' ? $reports : null;
+    }
+
+    private static function source(): string
+    {
+        $source = realpath(dirname(__DIR__, 3) . '/src');
+        if ($source === false) {
+            throw new RuntimeException('The repository has no src folder.');
+        }
+
+        return $source;
+    }
+
+    /** @return list<string> */
+    private static function sourceFiles(string $source): array
+    {
+        $files = [];
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($source, \FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            if ($file instanceof \SplFileInfo && $file->isFile() && $file->getExtension() === 'php') {
+                $files[] = substr($file->getPathname(), strlen($source) + 1);
+            }
+        }
+
+        return $files;
+    }
+
+    /** The file that the module must contain: the mutant for its original, else the original. */
+    private static function wanted(string $original): string
+    {
+        $mutated = getenv(self::MUTANT_ORIGINAL);
+        $file = getenv(self::MUTANT_FILE);
+
+        return $mutated === $original && is_string($file) && $file !== '' ? $file : $original;
+    }
+
+    private static function install(string $from, string $to): void
+    {
+        $content = file_get_contents($from);
+        if ($content === false) {
+            throw new RuntimeException("Cannot read $from.");
+        }
+
+        if (is_file($to) && hash_file('sha256', $to) === hash('sha256', $content)) {
+            return;
+        }
+
+        // OPcache of the host compares modification times: give each copy a new one.
+        $previous = filemtime($to);
+        if (file_put_contents($to, $content) !== strlen($content) || !  touch($to, max(time(), (int) $previous + 1))) {
+            throw new RuntimeException("Cannot write $to.");
+        }
+
+        clearstatcache(true, $to);
+    }
+
+    private static function coverageDirectory(string $reports): string
+    {
+        $mode = getenv('HTTP_TEST_ROUTE_CACHE');
+        $worker = getenv('TEST_TOKEN');
+
+        return "$reports/coverage-$mode-$worker";
+    }
+
+    private static function waitForRequests(string $directory): void
+    {
+        for ($attempt = 0; glob("$directory/pending-*") !== []; $attempt++) {
+            if ($attempt === 200) {
+                throw new RuntimeException('A host request did not write its coverage.');
+            }
+
+            usleep(10_000);
+        }
+    }
+
+    /** @param array<non-empty-string, array<int<1, max>, int>> $lines */
+    private static function addFragment(array &$lines, string $fragment): void
+    {
+        $data = json_decode((string) file_get_contents($fragment), true, flags: JSON_THROW_ON_ERROR);
+        if (! is_array($data)) {
+            throw new RuntimeException("Invalid host coverage fragment $fragment.");
+        }
+
+        $source = self::source();
+        foreach ($data as $relative => $result) {
+            $hits = is_array($result) && is_array($result['lines'] ?? null) ? $result['lines'] : [];
+            foreach ($hits as $line) {
+                if (is_int($line) && $line > 0) {
+                    $lines["$source/$relative"][$line] = 1;
+                }
+            }
+        }
+    }
+}

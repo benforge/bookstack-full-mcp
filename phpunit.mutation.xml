@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         cacheDirectory=".phpunit.cache"
+         colors="true"
+         executionOrder="default"
+         failOnRisky="true"
+         failOnWarning="true">
+    <testsuites>
+        <testsuite name="oauth">
+            <directory>tests/Unit/OAuth</directory>
+            <file>tests/Http/DiscoveryTest.php</file>
+            <file>tests/Http/AuthorizationTest.php</file>
+            <file>tests/Http/TokenLifecycleTest.php</file>
+        </testsuite>
+        <testsuite name="rights">
+            <file>tests/Http/DiscoveryTest.php</file>
+            <file>tests/Http/BookStackPathTest.php</file>
+            <file>tests/Http/TokenLifecycleTest.php</file>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>src</directory>
+        </include>
+    </source>
+</phpunit>

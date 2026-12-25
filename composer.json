@@ -44,7 +44,8 @@
             "@insights",
             "@bounds",
             "bash scripts/test-harness-guards.sh",
-            "@coverage"
+            "@coverage",
+            "@mutation"
         ],
         "test": "pest",
         "analyse": "phpstan analyse --no-progress",
@@ -55,6 +56,10 @@
         "coverage": [
             "Composer\\Config::disableProcessTimeout",
             "scripts/check-coverage.sh"
+        ],
+        "mutation": [
+            "Composer\\Config::disableProcessTimeout",
+            "scripts/check-mutation.sh"
         ],
         "coverage:verify": "@php scripts/check-line-coverage.php",
         "markers": "@php scripts/check-markers.php"

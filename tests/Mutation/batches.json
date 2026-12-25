@@ -1,0 +1,127 @@
+{
+    "domains": {
+        "rights": [
+            "src/Http/McpAuthenticate.php",
+            "src/BookStack/RoutingGateway.php"
+        ],
+        "oauth": [
+            "src/OAuth/",
+            "src/Http/AppendIssuer.php",
+            "src/Http/AuthorizationRequestGuard.php",
+            "src/Http/AuthorizeController.php",
+            "src/Http/MetadataController.php",
+            "src/Http/PendingAuthorization.php",
+            "src/Http/Psr.php",
+            "src/Http/RevokeController.php",
+            "src/Http/TokenController.php",
+            "src/Http/TokenRequestGuard.php"
+        ]
+    },
+    "batches": [
+        {
+            "name": "rights-authenticate",
+            "domain": "rights",
+            "mode": 1,
+            "min": 83.00,
+            "files": ["src/Http/McpAuthenticate.php"]
+        },
+        {
+            "name": "rights-routing",
+            "domain": "rights",
+            "mode": 1,
+            "min": 61.11,
+            "files": ["src/BookStack/RoutingGateway.php"]
+        },
+        {
+            "name": "oauth-client-metadata",
+            "domain": "oauth",
+            "mode": 0,
+            "min": 82.72,
+            "files": [
+                "src/OAuth/ClientMetadata.php",
+                "src/OAuth/ClientMetadataDocument.php",
+                "src/OAuth/InvalidClientMetadata.php",
+                "src/OAuth/MetadataBody.php",
+                "src/OAuth/RedirectUriMatcher.php",
+                "src/OAuth/ResourceContext.php",
+                "src/OAuth/Scopes.php"
+            ]
+        },
+        {
+            "name": "oauth-grant-store",
+            "domain": "oauth",
+            "mode": 0,
+            "min": 80.83,
+            "files": [
+                "src/OAuth/Fingerprint.php",
+                "src/OAuth/GrantStore.php",
+                "src/OAuth/StoredGrant.php"
+            ]
+        },
+        {
+            "name": "oauth-client-resolver",
+            "domain": "oauth",
+            "mode": 1,
+            "min": 58.33,
+            "files": ["src/OAuth/ClientResolver.php"]
+        },
+        {
+            "name": "oauth-league",
+            "domain": "oauth",
+            "mode": 1,
+            "min": 65.88,
+            "files": [
+                "src/OAuth/League/AccessTokenEntity.php",
+                "src/OAuth/League/AccessTokenRepository.php",
+                "src/OAuth/League/AuthCodeEntity.php",
+                "src/OAuth/League/AuthCodeGrant.php",
+                "src/OAuth/League/AuthCodeRepository.php",
+                "src/OAuth/League/ClientEntity.php",
+                "src/OAuth/League/ClientRepository.php",
+                "src/OAuth/League/OpaqueTokenResponse.php",
+                "src/OAuth/League/RefreshTokenEntity.php",
+                "src/OAuth/League/RefreshTokenGrant.php",
+                "src/OAuth/League/RefreshTokenRepository.php",
+                "src/OAuth/League/ScopeEntity.php",
+                "src/OAuth/League/ScopeRepository.php",
+                "src/OAuth/League/Scopes.php",
+                "src/OAuth/League/ServerFactory.php",
+                "src/OAuth/League/UnusedSigningKey.php",
+                "src/OAuth/League/UserEntity.php",
+                "src/OAuth/ReplayedRefreshToken.php"
+            ]
+        },
+        {
+            "name": "oauth-schema",
+            "domain": "oauth",
+            "mode": 1,
+            "min": 64.55,
+            "files": ["src/OAuth/Schema.php"]
+        },
+        {
+            "name": "oauth-authorize",
+            "domain": "oauth",
+            "mode": 0,
+            "min": 72.41,
+            "files": [
+                "src/Http/AppendIssuer.php",
+                "src/Http/AuthorizationRequestGuard.php",
+                "src/Http/AuthorizeController.php",
+                "src/Http/PendingAuthorization.php"
+            ]
+        },
+        {
+            "name": "oauth-token",
+            "domain": "oauth",
+            "mode": 0,
+            "min": 69.23,
+            "files": [
+                "src/Http/MetadataController.php",
+                "src/Http/Psr.php",
+                "src/Http/RevokeController.php",
+                "src/Http/TokenController.php",
+                "src/Http/TokenRequestGuard.php"
+            ]
+        }
+    ]
+}
