@@ -1,46 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { base, read, root, route, site, title } from './source'
+import { captures, contrast, hasOutline, schemes, widths } from './render'
+import { base, read, root, route, title } from './source'
 
-const widths = [390, 1440]
-const schemes = ['light', 'dark'] as const
 // The brand colors of the default VitePress theme, in light and dark.
 const defaultBrand = ['rgb(52, 81, 178)', 'rgb(168, 177, 255)']
-const captures = process.env.SITE_CAPTURES ?? join(site, 'captures')
-
-// The WCAG contrast ratio between the text of an element and the colors behind it.
-function contrast(element: Locator): Promise<number> {
-    return element.evaluate((node) => {
-        const parse = (value: string) => {
-            const [r, g, b, a = 1] = value.match(/[\d.]+/g)!.map(Number)
-            return { r, g, b, a }
-        }
-        const over = (top: ReturnType<typeof parse>, bottom: ReturnType<typeof parse>) => ({
-            r: top.r * top.a + bottom.r * (1 - top.a),
-            g: top.g * top.a + bottom.g * (1 - top.a),
-            b: top.b * top.a + bottom.b * (1 - top.a),
-            a: 1,
-        })
-        const layers: ReturnType<typeof parse>[] = []
-        for (let element: Element | null = node; element; element = element.parentElement) {
-            const style = getComputedStyle(element)
-            if (style.backgroundImage !== 'none') throw new Error(`Image behind the text: ${style.backgroundImage}`)
-            layers.push(parse(style.backgroundColor))
-        }
-        const background = layers.reduceRight((below, layer) => over(layer, below), { r: 255, g: 255, b: 255, a: 1 })
-        const text = over(parse(getComputedStyle(node).color), background)
-        const luminance = (color: typeof text) => {
-            const channel = (value: number) => {
-                const c = value / 255
-                return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-            }
-            return 0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b)
-        }
-        const [light, dark] = [luminance(text), luminance(background)].sort((a, b) => b - a)
-        return (light + 0.05) / (dark + 0.05)
-    })
-}
 
 // Fails when the element goes past the edge of the window or hides a part of its text.
 async function expectWhole(page: Page, element: Locator) {
@@ -97,11 +62,12 @@ for (const width of widths) {
                 }
                 expect(focused, 'The main action did not take the keyboard focus').toBe(true)
                 await expect(action).toBeInViewport({ ratio: 1 })
-                const outline = await action.evaluate((node) => {
-                    const style = getComputedStyle(node)
-                    return { style: style.outlineStyle, width: parseFloat(style.outlineWidth), shadow: style.boxShadow }
-                })
-                expect(outline.style !== 'none' && outline.width > 0 || outline.shadow !== 'none', JSON.stringify(outline)).toBe(true)
+                expect(await hasOutline(action), 'The main action shows no focus ring').toBe(true)
+                const ratio = await contrast(action, 'outline-color')
+                test.info().annotations.push({ type: 'focus contrast', description: `${ratio.toFixed(2)}:1` })
+                expect(ratio, 'Contrast of the focus ring with the colors next to it').toBeGreaterThanOrEqual(3)
+                mkdirSync(captures, { recursive: true })
+                await page.screenshot({ path: join(captures, `home-focus-${width}-${scheme}.png`) })
                 await page.keyboard.press('Enter')
                 await expect(page).toHaveURL(route('docs/guide/install.md'))
                 await expect(page.locator('.vp-doc h1')).toHaveText(title(read(join(root, 'docs/guide/install.md'))))

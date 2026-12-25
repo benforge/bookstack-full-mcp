@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { captures, contrast, hasOutline, schemes, widths } from './render'
 import { base, fences, guidePages, linkedPages, read, root, route, title } from './source'
 
 const pages = [base, ...[...guidePages(), ...linkedPages()].map(route)]
@@ -71,11 +73,66 @@ for (const source of guidePages()) {
     })
 }
 
+// The groups of tabs between the "Stop access" title and the next title.
+function stopAccessGroups(page: Page) {
+    return page.locator('xpath=//h2[@id="stop-access"]/following-sibling::div[contains(@class, "vp-code-group")]'
+        + '[preceding-sibling::h2[1][@id="stop-access"]]')
+}
+
 test('shows the commands that stop access in one tab for each client', async ({ page }) => {
     await open(page, route('docs/guide/connect.md'))
-    // The groups of tabs between the "Stop access" title and the next title.
-    const groups = page.locator('xpath=//h2[@id="stop-access"]/following-sibling::div[contains(@class, "vp-code-group")]'
-        + '[preceding-sibling::h2[1][@id="stop-access"]]')
+    const groups = stopAccessGroups(page)
     await expect(groups).toHaveCount(1)
     await expect(groups.locator('.tabs label')).toHaveText(['Claude Code', 'Codex CLI'])
 })
+
+for (const width of widths) {
+    for (const scheme of schemes) {
+        test.describe(`stop access tabs at ${width} px in ${scheme}`, () => {
+            test.use({ viewport: { width, height: 844 }, colorScheme: scheme })
+
+            test('shows the keyboard focus on the tab labels and copies each command', async ({ context, page }) => {
+                await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+                const markdown = read(join(root, 'docs/guide/connect.md'))
+                const commands = fences(markdown.split(/^## Stop access$/m)[1].split(/^## /m)[0])
+                await open(page, route('docs/guide/connect.md'))
+                const group = stopAccessGroups(page)
+                const radios = group.locator('.tabs input')
+                const labels = group.locator('.tabs label')
+                await expect(labels).toHaveText(commands.map((command) => command.tab!))
+                // The selection alone shows no focus ring.
+                await expect(radios.first()).toBeChecked()
+                expect(await hasOutline(labels.first()), 'Focus ring on the selected tab without focus').toBe(false)
+                // The title link of the section is the last stop before the group: Tab enters the group from it.
+                await page.locator('h2#stop-access a.header-anchor').focus()
+                mkdirSync(captures, { recursive: true })
+                for (const [index, command] of commands.entries()) {
+                    await page.keyboard.press(index === 0 ? 'Tab' : 'ArrowRight')
+                    await expect(radios.nth(index)).toBeFocused()
+                    await expect(radios.nth(index)).toBeChecked()
+                    for (const [other, label] of (await labels.all()).entries()) {
+                        expect(await hasOutline(label), `Focus ring on tab ${other + 1} when tab ${index + 1} has the focus`)
+                            .toBe(other === index)
+                    }
+                    const ratio = await contrast(labels.nth(index), 'outline-color')
+                    test.info().annotations.push({ type: `focus contrast of ${command.tab}`, description: `${ratio.toFixed(2)}:1` })
+                    expect(ratio, 'Contrast of the focus ring with the colors next to it').toBeGreaterThanOrEqual(3)
+                    await group.locator('.tabs').screenshot({ path: join(captures, `stop-access-focus-${index + 1}-${width}-${scheme}.png`) })
+                    // Tab goes to the copy button of the shown command. The selected tab then shows no focus ring.
+                    await page.keyboard.press('Tab')
+                    const block = group.locator('div[class*="language-"].active')
+                    await expect(block.locator('button.copy')).toBeFocused()
+                    await expect(block.locator('pre code')).toHaveText(command.code, { useInnerText: true })
+                    expect(await hasOutline(labels.nth(index)), 'Focus ring on the selected tab without focus').toBe(false)
+                    await page.keyboard.press('Enter')
+                    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(command.code)
+                    await page.keyboard.press('Shift+Tab')
+                    await expect(radios.nth(index)).toBeFocused()
+                }
+                await page.keyboard.press('ArrowLeft')
+                await expect(radios.first()).toBeFocused()
+                await expect(radios.first()).toBeChecked()
+            })
+        })
+    }
+}
