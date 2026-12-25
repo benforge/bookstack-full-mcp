@@ -20,7 +20,7 @@ final class Psr
 {
     public static function request(Request $request): ServerRequestInterface
     {
-        $headers = array_map(static fn (array $values): array => array_values(array_filter($values, is_string(...))), $request->headers->all());
+        $headers = array_map(static fn (array $values): array => array_filter($values, is_string(...)), $request->headers->all());
 
         return (new ServerRequest($request->getMethod(), $request->fullUrl(), $headers, $request->getContent()))
             ->withQueryParams($request->query->all())
