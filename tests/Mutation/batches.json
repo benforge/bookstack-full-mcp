@@ -51,7 +51,7 @@
             "name": "oauth-grant-store",
             "domain": "oauth",
             "mode": 0,
-            "min": 80.83,
+            "min": 81.66,
             "files": [
                 "src/OAuth/Fingerprint.php",
                 "src/OAuth/GrantStore.php",
