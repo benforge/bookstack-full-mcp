@@ -122,24 +122,24 @@ emit_nested() {
 function probe(bool \$input): bool
 {
     \$nested = static fn (): bool => \$input || \$input || \$input || \$input
-        || \$input || \$input || \$input $last;
+        || \$input || \$input || \$input || \$input $last;
     return \$nested() && \$input && \$input && \$input && \$input && \$input && \$input && \$input;
 }
 PHP
 }
 
 emit_closure 7 20 > "$fixtures/Closure.php"
-emit_arrow 7 21 > "$fixtures/Arrow.php"
+emit_arrow 7 22 > "$fixtures/Arrow.php"
 print_result '' || failures=1
 
 emit_closure 8 20 > "$fixtures/Closure.php"
-emit_arrow 8 21 > "$fixtures/Arrow.php"
+emit_arrow 8 22 > "$fixtures/Arrow.php"
 print_result 'src/Closure.php:2 closure has 31 lines (maximum 30)' || failures=1
 print_result 'src/Closure.php:2 closure has complexity 9 (maximum 8)' || failures=1
 print_result 'src/Arrow.php:2 arrow function has 31 lines (maximum 30)' || failures=1
 print_result 'src/Arrow.php:2 arrow function has complexity 9 (maximum 8)' || failures=1
 emit_closure 7 20 > "$fixtures/Closure.php"
-emit_arrow 7 21 > "$fixtures/Arrow.php"
+emit_arrow 7 22 > "$fixtures/Arrow.php"
 emit_nested '' > "$fixtures/Nested.php"
 print_result '' || failures=1
 emit_nested '|| $input' > "$fixtures/Nested.php"

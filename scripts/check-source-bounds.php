@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PhpParser\Node;
 use PhpParser\Node\Expr;
+use PhpParser\Node\FunctionLike;
 use PhpParser\Node\Stmt;
 use PhpParser\NodeFinder;
 use PhpParser\Parser;
@@ -59,10 +60,10 @@ function checkLength(string $label, Node $node, int $maximum): bool
     return false;
 }
 
-function checkCallable(string $label, Stmt\ClassMethod|Stmt\Function_ $callable, NodeFinder $finder): bool
+function checkCallable(string $label, FunctionLike $callable): bool
 {
     $valid = checkLength($label, $callable, MAX_METHOD_LINES);
-    $complexity = complexity($callable, $finder);
+    $complexity = complexity($callable);
     if ($complexity > MAX_METHOD_COMPLEXITY) {
         fwrite(STDERR, sprintf("%s has complexity %d (maximum %d)\n", $label, $complexity, MAX_METHOD_COMPLEXITY));
 
@@ -72,9 +73,30 @@ function checkCallable(string $label, Stmt\ClassMethod|Stmt\Function_ $callable,
     return $valid;
 }
 
-function complexity(Stmt\ClassMethod|Stmt\Function_ $callable, NodeFinder $finder): int
+function complexity(FunctionLike $callable): int
 {
-    return 1 + count($finder->find($callable->stmts ?? [], isDecision(...)));
+    $body = $callable instanceof Expr\ArrowFunction ? $callable->expr : $callable->getStmts();
+
+    return 1 + countDecisions($body);
+}
+
+/** @param mixed $value A node, a list of nodes or a leaf value. */
+function countDecisions(mixed $value): int
+{
+    if (is_array($value)) {
+        return array_sum(array_map(countDecisions(...), $value));
+    }
+
+    if (! $value instanceof Node || $value instanceof FunctionLike || $value instanceof Stmt\ClassLike) {
+        return 0;
+    }
+
+    $decisions = (int) isDecision($value);
+    foreach ($value->getSubNodeNames() as $name) {
+        $decisions += countDecisions($value->$name);
+    }
+
+    return $decisions;
 }
 
 /** @param list<int> $complexities */
@@ -90,14 +112,14 @@ function checkClassAverage(string $path, array $complexities): bool
     return false;
 }
 
-function checkClass(string $path, Stmt\ClassLike $class, NodeFinder $finder): bool
+function checkClass(string $path, Stmt\ClassLike $class): bool
 {
     $valid = checkLength($path, $class, MAX_CLASS_LINES);
     $complexities = [];
     foreach ($class->getMethods() as $method) {
-        $valid = checkCallable($path . '::' . $method->name, $method, $finder) && $valid;
+        $valid = checkCallable($path . '::' . $method->name, $method) && $valid;
         if ($method->stmts !== null) {
-            $complexities[] = complexity($method, $finder);
+            $complexities[] = complexity($method);
         }
     }
 
@@ -109,14 +131,29 @@ function checkFile(string $label, string $source, Parser $parser, NodeFinder $fi
     $nodes = $parser->parse($source) ?? [];
     $valid = true;
     foreach ($finder->findInstanceOf($nodes, Stmt\ClassLike::class) as $class) {
-        $valid = checkClass($label, $class, $finder) && $valid;
+        $valid = checkClass($label, $class) && $valid;
     }
 
-    foreach ($finder->findInstanceOf($nodes, Stmt\Function_::class) as $function) {
-        $valid = checkCallable($label . '::' . $function->name, $function, $finder) && $valid;
+    foreach ($finder->findInstanceOf($nodes, FunctionLike::class) as $function) {
+        if ($function instanceof Stmt\ClassMethod) {
+            continue;
+        }
+
+        $valid = checkCallable(functionLabel($label, $function), $function) && $valid;
     }
 
     return $valid;
+}
+
+function functionLabel(string $path, FunctionLike $function): string
+{
+    if ($function instanceof Stmt\Function_) {
+        return $path . '::' . $function->name;
+    }
+
+    $kind = $function instanceof Expr\ArrowFunction ? 'arrow function' : 'closure';
+
+    return sprintf('%s:%d %s', $path, $function->getStartLine(), $kind);
 }
 
 /** @return iterable<string, string> */
