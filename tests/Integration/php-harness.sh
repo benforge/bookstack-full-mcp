@@ -105,6 +105,6 @@ cat > "$config" <<'PHP'
 
 return ['requirements' => ['min-quality' => 100]];
 PHP
-expect_rejection 'The code quality score is too low' composer check
+expect_rejection 'The code quality score is too low' composer insights
 
 exit "$failures"

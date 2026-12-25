@@ -15,7 +15,8 @@ Install these tools:
 - [curl](https://curl.se/download.html) and a Linux system for `tests/Integration/conformance-runner.py`. This check reads `/proc`.
 - [Git](https://git-scm.com/downloads) and Bash. Some checks run them.
 
-Then run the Composer commands from the root of the repository:
+Prepare the [HTTP test bench](#http-checks-of-the-installed-module).
+Run the Composer commands from the root of the repository:
 
 ```sh
 composer install
@@ -39,7 +40,7 @@ In the pull request, give the full SHA of the commit, each command that you ran,
 ## Checks
 
 `composer check` runs the commands in the `check` script in `composer.json`.
-Pest runs the PHP and security architecture presets for the module.
+Pest runs the unit tests, the PHP and security presets, and the module architecture tests.
 PHPStan uses Larastan and a Testbench application with the BookStack user model from the stubs.
 Rector checks the PHP target and the selected Laravel rules.
 
@@ -82,22 +83,21 @@ The Composer, BookStack host and MCP conformance workflows run on each pull requ
 ### HTTP checks of the installed module
 
 The checks in `tests/Http` install the module in a disposable BookStack instance and call it over HTTP.
+The full harness runs them with and without the route cache.
 
 1. Install BookStack in a separate folder with `composer install --no-dev`.
-2. Set `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` for an empty test database.
-3. Run the checks without and with the BookStack route cache:
+2. Set `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` for a disposable MySQL database.
+3. Set `HTTP_TEST_BOOKSTACK` to the BookStack folder.
+4. Set `HTTP_TEST_WORK` to a writable private folder on disk.
+5. Run `composer check`.
 
-   ```sh
-   HTTP_TEST_BOOKSTACK=BOOKSTACK_FOLDER tests/Http/bin/run-installed.sh 0
-   HTTP_TEST_BOOKSTACK=BOOKSTACK_FOLDER tests/Http/bin/run-installed.sh 1
-   ```
-
-`BOOKSTACK_FOLDER` is the BookStack folder.
-The script builds the instance in a new private folder, runs the checks, then stops its processes and removes the folder.
+The runner builds each instance in a new folder under `HTTP_TEST_WORK`.
+After each run, it stops the instance processes and removes the instance folder.
 The header of `tests/Http/bin/run-installed.sh` lists its other settings.
 
 ### Checks with a host or a test environment
 
+- `tests/Integration/architecture-harness.sh` and `tests/Integration/http-harness.sh` need a disposable copy with Composer dependencies and a private `TMPDIR`.
 - `tests/Integration/php-harness.sh` needs a disposable copy with Composer dependencies and a private `TMPDIR`.
 - `tests/Integration/run-installed.sh` needs the BookStack folder and the test database of the [HTTP checks](#http-checks-of-the-installed-module). Its header lists its settings.
 - `tests/Integration/release-provenance.py` needs the BookStack folder of the HTTP checks in `HTTP_TEST_BOOKSTACK`. Its header lists its settings.

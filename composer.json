@@ -34,13 +34,16 @@
     "minimum-stability": "stable",
     "scripts": {
         "check": [
+            "scripts/check-http.sh",
             "@composer validate --no-interaction",
             "@composer audit --no-interaction",
             "@test",
             "@analyse",
             "@rector",
             "@deps",
-            "@insights"
+            "@insights",
+            "tests/Http/bin/run-installed.sh 0",
+            "tests/Http/bin/run-installed.sh 1"
         ],
         "test": "pest",
         "analyse": "phpstan analyse --no-progress",
