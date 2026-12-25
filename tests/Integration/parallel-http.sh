@@ -33,26 +33,27 @@ if [[ " $* " != *' --parallel '* || " $* " != *' --processes=2 '* ]]; then
 fi
 mode=${HTTP_TEST_ROUTE_CACHE:?}
 for worker in 1 2; do
-    fixture="${HTTP_TEST_FIXTURES_DIR:?}/$worker.json"
-    "$PROBE_PHP" -r '
-        $data = json_decode(file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
-        $cached = $argv[2] === "1";
-        if ($data["route_cache"] !== $cached
-            || is_file($data["instance_path"] . "/bootstrap/cache/routes-v7.php") !== $cached) {
+    TEST_TOKEN="$worker" "$PROBE_PHP" -r '
+        require "vendor/autoload.php";
+        $fixtures = BookStackFullMcp\Tests\Http\Support\Fixtures::get();
+        $instance = $fixtures->instancePath();
+        $cached = $argv[1] === "1";
+        if ($fixtures->routesCached() !== $cached
+            || is_file($instance . "/bootstrap/cache/routes-v7.php") !== $cached) {
             fwrite(STDERR, "An HTTP worker has the wrong route cache state.\n");
             exit(1);
         }
         foreach (["storage", "bootstrap/cache", "public/uploads"] as $path) {
-            $paths[] = realpath($data["instance_path"] . "/" . $path);
+            $paths[] = realpath($instance . "/" . $path);
         }
-        foreach ([$data["base_url"], $data["database"]["name"], $data["instance_path"],
-            ...$paths, $data["cimd"]["origin"], $data["untrusted_cimd"]["origin"]] as $value) {
+        foreach ([$fixtures->baseUrl(), $fixtures->database()["name"], $instance, ...$paths,
+            $fixtures->cimdClientId(), $fixtures->untrustedCimdClientId()] as $value) {
             if (!$value) {
                 exit(1);
             }
             echo $value, PHP_EOL;
         }
-    ' "$fixture" "$mode" > "$PROBE_WORK/$mode-$worker"
+    ' "$mode" > "$PROBE_WORK/$mode-$worker"
     url=$(head -n 1 "$PROBE_WORK/$mode-$worker")
     curl -fsS --max-time 3 "$url/status" >/dev/null
 done
