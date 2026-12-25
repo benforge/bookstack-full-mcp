@@ -28,7 +28,7 @@ final class Server extends McpServer
 {
     protected string $name = 'BookStack Full MCP';
 
-    protected string $version = '0.1.0-dev';
+    protected string $version = '0.2.0';
 
     protected string $instructions = 'Tools act on BookStack with the rights of the signed-in account.';
 
