@@ -12,12 +12,13 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 
-[, $instance] = $argv;
-$fingerprints = array_map(static fn (string $token): string => hash('sha256', $token), array_slice($argv, 2));
+require_once __DIR__ . '/host.php';
 
-require $instance . '/vendor/autoload.php';
-$app = require $instance . '/bootstrap/app.php';
-$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$instance = httpFixtureArgument(1);
+
+$fingerprints = array_map(static fn (string $token): string => hash('sha256', $token), array_slice(httpFixtureArguments(), 2));
+
+bootBookStackFixture($instance);
 
 $authorizations = DB::table('full_mcp_refresh_tokens')->whereIn('fingerprint', $fingerprints)->pluck('authorization_id')->filter()->unique()->all();
 $changed = DB::table('full_mcp_refresh_tokens')->whereIn('fingerprint', $fingerprints)->update(['authorization_id' => null]);

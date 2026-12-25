@@ -55,19 +55,17 @@ own_pids() {
 }
 
 stop_own_processes() {
-    local pids
-    pids=$(own_pids)
-    [ -n "$pids" ] || return 0
-    echo "Stopping $(wc -w <<< "$pids") processes of the run."
-    # shellcheck disable=SC2086 # One PID per word.
-    kill -TERM $pids 2>/dev/null || true
+    local -a pids
+    mapfile -t pids < <(own_pids)
+    [ "${#pids[@]}" -ne 0 ] || return 0
+    echo "Stopping ${#pids[@]} processes of the run."
+    kill -TERM -- "${pids[@]}" 2>/dev/null || true
     for _ in $(seq 1 50); do
         [ -n "$(own_pids)" ] || return 0
         sleep 0.2
     done
-    pids=$(own_pids)
-    # shellcheck disable=SC2086
-    [ -z "$pids" ] || kill -KILL $pids 2>/dev/null || true
+    mapfile -t pids < <(own_pids)
+    [ "${#pids[@]}" -eq 0 ] || kill -KILL -- "${pids[@]}" 2>/dev/null || true
     sleep 0.5
     [ -z "$(own_pids)" ]
 }

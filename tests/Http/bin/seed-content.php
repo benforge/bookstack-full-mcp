@@ -10,10 +10,28 @@ declare(strict_types=1);
  * Usage: php seed-content.php <base-url> <admin-token-file> <fixtures-file> <cimd-origin> <instance-path> <run-path> <route-cache> <untrusted-cimd-origin>
  */
 
-[, $baseUrl, $tokenFile, $output, $cimdOrigin, $instancePath, $runPath, $routeCache, $untrustedCimdOrigin] = $argv;
+require_once __DIR__ . '/host.php';
 
-$adminToken = json_decode((string) file_get_contents($tokenFile), true, flags: JSON_THROW_ON_ERROR)['token'];
+$baseUrl = httpFixtureArgument(1);
+$tokenFile = httpFixtureArgument(2);
+$output = httpFixtureArgument(3);
+$cimdOrigin = httpFixtureArgument(4);
+$instancePath = httpFixtureArgument(5);
+$runPath = httpFixtureArgument(6);
+$routeCache = httpFixtureArgument(7);
+$untrustedCimdOrigin = httpFixtureArgument(8);
+$authorization = json_decode((string) file_get_contents($tokenFile), true, flags: JSON_THROW_ON_ERROR);
+$adminToken = is_array($authorization) ? ($authorization['token'] ?? null) : null;
 
+if (!is_string($adminToken) || $adminToken === '') {
+    throw new RuntimeException('The native API token file does not contain a token.');
+}
+
+/**
+ * @param non-empty-string $method
+ * @param array<string, mixed> $body
+ * @return array<array-key, mixed>
+ */
 function api(string $baseUrl, string $token, string $method, string $path, array $body = []): array
 {
     $curl = curl_init($baseUrl . '/api/' . $path);
@@ -21,17 +39,32 @@ function api(string $baseUrl, string $token, string $method, string $path, array
         CURLOPT_CUSTOMREQUEST => $method,
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_HTTPHEADER => ['Authorization: ' . $token, 'Content-Type: application/json', 'Accept: application/json'],
-        CURLOPT_POSTFIELDS => $body === [] ? null : json_encode($body, JSON_THROW_ON_ERROR),
     ]);
-    $response = (string) curl_exec($curl);
+    if ($body !== []) {
+        curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($body, JSON_THROW_ON_ERROR));
+    }
+
+    $response = curl_exec($curl);
     $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
 
-    if ($status >= 300) {
+    if ($status >= 300 || !is_string($response)) {
         fwrite(STDERR, "$method /api/$path -> $status\n");
         exit(1);
     }
 
-    return $status === 204 ? [] : json_decode($response, true, flags: JSON_THROW_ON_ERROR);
+    $result = $status === 204 ? [] : json_decode($response, true, flags: JSON_THROW_ON_ERROR);
+    if (!is_array($result)) {
+        throw new RuntimeException("Expected a JSON array or object from $method /api/$path.");
+    }
+
+    return $result;
+}
+
+/** @param array<array-key, mixed> $result */
+function fixtureId(array $result): int
+{
+    $id = $result['id'] ?? null;
+    return is_int($id) ? $id : throw new RuntimeException('The test fixture response has no integer id.');
 }
 
 $viewPermissions = ['access-api', 'book-view-all', 'bookshelf-view-all', 'chapter-view-all', 'page-view-all'];
@@ -57,11 +90,11 @@ foreach ([
     'source' => ['HTTP Source', [...$contentPermissions, ...$chapterPermissions]],
     'destination' => ['HTTP Destination', [...$contentPermissions, ...$chapterPermissions]],
 ] as $key => [$name, $permissions]) {
-    $roles[$key] = api($baseUrl, $adminToken, 'POST', 'roles', [
+    $roles[$key] = fixtureId(api($baseUrl, $adminToken, 'POST', 'roles', [
         'display_name' => $name,
         'description' => 'Role of the BookStack Full MCP HTTP checks',
         'permissions' => $permissions,
-    ])['id'];
+    ]));
 }
 
 $users = [];
@@ -75,19 +108,19 @@ foreach ($roles as $key => $roleId) {
         'roles' => [$roleId],
         'send_invite' => false,
     ]);
-    $users[$key] = ['id' => $user['id'], 'email' => $email, 'password' => $password];
+    $users[$key] = ['id' => fixtureId($user), 'email' => $email, 'password' => $password];
 }
 
 $book = api($baseUrl, $adminToken, 'POST', 'books', ['name' => 'HTTP Checks Book']);
 $secondBook = api($baseUrl, $adminToken, 'POST', 'books', ['name' => 'HTTP Checks Second Book']);
-$chapter = api($baseUrl, $adminToken, 'POST', 'chapters', ['book_id' => $secondBook['id'], 'name' => 'HTTP Checks Chapter']);
+$chapter = api($baseUrl, $adminToken, 'POST', 'chapters', ['book_id' => fixtureId($secondBook), 'name' => 'HTTP Checks Chapter']);
 $shared = api($baseUrl, $adminToken, 'POST', 'pages', [
-    'book_id' => $book['id'],
+    'book_id' => fixtureId($book),
     'name' => 'Shared test page',
     'html' => '<p>Visible to every test role.</p>',
 ]);
 $writerOnly = api($baseUrl, $adminToken, 'POST', 'pages', [
-    'book_id' => $book['id'],
+    'book_id' => fixtureId($book),
     'name' => 'Writer only test page',
     'html' => '<p>Visible to the HTTP Writer role only.</p>',
     'tags' => [
@@ -99,31 +132,31 @@ $writerOnly = api($baseUrl, $adminToken, 'POST', 'pages', [
 // Similar pages inside the target chapter, outside it, and outside the book.
 $scopedPages = [];
 foreach ([
-    'first' => ['chapter_id' => $chapter['id']],
-    'second' => ['chapter_id' => $chapter['id']],
-    'same_book' => ['book_id' => $secondBook['id']],
-    'other_book' => ['book_id' => $book['id']],
+    'first' => ['chapter_id' => fixtureId($chapter)],
+    'second' => ['chapter_id' => fixtureId($chapter)],
+    'same_book' => ['book_id' => fixtureId($secondBook)],
+    'other_book' => ['book_id' => fixtureId($book)],
 ] as $key => $parent) {
-    $scopedPages[$key] = api($baseUrl, $adminToken, 'POST', 'pages', $parent + [
+    $scopedPages[$key] = fixtureId(api($baseUrl, $adminToken, 'POST', 'pages', $parent + [
         'name' => 'Scopefixture ' . $key,
         'html' => '<p>Scoped search fixture.</p>',
         'tags' => [
             ['name' => 'MCP topic', 'value' => $key === 'second' ? 'public' : 'shared'],
             ['name' => 'MCP category', 'value' => 'shared'],
         ],
-    ])['id'];
+    ]));
 }
 
 // Only the admin sees the hidden book and the hidden chapter of the visible book.
 $hiddenBook = api($baseUrl, $adminToken, 'POST', 'books', ['name' => 'HTTP Checks Hidden Book']);
-$hiddenChapter = api($baseUrl, $adminToken, 'POST', 'chapters', ['book_id' => $book['id'], 'name' => 'HTTP Checks Hidden Chapter']);
+$hiddenChapter = api($baseUrl, $adminToken, 'POST', 'chapters', ['book_id' => fixtureId($book), 'name' => 'HTTP Checks Hidden Chapter']);
 
 $none = ['view' => false, 'create' => false, 'update' => false, 'delete' => false];
-api($baseUrl, $adminToken, 'PUT', 'content-permissions/page/' . $writerOnly['id'], [
+api($baseUrl, $adminToken, 'PUT', 'content-permissions/page/' . fixtureId($writerOnly), [
     'fallback_permissions' => ['inheriting' => false] + $none,
-    'role_permissions' => [['role_id' => $roles['writer'], 'view' => true] + $none],
+    'role_permissions' => [['role_id' => $roles['writer'] ?? throw new RuntimeException('Missing writer role.'), 'view' => true] + $none],
 ]);
-foreach (['book' => $hiddenBook['id'], 'chapter' => $hiddenChapter['id']] as $type => $id) {
+foreach (['book' => fixtureId($hiddenBook), 'chapter' => fixtureId($hiddenChapter)] as $type => $id) {
     api($baseUrl, $adminToken, 'PUT', 'content-permissions/' . $type . '/' . $id, [
         'fallback_permissions' => ['inheriting' => false] + $none,
     ]);
@@ -156,11 +189,11 @@ $fixtures = [
     'content_permissions' => $contentPermissions,
     'roles' => $roles,
     'users' => $users,
-    'book_id' => $book['id'],
-    'second_book_id' => $secondBook['id'],
-    'chapter_id' => $chapter['id'],
-    'hidden' => ['book' => $hiddenBook['id'], 'chapter' => $hiddenChapter['id']],
-    'pages' => ['shared' => $shared['id'], 'writer_only' => $writerOnly['id']] + $scopedPages,
+    'book_id' => fixtureId($book),
+    'second_book_id' => fixtureId($secondBook),
+    'chapter_id' => fixtureId($chapter),
+    'hidden' => ['book' => fixtureId($hiddenBook), 'chapter' => fixtureId($hiddenChapter)],
+    'pages' => ['shared' => fixtureId($shared), 'writer_only' => fixtureId($writerOnly)] + $scopedPages,
 ];
 
 $umask = umask(0077);

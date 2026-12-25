@@ -26,7 +26,7 @@ final class Fixtures
 
         $file = getenv('HTTP_TEST_FIXTURES');
         $file = is_string($file) && $file !== '' ? $file : '/tmp/bookstack-full-mcp-http/run/fixtures.json';
-        $content = @file_get_contents($file);
+        $content = is_file($file) ? file_get_contents($file) : false;
 
         if (!is_string($content)) {
             throw new RuntimeException(sprintf('Run tests/Http/bin/setup.sh first. Fixture file not found: %s', $file));

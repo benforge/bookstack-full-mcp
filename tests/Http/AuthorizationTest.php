@@ -345,7 +345,8 @@ it('refuses client metadata with a content coding and closes the connection befo
  */
 function httpCimdTransferCount(string $document): int
 {
-    $log = (string) @file_get_contents(Fixtures::get()->runPath() . '/cimd-transfers.jsonl');
+    $file = Fixtures::get()->runPath() . '/cimd-transfers.jsonl';
+    $log = is_file($file) ? (string) file_get_contents($file) : '';
 
     return substr_count($log, '"path":"/' . $document . '"');
 }
@@ -362,7 +363,7 @@ it('refuses client metadata from an allowed origin whose certificate the instanc
     expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->untrustedCimdClientId()]));
 
     // The TLS handshake fails, so the server never receives the request.
-    expect(@file_get_contents(Fixtures::get()->runPath() . '/cimd-untrusted-transfers.jsonl'))->toBeFalse();
+    expect(is_file(Fixtures::get()->runPath() . '/cimd-untrusted-transfers.jsonl'))->toBeFalse();
 });
 
 it('refuses client metadata from an origin outside the allow list', function (): void {

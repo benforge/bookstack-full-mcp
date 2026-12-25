@@ -32,8 +32,10 @@ $rows = [];
 
 foreach (LEGS as $leg => $prefix) {
     $decisions = is_array($legs[$leg] ?? null) ? $legs[$leg] : [];
-    $listing = @file_get_contents(sprintf('%s/%s.list', $folder, $leg));
-    $codes = @file_get_contents(sprintf('%s/%s.codes', $folder, $leg));
+    $listFile = sprintf('%s/%s.list', $folder, $leg);
+    $codeFile = sprintf('%s/%s.codes', $folder, $leg);
+    $listing = is_file($listFile) ? file_get_contents($listFile) : false;
+    $codes = is_file($codeFile) ? file_get_contents($codeFile) : false;
     $rows[$leg] = Verdict::judge(
         $decisions,
         Verdict::listed(is_string($listing) ? $listing : ''),

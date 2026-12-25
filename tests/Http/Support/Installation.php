@@ -25,7 +25,7 @@ final class Installation
         }
 
         $file = Fixtures::get()->runPath() . '/install.json';
-        $data = json_decode((string) @file_get_contents($file), true);
+        $data = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
 
         if (!is_array($data)) {
             throw new RuntimeException(sprintf('The module was not installed: %s is missing.', $file));
@@ -97,7 +97,8 @@ final class Installation
      */
     public function installedPackages(string $root): array
     {
-        $installed = json_decode((string) @file_get_contents($root . '/vendor/composer/installed.json'), true);
+        $file = $root . '/vendor/composer/installed.json';
+        $installed = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
         $packages = [];
 
         foreach (is_array($installed) ? Json::array($installed, 'packages') : [] as $package) {

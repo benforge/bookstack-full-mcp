@@ -158,9 +158,15 @@ failure_without_module() {
 # fixtures of the run. Its exit code goes to the caller, and its processes stop.
 custom_command() {
     local log="$parent/command.log" status=0
-    # shellcheck disable=SC2016 # The command expands the variables itself.
-    "$runner" 0 -- bash -c 'php -r "sleep(600);" & echo "Command child: $!"; test -s "$HTTP_TEST_FIXTURES" && echo "Command fixtures: ok"; exit 7' \
-        > "$log" 2>&1 || status=$?
+    local command
+    command=$(cat <<'BASH'
+php -r "sleep(600);" &
+echo "Command child: $!"
+test -s "$HTTP_TEST_FIXTURES" && echo "Command fixtures: ok"
+exit 7
+BASH
+)
+    "$runner" 0 -- bash -c "$command" > "$log" 2>&1 || status=$?
     tail -n 4 "$log"
     [ "$status" = 7 ] || { echo "Expected exit code 7 of the command, got $status." >&2; exit 1; }
     grep -F 'module=1 route_cache=0' "$log"

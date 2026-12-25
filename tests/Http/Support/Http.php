@@ -105,7 +105,7 @@ final class Http
             $request .= $name . ': ' . $value . "\r\n";
         }
 
-        $socket = @stream_socket_client(sprintf('tcp://%s:%d', $parts['host'], $port), $errorCode, $errorMessage, 10);
+        $socket = stream_socket_client(sprintf('tcp://%s:%d', $parts['host'], $port), $errorCode, $errorMessage, 10);
 
         if ($socket === false) {
             throw new RuntimeException(sprintf('%s %s failed: %s', $method, $url, $errorMessage));

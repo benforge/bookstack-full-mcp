@@ -40,6 +40,10 @@ if ($listOnly) {
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
 
 foreach ($tables as $table) {
+    if (!is_string($table) || !str_starts_with($table, $prefix)) {
+        throw new RuntimeException('The schema lists a table outside the test prefix.');
+    }
+
     $pdo->exec('DROP TABLE `' . str_replace('`', '', $table) . '`');
 }
 

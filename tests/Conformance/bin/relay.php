@@ -42,7 +42,7 @@ if (!$authorization) {
 $request .= sprintf("Connection: close\r\nContent-Length: %d\r\n\r\n%s", strlen($body), $body);
 $host = is_array($upstream) ? ($upstream['host'] ?? '') : '';
 $port = is_array($upstream) ? ($upstream['port'] ?? 80) : 80;
-$socket = @stream_socket_client(sprintf('tcp://%s:%d', $host, $port), $errorCode, $errorMessage, 10);
+$socket = stream_socket_client(sprintf('tcp://%s:%d', $host, $port), $errorCode, $errorMessage, 10);
 
 if ($socket === false) {
     http_response_code(502);

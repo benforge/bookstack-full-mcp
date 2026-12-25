@@ -42,6 +42,7 @@
             "@deps",
             "@insights",
             "@bounds",
+            "@markers",
             "@coverage"
         ],
         "test": "pest",
@@ -58,6 +59,7 @@
         "markers": "@php scripts/check-markers.php"
     },
     "require-dev": {
+        "ext-curl": "*",
         "ext-pdo": "*",
         "ext-zip": "*",
         "ext-zlib": "*",
@@ -72,6 +74,7 @@
         "phpstan/phpstan-strict-rules": "^2.1",
         "rector/rector": "^2.9.7",
         "shipmonk/composer-dependency-analyser": "^1.8",
+        "symfony/console": "^7.4 || ^8.0",
         "symfony/yaml": "^7.4 || ^8.0"
     }
 }

@@ -52,7 +52,12 @@ const LIMIT = 5120;
 const OVERSIZED_BYTES = 32 * 1024 * 1024;
 const CHUNK_BYTES = 64 * 1024;
 
-[, $port, $certificate, $key, $transferLog] = $argv;
+require_once __DIR__ . '/host.php';
+
+$port = httpFixtureArgument(1);
+$certificate = httpFixtureArgument(2);
+$key = httpFixtureArgument(3);
+$transferLog = httpFixtureArgument(4);
 
 $origin = 'https://127.0.0.1:' . $port;
 $valid = [
@@ -88,7 +93,7 @@ function padded(array $document, int $bytes): string
 function slow(array $document, array $pauses): iterable
 {
     $json = json_encode($document, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-    $parts = str_split($json, (int) ceil(strlen($json) / (count($pauses) + 1)));
+    $parts = str_split($json, max(1, (int) ceil(strlen($json) / (count($pauses) + 1))));
 
     foreach ($parts as $index => $part) {
         yield $part;
@@ -151,7 +156,7 @@ function closedByClient($connection, int $seconds): bool
 
     // The client sent its full request, so the connection becomes readable
     // only when the client closes it.
-    return @stream_select($read, $write, $except, $seconds) === 1 && @fread($connection, 1) === '' && feof($connection);
+    return stream_select($read, $write, $except, $seconds) === 1 && fread($connection, 1) === '' && feof($connection);
 }
 
 $encode = static fn (array $document): string => json_encode($document, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
@@ -208,7 +213,7 @@ function send($connection, string $bytes): int
     $written = 0;
 
     while ($written < strlen($bytes)) {
-        $result = @fwrite($connection, substr($bytes, $written));
+        $result = fwrite($connection, substr($bytes, $written));
 
         if ($result === false || $result === 0) {
             break;
@@ -220,8 +225,8 @@ function send($connection, string $bytes): int
     return $written;
 }
 
-while (true) {
-    $connection = @stream_socket_accept($server, -1);
+for (;;) {
+    $connection = stream_socket_accept($server, -1);
 
     if ($connection === false) {
         continue;
@@ -278,7 +283,12 @@ while (true) {
 
     if ($coding !== null) {
         $json = implode('', [...$chunks]);
-        $chunks = [$coding === 'gzip' ? gzencode($json) : gzcompress($json)];
+        $compressed = $coding === 'gzip' ? gzencode($json) : gzcompress($json);
+        if ($compressed === false) {
+            throw new RuntimeException('Cannot compress the test response.');
+        }
+
+        $chunks = [$compressed];
         $headers .= "Content-Encoding: $coding\r\n";
     }
 
