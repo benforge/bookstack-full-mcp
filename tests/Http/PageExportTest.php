@@ -187,7 +187,7 @@ it('enforces the export byte limit', function (string $format, int $extraBytes, 
 })->with([
     'at the limit' => ['plaintext', 0, true],
     'one byte above the limit' => ['plaintext', 1, false],
-    'ZIP above the limit' => ['zip', 0, false],
+    'ZIP above the limit' => ['zip', 0, true],
 ]);
 
 function expectPrivatePageDownload(Fixtures $fixtures, int $page, string $format, string $url): void
@@ -233,9 +233,13 @@ function expectPageExportLimit(Fixtures $fixtures, string $token, int $id, strin
 
         $mcp = Mcp::callTool($token, 'bookstack_pages_export_' . $format, ['id' => $id])->json();
         expect(Json::get($mcp, 'result.isError'))->toBe(!$allowed)
-            ->and(Json::get($mcp, 'result.structuredContent'))->toBeNull()
-            ->and(Json::get($mcp, 'result.content.0.text'))
-            ->toBe($allowed ? $native->body : 'The BookStack export exceeds 1048576 bytes.');
+            ->and(Json::get($mcp, 'result.structuredContent'))->toBeNull();
+        $text = Json::string($mcp, 'result.content.0.text');
+        if ($format === 'zip') {
+            expect($text)->toEndWith("\n" . exportPageUrl($id, $format));
+        } else {
+            expect($text)->toBe($allowed ? $native->body : 'The BookStack export exceeds 1048576 bytes.');
+        }
     } finally {
         expect($fixtures->nativeApi('DELETE', "pages/$id")->status)->toBe(204);
     }

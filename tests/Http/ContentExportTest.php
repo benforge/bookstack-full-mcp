@@ -346,8 +346,55 @@ it('returns the native chapter or book export in a private tool result', functio
         return;
     }
 
-    expectBinaryContentExport($result, $native, $mime, $format, $fixtures, $resource, $id);
+    expectBinaryContentExport($result, $native, $format, $fixtures, $resource, $id);
 })->with('content exports');
+
+it('links to PDF exports of a page and a book above the byte limit', function (): void {
+    $fixtures = Fixtures::get();
+    $book = $fixtures->nativeApi('POST', 'books', ['name' => 'Large PDF export test']);
+    expect($book->status)->toBe(200);
+    $bookId = Json::int($book->json(), 'id');
+
+    try {
+        $page = $fixtures->nativeApi('POST', 'pages', [
+            'book_id' => $bookId,
+            'name' => 'Large PDF export page',
+            'html' => '<img alt="Sample pixels" src="data:image/png;base64,' . base64_encode(largeExportImage()) . '">',
+        ]);
+        expect($page->status)->toBe(200);
+        $bookPath = $fixtures->baseUrl() . '/books/' . Json::string($book->json(), 'slug');
+        $pagePath = $bookPath . '/page/' . Json::string($page->json(), 'slug');
+        expectLargePdfLink('pages', Json::int($page->json(), 'id'), $pagePath);
+        expectLargePdfLink('books', $bookId, $bookPath);
+    } finally {
+        expect($fixtures->nativeApi('DELETE', "books/$bookId")->status)->toBe(204);
+    }
+});
+
+function expectLargePdfLink(string $resource, int $id, string $path): void
+{
+    $file = Browser::signedIn('writer')->get($path . '/export/pdf');
+    expect($file->status)->toBe(200)
+        ->and($file->body)->toStartWith('%PDF-')
+        ->and(strlen($file->body))->toBeGreaterThan(1048576);
+    $result = contentExportCall('writer', "bookstack_{$resource}_export_pdf", ['id' => $id]);
+    expect(Json::get($result, 'result.isError'))->toBeFalse()
+        ->and(Json::get($result, 'result.structuredContent'))->toBeNull()
+        ->and(Json::string($result, 'result.content.0.text'))->toEndWith("\n" . $path . '/export/pdf');
+}
+
+/** A PNG of random RGB pixels. The image data stays large after compression. */
+function largeExportImage(): string
+{
+    $size = 650;
+    $rows = array_map(static fn (): string => "\0" . random_bytes($size * 3), range(1, $size));
+    $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+
+    return "\x89PNG\r\n\x1a\n"
+        . $chunk('IHDR', pack('NNCCCCC', $size, $size, 8, 2, 0, 0, 0))
+        . $chunk('IDAT', (string) gzcompress(implode('', $rows)))
+        . $chunk('IEND', '');
+}
 
 it('gives the PDF and ZIP files of a page, a chapter, and a book through the Export menu of BookStack, as the guide says', function (string $resource): void {
     $fixtures = Fixtures::get();
@@ -430,17 +477,30 @@ afterAll(function (): void {
 });
 
 /** @param array<array-key, mixed> $result */
-function expectBinaryContentExport(array $result, HttpResponse $native, string $mime, string $format, Fixtures $fixtures, string $resource, int $id): void
+function expectBinaryContentExport(array $result, HttpResponse $native, string $format, Fixtures $fixtures, string $resource, int $id): void
 {
-    $data = Json::array($result, 'result.structuredContent');
-    $bytes = base64_decode(Json::string($data, 'base64'), true);
-    expect(array_keys($data))->toBe(['mimeType', 'size', 'sha256', 'base64'])
-        ->and($bytes)->toBeString()
-        ->and($data['mimeType'] ?? null)->toBe($mime)
-        ->and($data['size'] ?? null)->toBe(strlen((string) $bytes))
-        ->and($data['sha256'] ?? null)->toBe(hash('sha256', (string) $bytes));
-    $bytes = (string) $bytes;
+    $item = $fixtures->nativeReadAs('writer', "$resource/$id")->json();
+    $slug = Json::string($item, 'slug');
+    $path = $resource === 'books' ? $slug : Json::string($item, 'book_slug') . '/chapter/' . $slug;
+    $link = $fixtures->baseUrl() . "/books/$path/export/$format";
+    $text = Json::string($result, 'result.content.0.text');
 
+    expect(Json::get($result, 'result.structuredContent'))->toBeNull()
+        ->and(Json::array($result, 'result.content'))->toHaveCount(1)
+        ->and($text)->toEndWith("\n" . $link)
+        ->and($text)->not->toContain('base64');
+
+    $url = substr($text, (int) strrpos($text, "\n") + 1);
+    $download = Browser::signedIn('writer')->get($url);
+    expect($download->status)->toBe(200)
+        ->and($download->header('Content-Disposition'))->toStartWith('attachment;')->toEndWith('.' . $format)
+        ->and(Browser::signedIn('reader')->get($url)->status)->toBe(302);
+
+    expectBinaryExportContents($native, $download->body, $format, $fixtures, $resource, $id);
+}
+
+function expectBinaryExportContents(HttpResponse $native, string $bytes, string $format, Fixtures $fixtures, string $resource, int $id): void
+{
     if ($format === 'pdf') {
         expect(count(contentExportPdfObjects($bytes)))->toBe(count(contentExportPdfObjects($native->body)))
             ->and(contentExportNormalize('pdf', $bytes))->toBe(contentExportNormalize('pdf', $native->body))
