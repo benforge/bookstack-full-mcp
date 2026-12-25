@@ -3,6 +3,8 @@
     --bfm-teal: #0b5f5a;
     --bfm-teal-light: #0d6f69;
     --bfm-amber: #f6c35b;
+    /* The focus ring: deep teal on the light pages, amber on the dark pages. Both have a contrast of at least 3:1. */
+    --bfm-focus: var(--bfm-teal);
 
     --vp-font-family-base: 'Source Sans 3 Variable', ui-sans-serif, system-ui, sans-serif;
     --bfm-font-family-title: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
@@ -27,6 +29,7 @@
     --vp-c-brand-soft: rgba(111, 214, 204, 0.16);
 
     --vp-home-hero-name-color: var(--bfm-amber);
+    --bfm-focus: var(--bfm-amber);
 }
 
 /* The header: the name in the title face over an amber rule. */
@@ -60,8 +63,16 @@
 
 /* A visible focus ring on the actions of the home page. */
 .VPHero .VPButton:focus-visible {
-    outline: 3px solid var(--bfm-amber);
+    outline: 3px solid var(--bfm-focus);
     outline-offset: 3px;
+}
+
+/* The tab of a code group shows the focus of its hidden radio button. The ring is inside the label:
+   the tab bar clips what goes past its edges. */
+.vp-code-group .tabs input:focus-visible + label {
+    outline: 2px solid var(--bfm-focus);
+    outline-offset: -2px;
+    border-radius: 6px;
 }
 
 .VPFeatures .VPFeature {
