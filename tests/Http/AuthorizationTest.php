@@ -175,6 +175,47 @@ it('refuses client metadata that asks for a confidential client', function (): v
     expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('confidential.json')]));
 });
 
+function httpBookStackLog(): string
+{
+    return Fixtures::get()->instancePath() . '/storage/logs/laravel.log';
+}
+
+/**
+ * The lines that a log file got since the start of the current test. The
+ * instance keeps its logs between tests, so an earlier line must not count.
+ *
+ * @param array<string, int>|null $start The sizes of the log files at the start of the test.
+ *
+ * @return list<string>
+ */
+function httpLinesOfTest(string $path, ?array $start = null): array
+{
+    /** @var array<string, int> $sizes */
+    static $sizes = [];
+    if ($start !== null) {
+        $sizes = $start;
+
+        return [];
+    }
+
+    clearstatcache(true, $path);
+    $content = is_file($path) ? file_get_contents($path, offset: $sizes[$path] ?? 0) : '';
+
+    $lines = preg_split('/\R/', (string) $content, flags: PREG_SPLIT_NO_EMPTY);
+
+    return $lines === false ? [] : $lines;
+}
+
+beforeEach(function (): void {
+    $sizes = [];
+    foreach ([httpBookStackLog(), Fixtures::get()->runPath() . '/cimd-transfers.jsonl'] as $path) {
+        clearstatcache(true, $path);
+        $sizes[$path] = is_file($path) ? (int) filesize($path) : 0;
+    }
+
+    httpLinesOfTest('', $sizes);
+});
+
 /**
  * The last log line of the HTTPS metadata server of the checks for a document.
  *
@@ -182,10 +223,9 @@ it('refuses client metadata that asks for a confidential client', function (): v
  */
 function httpLastCimdTransferLine(string $document): array
 {
-    $lines = file(Fixtures::get()->runPath() . '/cimd-transfers.jsonl', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
     $found = null;
 
-    foreach ($lines === false ? [] : $lines as $line) {
+    foreach (httpLinesOfTest(Fixtures::get()->runPath() . '/cimd-transfers.jsonl') as $line) {
         $transfer = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
 
         if (is_array($transfer) && ($transfer['path'] ?? null) === '/' . $document) {
@@ -234,10 +274,9 @@ function httpLastCimdCodings(string $document): array
 function httpLastRefusal(string $document): string
 {
     $clientId = json_encode(Fixtures::get()->cimdClientId($document), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-    $lines = file(Fixtures::get()->instancePath() . '/storage/logs/laravel.log', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
     $reason = null;
 
-    foreach ($lines === false ? [] : $lines as $line) {
+    foreach (httpLinesOfTest(httpBookStackLog()) as $line) {
         if (str_contains($line, 'BookStack Full MCP: client refused') && str_contains($line, '"client_id":' . $clientId)) {
             $reason = $line;
         }
