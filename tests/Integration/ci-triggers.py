@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github/workflows"
 MAIN = "refs/heads/main"
 CANDIDATE = "refs/heads/DEV-1-sample-change"
+# The documentation gives the branch filter of the candidates and its limit.
+CANDIDATE_PATTERN = "matches the pattern `DEV-*`. The `*` does not match `/`"
 SOURCE_CHANGE = ("src/Mcp/Server.php",)
 WORKFLOW_CHANGE = (".github/workflows/composer.yml",)
 DEPENDABOT_CHANGE = (".github/dependabot.yml",)
@@ -307,6 +309,15 @@ class Model(TestCase):
         self.assertFalse(matches(["DEV-*"], "DEV-12/change"))
         self.assertTrue(matches([".github/workflows/**"], ".github/workflows/zizmor.yml"))
         self.assertFalse(matches([".github/workflows/**"], ".github/dependabot.yml"))
+
+
+class Documentation(TestCase):
+    def test_gives_the_exact_pattern_of_the_candidate_branches(self):
+        for path in (ROOT / "CONTRIBUTING.md", ROOT / "docs/conformance.md"):
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(path=path.name):
+                self.assertIn(CANDIDATE_PATTERN, text)
+                self.assertNotIn("starts with `DEV-`", text)
 
 
 if __name__ == "__main__":
