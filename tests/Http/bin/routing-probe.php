@@ -24,6 +24,8 @@ use BookStackFullMcp\BookStack\Identity;
 use BookStackFullMcp\BookStack\RoutingGateway;
 use BookStackFullMcp\Mcp\Catalog;
 use BookStackFullMcp\Tools\Operation;
+use BookStackFullMcp\Tools\ToolRegistry;
+use BookStackFullMcp\Tools\UnknownTool;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Events\RouteMatched;
@@ -76,19 +78,25 @@ $compare = static function (array $before, array $after): array {
 };
 
 $failInternalCall = false;
-Event::listen(RouteMatched::class, static function (RouteMatched $event) use (&$failInternalCall): void {
-    if ($failInternalCall && $event->request->is('api/*')) {
-        throw new RuntimeException('Probe failure after the internal route matched.');
+$matchedApiRoutes = 0;
+Event::listen(RouteMatched::class, static function (RouteMatched $event) use (&$failInternalCall, &$matchedApiRoutes): void {
+    if ($event->request->is('api/*')) {
+        ++$matchedApiRoutes;
+
+        if ($failInternalCall) {
+            throw new RuntimeException('Probe failure after the internal route matched.');
+        }
     }
 });
 
-$router->get('__routing-probe', static function () use ($app, $auth, $state, $compare, &$failInternalCall, $firstUserId, $secondUserId, $pageId) {
+$router->get('__routing-probe', static function () use ($app, $auth, $state, $compare, &$failInternalCall, &$matchedApiRoutes, $firstUserId, $secondUserId, $pageId) {
     // Resolve the default and "api" guards, as a request that already used them would.
     $auth->guard();
     $auth->guard('api');
 
     $operation = new Operation('bookstack_pages_read', 'GET', 'pages/{id}');
     $gateway = $app->make(RoutingGateway::class);
+    $registry = new ToolRegistry($gateway, $operation);
     $accounts = [
         'writer' => User::query()->findOrFail((int) $firstUserId),
         'second' => User::query()->findOrFail((int) $secondUserId),
@@ -101,10 +109,21 @@ $router->get('__routing-probe', static function () use ($app, $auth, $state, $co
 
     foreach ($accounts as $label => $user) {
         $app->instance(Identity::class, new Identity($user, ['mcp:read']));
-        $statuses[$label] = $gateway->send($operation, ['id' => (int) $pageId])->status;
+        $statuses[$label] = $registry->call($operation->toolName, ['id' => (int) $pageId])->status;
         $app->forgetInstance(Identity::class);
         $unchanged['after ' . $label] = $compare($before, $state());
     }
+
+    $beforeUnknown = $matchedApiRoutes;
+    $unknown = null;
+
+    try {
+        $registry->call('bookstack_unknown_probe', []);
+    } catch (UnknownTool $exception) {
+        $unknown = $exception->getMessage();
+    }
+
+    $unknownDispatched = $matchedApiRoutes !== $beforeUnknown;
 
     $app->instance(Identity::class, new Identity($accounts['writer'], ['mcp:read']));
     $zipOperation = Catalog::find('bookstack_pages_export_zip')?->operation;
@@ -125,7 +144,14 @@ $router->get('__routing-probe', static function () use ($app, $auth, $state, $co
     $app->forgetInstance(Identity::class);
     $unchanged['after error'] = $compare($before, $state());
 
-    return response()->json(['statuses' => $statuses, 'zip' => $zip?->status, 'error' => $error, 'unchanged' => $unchanged]);
+    return response()->json([
+        'statuses' => $statuses,
+        'unknown' => $unknown,
+        'unknown dispatched' => $unknownDispatched,
+        'zip' => $zip?->status,
+        'error' => $error,
+        'unchanged' => $unchanged,
+    ]);
 });
 $router->getRoutes()->refreshNameLookups();
 
