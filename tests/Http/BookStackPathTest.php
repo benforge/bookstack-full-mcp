@@ -183,6 +183,8 @@ it('gives back the Laravel context after internal calls of distinct accounts tha
     }
 
     expect(Json::get($result, 'statuses'))->toBe(['writer' => 200, 'second' => 404, 'writer again' => 200])
+        ->and(Json::get($result, 'unknown'))->toBe('Unknown tool "bookstack_unknown_probe".')
+        ->and(Json::get($result, 'unknown dispatched'))->toBeFalse()
         ->and(Json::get($result, 'zip'))->toBe(200)
         ->and(Json::get($result, 'error'))->toBe('Probe failure after the internal route matched.')
         ->and(array_keys($checks))->toBe(['after writer', 'after second', 'after writer again', 'after ZIP', 'after error'])
