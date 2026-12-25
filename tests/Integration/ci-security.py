@@ -22,7 +22,6 @@ DEPENDABOT = ROOT / ".github/dependabot.yml"
 CONFORMANCE = WORKFLOWS / "conformance.yml"
 ZIZMOR_CONFIGURATIONS = ["zizmor.yml", "zizmor.yaml", ".github/zizmor.yml", ".github/zizmor.yaml"]
 ADHOC_IGNORE = "# zizmor: ignore[adhoc-packages]"
-WATCHED_PATHS = [".github/workflows/**", ".github/dependabot.yml"]
 FULL_SHA_PIN = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
 
 UNSAFE_WORKFLOW = """\
@@ -117,12 +116,6 @@ class ZizmorWorkflow(TestCase):
     def setUp(self):
         self.assertTrue(ZIZMOR_WORKFLOW.is_file(), "Missing .github/workflows/zizmor.yml")
         self.workflow = load(ZIZMOR_WORKFLOW)
-
-    def test_runs_when_a_workflow_or_the_dependabot_configuration_changes(self):
-        events = self.workflow["on"]
-        self.assertEqual(sorted(events), ["pull_request", "push"])
-        self.assertEqual(events["pull_request"], {"paths": WATCHED_PATHS})
-        self.assertEqual(events["push"], {"branches": ["main"], "paths": WATCHED_PATHS})
 
     def test_has_no_permission_except_reading_contents(self):
         self.assertEqual(self.workflow["permissions"], {})

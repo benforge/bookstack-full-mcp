@@ -10,14 +10,10 @@ import yaml
 root = Path(__file__).resolve().parents[2]
 workflow_path = root / ".github/workflows/composer.yml"
 if not workflow_path.is_file():
-    raise SystemExit("Missing Composer workflow. Expected pull_request and push to main.")
+    raise SystemExit("Missing Composer workflow.")
 
 workflow = yaml.load(workflow_path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
-events = workflow["on"]
-if events.get("pull_request") != "" or events.get("push") != {"branches": ["main"]}:
-    raise SystemExit("Expected all pull requests and pushes to main.")
-if not events.get("schedule") or "workflow_dispatch" not in events:
-    raise SystemExit("Expected a nightly run and a manual run of the Composer matrix.")
+# tests/Integration/ci-triggers.py checks the events that run the workflow.
 
 job = workflow["jobs"]["check"]
 strategy = job["strategy"]

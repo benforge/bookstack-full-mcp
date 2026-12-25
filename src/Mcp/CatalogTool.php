@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Mcp;
 
+use BookStack\Entities\Models\Page;
 use BookStackFullMcp\BookStack\ExportTransferFailed;
 use BookStackFullMcp\BookStack\GatewayResult;
 use BookStackFullMcp\BookStack\Identity;
@@ -119,8 +120,35 @@ final class CatalogTool extends Tool
             return Response::error(sprintf('BookStack returned HTTP %d: %s', $result->status, $result->message()));
         }
 
-        $mimeType = $this->entry->operation->exportFormat?->binaryMimeType();
+        $operation = $this->entry->operation;
+        $format = $operation->exportFormat;
+        $mimeType = $format?->binaryMimeType();
 
+        // A PDF or ZIP export of a page gives a link. Only pages have this link.
+        if ($format !== null && $mimeType !== null && str_starts_with($operation->path, 'pages/')) {
+            // Only a complete export gives a link: HTTP 200 with the body that
+            // ExportTransfer read and checked.
+            if ($result->status !== 200 || !is_string($result->data)) {
+                return Response::error('The BookStack export did not complete.');
+            }
+
+            // The export above succeeded with the rights of the account and
+            // within the byte limit. The client gets a link to the native web
+            // export, not the bytes. BookStack checks the browser session again.
+            $page = is_int($arguments['id'] ?? null) ? Page::query()->find($arguments['id']) : null;
+
+            // A draft has no native web export route.
+            if (!$page instanceof Page || $page->draft) {
+                return Response::error('BookStack has no export link for this page.');
+            }
+
+            return Response::text(sprintf(
+                "Open this link in a web browser that is signed in to BookStack with an account that can export the page:\n%s",
+                $page->getUrl('/export/' . $format->value),
+            ));
+        }
+
+        // A PDF or ZIP export of a chapter or a book gives the file in Base64.
         if ($mimeType !== null && is_string($result->data)) {
             return Response::make(Response::text('Decode the base64 field in structuredContent to save the export.'))
                 ->withStructuredContent([

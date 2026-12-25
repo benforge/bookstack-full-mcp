@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - main
+      # The branches of the candidates for main.
+      - 'DEV-*'
   schedule:
     - cron: '41 3 * * 1'
   workflow_dispatch:
