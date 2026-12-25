@@ -8,7 +8,7 @@ Use this page to find the cause of a common error and the action that removes it
 | The sign-in fails before the consent page. | Ask the administrator to [allow your client](install.md#allow-a-client). When the module refuses a client, it writes the reason in the BookStack log at the `info` level. |
 | `The BookStack account has no API access.` | Ask the administrator to add **Access system API** to your role. |
 | The client shows no BookStack tools. | Turn on the server or the connector for the session, then start a new session. |
-| `BookStack returned HTTP 403` or `HTTP 404` | Check the item name and your permissions on the item in BookStack. |
+| `BookStack returned HTTP 403` or `HTTP 404` | Check the names in your request. Then check that you have the [permissions that this request needs](use.md) in BookStack. |
 | `The token does not grant the mcp:write scope.` | [Give write access](connect.md#give-write-access). |
 | `BookStack returned HTTP 429` | BookStack limits the API calls of each account. Wait one minute, or ask the administrator to increase `API_REQUESTS_PER_MIN` in the BookStack `.env` file. |
 | `The BookStack export exceeds 1048576 bytes.` | Use the export menu in BookStack. See [Export](use.md#export). |

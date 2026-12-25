@@ -26,7 +26,7 @@ In the Draft procedures chapter of the Operations book, create a page called Bac
 Rename the Restore checklist page in the Operations book to Restore procedure.
 ```
 
-BookStack saves the new page in the chapter or changes the existing page. To create content, you need permission to view its parent and create content there. To modify an item, you need permission to view and edit it. If a change times out, check BookStack before you ask again.
+BookStack saves the new page in the chapter or changes the existing page. To create a page or chapter, you need permission to view its parent and create that type of item there. To create a book or a shelf, your role needs permission to create books or shelves. To modify an item, you need permission to view and edit it. If a change times out, check BookStack before you ask again.
 
 ## Organize
 
@@ -42,7 +42,7 @@ Add the Operations book to the Team guides shelf. Keep the other books in their 
 Set the Topic tag on the Restore procedure page in the Operations book to Recovery. Keep its other tags.
 ```
 
-- A page or chapter moves with its content. You need permission to update and delete the item, and to create that type of item in the destination.
+- A page or chapter moves with its content. You need permission to update and delete the item. You also need permission to view the destination and create that type of item there.
 - The book appears on the shelf. You need permission to edit the shelf and view the book. BookStack preserves links to books you cannot view.
 - The page gets the requested tag value. You need permission to edit the page. Tell your client which tags to keep when you change tags. See [BookStack tags](https://www.bookstackapp.com/docs/user/tags/).
 
