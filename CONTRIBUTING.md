@@ -105,6 +105,7 @@ The header of `tests/Http/bin/run-installed.sh` lists its other settings.
 
 - `tests/Integration/architecture-harness.sh` and `tests/Integration/http-harness.sh` need a disposable copy with Composer dependencies and a private `TMPDIR`.
 - `tests/Integration/coverage-harness.sh` and `tests/Integration/source-bounds.sh` need Composer dependencies and a private `TMPDIR`.
+- `tests/Integration/marker-harness.sh` needs Composer dependencies and a private `TMPDIR`.
 - `tests/Integration/php-harness.sh` needs a disposable copy with Composer dependencies and a private `TMPDIR`.
 - `tests/Integration/run-installed.sh` needs the BookStack folder and the test database of the [HTTP checks](#http-checks-of-the-installed-module). Its header lists its settings.
 - `tests/Integration/release-provenance.py` needs the BookStack folder of the HTTP checks in `HTTP_TEST_BOOKSTACK`. Its header lists its settings.

@@ -54,7 +54,8 @@
             "Composer\\Config::disableProcessTimeout",
             "scripts/check-coverage.sh"
         ],
-        "coverage:verify": "@php scripts/check-line-coverage.php"
+        "coverage:verify": "@php scripts/check-line-coverage.php",
+        "markers": "@php scripts/check-markers.php"
     },
     "require-dev": {
         "ext-pdo": "*",
@@ -70,6 +71,7 @@
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.1",
         "rector/rector": "^2.9.7",
-        "shipmonk/composer-dependency-analyser": "^1.8"
+        "shipmonk/composer-dependency-analyser": "^1.8",
+        "symfony/yaml": "^7.4 || ^8.0"
     }
 }

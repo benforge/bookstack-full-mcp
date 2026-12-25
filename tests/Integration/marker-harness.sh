@@ -4,7 +4,7 @@ set -euo pipefail
 
 work=$(mktemp -d "${TMPDIR:?Set TMPDIR to a private directory on disk}/marker-harness.XXXXXX")
 trap 'find "$work" -depth -delete' EXIT
-mkdir -p "$work/.github/workflows" "$work/src"
+mkdir -p "$work/.github/workflows" "$work/src" "$work/tests"
 cat > "$work/src/Words.php" <<'PHP'
 <?php
 
@@ -48,7 +48,7 @@ witness() {
 expect_result ''
 witness src/Ignore.php '<?php /* @phpstan-ignore argument.type */' 'analysis suppression'
 witness src/Operator.php '<?php @file_get_contents("fixture");' 'PHP error suppression'
-witness src/Skip.php '<?php it("fixture")->skip();' 'skipped test'
+witness tests/Skip.php '<?php it("fixture")->skip();' 'skipped test'
 witness phpstan-baseline.neon 'parameters: {}' 'analysis baseline'
 witness phpstan.neon $'parameters:\n    excludePaths:\n        - tests/Http/bin' 'targeted analysis exclusion'
 witness .github/workflows/sample.yml $'jobs:\n  example:\n    continue-on-error: true' 'tolerated CI failure'
