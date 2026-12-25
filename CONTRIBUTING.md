@@ -103,7 +103,7 @@ npm test
 
 `npm test` builds the site, serves it on `http://localhost:4173/bookstack-full-mcp/`, and checks it with [Playwright](https://playwright.dev/docs/intro).
 On Linux, `npx playwright install --with-deps chromium` also installs the system libraries of the browser.
-The checks save the images of the home page in `site/captures`.
+The checks save the images of the home page and of the keyboard focus in `site/captures`.
 
 To read the site in your browser, build it and serve it:
 
