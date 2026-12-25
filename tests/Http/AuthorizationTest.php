@@ -398,11 +398,24 @@ it('does not follow a redirect of the client metadata URL', function (): void {
         ->and(httpCimdTransferCount('redirect-target.json'))->toBe($targets);
 });
 
+/**
+ * The number of transfers by the HTTPS metadata server that nothing trusts.
+ * The log keeps the transfers of earlier tests and runs on the same instance.
+ */
+function httpCimdUntrustedTransferCount(): int
+{
+    $file = Fixtures::get()->runPath() . '/cimd-untrusted-transfers.jsonl';
+
+    return is_file($file) ? substr_count((string) file_get_contents($file), "\n") : 0;
+}
+
 it('refuses client metadata from an allowed origin whose certificate the instance does not trust', function (): void {
+    $transfers = httpCimdUntrustedTransferCount();
+
     expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->untrustedCimdClientId()]));
 
     // The TLS handshake fails, so the server never receives the request.
-    expect(is_file(Fixtures::get()->runPath() . '/cimd-untrusted-transfers.jsonl'))->toBeFalse();
+    expect(httpCimdUntrustedTransferCount())->toBe($transfers);
 });
 
 it('refuses client metadata from an origin outside the allow list', function (): void {
