@@ -38,6 +38,13 @@ it('refuses a report without its summary', function (string $log): void {
     'other process count' => mutationReport('6 tested', 1),
 ]);
 
+it('refuses a batch with a timed-out mutant', function (string $mutations, string $problem): void {
+    expect((new Report(mutationReport($mutations)))->problems('oauth-schema', 2))->toBe([$problem]);
+})->with([
+    'probe of a sleep' => ['3 uncovered, 4 timeout, 2 tested', 'Mutants that timed out in batch oauth-schema: 4.'],
+    'one timeout' => ['1 untested, 1 timeout, 7 tested', 'Mutants that timed out in batch oauth-schema: 1.'],
+]);
+
 it('checks the report file of a batch', function (string $log, int $status, string $output): void {
     $file = tempnam(sys_get_temp_dir(), 'bsfm-report-');
     file_put_contents($file, $log);
@@ -50,4 +57,5 @@ it('checks the report file of a batch', function (string $log, int $status, stri
 })->with([
     'complete' => [mutationReport('6 tested'), 0, ''],
     'missing' => ['', 1, 'The mutation report of batch oauth-schema is missing.'],
+    'timeout' => [mutationReport('3 uncovered, 4 timeout, 2 tested'), 1, 'Mutants that timed out in batch oauth-schema: 4.'],
 ]);
