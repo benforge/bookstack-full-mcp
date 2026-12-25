@@ -16,10 +16,11 @@ it('refuses to read a stream as a text export', function (): void {
         ->toThrow(ExportTransferFailed::class, 'The BookStack export length does not match its body.');
 });
 
-it('refuses a text export without a valid declared length', function (array $headers): void {
+it('refuses a text export without a valid declared length', function (?string $length): void {
+    $headers = $length === null ? [] : ['Content-Length' => $length];
     expect(fn (): string => ExportTransfer::read(new Response('sample', 200, $headers)))
         ->toThrow(ExportTransferFailed::class, 'BookStack did not provide the export length.');
-})->with([[[]], [['Content-Length' => 'unknown']]]);
+})->with([null, 'unknown']);
 
 it('refuses a text export when the body is shorter than its declared length', function (): void {
     expect(fn (): string => ExportTransfer::read(new Response('sample', 200, ['Content-Length' => '7'])))
