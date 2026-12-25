@@ -5,14 +5,16 @@ declare(strict_types=1);
 /*
  * Changes the stored state of a grant in the test instance, as time or another
  * resource would. "unrevoke" makes a revoked token usable again, as a defect
- * would, to show that a check sees it. The tokens are looked up by their
- * SHA-256 fingerprint.
+ * would, to show that a check sees it. "drop-authorization" deletes the
+ * authorization of a refresh token, as a manual cleanup of the table would.
+ * The tokens are looked up by their SHA-256 fingerprint.
  *
  * Usage:
  *   php grant-state.php <instance> expire <access|refresh> <token>
  *   php grant-state.php <instance> expire-codes <user-id>
  *   php grant-state.php <instance> rebind <access-token> <resource>
  *   php grant-state.php <instance> unrevoke <access|refresh> <token>
+ *   php grant-state.php <instance> drop-authorization <refresh-token>
  */
 
 require_once __DIR__ . '/host.php';
@@ -33,6 +35,9 @@ $changed = match ($action) {
     'unrevoke' => in_array(httpFixtureArgument(3), ['access', 'refresh'], true)
         ? $db->table('full_mcp_' . httpFixtureArgument(3) . '_tokens')->where('fingerprint', hash('sha256', httpFixtureArgument(4)))->update(['revoked' => false])
         : 0,
+    'drop-authorization' => $db->table('full_mcp_authorizations')
+        ->where('id', $db->table('full_mcp_refresh_tokens')->where('fingerprint', hash('sha256', httpFixtureArgument(3)))->value('authorization_id'))
+        ->delete(),
     'rebind' => $db->table('full_mcp_access_tokens')->where('fingerprint', hash('sha256', httpFixtureArgument(3)))->update(['resource' => httpFixtureArgument(4)]),
     default => 0,
 };

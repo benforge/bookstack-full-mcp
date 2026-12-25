@@ -401,6 +401,18 @@ it('refuses a revoked refresh token and the access token issued with it', functi
         ->and(Mcp::initialize($tokens->accessToken, Mcp::CURRENT)->status)->toBe(401);
 });
 
+it('refuses a refresh token whose authorization row is gone, and keeps the token row', function (): void {
+    $tokens = OAuth::issue('writer', OAuth::READ);
+    httpGrantState('drop-authorization', $tokens->refreshToken);
+
+    $refused = OAuth::refresh($tokens->refreshToken);
+
+    expect($refused->status)->toBe(400)
+        ->and(Json::get($refused->json(), 'error'))->toBe('invalid_grant')
+        ->and(Json::get($refused->json(), 'hint'))->toBe('The refresh token has no authorization.')
+        ->and(Database::rows('full_mcp_refresh_tokens', ['fingerprint' => hash('sha256', $tokens->refreshToken), 'revoked' => 0]))->toHaveCount(1);
+});
+
 it('keeps a token that another client asks to revoke', function (): void {
     $tokens = OAuth::issue('writer', OAuth::READ);
 
