@@ -24,7 +24,7 @@ $cimdOrigins = array_slice(httpFixtureArguments(), 2);
 
 $nativeDocuments = [
     'client.json', 'mismatch.json', 'confidential.json', 'plain-http.json', 'limit.json', 'over-limit.json',
-    'oversized.json', 'redirect.json', 'slow-in-budget.json', 'slow-end.json', 'negotiated.json', 'gzip.json', 'deflate.json',
+    'oversized.json', 'redirect.json', 'slow-in-budget.json', 'slow-end.json', 'slow-headers.json', 'negotiated.json', 'gzip.json', 'deflate.json',
 ];
 $nativeClientIds = ['bsfm-http-preregistered'];
 

@@ -28,6 +28,8 @@ declare(strict_types=1);
  * /slow-end.json        A valid public client whose body stops for 3 s, then 4 s before
  *                       its last bytes, without a declared size. The last read of the
  *                       client starts before the 5 s timeout and ends after it.
+ * /slow-headers.json    A valid public client whose headers come after 6 s, when the
+ *                       client has not closed the connection before.
  * /negotiated.json      A valid public client, sent with the gzip content coding when
  *                       the request accepts gzip, else without a content coding. A
  *                       request without Accept-Encoding accepts any coding (RFC 9110,
@@ -174,7 +176,7 @@ function closedByClient($connection, int $seconds): bool
 
 $encode = static fn (array $document): string => json_encode($document, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
-/** @var array<string, array{body: callable(): iterable<string>, declared: bool, coding?: string}> $documents */
+/** @var array<string, array{body: callable(): iterable<string>, declared: bool, coding?: string, headersAfter?: int}> $documents */
 $documents = [
     '/client.json' => ['body' => static fn (): array => [$encode($valid)], 'declared' => true],
     '/mismatch.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/client.json'] + $valid)], 'declared' => true],
@@ -203,6 +205,7 @@ $documents = [
     '/redirect-target.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/redirect.json'] + $valid)], 'declared' => true],
     '/slow-in-budget.json' => ['body' => static fn (): iterable => slow(['client_id' => $origin . '/slow-in-budget.json'] + $valid, [1]), 'declared' => false],
     '/slow-end.json' => ['body' => static fn (): iterable => slow(['client_id' => $origin . '/slow-end.json'] + $valid, [3, 4]), 'declared' => false],
+    '/slow-headers.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/slow-headers.json'] + $valid)], 'declared' => true, 'headersAfter' => 6],
     '/negotiated.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/negotiated.json'] + $valid)], 'declared' => true, 'coding' => 'negotiated'],
     '/gzip.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/gzip.json'] + $valid)], 'declared' => true, 'coding' => 'gzip'],
     '/deflate.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/deflate.json'] + $valid)], 'declared' => true, 'coding' => 'deflate'],
@@ -302,7 +305,8 @@ for (;;) {
         $headers .= 'Content-Length: ' . array_sum(array_map(strlen(...), $chunks)) . "\r\n";
     }
 
-    $complete = send($connection, $headers . "\r\n") === strlen($headers) + 2;
+    $closedBeforeHeaders = isset($document['headersAfter']) && closedByClient($connection, $document['headersAfter']);
+    $complete = !$closedBeforeHeaders && send($connection, $headers . "\r\n") === strlen($headers) + 2;
     $sent = 0;
 
     if ($complete && $coding !== null && closedByClient($connection, 2)) {

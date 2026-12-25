@@ -356,6 +356,15 @@ it('refuses client metadata whose last read starts before the response timeout a
         ->and($elapsed)->toBeGreaterThan(4.5)->toBeLessThan(6.5);
 });
 
+it('refuses client metadata whose response headers come after the response timeout', function (): void {
+    $started = microtime(true);
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('slow-headers.json')]));
+
+    // The server sends the headers at 6 s. The client stops waiting at 5 s.
+    expect(httpLastRefusal('slow-headers.json'))->toContain('the metadata document cannot be fetched')
+        ->and(microtime(true) - $started)->toBeGreaterThan(4.5);
+});
+
 it('asks for client metadata without a content coding and reads it from an origin that also offers gzip', function (): void {
     $response = httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('negotiated.json')]);
 
