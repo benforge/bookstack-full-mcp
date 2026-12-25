@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Collect coverage in PHP processes on the disposable BookStack host.
+set -euo pipefail
+
+exec "$BSFM_COVERAGE_PHP" -d pcov.enabled=1 -d "pcov.directory=$HTTP_TEST_WORK" \
+    -d 'pcov.exclude=~^(?!.*(?:modules|build)/bookstack-full-mcp/src/).*~' \
+    -d "auto_prepend_file=$BSFM_COVERAGE_COLLECTOR" "$@"

@@ -84,6 +84,9 @@ The Composer, BookStack host and MCP conformance workflows run on each pull requ
 
 The checks in `tests/Http` install the module in a disposable BookStack instance and call it over HTTP.
 The full harness runs them with and without the route cache.
+It combines the lines covered by Pest and the BookStack processes in both modes.
+The check fails if a report is missing. It also fails below the [coverage reference](scripts/check-line-coverage.php).
+Enable PCOV on the PHP executables that run Pest and BookStack.
 
 1. Install BookStack in a separate folder with `composer install --no-dev`.
 2. Set `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` for a disposable MySQL database.
@@ -98,6 +101,7 @@ The header of `tests/Http/bin/run-installed.sh` lists its other settings.
 ### Checks with a host or a test environment
 
 - `tests/Integration/architecture-harness.sh` and `tests/Integration/http-harness.sh` need a disposable copy with Composer dependencies and a private `TMPDIR`.
+- `tests/Integration/coverage-harness.sh` and `tests/Integration/source-bounds.sh` need Composer dependencies and a private `TMPDIR`.
 - `tests/Integration/php-harness.sh` needs a disposable copy with Composer dependencies and a private `TMPDIR`.
 - `tests/Integration/run-installed.sh` needs the BookStack folder and the test database of the [HTTP checks](#http-checks-of-the-installed-module). Its header lists its settings.
 - `tests/Integration/release-provenance.py` needs the BookStack folder of the HTTP checks in `HTTP_TEST_BOOKSTACK`. Its header lists its settings.

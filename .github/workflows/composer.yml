@@ -47,7 +47,7 @@ jobs:
         with:
           php-version: '8.5'
           extensions: curl, dom, fileinfo, gd, mbstring, pdo_mysql, simplexml, tokenizer, xml, xmlwriter, zip
-          coverage: none
+          coverage: pcov
           tools: composer:2.11.4
 
       - name: Install the locked BookStack host

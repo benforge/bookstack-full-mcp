@@ -58,10 +58,10 @@ manifest = json.loads((root / "composer.json").read_text(encoding="utf-8"))
 check = manifest["scripts"]["check"]
 if "@insights" not in check or "@coverage" not in check:
     raise SystemExit("Expected composer check to run PHP Insights and the combined coverage check.")
-coverage = manifest["scripts"].get("coverage")
-if coverage != "scripts/check-coverage.sh":
+coverage = manifest["scripts"].get("coverage", [])
+if "scripts/check-coverage.sh" not in coverage:
     raise SystemExit("Expected composer coverage to run the coverage harness.")
-harness = (root / coverage).read_text(encoding="utf-8")
+harness = (root / "scripts/check-coverage.sh").read_text(encoding="utf-8")
 for command in ("--coverage-clover", "for mode in 0 1;", 'run-installed.sh "$mode"', "check-line-coverage.php"):
     if command not in harness:
         raise SystemExit(f"Coverage harness does not run {command}.")

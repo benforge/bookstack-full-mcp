@@ -37,13 +37,11 @@
             "scripts/check-http.sh",
             "@composer validate --no-interaction",
             "@composer audit --no-interaction",
-            "@test",
             "@analyse",
             "@rector",
             "@deps",
             "@insights",
-            "tests/Http/bin/run-installed.sh 0",
-            "tests/Http/bin/run-installed.sh 1"
+            "@coverage"
         ],
         "test": "pest",
         "analyse": "phpstan analyse --no-progress",
@@ -51,6 +49,10 @@
         "deps": "composer-dependency-analyser",
         "insights": "phpinsights analyse src tests --no-interaction",
         "bounds": "@php scripts/check-source-bounds.php",
+        "coverage": [
+            "Composer\\Config::disableProcessTimeout",
+            "scripts/check-coverage.sh"
+        ],
         "coverage:verify": "@php scripts/check-line-coverage.php"
     },
     "require-dev": {
