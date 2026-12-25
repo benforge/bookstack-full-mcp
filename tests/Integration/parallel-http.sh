@@ -36,7 +36,10 @@ for worker in 1 2; do
     fixture="${HTTP_TEST_FIXTURES_DIR:?}/$worker.json"
     "$PROBE_PHP" -r '
         $data = json_decode(file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
-        if ($data["route_cache"] !== ($argv[2] === "1")) {
+        $cached = $argv[2] === "1";
+        if ($data["route_cache"] !== $cached
+            || is_file($data["instance_path"] . "/bootstrap/cache/routes-v7.php") !== $cached) {
+            fwrite(STDERR, "An HTTP worker has the wrong route cache state.\n");
             exit(1);
         }
         foreach (["storage", "bootstrap/cache", "public/uploads"] as $path) {
@@ -66,9 +69,12 @@ if [[ $(sort -u "$PROBE_WORK/"[01]-[12] | wc -l) -ne 32 ]]; then
     echo 'HTTP workers share an instance resource.' >&2
     exit 43
 fi
-if [[ "$PROBE_CASE" == failure && "$mode" == 0 ]]; then
-    echo 'Deliberate HTTP mode failure.' >&2
-    exit 27
+if [[ "$PROBE_CASE" == failure ]]; then
+    if [[ "$mode" == 0 ]]; then
+        echo 'Deliberate HTTP mode failure.' >&2
+        exit 27
+    fi
+    exec "$PROBE_PHP" "$@" --filter='publishes the protected resource metadata'
 fi
 exec "$PROBE_PHP" "$@"
 PROBE
