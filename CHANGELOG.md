@@ -20,7 +20,7 @@
 
 - Export pages, chapters, and books as HTML, plain text, and Markdown text.
 - Give the PDF and ZIP export of a published page, a chapter, or a book as a link to the native BookStack download.
-- Refuse an export larger than 1 MiB.
+- Refuse an HTML, plain text, or Markdown export larger than 1 MiB.
 
 ### Install and tests
 
