@@ -42,7 +42,7 @@ Add the Operations book to the Team guides shelf. Keep the other books in their 
 Set the Topic tag on the Restore procedure page in the Operations book to Recovery. Keep its other tags.
 ```
 
-- A page or chapter moves with its content. You need permission to update and delete the item, and to create that type of item in the destination. BookStack refuses the move if you lack permission to create there.
+- A page or chapter moves with its content. You need permission to update and delete the item, and to create that type of item in the destination.
 - The book appears on the shelf. You need permission to edit the shelf and view the book. BookStack preserves links to books you cannot view.
 - The page gets the requested tag value. You need permission to edit the page. Tell your client which tags to keep when you change tags. See [BookStack tags](https://www.bookstackapp.com/docs/user/tags/).
 
