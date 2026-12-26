@@ -514,6 +514,9 @@ function raceRefreshRequests(TokenSet $active, TokenSet $replaced, string $autho
 
 function expectRefreshRace(TokenSet $other, string $otherAuthorization, int $round): string
 {
+    // Each round sends 6 OAuth requests. The module accepts 30 per minute from
+    // one address, so each round comes from its own address.
+    Http::useNewSourceAddress();
     $replaced = OAuth::issue('writer', OAuth::READ);
     $active = httpRotate($replaced);
     $authorization = httpAuthorizationOf($active);
