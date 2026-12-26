@@ -70,14 +70,14 @@ The client opens the BookStack sign-in page in your browser.
 
 1. Check the BookStack address, then sign in.
 2. On the consent page, check the account, the client name, and the access that the client asks for:
-   - `mcp:read` lets the client list, read, search, and export pages.
-   - `mcp:write` also lets the client create, change, and delete pages.
+   - `mcp:read` lets the client list and read pages, chapters, books, and shelves, export pages, chapters, and books, search content, and list tags.
+   - `mcp:write` also lets the client create, change, and delete pages, chapters, books, and shelves, and move pages and chapters. See [what a deletion removes](use.md#delete).
 3. Select **Approve** to give this access, or **Deny** to refuse it.
 
 ## Give write access
 
 When you ask for a change with read access only, the module refuses the call and asks the client for `mcp:write`.
-If your client supports this request, it opens the consent page again. Approve the new access only if you want the client to change pages.
+If your client supports this request, it opens the consent page again. Approve the new access only if you want the client to create, change, move, or delete content.
 
 With Codex CLI, sign in again with both scopes:
 
