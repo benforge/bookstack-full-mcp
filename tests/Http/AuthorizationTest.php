@@ -554,10 +554,11 @@ it('sends a visitor of a public BookStack to the sign-in, refuses the decision o
             ->and(httpSortedQuery($back))->toBe(httpSortedQuery($url));
 
         $name = Database::rows('users', ['id' => $fixtures->userId('writer')])[0]['name'] ?? null;
+        $name = is_string($name) ? $name : '';
         $page = $browser->get($back);
-        expect($name)->toBeString()->not->toBe('')
+        expect($name)->not->toBe('')
             ->and($page->status)->toBe(200)
-            ->and($page->body)->toContain('signed in to BookStack as ' . htmlspecialchars((string) $name) . '.')
+            ->and($page->body)->toContain('signed in to BookStack as ' . htmlspecialchars($name) . '.')
             ->and(Html::decisionForm($page->body, 'approve'))->not->toBeNull()
             ->and(httpCimdTransferCount('client.json'))->toBeGreaterThan($transfers);
     });
