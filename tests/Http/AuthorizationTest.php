@@ -434,7 +434,7 @@ it('refuses incomplete client metadata, logs a stable reason and keeps nothing i
     expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId($document)]));
 
     expect(httpCimdTransferCount($document))->toBeGreaterThan(0)
-        ->and(httpLastRefusal($document))->toContain('"reason":"' . $reason . '"')
+        ->and(httpLastRefusal($document))->toContain('"reason":"Invalid client metadata: ' . $reason . '."')
         ->and(CimdCache::files(Fixtures::get()->cimdClientId($document)))->toBe([]);
 })->with([
     'a body shorter than its Content-Length' => ['short-body.json', 'the response ends before the end of the document'],
