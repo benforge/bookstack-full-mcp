@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Tests\Http\Support;
 
+use Closure;
 use PDO;
 use RuntimeException;
 
@@ -90,6 +91,29 @@ final class Database
     {
         if (self::pdo()->inTransaction()) {
             self::pdo()->commit();
+        }
+    }
+
+    /**
+     * Blocks revocation of one access token using only schema privileges.
+     *
+     * @template T
+     * @param Closure(): T $action
+     * @return T
+     */
+    public static function withBlockedAccessTokenRevocation(string $accessToken, Closure $action): mixed
+    {
+        $prefix = Fixtures::get()->database()['prefix'];
+        $table = $prefix . 'full_mcp_access_tokens';
+        $constraint = $prefix . 'refuse_access_token_update';
+        $fingerprint = hash('sha256', $accessToken);
+        $pdo = self::pdo();
+
+        $pdo->exec("ALTER TABLE `$table` ADD CONSTRAINT `$constraint` CHECK (fingerprint <> '$fingerprint' OR revoked = 0)");
+        try {
+            return $action();
+        } finally {
+            $pdo->exec("ALTER TABLE `$table` DROP CONSTRAINT `$constraint`");
         }
     }
 

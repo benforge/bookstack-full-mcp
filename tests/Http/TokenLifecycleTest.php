@@ -763,14 +763,11 @@ it('rolls back the authorization and tokens when an access token update fails', 
     $tokens = OAuth::issue('writer', OAuth::READ);
     $authorization = httpAuthorizationOf($tokens);
     $before = httpAuthorizationState($authorization);
-    $instance = Fixtures::get()->instancePath();
 
-    Script::run('revoke-failure.php', [$instance, 'create']);
-    try {
-        $response = OAuth::revoke($tokens->refreshToken, 'refresh_token');
-    } finally {
-        Script::run('revoke-failure.php', [$instance, 'drop']);
-    }
+    $response = Database::withBlockedAccessTokenRevocation(
+        $tokens->accessToken,
+        static fn (): HttpResponse => OAuth::revoke($tokens->refreshToken, 'refresh_token'),
+    );
 
     expect($response->status)->toBe(500)
         ->and(httpAuthorizationState($authorization))->toBe($before);
