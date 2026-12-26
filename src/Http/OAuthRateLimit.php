@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace BookStackFullMcp\Http;
 
 use Closure;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -19,7 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
  * request reads no client metadata. It reads, checks and increments the
  * count under a lock of the BookStack cache for the address, so the requests
  * that several PHP workers serve at the same time count exactly. When the
- * lock does not come within a short wait, the answer is also HTTP 429.
+ * lock does not come within about 1 s, the answer is also HTTP 429.
  */
 final class OAuthRateLimit
 {
@@ -30,9 +32,14 @@ final class OAuthRateLimit
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $retryAfter = self::reserve('bookstack-full-mcp:oauth-limit:' . hash('sha256', (string) $request->ip()));
+        $key = 'bookstack-full-mcp:oauth-limit:' . hash('sha256', "{$request->ip()}");
+        // A lock that a stopped worker keeps expires after 10 s.
+        $lock = Cache::lock($key . ':lock', 10);
+        $count = static fn (): int => self::count($key);
+        $retryAfter = $lock->get($count);
+        $retryAfter = is_int($retryAfter) ? $retryAfter : self::wait($lock, $count);
 
-        if ($retryAfter > 0) {
+        if ($retryAfter !== 0) {
             throw new ThrottleRequestsException('Too Many Attempts.', null, ['Retry-After' => $retryAfter]);
         }
 
@@ -40,25 +47,22 @@ final class OAuthRateLimit
     }
 
     /**
-     * Waits up to 1 s for the lock of the address, and tries again every 10 ms.
+     * Tries to get the lock again 100 times, 10 ms apart.
+     *
+     * @param Closure(): int $count
      *
      * @return int 0 when the request may pass, else the seconds before the next request may pass
      */
-    private static function reserve(string $key): int
+    private static function wait(Lock $lock, Closure $count): int
     {
-        // A lock that a stopped worker keeps expires after 10 s.
-        $lock = Cache::lock($key . ':lock', 10);
-        $waitUntil = microtime(true) + 1;
-
-        do {
-            $retryAfter = $lock->get(static fn (): int => self::count($key));
+        foreach (array_fill(0, 100, 10_000) as $pause) {
+            usleep($pause);
+            $retryAfter = $lock->get($count);
 
             if (is_int($retryAfter)) {
                 return $retryAfter;
             }
-
-            usleep(10_000);
-        } while (microtime(true) < $waitUntil);
+        }
 
         return 1;
     }
@@ -70,7 +74,7 @@ final class OAuthRateLimit
      */
     private static function count(string $key): int
     {
-        $now = time();
+        $now = Carbon::now()->getTimestamp();
         $resetsAt = Cache::integer($key . ':resets', $now + 60);
         $hits = Cache::integer($key, 0);
 

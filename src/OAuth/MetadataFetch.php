@@ -32,7 +32,7 @@ final class MetadataFetch
         $handle = curl_init();
 
         if ($handle === false || !curl_setopt_array($handle, self::options($url, $transfer))) {
-            throw InvalidClientMetadata::because('the metadata document cannot be fetched');
+            throw MetadataTransfer::failure(CURLE_FAILED_INIT);
         }
 
         curl_exec($handle);

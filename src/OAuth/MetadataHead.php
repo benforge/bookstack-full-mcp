@@ -54,7 +54,7 @@ final readonly class MetadataHead
             throw InvalidClientMetadata::because('the metadata document has another status than 200');
         }
 
-        if (trim($this->contentCoding) !== '') {
+        if ($this->contentCoding !== '') {
             throw InvalidClientMetadata::because('the document has a content coding, but the client asks for none (Accept-Encoding: identity)');
         }
 

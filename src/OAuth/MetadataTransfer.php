@@ -20,13 +20,17 @@ use CurlHandle;
  */
 final class MetadataTransfer
 {
-    private string $head = '';
+    private string $head;
 
-    private string $body = '';
+    private string $body;
 
     private ?InvalidClientMetadata $refusal = null;
 
-    public function __construct(private readonly int $limit) {}
+    public function __construct(private readonly int $limit)
+    {
+        $this->head = '';
+        $this->body = '';
+    }
 
     /**
      * The header function of curl: gets one line of the head, with its line end.
@@ -70,12 +74,19 @@ final class MetadataTransfer
             throw $this->refusal;
         }
 
-        return match ($error) {
-            CURLE_OK => $this->body,
-            CURLE_OPERATION_TIMEDOUT => throw InvalidClientMetadata::because('the document takes longer than the response timeout'),
-            CURLE_PARTIAL_FILE => throw InvalidClientMetadata::because('the response ends before the end of the document'),
-            default => throw InvalidClientMetadata::because('the metadata document cannot be fetched'),
-        };
+        return $error === CURLE_OK ? $this->body : throw self::failure($error);
+    }
+
+    /**
+     * The refusal for a transfer error of curl, with a reason that the module writes itself.
+     */
+    public static function failure(int $error): InvalidClientMetadata
+    {
+        return InvalidClientMetadata::because(match ($error) {
+            CURLE_OPERATION_TIMEDOUT => 'the document takes longer than the response timeout',
+            CURLE_PARTIAL_FILE => 'the response ends before the end of the document',
+            default => 'the metadata document cannot be fetched',
+        });
     }
 
     /**
