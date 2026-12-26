@@ -15,6 +15,7 @@ declare(strict_types=1);
  *   php grant-state.php <instance> rebind <access-token> <resource>
  *   php grant-state.php <instance> unrevoke <access|refresh> <token>
  *   php grant-state.php <instance> drop-authorization <refresh-token>
+ *   php grant-state.php <instance> missing-account <access-token> <refresh-token>
  */
 
 require_once __DIR__ . '/host.php';
@@ -38,6 +39,8 @@ $changed = match ($action) {
     'drop-authorization' => $db->table('full_mcp_authorizations')
         ->where('id', $db->table('full_mcp_refresh_tokens')->where('fingerprint', hash('sha256', httpFixtureArgument(3)))->value('authorization_id'))
         ->delete(),
+    'missing-account' => $db->table('full_mcp_access_tokens')->where('fingerprint', hash('sha256', httpFixtureArgument(3)))->update(['user_id' => 0])
+        + $db->table('full_mcp_refresh_tokens')->where('fingerprint', hash('sha256', httpFixtureArgument(4)))->update(['user_id' => 0]),
     'rebind' => $db->table('full_mcp_access_tokens')->where('fingerprint', hash('sha256', httpFixtureArgument(3)))->update(['resource' => httpFixtureArgument(4)]),
     default => 0,
 };

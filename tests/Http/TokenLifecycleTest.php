@@ -660,11 +660,14 @@ it('suspends refresh until the API permission returns', function (): void {
     expect(httpRefreshApiPermission(false)->status)->toBe(200);
     try {
         $response = OAuth::refresh($tokens->refreshToken);
+        $call = Mcp::initialize($tokens->accessToken, Mcp::CURRENT);
 
         expect($response->status)->toBe(400)
             ->and(Json::get($response->json(), 'error'))->toBe('invalid_grant')
             ->and(httpAuthorizationState($authorization))->toBe($before)
-            ->and(Mcp::initialize($tokens->accessToken, Mcp::CURRENT)->status)->toBe(403);
+            ->and($call->status)->toBe(403)
+            ->and(Json::get($call->json(), 'error'))->toBe('forbidden')
+            ->and(Json::get($call->json(), 'error_description'))->toBe('The BookStack account has no API access.');
     } finally {
         expect(httpRefreshApiPermission(true)->status)->toBe(200);
     }
@@ -680,6 +683,21 @@ function httpRefreshApiPermission(bool $allowed): HttpResponse
         'permissions' => array_values(array_diff($fixtures->contentPermissions(), $allowed ? [] : ['access-api'])),
     ]);
 }
+
+it('refuses MCP and refresh tokens when their account is missing', function (): void {
+    $tokens = OAuth::issue('writer', OAuth::READ);
+    httpGrantState('missing-account', $tokens->accessToken, $tokens->refreshToken);
+    $authorization = httpAuthorizationOf($tokens);
+    $before = httpAuthorizationState($authorization);
+    $call = Mcp::initialize($tokens->accessToken, Mcp::CURRENT);
+    $refresh = OAuth::refresh($tokens->refreshToken);
+
+    expect($call->status)->toBe(401)
+        ->and(Json::get($call->json(), 'error'))->toBe('invalid_token')
+        ->and($refresh->status)->toBe(400)
+        ->and(Json::get($refresh->json(), 'error'))->toBe('invalid_grant')
+        ->and(httpAuthorizationState($authorization))->toBe($before);
+});
 
 it('revokes the entire authorization of a supplied token', function (string $hint): void {
     $old = OAuth::issue('writer', OAuth::READ);
