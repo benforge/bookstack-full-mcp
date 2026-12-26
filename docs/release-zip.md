@@ -1,16 +1,26 @@
 # Release ZIP
 
-This page tells maintainers how CI builds and tests the module ZIP.
-It also tells how the team keeps the release candidate and how a reviewer replays the checks on its bytes.
+Use this page to build the module ZIP and replay its checks.
 
 ## Build and checks
 
 Each `BookStack host` job of `.github/workflows/bookstack.yml` builds the ZIP of its commit.
-It uses the PHP version of the job (8.3, 8.4 or 8.5) and the locked dependencies of BookStack v26.12.1.
+The workflow runs six jobs. Each PHP version (8.3, 8.4 and 8.5) runs with both dependency resolutions:
+
+- `locked` installs the exact lock file of BookStack v26.12.1 and compares it with the original.
+- `latest` resolves the BookStack production dependencies on the PHP version of the job.
+  It runs `composer audit --locked --no-dev --no-interaction` in the BookStack folder.
+  An advisory in the resolved lock fails the job before the ZIP build.
+  The nightly run also checks for new advisories.
+
+Each job uses the same resolution for the host and the ZIP.
 
 ```sh
-php scripts/build-release.php <bookstack-folder> <output-folder>
+php scripts/build-release.php BOOKSTACK_FOLDER OUTPUT_FOLDER
 ```
+
+Set `BOOKSTACK_FOLDER` to the installed BookStack folder and `OUTPUT_FOLDER` to a new output folder.
+The script defaults to `locked`. Pass `latest` as the third argument to use the latest resolution for the ZIP.
 
 The script refuses a Git working tree with changes.
 It extracts the tracked files of the commit with `git archive` and builds the ZIP from this copy only.
@@ -52,69 +62,26 @@ It checks that the settings, the encryption key and the grants stay, outside the
 
 Each build is a different ZIP.
 The ZIP holds the file times of the build, and Composer resolves the module packages when the build runs.
-Thus the SHA-256 of a job can differ from the SHA-256 of the other jobs and of the kept candidate.
+Thus the SHA-256 of a job can differ from the SHA-256 of another job or a local build.
 Compare the SHA-256 of a job only with the `Module ZIP:` line of the same job.
 
-### Check the first run after a change of the workflow
+## Replay the checks on a ZIP
 
-On the first `push` run on `main` after the integration, check these points:
+Put the ZIP, `SHA256SUMS` and `release.json` in a folder outside the checkout.
+Make a clean checkout at the `git_sha` in the manifest.
+Set the four parameters in the block, then run it in Bash.
 
-```sh
-sha=<integrated commit SHA>
-gh run list --workflow bookstack.yml --branch main --event push --commit "$sha" \
-    --json databaseId,conclusion,headSha
-run=<databaseId>
-gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq .total_count
-gh api "repos/{owner}/{repo}/actions/caches" --jq .total_count
-gh run view "$run" --json jobs --jq '.jobs[] | [.name, .conclusion] | @tsv'
-gh run view "$run" --log | grep -E 'Module ZIP: |zip_sha256'
-```
-
-- The run has the `success` conclusion, and the three `BookStack host` jobs passed.
-- The two `total_count` values are 0: the run keeps no artifact, and the repository has no cache.
-- In each job, the `Module ZIP:` lines give the SHA-256 of `zip_sha256` in the `release.json` of the same job.
-- The log has no ZIP content. It has only the evidence above, the Composer output and the test results.
-
-## Keep the release candidate
-
-A ZIP of a public run is not a release candidate, because no one can get it back.
-The team keeps the candidate in an internal storage with restricted access.
-The integration task gives its location, never this repository.
-
-1. On a clean checkout of the candidate commit, build the ZIP with the host of the checks:
-
-   ```sh
-   php scripts/build-release.php <bookstack-folder> <new output folder>
-   ```
-
-2. Run the replay block below on these bytes.
-   Use this checkout for `checkout` and the output folder for `kept`.
-   Take `git_sha` and `zip_sha256` from its `release.json`.
-
-3. Check that the internal storage refuses a request without authentication.
-   Then put the ZIP, `SHA256SUMS` and `release.json` there.
-   `release.json` gives the Git SHA, the SHA-256 and the compressed and uncompressed sizes.
-
-4. In the integration task, give the internal link, the manifest and the commands to get the files back.
-   If the SHA-256 of the CI jobs differs from the SHA-256 of the kept ZIP, give both and say which one is kept.
-
-## Replay the checks on the kept candidate
-
-Get the three files into a new empty folder outside the checkout, with the commands of the integration task.
-Make a clean checkout of its `git_sha`.
-Set the four parameters at the top of the block, then run the block in Bash without other changes:
-
-- `checkout`: the folder of the checkout.
-- `kept`: the folder of the three files.
-- `git_sha` and `zip_sha256`: the values of the integration task.
+- `checkout` is the folder of the clean checkout.
+- `kept` is the folder of the three files.
+- `git_sha` and `zip_sha256` are the expected values from the build.
 
 ```sh
 (
 set -euo pipefail
-checkout=<folder of the checkout of git_sha>
-kept=<folder of the ZIP, SHA256SUMS and release.json>
-git_sha=<git_sha of the integration task>
-zip_sha256=<zip_sha256 of the integration task>
+checkout=CHECKOUT_FOLDER
+kept=ZIP_FOLDER
+git_sha=EXPECTED_GIT_SHA
+zip_sha256=EXPECTED_ZIP_SHA256
 
 checkout=$(cd "$checkout" && pwd -P)
 kept=$(cd "$kept" && pwd -P)
@@ -126,7 +93,7 @@ cd "$kept"
 sha256sum -c SHA256SUMS
 [ "$(wc -l < SHA256SUMS)" -eq 1 ] || fail "SHA256SUMS must list one file."
 read -r sum name < SHA256SUMS
-[ "$sum" = "$zip_sha256" ] || fail "the ZIP is not the kept candidate $zip_sha256."
+[ "$sum" = "$zip_sha256" ] || fail "the ZIP does not match the expected SHA-256 $zip_sha256."
 [ "$name" = "${name##*/}" ] || fail "the ZIP must be in the folder of SHA256SUMS."
 zip=$kept/$name
 manifest=$(php -r '$r = json_decode(file_get_contents("release.json"), true, 512, JSON_THROW_ON_ERROR);
@@ -147,10 +114,9 @@ echo "Replay passed on $zip ($sum)."
 
 The block runs in a subshell, so a refusal does not close your shell.
 It refuses another Git SHA, a checkout with changes and another ZIP before the suites.
-It runs the suites of the checkout on the absolute path of the kept ZIP.
+It runs the suites of the checkout on the absolute path of the ZIP.
 `tests/Http/bin/setup.sh` refuses the ZIP if its SHA-256 is not the SHA-256 of the checked manifest.
 The two `sha256sum -c SHA256SUMS` checks run in the folder of the ZIP, before and after the suites.
 The runner needs the environment of `tests/Http/bin/setup.sh`: the BookStack host and a test schema.
 
-Compare `zip_bytes` and `uncompressed_bytes` with the integration task.
-A new build is a new candidate, and it needs all the checks again.
+Run the checks again after each build.

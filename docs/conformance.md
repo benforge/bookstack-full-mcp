@@ -102,7 +102,7 @@ The reasons are in `tests/Conformance/profiles.json`. In short:
 - The module is stateless and gives no `Mcp-Session-Id`. With the handshake profiles, `server-session-lifecycle` and, for 2025-11-25, `server-sse-multiple-streams` give the skip signal of the suite. Their expected verdict is `skipped`.
 - `authorization-code-grant` needs a person who signs in to BookStack in a browser. The HTTP checks in `tests/Http` cover the authorization code flow with PKCE.
 
-## OAuth capabilities that are not available yet
+## Unsupported OAuth capabilities
 
 The authorization server metadata of the module shows what it supports:
 the authorization code grant with PKCE S256, the refresh token grant, public clients (`none`),
@@ -111,7 +111,7 @@ These capabilities are not available. The suite has scenarios for some of them, 
 
 | Capability | State |
 | --- | --- |
-| Dynamic Client Registration | Not available. The scoping puts it after CIMD and pre-registration. |
+| Dynamic Client Registration | Not available. |
 | Confidential clients (`client_secret_basic`, `client_secret_post`) | Not available. The module accepts public clients with PKCE only. |
 | Client credentials and JWT bearer grants, workload identity | Not available. They are extensions of the suite. |
 | DPoP (RFC 9449) | Not available. The authorization server scenario `dpop` is in the draft revision only. |
