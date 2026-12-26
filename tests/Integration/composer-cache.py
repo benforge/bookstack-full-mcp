@@ -88,6 +88,30 @@ KEY_MATCHING_SOURCE = f"{GITHUB_SOURCE}#cache-key-matching"
 HASHFILES_SOURCE = ("https://github.com/actions/runner/blob/2c08e0f25a4a47d58d3b7a04f70bb13cd84861e6"
                     "/src/Misc/expressionFunc/hashFiles/src/hashFiles.ts")
 HASHFILES_DOCUMENTATION = "https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#hashfiles"
+# gh auth status exits with 1 when an account has an authentication problem.
+GH_AUTH_STATUS_SOURCE = "https://cli.github.com/manual/gh_auth_status"
+# gh replaces {owner} and {repo} with the repository of the current folder.
+GH_API_SOURCE = "https://cli.github.com/manual/gh_api"
+# The access that the block needs: read access to the run logs, and the Actions read permission for the caches.
+LOGS_ACCESS_SOURCE = "https://docs.github.com/en/rest/actions/workflow-runs#download-workflow-run-logs"
+CACHES_ACCESS_SOURCE = "https://docs.github.com/en/rest/actions/cache#list-github-actions-caches-for-a-repository"
+# A step without a status check function gets success(): it runs only if all the steps before it passed.
+STATUS_CHECK_SOURCE = ("https://docs.github.com/en/actions/reference/workflows-and-actions/expressions"
+                       "#status-check-functions")
+# set_composer_auth_helper and update_auth_json write auth.json with the token in $HOME/.composer.
+AUTH_JSON_SOURCE = ("https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a"
+                    "/src/scripts/tools/add_tools.sh")
+# Anyone who can open a pull request can read the caches of the base branch, and caches are not signed or verified.
+BEST_PRACTICES_SOURCE = f"{GITHUB_SOURCE}#best-practices-for-using-caches-securely"
+RESTRICTIONS_SOURCE = f"{GITHUB_SOURCE}#restrictions-for-accessing-a-cache"
+# The comment of COMPOSER_CACHE_DIR in each workflow.
+CACHE_DIR_COMMENT = ("A fixed folder out of the Composer home. setup-php writes auth.json with the token in the "
+                     "Composer home, functions set_composer_auth_helper and update_auth_json of " + AUTH_JSON_SOURCE)
+# The comment of the save step of each workflow.
+SAVE_COMMENT = (
+    "A job that fails does not save. The save step has no status check function, so it runs only if all the "
+    "steps before it passed, section Status check functions of " + STATUS_CHECK_SOURCE + " actions/cache/save "
+    "logs an existing key or a failure of the cache service as a message, and the step passes: " + SAVE_SOURCE)
 # The one rule of the content check, in the comment of the check step of each workflow.
 CHECK_COMMENT = (
     "The check accepts a package archive if a Composer install of the job installed its <vendor>/<package>, "
@@ -100,7 +124,14 @@ LIST_COMMENT = (
     "The restore tries the primary key, then the restore key, first in the current branch, then in main, "
     "sections Cache key matching and Restrictions for accessing a cache of "
     "https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching "
-    "The check accepts a restored file only with the SHA-256 that this step lists.")
+    "If no Composer install of the job installed the package of a restored archive, the check accepts the "
+    "archive only with the SHA-256 that this step lists.")
+# The comment of the first cache step of each workflow.
+LOCATE_COMMENT = (
+    "Cache Composer Dependencies, README of setup-php: " + SETUP_PHP_SOURCE + " Dependency caching reference, "
+    "section Best practices for using caches securely: anyone who can open a pull request can read the caches of "
+    "the base branch, and GitHub does not sign or verify them. Each job restores the archives of public packages, "
+    "and only main saves them. " + BEST_PRACTICES_SOURCE)
 FIRST_RUN = "### Check the first run after a change of the workflow"
 
 
@@ -308,11 +339,24 @@ class Workflows(TestCase):
                 self.assertEqual(step_comment(text, "List the restored files of the Composer cache"), LIST_COMMENT)
                 self.assertNotIn("archive of a package that no Composer install of the job has", text)
 
+    def test_give_the_source_of_the_cache_folder_the_restore_and_the_save(self):
+        for name, _, _ in composer_jobs(workflows()):
+            text = (WORKFLOWS / name).read_text(encoding="utf-8")
+            with self.subTest(workflow=name):
+                self.assertEqual(line_comment(text, f"COMPOSER_CACHE_DIR: {CACHE_FOLDER}"), CACHE_DIR_COMMENT)
+                self.assertEqual(step_comment(text, "Locate the Composer cache of package archives"), LOCATE_COMMENT)
+                self.assertEqual(step_comment(text, "Save the Composer cache from main"), SAVE_COMMENT)
+
 
 def step_comment(text, step):
     """Gives the comment lines just above the step, joined with spaces."""
+    return line_comment(text, f"- name: {step}")
+
+
+def line_comment(text, target):
+    """Gives the comment lines just above the line, joined with spaces."""
     lines = text.splitlines()
-    index = next(i for i, line in enumerate(lines) if line.strip() == f"- name: {step}")
+    index = next(i for i, line in enumerate(lines) if line.strip() == target)
     comment = []
     while lines[index - 1].strip().startswith("#"):
         index -= 1
@@ -922,17 +966,78 @@ class Documentation(TestCase):
 
     def test_restores_before_the_first_composer_command_that_installs_dependencies(self):
         self.assertIn("before the first Composer command that installs dependencies", self.text)
-        self.assertNotIn("before its first Composer command.", self.text)
+        self.assertEqual(len(re.findall(r"before (?:the|its) first Composer command", self.text)), 1,
+                         "Expected the time of the restore in one place only")
+
+    def test_requires_an_authenticated_github_cli_session_before_the_block(self):
+        section = first_run_section()
+        before = section[:section.index(f"```sh\n{first_run_block()}")]
+        self.assertIn("\n```sh\ngh auth status\n```\n", before)
+        before = " ".join(before.split())
+        for sentence in (
+                "The block below needs a [GitHub CLI](https://cli.github.com/) session with read access to the logs "
+                "and the caches of the GitHub Actions runs of the repository.",
+                f"The REST API reference gives this access for [the run logs]({LOGS_ACCESS_SOURCE}) "
+                f"and [the caches]({CACHES_ACCESS_SOURCE}).",
+                "The command gives the active account of each GitHub host.",
+                "It exits with 1 when an account has an authentication problem, "
+                f"in the manual page [gh auth status]({GH_AUTH_STATUS_SOURCE})."):
+            with self.subTest(sentence=sentence):
+                self.assertIn(sentence, before)
+
+    def test_gives_one_hash_for_the_set_of_files_then_the_rule_for_one_file(self):
+        self.assertNotIn("the SHA-256 of the SHA-256 of each file", self.text)
+        rule = ("`hashFiles` gives one SHA-256 hash for the set of files that its pattern finds, "
+                f"section [hashFiles]({HASHFILES_DOCUMENTATION}) of the expressions reference. "
+                "This section tells that `hashFiles` calculates the SHA-256 of each file, and then the final "
+                "SHA-256 from these hashes. "
+                f"The [code of `hashFiles`]({HASHFILES_SOURCE}) of the runner adds the binary SHA-256 of each file "
+                "to the final SHA-256. "
+                "Thus, for the one file `composer.lock`, the hash is the SHA-256 of the binary SHA-256 of the file.")
+        self.assertIn(rule, self.text)
+
+    def test_gives_a_source_and_one_meaning_for_each_rule_of_the_cache(self):
+        for sentence in (
+                "of the setup-php README, with two differences:",
+                f"The section [Best practices for using caches securely]({BEST_PRACTICES_SOURCE}) of the "
+                "Dependency caching reference tells why only `main` saves:",
+                "section Compound Commands,",
+                "Each job sets `COMPOSER_CACHE_DIR` to `~/.cache/composer`, out of the Composer home, `~/.composer`.",
+                "functions `set_composer_auth_helper` and `update_auth_json` of "
+                f"[`add_tools.sh`]({AUTH_JSON_SOURCE})",
+                f"in its section [Restrictions for accessing a cache]({RESTRICTIONS_SOURCE})",
+                "On each branch, `scripts/check-composer-cache.sh` checks the folder in the step before the save.",
+                "The save comes after the check, so each restored file passed the check in an earlier run on `main`.",
+                "The restore key is the start of the key, up to the matrix values.",
+                "The save step has no status check function, so it runs only if all the steps before it passed, "
+                f"section [Status check functions]({STATUS_CHECK_SOURCE}) of the expressions reference.",
+                "The block compares this key with the `Cache saved with key:` line of the job in the log",
+                f"replaces `{{owner}}` and `{{repo}}` with the repository of the current folder, "
+                f"in the manual page [gh api]({GH_API_SOURCE}).",
+                "go to a clean clone of the GitHub repository, at the integrated commit."):
+            with self.subTest(sentence=sentence):
+                self.assertIn(sentence, self.text)
+        for sentence in ("with two limits:", "Before the save, on each branch,",
+                         "Only `main` saves a cache, and only after the check",
+                         "The restore key keeps the workflow, the job and the matrix values.",
+                         "- The key holds", "- A job that fails does not save."):
+            with self.subTest(sentence=sentence):
+                self.assertNotIn(sentence, self.text)
+
+
+def first_run_section():
+    """Gives the procedure for the first run, up to the next section of the guide."""
+    return GUIDE.read_text(encoding="utf-8").split(FIRST_RUN, 1)[1].split("\n## ", 1)[0]
 
 
 def first_run_block():
-    """Gives the sh block of the procedure for the first run, as a reader copies it."""
-    section = GUIDE.read_text(encoding="utf-8").split(FIRST_RUN, 1)[1].split("\n## ", 1)[0]
-    return re.search(r"^```sh\n(.*?)^```$", section, re.M | re.S)[1]
+    """Gives the sh block of the procedure for the first run that reads the run, as a reader copies it."""
+    blocks = re.findall(r"^```sh\n(.*?)^```$", first_run_section(), re.M | re.S)
+    return next(block for block in blocks if "gh run list" in block)
 
 
 def hash_files(path):
-    """hashFiles: the SHA-256 of the SHA-256 digest of each file, HASHFILES_SOURCE."""
+    """hashFiles for one file: the SHA-256 of the binary SHA-256 of the file, HASHFILES_SOURCE."""
     return hashlib.sha256(hashlib.sha256(path.read_bytes()).digest()).hexdigest()
 
 
