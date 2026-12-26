@@ -16,10 +16,11 @@ use SebastianBergmann\CodeCoverage\Data\RawCodeCoverageData;
  *
  * - Before each HTTP test, the module of the worker instance gets the source of
  *   the repository, with the mutant of this Pest process if there is one.
- * - Before the first HTTP test of a mutant, the module tables of the worker
- *   instance get back the tables and rows of the first HTTP test on this
- *   instance. A test that an earlier mutant stopped half way can leave them
- *   broken, and the next mutant must not fail because of that.
+ * - Before the first HTTP test of each Pest process, the module tables of the
+ *   worker instance get back the tables and rows of the first HTTP test on
+ *   this instance. A test that an earlier mutant stopped half way can leave
+ *   them broken, and the batches of a route cache mode use the same
+ *   instances. The next mutant or batch must not fail because of that.
  * - After each HTTP test of the first run, the host lines of the test go into
  *   the coverage of the test, so the plugin knows which tests cover a mutant.
  */
@@ -84,7 +85,8 @@ final class HostMutation
 
     /**
      * Saves the module tables at the first HTTP test on the instance. Puts
-     * them back at the first HTTP test of each later mutant.
+     * them back at the first HTTP test of each later Pest process: the
+     * mutants and the first runs of the next batches.
      */
     private static function prepareModuleTables(): void
     {
@@ -93,10 +95,10 @@ final class HostMutation
         }
 
         self::$tablesReady = true;
-        if (!Database::hasSavedModuleTables()) {
-            Database::saveModuleTables();
-        } elseif (getenv(self::MUTANT_ORIGINAL) !== false) {
+        if (Database::hasSavedModuleTables()) {
             Database::restoreModuleTables();
+        } else {
+            Database::saveModuleTables();
         }
     }
 
