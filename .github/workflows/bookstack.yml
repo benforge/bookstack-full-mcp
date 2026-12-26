@@ -83,6 +83,16 @@ jobs:
           key: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-bookstack-e3198608d9f6c797ab31fec8b3fa38821ed45f33-${{ hashFiles('bookstack-full-mcp/composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-
 
+      # A branch restores the most recent cache of its own branch or of main with the same prefix,
+      # sections Cache key matching and Restrictions for accessing a cache of
+      # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
+      # The check accepts a restored file only with the SHA-256 that this step lists.
+      - name: List the restored files of the Composer cache
+        working-directory: bookstack-full-mcp
+        env:
+          COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
+        run: scripts/check-composer-cache.sh --list "$COMPOSER_CACHE_FILES"
+
       - name: Install the development tools
         working-directory: bookstack-full-mcp
         run: composer install --no-interaction --no-progress
