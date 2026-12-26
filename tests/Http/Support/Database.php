@@ -102,14 +102,7 @@ final class Database
             // MySQL shows connections of the same account without the PROCESS privilege.
             $processes = self::pdo()->query('SHOW FULL PROCESSLIST');
             foreach ($processes === false ? [] : $processes->fetchAll(PDO::FETCH_ASSOC) as $process) {
-                if (!is_array($process) || $process['db'] !== $database['name']) {
-                    continue;
-                }
-
-                $sql = $process['Info'];
-                $seconds = $process['Time'];
-                if (is_int($seconds) && $seconds >= 1 && is_string($sql)
-                    && str_contains($sql, "`$table`") && str_contains($sql, $id) && str_ends_with($sql, 'for update')) {
+                if (self::isAuthorizationLockQuery($process, $database['name'], $table, $id)) {
                     return;
                 }
             }
@@ -160,6 +153,19 @@ final class Database
     public static function dump(string $table): string
     {
         return (string) json_encode(self::rows($table));
+    }
+
+    private static function isAuthorizationLockQuery(mixed $process, string $schema, string $table, string $id): bool
+    {
+        if (!is_array($process) || $process['db'] !== $schema) {
+            return false;
+        }
+
+        $sql = $process['Info'];
+        $seconds = $process['Time'];
+
+        return is_int($seconds) && $seconds >= 1 && is_string($sql)
+            && str_contains($sql, "`$table`") && str_contains($sql, $id) && str_ends_with($sql, 'for update');
     }
 
     private static function pdo(): PDO

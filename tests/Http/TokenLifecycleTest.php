@@ -12,6 +12,7 @@ use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 use BookStackFullMcp\Tests\Http\Support\Script;
 use BookStackFullMcp\Tests\Http\Support\TokenSet;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\Factory;
 use Illuminate\Process\PendingProcess;
 
@@ -823,18 +824,7 @@ it('revokes both account authorizations after a concurrent rotation inserts toke
     }
 
     $rotationRefresh = str_repeat('0', 34) . $suffix;
-    $command = (new PendingProcess(new Factory()))->path($fixtures->instancePath())->timeout(20);
-    Database::lock('full_mcp_authorizations', ['id' => $second]);
-
-    try {
-        $revocation = $command->start(['php', 'artisan', 'bookstack-full-mcp:revoke', (string) $account]);
-        Database::waitForAuthorizationLock($second);
-        // Insert before the second authorization's first refresh entry in the index.
-        insertAccountRevocationPair($second, $rotationRefresh, $grant);
-    } finally {
-        Database::unlock();
-        $result = isset($revocation) ? $revocation->wait() : null;
-    }
+    $result = rotateDuringAccountRevocation($second, $rotationRefresh, $grant);
 
     expect($result->exitCode())->toBe(0)
         ->and($result->output())->toContain('Revoked 2 authorization(s).');
@@ -843,6 +833,25 @@ it('revokes both account authorizations after a concurrent rotation inserts toke
     expect(Database::rows('full_mcp_refresh_tokens', ['fingerprint' => $rotationRefresh, 'revoked' => 1]))->toHaveCount(1)
         ->and(Database::rows('full_mcp_access_tokens', ['fingerprint' => hash('sha256', $rotationRefresh), 'revoked' => 1]))->toHaveCount(1);
 });
+
+/** @param array{user_id: int, client_id: string} $grant */
+function rotateDuringAccountRevocation(string $id, string $refreshFingerprint, array $grant): ProcessResult
+{
+    $command = (new PendingProcess(new Factory()))->path(Fixtures::get()->instancePath())->timeout(20);
+    Database::lock('full_mcp_authorizations', ['id' => $id]);
+
+    try {
+        $revocation = $command->start(['php', 'artisan', 'bookstack-full-mcp:revoke', (string) $grant['user_id']]);
+        Database::waitForAuthorizationLock($id);
+        // Insert before the second authorization's first refresh entry in the index.
+        insertAccountRevocationPair($id, $refreshFingerprint, $grant);
+    } finally {
+        Database::unlock();
+        $result = isset($revocation) ? $revocation->wait() : null;
+    }
+
+    return $result;
+}
 
 /** @param array{user_id: int, client_id: string} $grant */
 function insertAccountRevocationPair(string $id, string $refreshFingerprint, array $grant): void
