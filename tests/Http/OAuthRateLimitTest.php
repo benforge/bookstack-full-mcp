@@ -124,3 +124,19 @@ it('counts the requests of one address on all the OAuth routes together', functi
 
     expect(httpOAuthDecisionRequest()->status)->toBe(429);
 });
+
+it('lets exactly 30 of 60 simultaneous requests of one address through when several PHP workers serve them', function (): void {
+    $request = ['POST', OAuth::endpoint('revocation_endpoint'), ['Accept' => 'application/json'], [
+        'token' => 'not-a-token',
+        'token_type_hint' => 'access_token',
+        'client_id' => Fixtures::get()->preregisteredClient()->id,
+    ]];
+
+    // The instance has 4 PHP workers, which use the file cache of BookStack.
+    $responses = Http::parallel(array_fill(0, 60, $request));
+    $limited = array_values(array_filter($responses, static fn (HttpResponse $response): bool => $response->status === 429));
+    $retryAfter = array_map(static fn (HttpResponse $response): string => (string) $response->header('Retry-After'), $limited);
+
+    expect($limited)->toHaveCount(30)
+        ->and($retryAfter)->each->toMatch('/^[1-9][0-9]*$/');
+});
