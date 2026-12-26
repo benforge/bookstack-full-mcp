@@ -24,6 +24,21 @@ function clientDocument(array $changes = []): string
     return (string) json_encode($document);
 }
 
+it('gives the origin and the path of a client identifier for the log', function (string $clientId, ?string $logged): void {
+    expect(ClientMetadataDocument::originAndPath($clientId))->toBe($logged);
+})->with([
+    'URL' => [CLIENT_ID, CLIENT_ID],
+    'port' => ['https://client.example.test:8443/client.json', 'https://client.example.test:8443/client.json'],
+    'query' => [CLIENT_ID . '?token=secret', CLIENT_ID],
+    'fragment' => [CLIENT_ID . '#secret', CLIENT_ID],
+    'user information' => ['https://user:secret@client.example.test/oauth/client.json', CLIENT_ID],
+    'no path' => ['https://client.example.test?token=secret', 'https://client.example.test'],
+    'other scheme' => ['http://client.example.test/oauth/client.json', 'http://client.example.test/oauth/client.json'],
+    'not a URL' => ['unknown-client', null],
+    'path only' => ['/oauth/client.json', null],
+    'no host' => ['https:///client.json', null],
+]);
+
 it('accepts an HTTPS client identifier with a path from an allowed origin', function (string $clientId, bool $accepted): void {
     expect(ClientMetadataDocument::acceptsUrl($clientId, ['https://client.example.test', 'https://other.example.test:8443']))->toBe($accepted);
 })->with([
