@@ -66,7 +66,7 @@ final class Database
      */
     public static function restoreModuleTables(): void
     {
-        self::drop(self::MODULE_TABLES);
+        self::dropModuleTables();
         foreach (self::tablesStartingWith(self::SAVED . self::MODULE_TABLES) as $saved) {
             self::copy($saved, substr($saved, strlen(self::SAVED)));
         }
@@ -133,6 +133,14 @@ final class Database
     public static function dump(string $table): string
     {
         return (string) json_encode(self::rows($table));
+    }
+
+    /**
+     * Drops the module tables. The copies of saveModuleTables() stay.
+     */
+    public static function dropModuleTables(): void
+    {
+        self::drop(self::MODULE_TABLES);
     }
 
     /**
