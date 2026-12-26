@@ -16,6 +16,9 @@ jobs:
     name: BookStack host (PHP ${{ matrix.php }}, ${{ matrix.resolution }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      # A fixed folder out of the Composer home, where setup-php writes auth.json with the token.
+      COMPOSER_CACHE_DIR: ~/.cache/composer
     permissions:
       contents: read
     strategy:
@@ -58,6 +61,27 @@ jobs:
           extensions: curl, dom, mbstring, pdo_mysql, simplexml, tokenizer, xml, xmlwriter, zip
           coverage: none
           tools: composer:2.11.4
+
+      # Cache Composer Dependencies, README of setup-php:
+      # https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/README.md#cache-composer-dependencies
+      # Dependency caching reference: anyone who can open a pull request can read the caches of
+      # the base branch, and GitHub does not sign or verify them. Each job restores the archives
+      # of public packages, and only main saves them.
+      # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
+      - name: Locate the Composer cache of package archives
+        id: composer-cache
+        working-directory: bookstack-full-mcp
+        run: |
+          dir=$(composer config cache-files-dir)
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Composer cache of package archives
+        id: composer-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-bookstack-e3198608d9f6c797ab31fec8b3fa38821ed45f33-${{ hashFiles('bookstack-full-mcp/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-
 
       - name: Install the development tools
         working-directory: bookstack-full-mcp
@@ -197,3 +221,19 @@ jobs:
           if [[ -f bookstack-source/composer.lock ]]; then
             git -C bookstack-source diff --exit-code HEAD -- composer.lock
           fi
+
+      - name: Check the Composer cache of package archives
+        working-directory: bookstack-full-mcp
+        env:
+          COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
+        run: scripts/check-composer-cache.sh "$COMPOSER_CACHE_FILES"
+
+      # A job that fails does not save. actions/cache/save logs an existing key or a failure
+      # of the cache service as a message, and the step passes:
+      # https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/src/saveImpl.ts
+      - name: Save the Composer cache from main
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ steps.composer-restore.outputs.cache-primary-key }}
