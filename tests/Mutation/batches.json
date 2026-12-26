@@ -54,11 +54,17 @@
             "mode": 0,
             "min": 81.66,
             "files": [
-                "src/OAuth/AuthorizationRevocation.php",
                 "src/OAuth/Fingerprint.php",
                 "src/OAuth/GrantStore.php",
                 "src/OAuth/StoredGrant.php"
             ]
+        },
+        {
+            "name": "oauth-revocation",
+            "domain": "oauth",
+            "mode": 0,
+            "min": 81.66,
+            "files": ["src/OAuth/AuthorizationRevocation.php"]
         },
         {
             "name": "oauth-client-resolver",
