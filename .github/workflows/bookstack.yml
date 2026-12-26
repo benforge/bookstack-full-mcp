@@ -83,8 +83,8 @@ jobs:
           key: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-bookstack-e3198608d9f6c797ab31fec8b3fa38821ed45f33-${{ hashFiles('bookstack-full-mcp/composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-
 
-      # A branch restores the most recent cache of its own branch or of main with the same prefix,
-      # sections Cache key matching and Restrictions for accessing a cache of
+      # The restore tries the primary key, then the restore key, first in the current branch, then in
+      # main, sections Cache key matching and Restrictions for accessing a cache of
       # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
       # The check accepts a restored file only with the SHA-256 that this step lists.
       - name: List the restored files of the Composer cache
@@ -232,9 +232,11 @@ jobs:
             git -C bookstack-source diff --exit-code HEAD -- composer.lock
           fi
 
-      # The check refuses a file that is not a package archive, a ZIP that unzip -t refuses, and the
-      # archive of a package that no Composer install of the job has. unzip -t extracts each file in
-      # memory and compares its CRC, sections OPTIONS and DIAGNOSTICS of
+      # The check accepts a package archive if a Composer install of the job installed its
+      # <vendor>/<package>, or if the list of the restored files has its path and its SHA-256. In the
+      # two cases, the archive must be a ZIP that unzip -t accepts, and the check refuses a module ZIP
+      # and any other file. unzip -t extracts each file in memory and compares its CRC, sections
+      # OPTIONS and DIAGNOSTICS of
       # https://manpages.ubuntu.com/manpages/noble/en/man1/unzip.1.html
       - name: Check the Composer cache of package archives
         working-directory: bookstack-full-mcp
