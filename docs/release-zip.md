@@ -61,21 +61,26 @@ The cache never holds `vendor`, the ZIP, a file of the repository or a Composer 
 
 - Each job sets `COMPOSER_CACHE_DIR` to `~/.cache/composer`.
   setup-php writes `auth.json` with the token of the job in the Composer home, `~/.composer`.
-- Before the save, on each branch, `scripts/check-composer-cache.sh` refuses the folder if it holds another file than a package archive of Composer.
-  Each archive must be a valid ZIP.
-  [`unzip -t`](https://manpages.ubuntu.com/manpages/noble/en/man1/unzip.1.html) reads its structure, extracts each file in memory and compares its CRC.
-  The check refuses the archive if `unzip -t` finds an error or a warning.
-  A Composer install of the job, in the workspace or in the runner temp folder, must have installed the package of each archive.
-  The check reads the packages in the `vendor/composer/installed.json` file of each install.
-  It also refuses the folder if it is in the Composer home, in the workspace of the checkouts or in the runner temp folder.
-- A job restores the most recent cache of its branch or of `main` with the same prefix.
-  The [Dependency caching reference](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching) tells this in its sections "Cache key matching" and "Restrictions for accessing a cache".
+- A job restores a cache before its first Composer command that installs dependencies.
+  The restore step searches first for a cache with the primary key, and then for the most recent cache whose key starts with the restore key.
+  It searches the current branch first, and then the default branch, `main`.
+  The [Dependency caching reference](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching) tells this in its section [Cache key matching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-key-matching), and gives the branches that a run can read in its section "Restrictions for accessing a cache".
   Thus the restored cache can hold the archive of a package that the job does not install, for example after a package goes out of `composer.lock`.
   Just after the restore, `scripts/check-composer-cache.sh --list` writes the path and the SHA-256 of each restored file to the runner temp folder.
   Without a restored cache, the list is empty.
-  The check accepts a file that has the path and the SHA-256 of a line of this list.
+- Before the save, on each branch, `scripts/check-composer-cache.sh` checks the folder.
   The check fails if the list is missing or unreadable.
-  Each other rule of the check applies also to the restored files.
+  The check accepts a package archive if one of these two conditions is true:
+  - A Composer install of the job, in the workspace or in the runner temp folder, installed the package of the archive.
+    The archive `VENDOR/PACKAGE/SHA1.zip` is an archive of the package `VENDOR/PACKAGE`.
+    The check reads the packages in the `vendor/composer/installed.json` file of each install.
+  - The list of the restored files has the path and the SHA-256 of the archive.
+
+  In the two cases, the archive must be a valid ZIP.
+  [`unzip -t`](https://manpages.ubuntu.com/manpages/noble/en/man1/unzip.1.html) reads its structure, extracts each file in memory and compares its CRC.
+  The check refuses the archive if `unzip -t` finds an error or a warning.
+  In the two cases, the check also refuses a module ZIP and any other file than a package archive of Composer.
+  It also refuses the folder if it is in the Composer home, in the workspace of the checkouts or in the runner temp folder.
   Only `main` saves a cache, and only after the check, so each restored file passed the check before.
 - The key holds the runner OS, the workflow, the job, each matrix value of the job, the BookStack commit and the hash of `composer.lock`.
   The restore key keeps the workflow, the job and the matrix values.
@@ -100,26 +105,59 @@ Compare the SHA-256 of a job only with the `Module ZIP:` line of the same job.
 
 ### Check the first run after a change of the workflow
 
-On the first `push` run on `main` after the integration, check these points:
+On the first `push` run on `main` after the integration, go to a clean checkout of the integrated commit.
+Run this block in Bash, with the [GitHub CLI](https://cli.github.com/), OpenSSL and `sha256sum`:
 
 ```sh
-sha=<integrated commit SHA>
-gh run list --workflow bookstack.yml --branch main --event push --commit "$sha" \
-    --json databaseId,conclusion,headSha
-run=<databaseId>
-gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq .total_count
-gh api --paginate "repos/{owner}/{repo}/actions/caches" --jq '.actions_caches[] | [.ref, .key] | @tsv'
+sha=$(git rev-parse HEAD)
+run=$(gh run list --workflow bookstack.yml --branch main --event push --commit "$sha" \
+    --json databaseId --jq '.[0].databaseId')
+gh run view "$run" --json conclusion --jq .conclusion
 gh run view "$run" --json jobs --jq '.jobs[] | [.name, .conclusion] | @tsv'
-gh run view "$run" --log | grep -E 'Module ZIP: |zip_sha256'
-gh run view "$run" --log | grep -E 'Cache saved with key: '
+gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq .total_count
+log=$(gh run view "$run" --log)
+grep -E 'Module ZIP: |zip_sha256' <<< "$log"
+caches=$(gh api --paginate "repos/{owner}/{repo}/actions/caches" --jq '.actions_caches[] | [.ref, .key] | @tsv')
+template=$(sed -n 's/^ *key: \(.*hashFiles.*\)$/\1/p' .github/workflows/bookstack.yml)
+lock=$(openssl dgst -sha256 -binary composer.lock | sha256sum | cut -d ' ' -f 1)
+failed=0
+for php in 8.3 8.4 8.5; do
+    for resolution in locked latest; do
+        job="BookStack host (PHP $php, $resolution)"
+        key=${template//'${{ runner.os }}'/Linux}
+        key=${key//'${{ matrix.php }}'/$php}
+        key=${key//'${{ matrix.resolution }}'/$resolution}
+        key=${key//"\${{ hashFiles('bookstack-full-mcp/composer.lock') }}"/$lock}
+        echo "$job: expected key $key"
+        saved=$(awk -F '\t' -v job="$job" '$1 == job' <<< "$log" | sed -n 's/.*Cache saved with key: //p')
+        if [[ "$saved" != "$key" ]]; then
+            echo "FAIL $job: the log gives the key '$saved'." >&2
+            failed=1
+        fi
+        if ! grep -qxF "refs/heads/main"$'\t'"$key" <<< "$caches"; then
+            echo "FAIL $job: refs/heads/main has no cache with the expected key." >&2
+            failed=1
+        fi
+    done
+done
+[[ $failed -eq 0 ]] && echo "The six keys are the expected keys."
 ```
 
-- The run has the `success` conclusion, and the six `BookStack host` jobs passed.
+- The first line is `success`, and the six `BookStack host` jobs passed.
 - The `total_count` value is 0: the run keeps no artifact.
-- The log has one `Cache saved with key:` line in each of the six `BookStack host` jobs, and the six keys are different.
-- The cache list has each of these six keys, with the ref `refs/heads/main`.
 - In each job, the `Module ZIP:` lines give the SHA-256 of `zip_sha256` in the `release.json` of the same job.
+- The block ends with `The six keys are the expected keys.` and gives no `FAIL` line.
 - The log has no ZIP content. It has only the evidence above, the Composer output and the test results.
+
+For each of the six `BookStack host` jobs, the block computes the primary key that the checkout gives:
+the key of the restore step in `.github/workflows/bookstack.yml`, with the runner OS `Linux`, the PHP version and the resolution of the job, and the hash of `composer.lock`.
+This key holds the prefix and the BookStack commit of the workflow.
+It compares this key with the `Cache saved with key:` line of the job in the log, and with the caches of the ref `refs/heads/main`.
+A `FAIL` line gives the job and the key that differs.
+
+`hashFiles` gives the SHA-256 of the SHA-256 of each file, section [hashFiles](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#hashfiles) of the expressions reference.
+For one file, it is the SHA-256 of the binary SHA-256 of the file, in the [code of `hashFiles`](https://github.com/actions/runner/blob/2c08e0f25a4a47d58d3b7a04f70bb13cd84861e6/src/Misc/expressionFunc/hashFiles/src/hashFiles.ts) of the runner.
+`runner.os` is `Linux` on an Ubuntu runner, section [runner context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#runner-context) of the contexts reference.
 
 ## Keep the release candidate
 
