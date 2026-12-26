@@ -26,6 +26,12 @@ final class RevokeCommand extends Command
         }
 
         $option = $this->option('client');
+        if ($option === '' || ($option === null && $this->input->hasParameterOption('--client', true))) {
+            $this->error('The --client option requires a client ID.');
+
+            return self::FAILURE;
+        }
+
         $client = is_string($option) ? $option : null;
         $count = AuthorizationRevocation::forAccount($user->id, $client);
 
