@@ -10,6 +10,7 @@ use BookStackFullMcp\Http\AuthorizeController;
 use BookStackFullMcp\Http\McpAuthenticate;
 use BookStackFullMcp\Http\McpController;
 use BookStackFullMcp\Http\MetadataController;
+use BookStackFullMcp\Http\RequireSignIn;
 use BookStackFullMcp\Http\RevokeController;
 use BookStackFullMcp\Http\TokenController;
 use BookStackFullMcp\Http\TokenRequestGuard;
@@ -74,7 +75,7 @@ final class Bootstrap
     public static function consentRoutes(Router $router): void
     {
         $router->get('mcp-oauth/authorize', [AuthorizeController::class, 'show'])
-            ->middleware([AuthorizationRequestGuard::class, AppendIssuer::class]);
+            ->middleware([RequireSignIn::class, AuthorizationRequestGuard::class, AppendIssuer::class]);
         $router->post('mcp-oauth/authorize', [AuthorizeController::class, 'decide'])
             ->middleware(AppendIssuer::class);
     }

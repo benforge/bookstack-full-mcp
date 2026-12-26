@@ -12,6 +12,7 @@
             "src/Http/MetadataController.php",
             "src/Http/PendingAuthorization.php",
             "src/Http/Psr.php",
+            "src/Http/RequireSignIn.php",
             "src/Http/RevokeController.php",
             "src/Http/TokenController.php",
             "src/Http/TokenRequestGuard.php"
@@ -107,7 +108,8 @@
                 "src/Http/AppendIssuer.php",
                 "src/Http/AuthorizationRequestGuard.php",
                 "src/Http/AuthorizeController.php",
-                "src/Http/PendingAuthorization.php"
+                "src/Http/PendingAuthorization.php",
+                "src/Http/RequireSignIn.php"
             ]
         },
         {
