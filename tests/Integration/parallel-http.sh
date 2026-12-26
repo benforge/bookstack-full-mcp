@@ -47,7 +47,7 @@ for worker in 1 2; do
             $paths[] = realpath($instance . "/" . $path);
         }
         foreach ([$fixtures->baseUrl(), $fixtures->database()["name"], $instance, ...$paths,
-            $fixtures->cimdClientId(), $fixtures->untrustedCimdClientId()] as $value) {
+            $fixtures->cimdClientId(), $fixtures->otherCimdClientId("untrusted_cimd"), $fixtures->otherCimdClientId("slow_cimd")] as $value) {
             if (!$value) {
                 exit(1);
             }
@@ -66,7 +66,7 @@ if [[ ! -f "$PROBE_WORK/active-$((1 - mode))" ]]; then
     echo 'The HTTP modes did not overlap.' >&2
     exit 42
 fi
-if [[ $(sort -u "$PROBE_WORK/"[01]-[12] | wc -l) -ne 32 ]]; then
+if [[ $(sort -u "$PROBE_WORK/"[01]-[12] | wc -l) -ne 36 ]]; then
     echo 'HTTP workers share an instance resource.' >&2
     exit 43
 fi

@@ -411,7 +411,7 @@ it('refuses client metadata within 6 s when the TCP connection and the TLS hands
     clearstatcache(true, $log);
     $from = is_file($log) ? (int) filesize($log) : 0;
     $browser = Browser::signedIn('writer');
-    $url = OAuth::authorizationUrl(['client_id' => Fixtures::get()->slowCimdClientId(), 'code_challenge' => OAuth::pkce()['challenge']]);
+    $url = OAuth::authorizationUrl(['client_id' => Fixtures::get()->otherCimdClientId('slow_cimd'), 'code_challenge' => OAuth::pkce()['challenge']]);
 
     // The server frees its accept queue 3.5 s after the trigger, so the TCP
     // connection ends about 4 s after the start. The TLS handshake starts 4 s
@@ -425,7 +425,7 @@ it('refuses client metadata within 6 s when the TCP connection and the TLS hands
 
     expectErrorPage($response);
     expect($elapsed)->toBeGreaterThan(4.5)->toBeLessThan(6.0)
-        ->and(httpLastRefusalOf(Fixtures::get()->slowCimdClientId()))->toContain('the document takes longer than the response timeout')
+        ->and(httpLastRefusalOf(Fixtures::get()->otherCimdClientId('slow_cimd')))->toContain('the document takes longer than the response timeout')
         ->and($accepted)->toHaveCount(1)
         ->and($accepted[0]['seconds_after_trigger'] ?? 0)->toBeGreaterThanOrEqual(3.5);
 });
@@ -506,7 +506,7 @@ function httpCimdUntrustedTransferCount(): int
 it('refuses client metadata from an allowed origin whose certificate the instance does not trust', function (): void {
     $transfers = httpCimdUntrustedTransferCount();
 
-    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->untrustedCimdClientId()]));
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->otherCimdClientId('untrusted_cimd')]));
 
     // The TLS handshake fails, so the server never receives the request.
     expect(httpCimdUntrustedTransferCount())->toBe($transfers);
@@ -527,7 +527,7 @@ it('logs the origin and the path of a refused client, without its query, fragmen
 ]);
 
 it('logs a stable reason without the message of the transport', function (): void {
-    $clientId = Fixtures::get()->untrustedCimdClientId();
+    $clientId = Fixtures::get()->otherCimdClientId('untrusted_cimd');
 
     expectErrorPage(httpAuthorizationWith(['client_id' => $clientId]));
 

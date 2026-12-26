@@ -89,20 +89,12 @@ final class Fixtures
     }
 
     /**
-     * A valid document on an allowed origin whose certificate the instance does not trust.
+     * A client of another metadata server on an allowed origin: "untrusted_cimd", whose certificate
+     * the instance does not trust, or "slow_cimd", whose TCP connection and TLS handshake end late.
      */
-    public function untrustedCimdClientId(): string
+    public function otherCimdClientId(string $server): string
     {
-        return Json::string($this->data, 'untrusted_cimd.origin') . '/client.json';
-    }
-
-    /**
-     * A client on an allowed origin whose TCP connection and TLS handshake end
-     * late (tests/Http/bin/cimd-slow-server.php).
-     */
-    public function slowCimdClientId(): string
-    {
-        return Json::string($this->data, 'slow_cimd.origin') . '/client.json';
+        return Json::string($this->data, $server . '.origin') . '/client.json';
     }
 
     /**
