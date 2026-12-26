@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use BookStackFullMcp\Tests\Http\Support\Browser;
+use BookStackFullMcp\Tests\Http\Support\CimdCache;
 use BookStackFullMcp\Tests\Http\Support\CimdServer;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
+use BookStackFullMcp\Tests\Http\Support\Form;
 use BookStackFullMcp\Tests\Http\Support\Html;
 use BookStackFullMcp\Tests\Http\Support\Http;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
@@ -39,6 +41,10 @@ function httpOAuthAuthorizeRequest(): HttpResponse
     ]));
 }
 
+/**
+ * A consent decision without a pending authorization: the module answers 400
+ * when the limit lets it through.
+ */
 function httpOAuthDecisionRequest(): HttpResponse
 {
     /** @var string|null $token */
@@ -112,8 +118,39 @@ it('answers 429 with Retry-After to the 31st authorization request of one addres
     expect(CimdServer::reads(OAUTH_LIMIT_DOCUMENT) - $before)->toBe(31);
 });
 
-it('answers 429 with Retry-After to the 31st consent decision of one address in a minute', function (): void {
-    expectOAuthLimit(httpOAuthLimitRun(httpOAuthDecisionRequest(...)));
+/**
+ * Opens the consent page of the CIMD test client, then empties the BookStack
+ * cache, so that the client document is not in the cache when the decision
+ * comes. This also resets the request count of the address.
+ */
+function httpOAuthPendingDecision(): Form
+{
+    $page = Browser::signedIn('writer')->get(OAuth::authorizationUrl(['code_challenge' => OAuth::pkce()['challenge']]));
+    $form = Html::decisionForm($page->body, 'approve') ?? throw new RuntimeException(sprintf('No consent form (HTTP %d).', $page->status));
+    CimdCache::clear();
+
+    return $form;
+}
+
+it('reads the client metadata for a pending consent decision under the limit, and answers 429 without a read above it', function (): void {
+    $reads = CimdServer::reads('client.json');
+    $accepted = Browser::signedIn('writer')->submit(httpOAuthPendingDecision());
+    $acceptedReads = CimdServer::reads('client.json') - $reads;
+
+    $form = httpOAuthPendingDecision();
+    for ($request = 1; $request <= 30; ++$request) {
+        httpOAuthRevokeRequest();
+    }
+
+    $reads = CimdServer::reads('client.json');
+    $limited = Browser::signedIn('writer')->submit($form);
+
+    expect($accepted->status)->toBe(302)
+        ->and($accepted->locationQuery()['code'] ?? null)->toBeString()
+        ->and($acceptedReads)->toBe(1)
+        ->and($limited->status)->toBe(429)
+        ->and($limited->header('Retry-After'))->toMatch('/^[1-9][0-9]*$/')
+        ->and(CimdServer::reads('client.json') - $reads)->toBe(0);
 });
 
 it('counts the requests of one address on all the OAuth routes together', function (): void {
