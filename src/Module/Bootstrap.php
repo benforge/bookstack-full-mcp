@@ -10,6 +10,7 @@ use BookStackFullMcp\Http\AuthorizeController;
 use BookStackFullMcp\Http\McpAuthenticate;
 use BookStackFullMcp\Http\McpController;
 use BookStackFullMcp\Http\MetadataController;
+use BookStackFullMcp\Http\OAuthRateLimit;
 use BookStackFullMcp\Http\RevokeController;
 use BookStackFullMcp\Http\TokenController;
 use BookStackFullMcp\Http\TokenRequestGuard;
@@ -51,12 +52,13 @@ final class Bootstrap
         ));
 
         View::addNamespace('bookstack-full-mcp', $modulePath . '/templates');
+        OAuthRateLimit::register();
 
         Route::get('.well-known/oauth-protected-resource/mcp', [MetadataController::class, 'protectedResource']);
         Route::get('.well-known/oauth-protected-resource', [MetadataController::class, 'protectedResource']);
         Route::get('.well-known/oauth-authorization-server', [MetadataController::class, 'authorizationServer']);
-        Route::post('mcp-oauth/token', TokenController::class)->middleware(TokenRequestGuard::class);
-        Route::post('mcp-oauth/revoke', RevokeController::class);
+        Route::post('mcp-oauth/token', TokenController::class)->middleware([OAuthRateLimit::middleware(), TokenRequestGuard::class]);
+        Route::post('mcp-oauth/revoke', RevokeController::class)->middleware(OAuthRateLimit::middleware());
 
         Route::get('mcp', [McpController::class, 'notAllowed'])->middleware(ValidateOrigin::class);
         Route::delete('mcp', [McpController::class, 'notAllowed'])->middleware(ValidateOrigin::class);
@@ -74,8 +76,8 @@ final class Bootstrap
     public static function consentRoutes(Router $router): void
     {
         $router->get('mcp-oauth/authorize', [AuthorizeController::class, 'show'])
-            ->middleware([AuthorizationRequestGuard::class, AppendIssuer::class]);
+            ->middleware([OAuthRateLimit::middleware(), AuthorizationRequestGuard::class, AppendIssuer::class]);
         $router->post('mcp-oauth/authorize', [AuthorizeController::class, 'decide'])
-            ->middleware(AppendIssuer::class);
+            ->middleware([OAuthRateLimit::middleware(), AppendIssuer::class]);
     }
 }
