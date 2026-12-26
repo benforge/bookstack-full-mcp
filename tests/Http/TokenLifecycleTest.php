@@ -739,6 +739,26 @@ it('revokes the authorization when revocation and rotation run concurrently', fu
     expectRevokedAuthorization($issued);
 })->with(['rotation first' => true, 'revocation first' => false]);
 
+it('can revoke tokens left without an authorization by an earlier version', function (bool $refresh): void {
+    $tokens = OAuth::issue('writer', OAuth::READ);
+    if ($refresh) {
+        Script::run('legacy-refresh-tokens.php', [Fixtures::get()->instancePath(), $tokens->refreshToken]);
+    } else {
+        httpGrantState('drop-authorization', $tokens->refreshToken);
+    }
+
+    $response = $refresh
+        ? OAuth::revoke($tokens->refreshToken, 'access_token')
+        : OAuth::revoke($tokens->accessToken, 'refresh_token');
+
+    expect($response->status)->toBe(200)
+        ->and(Mcp::initialize($tokens->accessToken, Mcp::CURRENT)->status)->toBe(401)
+        ->and(Database::rows('full_mcp_refresh_tokens', [
+            'fingerprint' => hash('sha256', $tokens->refreshToken),
+            'revoked' => (int) $refresh,
+        ]))->toHaveCount(1);
+})->with(['access token' => false, 'refresh token' => true]);
+
 it('rolls back the authorization and tokens when an access token update fails', function (): void {
     $tokens = OAuth::issue('writer', OAuth::READ);
     $authorization = httpAuthorizationOf($tokens);
@@ -769,6 +789,7 @@ it('stops only the selected account authorizations from the admin command', func
     $selected = $filter ? array_filter($rows, static fn (array $row): bool => $row['client_id'] === $native->id) : $rows;
     $args = $filter ? ['http-owner@example.test', '--client=' . $native->id] : [(string) $userId];
 
+    $logStart = strlen(httpOAuthLog());
     [$status, $output] = httpAdminRevoke(...$args);
 
     expect($status)->toBe(0)->and($output)->toContain('Revoked ' . count($selected) . ' authorization(s).');
@@ -784,7 +805,7 @@ it('stops only the selected account authorizations from the admin command', func
     }
 
     $client = $filter ? $native->id : null;
-    expectOAuthRevocationWarning('OAuth authorizations revoked by administrator.', $userId, $client, count($selected), $target);
+    expectOAuthRevocationWarning($logStart, 'OAuth authorizations revoked by administrator.', $userId, $client, count($selected), $target);
 })->with(['selected client' => true, 'all clients' => false]);
 
 it('rejects an unknown account in the admin command', function (): void {
@@ -793,12 +814,24 @@ it('rejects an unknown account in the admin command', function (): void {
     expect($status)->not->toBe(0)->and($output)->toContain('BookStack account not found.');
 });
 
+it('requires a value when the admin command receives a client option', function (string $option): void {
+    $tokens = OAuth::issue('owner', OAuth::READ);
+
+    [$status, $output] = httpAdminRevoke((string) Fixtures::get()->userId('owner'), $option);
+
+    expect($status)->not->toBe(0)->and($output)->toContain('The --client option requires a client ID.');
+    expectUsableAuthorization($tokens);
+})->with(['--client', '--client=']);
+
 it('logs a replay revocation without token data', function (): void {
     $old = OAuth::issue('second', OAuth::READ);
     $active = httpRotate($old);
 
-    expect(OAuth::refresh($old->refreshToken)->status)->toBe(400);
+    $logStart = strlen(httpOAuthLog());
+    expect(OAuth::refresh($old->refreshToken)->status)->toBe(400)
+        ->and(OAuth::refresh($old->refreshToken)->status)->toBe(400);
     expectOAuthRevocationWarning(
+        $logStart,
         'OAuth authorization revoked after refresh token replay.',
         Fixtures::get()->userId('second'),
         Fixtures::get()->cimdClient()->id,
@@ -819,18 +852,25 @@ function httpAdminRevoke(string ...$arguments): array
     return [$status, implode("\n", $lines)];
 }
 
-function expectOAuthRevocationWarning(string $message, int $userId, ?string $client, int $count, TokenSet ...$pairs): void
+function expectOAuthRevocationWarning(int $logStart, string $message, int $userId, ?string $client, int $count, TokenSet ...$pairs): void
 {
-    $log = file_get_contents(Fixtures::get()->instancePath() . '/storage/logs/laravel.log');
+    $log = substr(httpOAuthLog(), $logStart);
     $context = json_encode(['user_id' => $userId, 'client_id' => $client, 'count' => $count], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
     $warning = "production.WARNING: $message $context";
-    $matching = array_filter(explode("\n", (string) $log), static fn (string $line): bool => str_contains($line, $warning));
+    $matching = array_filter(explode("\n", $log), static fn (string $line): bool => str_contains($line, $warning));
 
-    expect($matching)->not->toBe([]);
+    expect($matching)->toHaveCount(1);
     $entries = implode("\n", $matching);
     foreach ($pairs as $tokens) {
         foreach ([$tokens->accessToken, $tokens->refreshToken] as $token) {
             expect(str_contains($entries, $token) || str_contains($entries, hash('sha256', $token)))->toBeFalse();
         }
     }
+}
+
+function httpOAuthLog(): string
+{
+    $path = Fixtures::get()->instancePath() . '/storage/logs/laravel.log';
+
+    return is_file($path) ? (string) file_get_contents($path) : '';
 }
