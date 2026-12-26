@@ -14,7 +14,7 @@ use BookStackFullMcp\Tests\Http\Support\OAuth;
  * BookStack cache. It does not keep a refused document.
  */
 
-function httpAuthorizationOf(string $document): HttpResponse
+function httpMetadataAuthorization(string $document): HttpResponse
 {
     return Browser::signedIn('writer')->get(OAuth::authorizationUrl([
         'client_id' => Fixtures::get()->cimdClientId($document),
@@ -28,14 +28,14 @@ beforeEach(function (): void {
 
 it('reads a validated client metadata document once for several requests', function (): void {
     $before = CimdServer::reads('cached.json');
-    $statuses = array_map(static fn (): int => httpAuthorizationOf('cached.json')->status, range(1, 3));
+    $statuses = array_map(static fn (): int => httpMetadataAuthorization('cached.json')->status, range(1, 3));
 
     expect($statuses)->toBe([200, 200, 200])
         ->and(CimdServer::reads('cached.json') - $before)->toBe(1);
 });
 
 it('keeps a validated client metadata document for 5 minutes', function (): void {
-    expect(httpAuthorizationOf('cached.json')->status)->toBe(200)
+    expect(httpMetadataAuthorization('cached.json')->status)->toBe(200)
         ->and(CimdCache::secondsLeft(Fixtures::get()->cimdClientId('cached.json')))->toBeGreaterThan(290)->toBeLessThanOrEqual(300);
 });
 
@@ -43,10 +43,10 @@ it('reads the client metadata document again when its cache entry expires', func
     $clientId = Fixtures::get()->cimdClientId('cached.json');
     $before = CimdServer::reads('cached.json');
 
-    expect(httpAuthorizationOf('cached.json')->status)->toBe(200);
+    expect(httpMetadataAuthorization('cached.json')->status)->toBe(200);
     CimdCache::expire($clientId);
 
-    expect(httpAuthorizationOf('cached.json')->status)->toBe(200)
+    expect(httpMetadataAuthorization('cached.json')->status)->toBe(200)
         ->and(CimdServer::reads('cached.json') - $before)->toBe(2)
         ->and(CimdCache::secondsLeft($clientId))->toBeGreaterThan(290);
 });
@@ -54,8 +54,8 @@ it('reads the client metadata document again when its cache entry expires', func
 it('reads a refused client metadata document again at each request', function (): void {
     $before = CimdServer::reads('mismatch.json');
 
-    httpAuthorizationOf('mismatch.json');
-    httpAuthorizationOf('mismatch.json');
+    httpMetadataAuthorization('mismatch.json');
+    httpMetadataAuthorization('mismatch.json');
 
     expect(CimdServer::reads('mismatch.json') - $before)->toBe(2)
         ->and(CimdCache::files(Fixtures::get()->cimdClientId('mismatch.json')))->toBe([]);
