@@ -6,7 +6,10 @@ It fails on any other form, so that a new form gets its test first.
 """
 
 import itertools
+import os
 import re
+import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from unittest import TestCase, main
@@ -43,8 +46,25 @@ SCHEDULES = {"bookstack.yml": [NIGHTLY], "composer.yml": [NIGHTLY], "conformance
 FILTERS = {"push": {"branches", "paths"}, "pull_request": {"paths"}, "workflow_dispatch": {"inputs"}}
 FUNCTIONS = {"always()": True, "cancelled()": False, "failure()": False}
 TOKEN = re.compile(r"\s*(?:(?P<string>'[^']*')|(?P<operator>==|!=|&&|\|\||!|\(|\))"
-                   r"|(?P<function>[a-z]+\(\))|(?P<name>[A-Za-z_]+(?:\.[A-Za-z_]+)+))")
+                   r"|(?P<function>[a-z]+\(\))|(?P<name>[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)+))")
 OPERATORS = {"==": "==", "!=": "!=", "&&": "and", "||": "or", "!": "not", "(": "(", ")": ")"}
+STEP_OUTPUT = re.compile(r"\bsteps\.([\w-]+)\.outputs\.(\w+)\b")
+
+
+class Text(str):
+    """A string of an expression.
+
+    GitHub ignores case when it compares strings, section Operators of
+    https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators
+    """
+
+    def __eq__(self, other):
+        return isinstance(other, str) and self.casefold() == other.casefold()
+
+    def __ne__(self, other):
+        return not self == other
+
+    __hash__ = str.__hash__
 
 
 @dataclass(frozen=True)
@@ -104,7 +124,7 @@ def evaluate(expression, context, needs_ran):
         position = token.end()
         kind, text = token.lastgroup, token.group(token.lastgroup)
         if kind == "string":
-            python.append(repr(text[1:-1]))
+            python.append(f"Text({text[1:-1]!r})")
         elif kind == "operator":
             # Python gives "not" a lower precedence than "!", so "!" must apply to one call or one group.
             if text == "!" and not re.match(r"\s*(?:[a-z]+\(\)|\()", expression[position:]):
@@ -117,9 +137,10 @@ def evaluate(expression, context, needs_ran):
         else:
             if text not in context:
                 raise AssertionError(f"The model does not know this context value: {text}")
-            python.append(repr(context[text]))
-    # The Python text holds only the literals and the operators of the token table.
-    return eval(" ".join(python), {"__builtins__": {}})
+            value = context[text]
+            python.append(f"Text({value!r})" if isinstance(value, str) else repr(value))
+    # The Python text holds only the literals, the Text strings and the operators of the token table.
+    return eval(" ".join(python), {"__builtins__": {}, "Text": Text})
 
 
 def context_of(event, workflow):
@@ -260,6 +281,47 @@ class ManualRun(TestCase):
         self.assertEqual(running_jobs(conformance, Event("workflow_dispatch", CANDIDATE, inputs={"suite": "latest"})), {})
 
 
+def step_outputs(job, condition, event):
+    """Runs the steps whose outputs the condition reads, as the runner does, and gives these outputs.
+
+    The runner runs a step without shell as bash -e {0}, section defaults.run.shell of
+    https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
+    """
+    outputs = {}
+    for step_id, name in STEP_OUTPUT.findall(condition):
+        # A step output that the step did not set is null.
+        outputs[f"steps.{step_id}.outputs.{name}"] = None
+    for step_id in {step_id for step_id, _ in STEP_OUTPUT.findall(condition)}:
+        step = next(step for step in job["steps"] if step.get("id") == step_id)
+        if set(step) != {"name", "id", "run"}:
+            raise AssertionError(f"The model does not know this step: {step}")
+        with tempfile.TemporaryDirectory() as folder:
+            script, output = Path(folder) / "step.sh", Path(folder) / "output"
+            script.write_text(step["run"], encoding="utf-8")
+            output.touch()
+            environment = {"PATH": os.environ["PATH"], "GITHUB_REF": event.ref,
+                           "GITHUB_EVENT_NAME": event.name, "GITHUB_OUTPUT": str(output)}
+            subprocess.run(["bash", "-e", str(script)], env=environment, check=True)
+            for line in output.read_text(encoding="utf-8").splitlines():
+                name, value = line.split("=", 1)
+                outputs[f"steps.{step_id}.outputs.{name}"] = value
+    return outputs
+
+
+def save_runs(workflow, job, event):
+    """Tells whether the save step of the Composer cache runs, after the success of the steps before it."""
+    step = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/cache/save@"))
+    condition = step.get("if", "success()")
+    context = {**context_of(event, workflow), **step_outputs(job, condition, event)}
+    return evaluate(condition, context, [])
+
+
+def save_jobs():
+    return {f"{name} {key}": (workflow, job) for name, workflow in workflows().items()
+            for key, job in workflow["jobs"].items()
+            if any(step.get("uses", "").startswith("actions/cache/save@") for step in job["steps"])}
+
+
 class ComposerCacheSave(TestCase):
     """Only a trusted run on main writes the Composer cache. The other runs only read it."""
 
@@ -268,10 +330,9 @@ class ComposerCacheSave(TestCase):
         result = {}
         for name, workflow in workflows().items():
             for key in running_jobs(workflow, event):
-                context = context_of(event, workflow)
-                for step in workflow["jobs"][key]["steps"]:
-                    if step.get("uses", "").startswith("actions/cache/save@"):
-                        result[f"{name} {key}"] = evaluate(step.get("if", "success()"), context, [])
+                job = workflow["jobs"][key]
+                if any(step.get("uses", "").startswith("actions/cache/save@") for step in job["steps"]):
+                    result[f"{name} {key}"] = save_runs(workflow, job, event)
         return result
 
     def test_each_composer_job_has_a_save_step(self):
@@ -297,6 +358,16 @@ class ComposerCacheSave(TestCase):
                 saves = self.saves(event)
                 self.assertEqual(len(saves), 3)
                 self.assertEqual(set(saves.values()), {False})
+
+    def test_does_not_save_for_main_with_another_case(self):
+        # The save condition refuses these refs even when a branch filter lets the run start.
+        self.assertEqual(len(save_jobs()), 3)
+        for ref in ("refs/heads/Main", "refs/heads/MAIN"):
+            for name in ("push", "workflow_dispatch"):
+                event = Event(name, ref, SOURCE_CHANGE)
+                for job_name, (workflow, job) in save_jobs().items():
+                    with self.subTest(ref=ref, event=name, job=job_name):
+                        self.assertFalse(save_runs(workflow, job, event))
 
 
 class RequiredChecks(TestCase):
@@ -334,6 +405,13 @@ class Model(TestCase):
         for workflow, event in unknown:
             with self.subTest(workflow=workflow), self.assertRaises(AssertionError):
                 running_jobs(workflow, event)
+
+    def test_compares_strings_without_case(self):
+        for ref in ("refs/heads/main", "refs/heads/Main", "refs/heads/MAIN"):
+            with self.subTest(ref=ref):
+                self.assertTrue(evaluate("github.ref == 'refs/heads/main'", {"github.ref": ref}, []))
+                self.assertFalse(evaluate("github.ref != 'refs/heads/main'", {"github.ref": ref}, []))
+        self.assertFalse(evaluate("github.ref == 'refs/heads/main'", {"github.ref": CANDIDATE}, []))
 
     def test_runs_a_schedule_only_for_its_cron(self):
         for schedule in ([], "", [{"cron": NIGHTLY}]):
