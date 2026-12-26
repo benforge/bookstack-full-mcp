@@ -73,6 +73,9 @@ function httpOAuthLimitRun(callable $send): array
     return ['statuses' => $statuses, 'limited' => $limited, 'limitedReads' => $limitedReads, 'other' => $send()];
 }
 
+/**
+ * @param array{statuses: list<int>, limited: HttpResponse, limitedReads: int, other: HttpResponse} $run
+ */
 function expectOAuthLimit(array $run): void
 {
     $retryAfter = $run['limited']->header('Retry-After');
