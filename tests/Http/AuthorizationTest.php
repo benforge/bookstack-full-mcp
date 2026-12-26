@@ -487,9 +487,12 @@ it('logs no identifier for a refused client that is not a URL', function (): voi
 });
 
 it('refuses client metadata from an origin outside the allow list', function (): void {
-    expectErrorPage(httpAuthorizationWith([
-        'client_id' => str_replace('127.0.0.1', 'localhost', Fixtures::get()->cimdClientId()),
-    ]));
+    $clientId = str_replace('127.0.0.1', 'localhost', Fixtures::get()->cimdClientId());
+
+    expectErrorPage(httpAuthorizationWith(['client_id' => $clientId]));
+
+    // The module refuses the origin before any connection.
+    expect(httpLastRefusalOf($clientId))->toContain('"reason":"not a preregistered client nor an HTTPS metadata URL of an allowed origin"');
 });
 
 it('refuses an unknown client that is neither a metadata URL nor preregistered', function (): void {
