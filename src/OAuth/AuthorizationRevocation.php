@@ -32,11 +32,17 @@ final class AuthorizationRevocation
             // Compare client IDs exactly. The database collation can ignore case.
             $authorizations = DB::table(Schema::AUTHORIZATIONS)
                 ->where('user_id', $userId)->where('revoked', false)->orderBy('id')->get(['id', 'client_id']);
-            $count = 0;
+            // Lock all authorizations before taking any token locks.
+            $locked = [];
             foreach ($authorizations as $row) {
                 if (is_string($row->id) && ($clientId === null || $row->client_id === $clientId) && self::lock($row->id) !== null) {
-                    $count += self::revokeLocked($row->id);
+                    $locked[] = $row->id;
                 }
+            }
+
+            $count = 0;
+            foreach ($locked as $id) {
+                $count += self::revokeLocked($id);
             }
 
             return $count;
