@@ -919,7 +919,7 @@ class Documentation(TestCase):
         for sentence in (
                 "For each of the six `BookStack host` jobs, the block computes the primary key that the checkout "
                 "gives:",
-                "It compares this key with the `Cache saved with key:` line of the job in the log, "
+                "The block compares this key with the `Cache saved with key:` line of the job in the log, "
                 "and with the caches of the ref `refs/heads/main`.",
                 "The block ends with `The six keys are the expected keys.` and gives no `FAIL` line.",
                 "section [hashFiles](" + HASHFILES_DOCUMENTATION + ") of the expressions reference",
@@ -1011,7 +1011,6 @@ class Documentation(TestCase):
                 "The restore key is the start of the key, up to the matrix values.",
                 "The save step has no status check function, so it runs only if all the steps before it passed, "
                 f"section [Status check functions]({STATUS_CHECK_SOURCE}) of the expressions reference.",
-                "The block compares this key with the `Cache saved with key:` line of the job in the log",
                 f"replaces `{{owner}}` and `{{repo}}` with the repository of the current folder, "
                 f"in the manual page [gh api]({GH_API_SOURCE}).",
                 "go to a clean clone of the GitHub repository, at the integrated commit."):
