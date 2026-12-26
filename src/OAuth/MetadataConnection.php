@@ -10,10 +10,10 @@ use ErrorException;
  * Opens the HTTPS connection of a Client ID Metadata Document request and
  * sends the request.
  *
- * The connection, its TLS handshake and the request get only the time left
- * before the deadline. The TLS checks verify the certificate and the host
- * name. The request asks for JSON without a content coding, and asks the
- * server to close the connection after the response.
+ * The connection and its TLS handshake get only the time left before the
+ * deadline. PHP checks the certificate and the host name of the server. The
+ * request asks for JSON without a content coding, and asks the server to
+ * close the connection after the response.
  */
 final class MetadataConnection
 {
@@ -33,13 +33,32 @@ final class MetadataConnection
             throw self::cannotFetch();
         }
 
-        $authority = $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '');
         $connection = self::connect($parts['host'], $parts['port'] ?? 443, $deadline);
+
+        try {
+            // The request is small, so the write does not wait for the server.
+            // A connection that the server closed makes the response fail.
+            fwrite($connection, self::request($parts));
+        } catch (ErrorException) {
+            // The host turns PHP warnings into exceptions.
+            throw self::cannotFetch();
+        }
+
+        return $connection;
+    }
+
+    /**
+     * The request for the document.
+     *
+     * @param array{host: string, port?: int, path?: string, query?: string} $parts the parts of the URL, as from parse_url()
+     */
+    public static function request(array $parts): string
+    {
         $target = ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '');
 
-        self::send($connection, implode("\r\n", [
+        return implode("\r\n", [
             'GET ' . $target . ' HTTP/1.1',
-            'Host: ' . $authority,
+            'Host: ' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : ''),
             'Accept: application/json',
             // Without Accept-Encoding, the server may use any content
             // coding (RFC 9110, section 12.5.3). Identity asks for none.
@@ -48,9 +67,17 @@ final class MetadataConnection
             'User-Agent: BookStack-Full-MCP',
             '',
             '',
-        ]), $deadline);
+        ]);
+    }
 
-        return $connection;
+    /**
+     * Applies a timeout in seconds to the next read of the connection.
+     *
+     * @param resource $connection
+     */
+    public static function setReadTimeout($connection, float $seconds): bool
+    {
+        return stream_set_timeout($connection, (int) $seconds, (int) ceil(fmod($seconds, 1) * 1_000_000));
     }
 
     /**
@@ -60,19 +87,19 @@ final class MetadataConnection
      */
     private static function connect(string $host, int $port, float $deadline)
     {
-        $context = stream_context_create(['ssl' => [
-            'verify_peer' => true,
-            'verify_peer_name' => true,
-            'allow_self_signed' => false,
-            'peer_name' => trim($host, '[]'),
-            'SNI_enabled' => true,
-        ]]);
+        $left = $deadline - microtime(true);
+
+        if ($left <= 0) {
+            throw MetadataBody::tooLong();
+        }
+
+        // PHP also checks the host name of the certificate by default.
+        $context = stream_context_create(['ssl' => ['verify_peer' => true, 'allow_self_signed' => false]]);
 
         try {
             // The timeout applies to the TCP connection and to the whole TLS handshake.
-            $connection = stream_socket_client(sprintf('tls://%s:%d', $host, $port), $errorCode, $errorMessage, self::timeLeft($deadline), STREAM_CLIENT_CONNECT, $context);
+            $connection = stream_socket_client(sprintf('tls://%s:%d', $host, $port), $errorCode, $errorMessage, $left, STREAM_CLIENT_CONNECT, $context);
         } catch (ErrorException) {
-            // The host turns PHP warnings into exceptions.
             $connection = false;
         }
 
@@ -81,43 +108,6 @@ final class MetadataConnection
         }
 
         return $connection;
-    }
-
-    /**
-     * @param resource $connection
-     *
-     * @throws InvalidClientMetadata
-     */
-    private static function send($connection, string $request, float $deadline): void
-    {
-        $left = self::timeLeft($deadline);
-
-        try {
-            $sent = stream_set_timeout($connection, (int) $left, (int) ceil(fmod($left, 1) * 1_000_000))
-                && fwrite($connection, $request) === strlen($request);
-        } catch (ErrorException) {
-            $sent = false;
-        }
-
-        if (!$sent) {
-            fclose($connection);
-
-            throw self::cannotFetch();
-        }
-    }
-
-    /**
-     * @throws InvalidClientMetadata when the deadline has passed
-     */
-    private static function timeLeft(float $deadline): float
-    {
-        $left = $deadline - microtime(true);
-
-        if ($left <= 0) {
-            throw MetadataBody::tooLong();
-        }
-
-        return $left;
     }
 
     private static function cannotFetch(): InvalidClientMetadata

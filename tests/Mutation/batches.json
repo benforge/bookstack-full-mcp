@@ -65,9 +65,16 @@
             "domain": "oauth",
             "mode": 1,
             "min": 61.01,
+            "files": ["src/OAuth/ClientResolver.php"]
+        },
+        {
+            "name": "oauth-metadata-fetch",
+            "domain": "oauth",
+            "mode": 0,
+            "min": 0.00,
             "files": [
-                "src/OAuth/ClientResolver.php",
-                "src/OAuth/MetadataConnection.php"
+                "src/OAuth/MetadataConnection.php",
+                "src/OAuth/MetadataFetch.php"
             ]
         },
         {
