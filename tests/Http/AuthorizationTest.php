@@ -521,44 +521,69 @@ function httpSortedQuery(string $url): array
     return $query;
 }
 
+/**
+ * Signs a visitor in through the BookStack login form, and returns the URL
+ * that BookStack sends the visitor back to.
+ */
+function httpSignInVisitor(Browser $browser, string $token, string $user): string
+{
+    $fixtures = Fixtures::get();
+    $login = $browser->post($fixtures->baseUrl() . '/login', [
+        '_token' => $token,
+        'email' => $fixtures->email($user),
+        'password' => $fixtures->password($user),
+    ]);
+
+    expect($login->status)->toBe(302);
+
+    return (string) $login->header('Location');
+}
+
+/**
+ * Sends the decision form of a visitor who has no pending authorization.
+ */
+function httpVisitorDecision(Browser $browser, string $token): HttpResponse
+{
+    return $browser->post(OAuth::endpoint('authorization_endpoint'), [
+        '_token' => $token,
+        'authorization' => bin2hex(random_bytes(20)),
+        'decision' => 'approve',
+    ]);
+}
+
+function httpAccountName(string $user): string
+{
+    $name = Database::rows('users', ['id' => Fixtures::get()->userId($user)])[0]['name'] ?? null;
+
+    return is_string($name) ? $name : '';
+}
+
 it('sends a visitor of a public BookStack to the sign-in, refuses the decision of the visitor, then shows the same consent after the sign-in', function (): void {
     httpWithPublicAccess(function (): void {
-        $fixtures = Fixtures::get();
+        $login = Fixtures::get()->baseUrl() . '/login';
         $url = httpAuthorizationRequest(OAuth::WRITE)['url'];
         $transfers = httpCimdTransferCount('client.json');
         $browser = Browser::anonymous();
 
         $visit = $browser->get($url);
         expect($visit->status)->toBe(302)
-            ->and($visit->header('Location'))->toBe($fixtures->baseUrl() . '/login')
+            ->and($visit->header('Location'))->toBe($login)
             ->and(httpCimdTransferCount('client.json'))->toBe($transfers);
 
-        $token = Html::csrfToken($browser->get($fixtures->baseUrl() . '/login')->body);
-        $decision = $browser->post(OAuth::endpoint('authorization_endpoint'), [
-            '_token' => $token,
-            'authorization' => bin2hex(random_bytes(20)),
-            'decision' => 'approve',
-        ]);
+        $token = Html::csrfToken($browser->get($login)->body);
+        $decision = httpVisitorDecision($browser, $token);
         expect($decision->status)->toBe(400)
             ->and($decision->header('Location'))->toBeNull()
             ->and($decision->body)->toContain('No pending authorization.');
 
-        $login = $browser->post($fixtures->baseUrl() . '/login', [
-            '_token' => $token,
-            'email' => $fixtures->email('writer'),
-            'password' => $fixtures->password('writer'),
-        ]);
-        $back = (string) $login->header('Location');
-        expect($login->status)->toBe(302)
-            ->and(strtok($back, '?'))->toBe(strtok($url, '?'))
+        $back = httpSignInVisitor($browser, $token, 'writer');
+        expect(strtok($back, '?'))->toBe(strtok($url, '?'))
             ->and(httpSortedQuery($back))->toBe(httpSortedQuery($url));
 
-        $name = Database::rows('users', ['id' => $fixtures->userId('writer')])[0]['name'] ?? null;
-        $name = is_string($name) ? $name : '';
         $page = $browser->get($back);
-        expect($name)->not->toBe('')
+        expect(httpAccountName('writer'))->not->toBe('')
             ->and($page->status)->toBe(200)
-            ->and($page->body)->toContain('signed in to BookStack as ' . htmlspecialchars($name) . '.')
+            ->and($page->body)->toContain('signed in to BookStack as ' . htmlspecialchars(httpAccountName('writer')) . '.')
             ->and(Html::decisionForm($page->body, 'approve'))->not->toBeNull()
             ->and(httpCimdTransferCount('client.json'))->toBeGreaterThan($transfers);
     });
