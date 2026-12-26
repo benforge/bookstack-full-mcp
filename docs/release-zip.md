@@ -47,28 +47,27 @@ Its step outputs hold only the name and the SHA-256 of the ZIP.
 ### Composer cache
 
 With the Composer cache, a job takes the package archives of the cache instead of downloading them from `codeload.github.com`, which can refuse a download with HTTP 429.
-CI follows the section [Cache Composer Dependencies](https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/README.md#cache-composer-dependencies) of the setup-php README, with two limits:
+CI follows the section [Cache Composer Dependencies](https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/README.md#cache-composer-dependencies) of the setup-php README, with two differences:
 
-- Each job that runs Composer in `bookstack.yml`, `composer.yml` and `conformance.yml` restores the folder `composer config cache-files-dir` with `actions/cache/restore`, before the first Composer command that installs dependencies.
+- Each job that runs Composer in `bookstack.yml`, `composer.yml` and `conformance.yml` restores the folder that `composer config cache-files-dir` gives with `actions/cache/restore`, before the first Composer command that installs dependencies.
 - Only a run on `refs/heads/main` that is not a `pull_request` saves this folder with `actions/cache/save`.
+  The section [Best practices for using caches securely](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#best-practices-for-using-caches-securely) of the Dependency caching reference tells why only `main` saves: anyone who can open a pull request can read the caches of the base branch, and GitHub does not sign or verify their contents.
   GitHub ignores case when it compares strings, section [Operators](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators) of the expressions reference.
   Thus `github.ref == 'refs/heads/main'` is also true for a branch `Main` or `MAIN`.
   A Bash step compares `GITHUB_REF` with `refs/heads/main`, with case, and the save runs only when they are equal.
-  In [Bash](https://manpages.ubuntu.com/manpages/noble/en/man1/bash.1.html), `[[ ... == "..." ]]` compares a quoted pattern as a string, and with case unless the option `nocasematch` is set.
-  The [Dependency caching reference](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching) of GitHub tells why: anyone who can open a pull request can read the caches of the base branch, and GitHub does not sign or verify their contents.
+  In [Bash](https://manpages.ubuntu.com/manpages/noble/en/man1/bash.1.html), section Compound Commands, `[[ ... == "..." ]]` compares a quoted pattern as a string, and with case unless the option `nocasematch` is set.
 
 The cache never holds `vendor`, the ZIP, a file of the repository or a Composer configuration:
 
-- Each job sets `COMPOSER_CACHE_DIR` to `~/.cache/composer`.
-  setup-php writes `auth.json` with the token of the job in the Composer home, `~/.composer`.
-- A job restores a cache before its first Composer command that installs dependencies.
-  The restore step searches first for a cache with the primary key, and then for the most recent cache whose key starts with the restore key.
+- Each job sets `COMPOSER_CACHE_DIR` to `~/.cache/composer`, out of the Composer home, `~/.composer`.
+  setup-php writes `auth.json` with the token of the job in the Composer home, functions `set_composer_auth_helper` and `update_auth_json` of [`add_tools.sh`](https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/src/scripts/tools/add_tools.sh).
+- The restore step searches first for a cache with the primary key, and then for the most recent cache whose key starts with the restore key.
   It searches the current branch first, and then the default branch, `main`.
-  The [Dependency caching reference](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching) tells this in its section [Cache key matching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-key-matching), and gives the branches that a run can read in its section "Restrictions for accessing a cache".
+  The [Dependency caching reference](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching) tells this in its section [Cache key matching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-key-matching), and gives the branches that a run can read in its section [Restrictions for accessing a cache](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache).
   Thus the restored cache can hold the archive of a package that the job does not install, for example after a package goes out of `composer.lock`.
   Just after the restore, `scripts/check-composer-cache.sh --list` writes the path and the SHA-256 of each restored file to the runner temp folder.
   Without a restored cache, the list is empty.
-- Before the save, on each branch, `scripts/check-composer-cache.sh` checks the folder.
+- On each branch, `scripts/check-composer-cache.sh` checks the folder in the step before the save.
   The check fails if the list is missing or unreadable.
   The check accepts a package archive if one of these two conditions is true:
   - A Composer install of the job, in the workspace or in the runner temp folder, installed the package of the archive.
@@ -81,11 +80,14 @@ The cache never holds `vendor`, the ZIP, a file of the repository or a Composer 
   The check refuses the archive if `unzip -t` finds an error or a warning.
   In the two cases, the check also refuses a module ZIP and any other file than a package archive of Composer.
   It also refuses the folder if it is in the Composer home, in the workspace of the checkouts or in the runner temp folder.
-  Only `main` saves a cache, and only after the check, so each restored file passed the check before.
-- The key holds the runner OS, the workflow, the job, each matrix value of the job, the BookStack commit and the hash of `composer.lock`.
-  The restore key keeps the workflow, the job and the matrix values.
-- A job that fails does not save.
-  [`actions/cache/save`](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/src/saveImpl.ts) logs an existing key or a failure of the cache service, and the step passes.
+  The save comes after the check, so each restored file passed the check in an earlier run on `main`.
+
+The key holds the runner OS, the workflow, the job, each matrix value of the job, the BookStack commit and the hash of `composer.lock`.
+The restore key is the start of the key, up to the matrix values.
+
+A job that fails does not save.
+The save step has no status check function, so it runs only if all the steps before it passed, section [Status check functions](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions) of the expressions reference.
+[`actions/cache/save`](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/src/saveImpl.ts) logs an existing key or a failure of the cache service, and the step passes.
 
 `tests/Integration/composer-cache.py` and `tests/Integration/ci-triggers.py` check these rules.
 
@@ -105,8 +107,19 @@ Compare the SHA-256 of a job only with the `Module ZIP:` line of the same job.
 
 ### Check the first run after a change of the workflow
 
-On the first `push` run on `main` after the integration, go to a clean checkout of the integrated commit.
-Run this block in Bash, with the [GitHub CLI](https://cli.github.com/), OpenSSL and `sha256sum`:
+On the first `push` run on `main` after the integration, go to a clean clone of the GitHub repository, at the integrated commit.
+The block below needs a [GitHub CLI](https://cli.github.com/) session with read access to the logs and the caches of the GitHub Actions runs of the repository.
+The REST API reference gives this access for [the run logs](https://docs.github.com/en/rest/actions/workflow-runs#download-workflow-run-logs) and [the caches](https://docs.github.com/en/rest/actions/cache#list-github-actions-caches-for-a-repository).
+Check the session:
+
+```sh
+gh auth status
+```
+
+The command gives the active account of each GitHub host.
+It exits with 1 when an account has an authentication problem, in the manual page [gh auth status](https://cli.github.com/manual/gh_auth_status).
+
+Then run this block in Bash, with the GitHub CLI, OpenSSL and `sha256sum`:
 
 ```sh
 sha=$(git rev-parse HEAD)
@@ -152,11 +165,14 @@ done
 For each of the six `BookStack host` jobs, the block computes the primary key that the checkout gives:
 the key of the restore step in `.github/workflows/bookstack.yml`, with the runner OS `Linux`, the PHP version and the resolution of the job, and the hash of `composer.lock`.
 This key holds the prefix and the BookStack commit of the workflow.
-It compares this key with the `Cache saved with key:` line of the job in the log, and with the caches of the ref `refs/heads/main`.
+The block compares this key with the `Cache saved with key:` line of the job in the log, and with the caches of the ref `refs/heads/main`.
 A `FAIL` line gives the job and the key that differs.
+`gh` replaces `{owner}` and `{repo}` with the repository of the current folder, in the manual page [gh api](https://cli.github.com/manual/gh_api).
 
-`hashFiles` gives the SHA-256 of the SHA-256 of each file, section [hashFiles](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#hashfiles) of the expressions reference.
-For one file, it is the SHA-256 of the binary SHA-256 of the file, in the [code of `hashFiles`](https://github.com/actions/runner/blob/2c08e0f25a4a47d58d3b7a04f70bb13cd84861e6/src/Misc/expressionFunc/hashFiles/src/hashFiles.ts) of the runner.
+`hashFiles` gives one SHA-256 hash for the set of files that its pattern finds, section [hashFiles](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#hashfiles) of the expressions reference.
+This section tells that `hashFiles` calculates the SHA-256 of each file, and then the final SHA-256 from these hashes.
+The [code of `hashFiles`](https://github.com/actions/runner/blob/2c08e0f25a4a47d58d3b7a04f70bb13cd84861e6/src/Misc/expressionFunc/hashFiles/src/hashFiles.ts) of the runner adds the binary SHA-256 of each file to the final SHA-256.
+Thus, for the one file `composer.lock`, the hash is the SHA-256 of the binary SHA-256 of the file.
 `runner.os` is `Linux` on an Ubuntu runner, section [runner context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#runner-context) of the contexts reference.
 
 ## Keep the release candidate
