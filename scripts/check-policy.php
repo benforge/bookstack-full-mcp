@@ -31,7 +31,7 @@ function checkComposerSteps(string $root): void
     $required = [
         '@markers', 'scripts/check-http.sh', '@composer validate --no-interaction', '@composer audit --no-interaction',
         '@analyse', '@rector', '@deps', '@insights', '@bounds', '@coverage',
-        'bash scripts/test-harness-guards.sh',
+        'bash scripts/test-harness-guards.sh', '@check-standalone',
     ];
     foreach ($required as $step) {
         if (! in_array($step, $steps, true)) {

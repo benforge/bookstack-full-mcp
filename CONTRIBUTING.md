@@ -64,11 +64,15 @@ The lock file of the host does not change.
 
 ### Standalone checks
 
-These checks need only the tools of [Set up](#set-up). Run each file from the root of the repository, for example:
+`composer check` runs all the standalone checks.
+Install the tools in [Set up](#set-up) and run `composer install` first.
+To run this group on its own, run this command from the root of the repository:
 
 ```sh
-python3 tests/Integration/contributing.py
+composer check-standalone
 ```
+
+You can also run each file on its own.
 
 - `tests/Integration/bookstack-workflow.py`
 - `tests/Integration/ci-security.py`

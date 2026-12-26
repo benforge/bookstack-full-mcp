@@ -36,6 +36,7 @@
         "check": [
             "@markers",
             "scripts/check-http.sh",
+            "@check-standalone",
             "@composer validate --no-interaction",
             "@composer audit --no-interaction",
             "@analyse",
@@ -46,6 +47,17 @@
             "bash scripts/test-harness-guards.sh",
             "@coverage",
             "@mutation"
+        ],
+        "check-standalone": [
+            "python3 tests/Integration/contributing.py",
+            "python3 tests/Integration/bookstack-workflow.py",
+            "python3 tests/Integration/ci-security.py",
+            "python3 tests/Integration/ci-triggers.py",
+            "python3 tests/Integration/composer-workflow.py",
+            "python3 tests/Integration/conformance-runner.py",
+            "python3 tests/Integration/conformance-workflow.py",
+            "python3 tests/Integration/release-replay.py",
+            "bash tests/Integration/test-doubles.sh"
         ],
         "test": "pest",
         "analyse": "phpstan analyse --no-progress",
