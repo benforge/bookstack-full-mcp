@@ -68,6 +68,15 @@ The cache never holds `vendor`, the ZIP, a file of the repository or a Composer 
   A Composer install of the job, in the workspace or in the runner temp folder, must have installed the package of each archive.
   The check reads the packages in the `vendor/composer/installed.json` file of each install.
   It also refuses the folder if it is in the Composer home, in the workspace of the checkouts or in the runner temp folder.
+- A job restores the most recent cache of its branch or of `main` with the same prefix.
+  The [Dependency caching reference](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching) tells this in its sections "Cache key matching" and "Restrictions for accessing a cache".
+  Thus the restored cache can hold the archive of a package that the job does not install, for example after a package goes out of `composer.lock`.
+  Just after the restore, `scripts/check-composer-cache.sh --list` writes the path and the SHA-256 of each restored file to the runner temp folder.
+  Without a restored cache, the list is empty.
+  The check accepts a file that has the path and the SHA-256 of a line of this list.
+  The check fails if the list is missing or unreadable.
+  Each other rule of the check applies also to the restored files.
+  Only `main` saves a cache, and only after the check, so each restored file passed the check before.
 - The key holds the runner OS, the workflow, the job, each matrix value of the job, the BookStack commit and the hash of `composer.lock`.
   The restore key keeps the workflow, the job and the matrix values.
 - A job that fails does not save.

@@ -3,8 +3,18 @@
 # The folder must be the cache-files-dir of Composer, out of the Composer home,
 # the workspace of the checkouts and the runner temp folder. It holds only the
 # package archives that Composer writes: <vendor>/<package>/<SHA-1>.zip.
-# Each archive must be a valid ZIP, and a Composer install of the job, in the
-# workspace or in the runner temp folder, must have installed its package.
+# Each archive must be a valid ZIP. A Composer install of the job, in the
+# workspace or in the runner temp folder, must have installed its package, or
+# the archive must be a restored file that did not change.
+#
+# With --list, just after the restore, the script writes the path and the
+# SHA-256 of each restored file to the runner temp folder, and nothing else.
+# Without a restored cache, the list is empty. The check reads this list, and
+# fails if it is missing or unreadable. A branch restores the most recent cache
+# of its own branch or of main with the same prefix, sections "Cache key
+# matching" and "Restrictions for accessing a cache" of
+# https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
+# Only main saves, after this check. So a restored file was checked before.
 set -euo pipefail
 
 fail() {
@@ -12,13 +22,40 @@ fail() {
     exit 1
 }
 
+list=
+if [[ "${1:-}" == --list ]]; then
+    list=yes
+    shift
+fi
 if [[ $# -ne 1 ]]; then
-    echo "Usage: check-composer-cache.sh <cache-files-dir>" >&2
+    echo "Usage: check-composer-cache.sh [--list] <cache-files-dir>" >&2
     exit 2
 fi
+restored=${RUNNER_TEMP:?}/composer-cache-restored.sha256
+files_dir=$(composer config cache-files-dir)
+
+if [[ -n "$list" ]]; then
+    [[ "$(realpath -m -- "$1")" == "$(realpath -m -- "$files_dir")" ]] \
+        || fail "$1 is not the cache-files-dir of Composer ($files_dir)."
+    names=()
+    if [[ -e "$1" || -L "$1" ]]; then
+        [[ -d "$1" && ! -L "$1" ]] || fail "$1 is not a folder."
+        mapfile -d '' names < <(find "$1" -type f -printf '%P\0')
+        wait "$!" || fail "find could not list $1."
+    fi
+    # sha256sum -z ends each line with NUL and does not escape the file name, section OPTIONS of
+    # https://manpages.ubuntu.com/manpages/noble/en/man1/sha256sum.1.html
+    if [[ ${#names[@]} -gt 0 ]]; then
+        (cd -- "$1" && sha256sum -z -- "${names[@]}") > "$restored"
+    else
+        : > "$restored"
+    fi
+    echo "Composer cache $1: ${#names[@]} restored files listed in $restored."
+    exit 0
+fi
+
 [[ -d "$1" && ! -L "$1" ]] || fail "$1 is not a folder."
 folder=$(realpath -e -- "$1")
-files_dir=$(composer config cache-files-dir)
 [[ "$folder" == "$(realpath -m -- "$files_dir")" ]] || fail "$folder is not the cache-files-dir of Composer ($files_dir)."
 
 home=$(composer config home)
@@ -59,6 +96,17 @@ if [[ ${#records[@]} -gt 0 ]]; then
     done
 fi
 
+# Each line of the list is "<SHA-256>  <path>", and ends with NUL.
+[[ -f "$restored" && ! -L "$restored" ]] || fail "$restored is missing: the step just after the restore writes it."
+declare -A listed=()
+if [[ -s "$restored" ]]; then
+    [[ "$(tail -c 1 -- "$restored" | od -An -tx1 | tr -d ' \n')" == 00 ]] || fail "$restored is not a list of SHA-256 sums."
+    while IFS= read -r -d '' line; do
+        [[ "$line" =~ ^([0-9a-f]{64})\ \ (.+)$ ]] || fail "$restored is not a list of SHA-256 sums."
+        listed[${BASH_REMATCH[2]}]=${BASH_REMATCH[1]}
+    done < "$restored"
+fi
+
 name='[a-z0-9_.-]+'
 archives=0
 for entry in "${entries[@]}"; do
@@ -81,8 +129,12 @@ for entry in "${entries[@]}"; do
     # Its exit code is 0 only when it finds no error and no warning, sections OPTIONS and DIAGNOSTICS of
     # https://manpages.ubuntu.com/manpages/noble/en/man1/unzip.1.html
     unzip -tqq "$path" > /dev/null 2>&1 || fail "$entry is not a valid ZIP archive."
-    [[ -n "${installed[${entry%/*}]:-}" ]] \
-        || fail "$entry is not an archive of a package that Composer installed in this job."
+    if [[ -z "${installed[${entry%/*}]:-}" ]]; then
+        sum=$(sha256sum < "$path")
+        [[ -n "${listed[$entry]:-}" && "${sum%% *}" == "${listed[$entry]}" ]] \
+            || fail "$entry is not an archive of a package that Composer installed in this job," \
+                "and not a restored file with the same SHA-256."
+    fi
     archives=$((archives + 1))
 done
 
