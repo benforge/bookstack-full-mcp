@@ -53,28 +53,45 @@ final class MetadataBody
         $body = '';
 
         while (!$stream->eof()) {
-            $left = $deadline - microtime(true);
-
-            if ($left <= 0) {
-                throw self::tooLong();
-            }
-
-            if (!$setReadTimeout($left)) {
-                throw InvalidClientMetadata::because('the client cannot limit the read time of the document');
-            }
-
-            $body .= self::readChunk($stream, $limit + 1 - strlen($body), $deadline);
+            $body .= self::readWithin($stream, $limit + 1 - strlen($body), $deadline, $setReadTimeout);
 
             if (strlen($body) > $limit) {
                 throw InvalidClientMetadata::because(sprintf('the document is larger than %d bytes (the client read %d bytes)', $limit, strlen($body)));
             }
-
-            if (microtime(true) > $deadline) {
-                throw self::tooLong();
-            }
         }
 
         return $body;
+    }
+
+    /**
+     * Reads at most the given number of bytes, with one read of the stream
+     * that gets only the time left before the deadline.
+     *
+     * @param callable(float): bool $setReadTimeout applies a timeout in seconds to the next read of the stream,
+     *                                              and returns false when it cannot
+     *
+     * @throws InvalidClientMetadata when the deadline has passed or the read time cannot be limited
+     * @throws RuntimeException      when the read fails before the deadline
+     */
+    public static function readWithin(StreamInterface $stream, int $length, float $deadline, callable $setReadTimeout): string
+    {
+        $left = $deadline - microtime(true);
+
+        if ($left <= 0) {
+            throw self::tooLong();
+        }
+
+        if (!$setReadTimeout($left)) {
+            throw InvalidClientMetadata::because('the client cannot limit the read time of the document');
+        }
+
+        $bytes = self::readChunk($stream, $length, $deadline);
+
+        if (microtime(true) > $deadline) {
+            throw self::tooLong();
+        }
+
+        return $bytes;
     }
 
     private static function readChunk(StreamInterface $stream, int $length, float $deadline): string
@@ -87,7 +104,7 @@ final class MetadataBody
         }
     }
 
-    private static function tooLong(): InvalidClientMetadata
+    public static function tooLong(): InvalidClientMetadata
     {
         return InvalidClientMetadata::because('the document takes longer than the response timeout');
     }

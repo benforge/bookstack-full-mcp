@@ -55,7 +55,7 @@ The full harness also checks the required steps and thresholds.
 ### Module dependencies
 
 The `require` section of `composer.json` lists the production dependencies of the module.
-The BookStack host provides some of them, such as `laravel/framework` and `guzzlehttp/guzzle`.
+The BookStack host provides some of them, such as `laravel/framework` and `guzzlehttp/psr7`.
 `scripts/build-module.php` builds the module folder for one BookStack host.
 Its vendor folder holds only the packages that the host does not provide.
 The lock file of the host does not change.

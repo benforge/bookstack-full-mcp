@@ -361,7 +361,7 @@ it('refuses client metadata whose response headers come after the response timeo
     expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('slow-headers.json')]));
 
     // The server sends the headers at 6 s. The client stops waiting at 5 s.
-    expect(httpLastRefusal('slow-headers.json'))->toContain('the metadata document cannot be fetched')
+    expect(httpLastRefusal('slow-headers.json'))->toContain('the document takes longer than the response timeout')
         ->and(microtime(true) - $started)->toBeGreaterThan(4.5);
 });
 

@@ -42,6 +42,7 @@
                 "src/OAuth/ClientMetadataDocument.php",
                 "src/OAuth/InvalidClientMetadata.php",
                 "src/OAuth/MetadataBody.php",
+                "src/OAuth/MetadataHead.php",
                 "src/OAuth/RedirectUriMatcher.php",
                 "src/OAuth/ResourceContext.php",
                 "src/OAuth/Scopes.php"
@@ -63,7 +64,10 @@
             "domain": "oauth",
             "mode": 1,
             "min": 61.01,
-            "files": ["src/OAuth/ClientResolver.php"]
+            "files": [
+                "src/OAuth/ClientResolver.php",
+                "src/OAuth/MetadataConnection.php"
+            ]
         },
         {
             "name": "oauth-league",
