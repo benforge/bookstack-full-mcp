@@ -5,6 +5,9 @@ You need shell access to the BookStack server.
 
 ## Before you start
 
+The module uses PHP libraries that BookStack installs.
+Keep BookStack up to date. See [Updating BookStack](https://www.bookstackapp.com/docs/admin/updates/).
+
 - Use a BookStack and PHP version that the [release notes](../../CHANGELOG.md) list.
 - Make a backup of the BookStack files and database. See [BookStack backup and restore](https://www.bookstackapp.com/docs/admin/backup-restore/).
 - Set `APP_URL` in the BookStack `.env` file to the HTTPS address that users open.

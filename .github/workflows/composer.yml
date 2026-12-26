@@ -87,6 +87,14 @@ jobs:
           COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
         run: scripts/check-composer-cache.sh --list "$COMPOSER_CACHE_FILES"
 
+      - name: Install the standalone check tools
+        run: |
+          /usr/bin/python3.12 -m venv "$RUNNER_TEMP/standalone-checks"
+          "$RUNNER_TEMP/standalone-checks/bin/python" -m pip install --require-hashes --only-binary=:all: -r /dev/stdin <<'REQUIREMENTS'
+          zizmor==1.33.1 --hash=sha256:49eb92a95347e7da58c3123e4d5b297dbb6fe8ecc328e9db68df14c08e25e151
+          PyYAML==6.0.3 --hash=sha256:ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc
+          REQUIREMENTS
+
       - name: Install the locked BookStack host
         env:
           COMPOSER_RESOLUTION: locked
@@ -117,6 +125,7 @@ jobs:
           COMPOSER_RESOLUTION: ${{ matrix.resolution }}
           HTTP_TEST_BOOKSTACK: ${{ runner.temp }}/bookstack
           HTTP_TEST_WORK: ${{ runner.temp }}
+          TMPDIR: ${{ runner.temp }}
           HTTP_TEST_PROCESSES: '1'
           DB_HOST: 127.0.0.1
           DB_PORT: ${{ job.services.mysql.ports['3306'] }}
@@ -127,8 +136,9 @@ jobs:
           work=$(mktemp -d "$RUNNER_TEMP/composer-harness.XXXXXX")
           git archive HEAD | tar -xf - -C "$work"
           cd "$work"
+          export PATH="$RUNNER_TEMP/standalone-checks/bin:$PATH"
           scripts/ci-composer.sh harness
-          composer check
+          composer check -v
 
       - name: Check that the repository lock file did not change
         if: ${{ always() }}
