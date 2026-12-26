@@ -99,6 +99,6 @@ codex mcp logout bookstack
 
 For other clients, disconnect the connector or the server in the client settings.
 
-To suspend all MCP access for the account, ask the BookStack administrator to remove **Access system API**. Unexpired authorizations work again when the administrator restores the permission.
+To suspend MCP access, ask the BookStack administrator to remove **Access system API** from your account's role. This suspends MCP access for all accounts with that role. Unexpired authorizations work again when the administrator restores the permission.
 
 To end access for one client or all clients of the account, ask the BookStack administrator to [revoke the authorizations](install.md#revoke-authorizations). A client with a revoked authorization needs fresh consent to connect again.
