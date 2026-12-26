@@ -32,6 +32,8 @@ Add a production dependency only after the maintainers approve it.
 2. Write the smallest change that makes the test pass.
 3. Run `composer check`. It must pass before you open a pull request.
 
+You can use AI tools for a contribution. You must understand and test your change. The same review applies.
+
 Write commit messages in the [Conventional Commits](https://www.conventionalcommits.org/) format.
 The code in `src/` must run on the oldest PHP version that the release notes list. PHPStan and Rector check this target.
 
