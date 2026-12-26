@@ -61,6 +61,9 @@ export default defineConfig({
         },
         socialLinks: [{ icon: 'github', link: repository, ariaLabel: 'BookStack Full MCP on GitHub' }],
         search: { provider: 'local' },
-        footer: { message: `Released under the <a href="${repository}/blob/main/LICENSE">AGPL-3.0-only</a> license.` },
+        footer: {
+            message: 'Independent project, not affiliated with the <a href="https://codeberg.org/bookstack/bookstack">BookStack project</a>. BookStack® is a registered trade mark of Daniel Brown.',
+            copyright: `Released under the <a href="${repository}/blob/main/LICENSE">AGPL-3.0-only</a> license. Written with AI coding agents.`,
+        },
     },
 })

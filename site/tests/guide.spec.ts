@@ -41,6 +41,21 @@ for (const url of pages) {
     })
 }
 
+test('shows the independence notice and keeps the four guide pages in the sidebar', async ({ page }) => {
+    await open(page, route('docs/guide/index.md'))
+    const notice = page.locator('.vp-doc').getByText(
+        'BookStack Full MCP is an independent, unofficial project. It is not affiliated with the BookStack project. '
+        + 'For help with this module, open an issue in this repository, not in the BookStack project.',
+        { exact: true },
+    )
+    await expect(notice).toBeVisible()
+    await expect(notice.getByRole('link', { name: 'BookStack project' }))
+        .toHaveAttribute('href', 'https://codeberg.org/bookstack/bookstack')
+    await expect(page.locator('.VPSidebar .items a')).toHaveText([
+        'Install the module', 'Connect a client', 'Use BookStack from your client', 'Troubleshoot',
+    ])
+})
+
 for (const source of guidePages()) {
     test(`${route(source)} shows the guide page and its commands`, async ({ context, page }) => {
         await context.grantPermissions(['clipboard-read', 'clipboard-write'])
