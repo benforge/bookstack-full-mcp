@@ -81,6 +81,27 @@ PIN = re.compile(r"^\s*(?:-\s+)?uses:\s*(actions/cache/(?:restore|save)@[0-9a-f]
 
 RULE = ("CI keeps no artifact. It keeps one type of cache only: the Composer archives of public packages, "
         "written from `main` only. GitHub deletes a cache entry after 7 days without access.")
+# The search order of the restore: the primary key, then the restore key, in the current branch, then in the
+# default branch.
+KEY_MATCHING_SOURCE = f"{GITHUB_SOURCE}#cache-key-matching"
+# hashFiles gives the SHA-256 of the SHA-256 digests of the files, in the runner v2.339.1.
+HASHFILES_SOURCE = ("https://github.com/actions/runner/blob/2c08e0f25a4a47d58d3b7a04f70bb13cd84861e6"
+                    "/src/Misc/expressionFunc/hashFiles/src/hashFiles.ts")
+HASHFILES_DOCUMENTATION = "https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#hashfiles"
+# The one rule of the content check, in the comment of the check step of each workflow.
+CHECK_COMMENT = (
+    "The check accepts a package archive if a Composer install of the job installed its <vendor>/<package>, "
+    "or if the list of the restored files has its path and its SHA-256. In the two cases, the archive must be "
+    "a ZIP that unzip -t accepts, and the check refuses a module ZIP and any other file. unzip -t extracts "
+    "each file in memory and compares its CRC, sections OPTIONS and DIAGNOSTICS of "
+    "https://manpages.ubuntu.com/manpages/noble/en/man1/unzip.1.html")
+# The comment of the list step of each workflow.
+LIST_COMMENT = (
+    "The restore tries the primary key, then the restore key, first in the current branch, then in main, "
+    "sections Cache key matching and Restrictions for accessing a cache of "
+    "https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching "
+    "The check accepts a restored file only with the SHA-256 that this step lists.")
+FIRST_RUN = "### Check the first run after a change of the workflow"
 
 
 def load(text):
@@ -278,6 +299,25 @@ class Workflows(TestCase):
 
     def test_cite_the_source_of_the_zip_check(self):
         self.assertIn(UNZIP_SOURCE, CHECK_SCRIPT.read_text(encoding="utf-8"))
+
+    def test_state_the_one_rule_of_the_content_check_and_the_restore_order(self):
+        for name, _, _ in composer_jobs(workflows()):
+            text = (WORKFLOWS / name).read_text(encoding="utf-8")
+            with self.subTest(workflow=name):
+                self.assertEqual(step_comment(text, "Check the Composer cache of package archives"), CHECK_COMMENT)
+                self.assertEqual(step_comment(text, "List the restored files of the Composer cache"), LIST_COMMENT)
+                self.assertNotIn("archive of a package that no Composer install of the job has", text)
+
+
+def step_comment(text, step):
+    """Gives the comment lines just above the step, joined with spaces."""
+    lines = text.splitlines()
+    index = next(i for i, line in enumerate(lines) if line.strip() == f"- name: {step}")
+    comment = []
+    while lines[index - 1].strip().startswith("#"):
+        index -= 1
+        comment.insert(0, lines[index].strip()[1:].strip())
+    return " ".join(comment)
 
 
 def mutated(change):
@@ -830,26 +870,242 @@ class Documentation(TestCase):
         self.assertIn('gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq .total_count', self.text)
         self.assertIn("gh api --paginate \"repos/{owner}/{repo}/actions/caches\" "
                       "--jq '.actions_caches[] | [.ref, .key] | @tsv'", self.text)
-        self.assertIn("gh run view \"$run\" --log | grep -E 'Cache saved with key: '", self.text)
         self.assertNotIn("a key that starts with `Linux-composer-`", self.text)
-        self.assertIn("The log has one `Cache saved with key:` line in each of the six `BookStack host` jobs, "
-                      "and the six keys are different.", self.text)
-        self.assertIn("The cache list has each of these six keys, with the ref `refs/heads/main`.", self.text)
+        self.assertNotIn("and the six keys are different.", self.text)
+        for sentence in (
+                "For each of the six `BookStack host` jobs, the block computes the primary key that the checkout "
+                "gives:",
+                "It compares this key with the `Cache saved with key:` line of the job in the log, "
+                "and with the caches of the ref `refs/heads/main`.",
+                "The block ends with `The six keys are the expected keys.` and gives no `FAIL` line.",
+                "section [hashFiles](" + HASHFILES_DOCUMENTATION + ") of the expressions reference",
+                HASHFILES_SOURCE):
+            with self.subTest(sentence=sentence):
+                self.assertIn(sentence, self.text)
 
     def test_describes_the_rule_of_the_restored_files(self):
         for sentence in (
                 "Just after the restore, `scripts/check-composer-cache.sh --list` writes the path and the SHA-256 "
                 "of each restored file to the runner temp folder.",
-                "The check accepts a file that has the path and the SHA-256 of a line of this list.",
                 "The check fails if the list is missing or unreadable.",
-                "Each other rule of the check applies also to the restored files.",
                 "Cache key matching", "Restrictions for accessing a cache"):
             with self.subTest(sentence=sentence):
                 self.assertIn(sentence, self.text)
 
+    def test_gives_one_rule_with_two_conditions_then_the_rules_of_the_two_cases(self):
+        rule = ("The check accepts a package archive if one of these two conditions is true: "
+                "- A Composer install of the job, in the workspace or in the runner temp folder, installed the "
+                "package of the archive. "
+                "The archive `VENDOR/PACKAGE/SHA1.zip` is an archive of the package `VENDOR/PACKAGE`. "
+                "The check reads the packages in the `vendor/composer/installed.json` file of each install. "
+                "- The list of the restored files has the path and the SHA-256 of the archive. "
+                "In the two cases, the archive must be a valid ZIP.")
+        self.assertIn(rule, self.text)
+        self.assertIn("In the two cases, the check also refuses a module ZIP and any other file than a package "
+                      "archive of Composer.", self.text)
+        for sentence in ("must have installed the package of each archive",
+                         "Each other rule of the check applies also to the restored files.",
+                         "The check accepts a file that has the path and the SHA-256 of a line of this list."):
+            with self.subTest(sentence=sentence):
+                self.assertNotIn(sentence, self.text)
+
+    def test_describes_the_restore_key_as_a_fallback_after_the_primary_key(self):
+        for sentence in (
+                "The restore step searches first for a cache with the primary key, and then for the most recent "
+                "cache whose key starts with the restore key.",
+                "It searches the current branch first, and then the default branch, `main`.",
+                f"section [Cache key matching]({KEY_MATCHING_SOURCE})"):
+            with self.subTest(sentence=sentence):
+                self.assertIn(sentence, self.text)
+        self.assertNotIn("A job restores the most recent cache of its branch or of `main` with the same prefix.",
+                         self.text)
+
     def test_restores_before_the_first_composer_command_that_installs_dependencies(self):
         self.assertIn("before the first Composer command that installs dependencies", self.text)
         self.assertNotIn("before its first Composer command.", self.text)
+
+
+def first_run_block():
+    """Gives the sh block of the procedure for the first run, as a reader copies it."""
+    section = GUIDE.read_text(encoding="utf-8").split(FIRST_RUN, 1)[1].split("\n## ", 1)[0]
+    return re.search(r"^```sh\n(.*?)^```$", section, re.M | re.S)[1]
+
+
+def hash_files(path):
+    """hashFiles: the SHA-256 of the SHA-256 digest of each file, HASHFILES_SOURCE."""
+    return hashlib.sha256(hashlib.sha256(path.read_bytes()).digest()).hexdigest()
+
+
+def host_keys(checkout):
+    """Gives the name and the primary key of each BookStack host job, from the workflow and the lock of the checkout."""
+    job = load((checkout / ".github/workflows/bookstack.yml").read_text(encoding="utf-8"))["jobs"]["host"]
+    matrix = job["strategy"]["matrix"]
+    keys = {}
+    for php, resolution in itertools.product(matrix["php"], matrix["resolution"]):
+        expand = lambda text: (text.replace("${{ runner.os }}", "Linux").replace("${{ matrix.php }}", php)
+                               .replace("${{ matrix.resolution }}", resolution))
+        key = expand(expected_key("bookstack.yml", "host", job)).replace(
+            "${{ hashFiles('bookstack-full-mcp/composer.lock') }}", hash_files(checkout / "composer.lock"))
+        keys[expand(job["name"])] = key
+    return keys
+
+
+# gh run view --log writes each line as "<job name>\t<step name>\t<line>", in displayLogSegments of
+# https://github.com/cli/cli/blob/v2.108.0/pkg/cmd/run/view/view.go
+GH_STUB = """#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$STUB_CALLS"
+case "$*" in
+  "run list --workflow bookstack.yml --branch main --event push --commit $STUB_SHA --json databaseId --jq .[0].databaseId")
+    echo "$STUB_RUN" ;;
+  "run view $STUB_RUN --json conclusion --jq .conclusion") echo success ;;
+  "run view $STUB_RUN --json jobs --jq "*) cat "$STUB_JOBS" ;;
+  "run view $STUB_RUN --log") cat "$STUB_LOG" ;;
+  "api repos/{owner}/{repo}/actions/runs/$STUB_RUN/artifacts --jq .total_count") echo 0 ;;
+  "api --paginate repos/{owner}/{repo}/actions/caches --jq "*) cat "$STUB_CACHES" ;;
+  *) echo "unexpected gh $*" >&2; exit 9 ;;
+esac
+"""
+
+
+class FirstRun(TestCase):
+    """Runs the block of the procedure for the first run in a checkout, with a stub gh that gives a fixture run."""
+
+    run_id = "52002244553"
+
+    def setUp(self):
+        self.work = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.work)
+        self.checkout = self.work / "checkout"
+        (self.checkout / ".github/workflows").mkdir(parents=True)
+        shutil.copy(WORKFLOWS / "bookstack.yml", self.checkout / ".github/workflows/bookstack.yml")
+        shutil.copy(ROOT / "composer.lock", self.checkout / "composer.lock")
+        (self.work / "bin").mkdir()
+        (self.work / "bin/gh").write_text(GH_STUB, encoding="utf-8")
+        (self.work / "bin/gh").chmod(0o755)
+
+    def commit(self):
+        """Commits the checkout and gives its SHA."""
+        git = ["git", "-C", str(self.checkout), "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid"]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "add", "."], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "fixture"], check=True)
+        return subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+
+    def run_block(self, saved, listed):
+        """Runs the block. saved gives the key in the log of each job, listed the ref and key of each cache."""
+        self.sha = self.commit()
+        log = []
+        for job, key in saved.items():
+            log.append(f"{job}\tRestore the Composer cache of package archives\t2026-12-27T10:00:00.0000000Z "
+                       f"Cache not found for input keys: {key}, {key.rsplit('-bookstack-', 1)[0]}-")
+            log.append(f"{job}\tSave the Composer cache from main\t2026-12-27T10:20:00.0000000Z "
+                       f"Cache saved with key: {key}")
+        files = {
+            "STUB_LOG": "\n".join(log) + "\n",
+            "STUB_CACHES": "".join(f"{ref}\t{key}\n" for ref, key in listed),
+            "STUB_JOBS": "".join(f"{job}\tsuccess\n" for job in saved),
+        }
+        env = {"PATH": f"{self.work / 'bin'}{os.pathsep}{os.environ['PATH']}", "HOME": str(self.work),
+               "STUB_SHA": self.sha, "STUB_RUN": self.run_id, "STUB_CALLS": str(self.work / "calls")}
+        for name, content in files.items():
+            (self.work / name).write_text(content, encoding="utf-8")
+            env[name] = str(self.work / name)
+        result = subprocess.run(["bash", "-c", first_run_block()], cwd=self.checkout, env=env,
+                                capture_output=True, text=True, check=False)
+        self.assertNotIn("unexpected gh", result.stderr)
+        return result
+
+    def run_with(self, change_saved=None, change_listed=None):
+        keys = host_keys(self.checkout)
+        saved = dict(keys)
+        listed = [("refs/heads/DEV-1", "Linux-composer-other-key"), *(("refs/heads/main", key) for key in keys.values())]
+        if change_saved:
+            change_saved(saved)
+        if change_listed:
+            listed = change_listed(listed)
+        return keys, self.run_block(saved, listed)
+
+    def assertFailsFor(self, job, result):
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("The six keys are the expected keys.", result.stdout)
+        failed = [line for line in result.stderr.splitlines() if line.startswith("FAIL ")]
+        self.assertTrue(failed, result.stderr)
+        self.assertTrue(all(line.startswith(f"FAIL {job}: ") for line in failed), result.stderr)
+
+    def test_is_valid_bash(self):
+        result = subprocess.run(["bash", "-n"], input=first_run_block(), capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotRegex(first_run_block(), r"<[^<>\n]*>", "Expected no placeholder in the block")
+
+    def test_reads_the_commit_and_the_run_with_commands(self):
+        _, result = self.run_with()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = (self.work / "calls").read_text(encoding="utf-8")
+        self.assertIn(f" --commit {self.sha} ", calls)
+        self.assertIn(f"run view {self.run_id} --log", calls)
+
+    def test_gives_the_expected_key_of_each_job(self):
+        keys, result = self.run_with()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len(keys), 6)
+        for job, key in keys.items():
+            with self.subTest(job=job):
+                self.assertRegex(key, r"^Linux-composer-bookstack-host-8\.[345]-(locked|latest)-bookstack-[0-9a-f]{40}"
+                                      r"-[0-9a-f]{64}$")
+                self.assertIn(f"{job}: expected key {key}\n", result.stdout)
+        self.assertTrue(result.stdout.endswith("The six keys are the expected keys.\n"), result.stdout)
+
+    def test_computes_the_keys_from_the_checkout(self):
+        workflow = self.checkout / ".github/workflows/bookstack.yml"
+        text = workflow.read_text(encoding="utf-8")
+        commit = BOOKSTACK_FETCH.search(text)[1]
+        workflow.write_text(text.replace(commit, "f" * 40), encoding="utf-8")
+        (self.checkout / "composer.lock").write_text("{}\n", encoding="utf-8")
+        keys, result = self.run_with()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for job, key in keys.items():
+            with self.subTest(job=job):
+                self.assertIn(f"-bookstack-{'f' * 40}-{hash_files(self.checkout / 'composer.lock')}", key)
+                self.assertIn(f"{job}: expected key {key}\n", result.stdout)
+
+    def test_uses_the_matrix_of_the_workflow(self):
+        matrix = workflows()["bookstack.yml"]["jobs"]["host"]["strategy"]["matrix"]
+        block = first_run_block()
+        self.assertIn(f"for php in {' '.join(matrix['php'])}; do", block)
+        self.assertIn(f"for resolution in {' '.join(matrix['resolution'])}; do", block)
+
+    def test_fails_and_names_the_job_when_its_log_key_differs(self):
+        changes = {
+            "prefix": lambda key: key.replace("Linux-composer-bookstack-host-", "Linux-composer-bookstack-hosts-"),
+            "lock hash": lambda key: key[:-64] + "0" * 64,
+            "BookStack commit": lambda key: re.sub(r"-bookstack-[0-9a-f]{40}-", "-bookstack-" + "e" * 40 + "-", key),
+        }
+        for job in host_keys(self.checkout):
+            for change, rewrite in changes.items():
+                with self.subTest(job=job, change=change):
+                    def change_saved(saved):
+                        saved[job] = rewrite(saved[job])
+
+                    _, result = self.run_with(change_saved=change_saved)
+                    self.assertFailsFor(job, result)
+
+    def test_fails_and_names_the_job_when_its_listed_key_differs(self):
+        for job, key in host_keys(self.checkout).items():
+            for change, rewrite in {
+                "prefix": lambda ref, listed: (ref, listed.replace("Linux-composer-", "Linux-Composer-")),
+                "ref": lambda ref, listed: ("refs/heads/Main", listed),
+            }.items():
+                with self.subTest(job=job, change=change):
+                    def change_listed(listed):
+                        return [rewrite(ref, item) if item == key else (ref, item) for ref, item in listed]
+
+                    _, result = self.run_with(change_listed=change_listed)
+                    self.assertFailsFor(job, result)
+
+    def test_fails_and_names_the_job_without_a_saved_key(self):
+        job = next(iter(host_keys(self.checkout)))
+        _, result = self.run_with(change_saved=lambda saved: saved.update({job: ""}))
+        self.assertFailsFor(job, result)
 
 
 if __name__ == "__main__":
