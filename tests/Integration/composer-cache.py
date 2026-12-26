@@ -6,6 +6,7 @@ archives: each Composer job restores it, and only main saves it.
 """
 
 import copy
+import hashlib
 import itertools
 import os
 import re
@@ -45,6 +46,9 @@ REF_STEP = {
            '  echo "exact=true" >> "$GITHUB_OUTPUT"\nfi\n',
 }
 CHECK_COMMAND = 'scripts/check-composer-cache.sh "$COMPOSER_CACHE_FILES"'
+# Just after the restore, this step writes the path and the SHA-256 of each restored file to the runner temp folder.
+LIST_COMMAND = 'scripts/check-composer-cache.sh --list "$COMPOSER_CACHE_FILES"'
+RESTORED_LIST = "composer-cache-restored.sha256"
 CACHE_ACTIONS = ("actions/cache/restore", "actions/cache/save")
 # The closed list of the actions of the workflows, each with the source of its cache behaviour.
 # The guard refuses any other action, for example actions/setup-go, which caches by default:
@@ -169,6 +173,15 @@ def composer_job_problems(where, workflow_name, key, job):
         problems.append(f"{where}: expected the restore key {prefix}, got {restore_inputs.get('restore-keys')}")
 
     checkout = steps[0].get("with", {}).get("path", ".")
+    lists = [i for i, step in enumerate(steps) if step.get("run", "").strip() == LIST_COMMAND]
+    if lists != [restores[0] + 1]:
+        problems.append(f"{where}: expected one list step of the restored files just after the restore, "
+                        f"before the first Composer command that installs dependencies")
+    else:
+        listing = steps[lists[0]]
+        if "if" in listing or listing.get("env") != {"COMPOSER_CACHE_FILES": FILES_OUTPUT} \
+                or listing.get("working-directory", ".") != checkout:
+            problems.append(f"{where}: expected the list step of {FILES_OUTPUT} from the checkout, on each branch")
     if "if" in check or check.get("env") != {"COMPOSER_CACHE_FILES": FILES_OUTPUT} \
             or check.get("working-directory", ".") != checkout:
         problems.append(f"{where}: expected the content check of {FILES_OUTPUT} from the checkout, on each branch")
@@ -399,6 +412,52 @@ class Guard(TestCase):
 
         self.assertRefused(change, "expected the restore before the first Composer command")
 
+    def test_lists_the_restored_files_just_after_the_restore(self):
+        for workflow, job in (("composer.yml", "check"), ("bookstack.yml", "host"), ("conformance.yml", "conformance")):
+            steps = steps_of(workflows(), workflow, job)
+            restore = steps.index(find(steps, "actions/cache/restore"))
+            with self.subTest(workflow=workflow):
+                self.assertEqual(steps[restore + 1].get("run", "").strip(), LIST_COMMAND)
+
+    def test_refuses_a_missing_late_or_conditional_list_step(self):
+        def listing(steps):
+            return next(step for step in steps if step.get("run", "").strip() == LIST_COMMAND)
+
+        def missing(checked):
+            steps = steps_of(checked)
+            steps.remove(listing(steps))
+
+        def late(checked):
+            steps = steps_of(checked)
+            step = listing(steps)
+            steps.remove(step)
+            install = next(i for i, other in enumerate(steps) if "composer check" in other.get("run", ""))
+            steps.insert(install + 1, step)
+
+        def early(checked):
+            steps = steps_of(checked)
+            step = listing(steps)
+            steps.remove(step)
+            steps.insert(steps.index(find(steps, "actions/cache/restore")), step)
+
+        def twice(checked):
+            steps = steps_of(checked)
+            steps.insert(steps.index(listing(steps)) + 1, copy.deepcopy(listing(steps)))
+
+        for change in (missing, late, early, twice):
+            with self.subTest(change=change.__name__):
+                self.assertRefused(change, "expected one list step of the restored files just after the restore")
+
+        def conditional(checked):
+            listing(steps_of(checked))["if"] = SAVE_CONDITION
+
+        def other_folder(checked):
+            listing(steps_of(checked))["env"] = {"COMPOSER_CACHE_FILES": "${{ runner.temp }}"}
+
+        for change in (conditional, other_folder):
+            with self.subTest(change=change.__name__):
+                self.assertRefused(change, "expected the list step of")
+
     def test_refuses_a_missing_or_late_content_check(self):
         def late(checked):
             steps = steps_of(checked)
@@ -478,6 +537,9 @@ class ContentCheck(TestCase):
         self.record(self.workspace / "bookstack-full-mcp")
         for package in INSTALLED_PACKAGES:
             package_zip(self.files / package / ARCHIVE_NAME, package)
+        # The list of a job without a restored cache.
+        self.list = self.runner_temp / RESTORED_LIST
+        self.list.write_bytes(b"")
 
     def record(self, project):
         """Gives the project the install record of the repository."""
@@ -496,7 +558,7 @@ class ContentCheck(TestCase):
         path.write_bytes(content)
         return path
 
-    def run_check(self, folder=None, files=None, home=None):
+    def run_check(self, folder=None, files=None, home=None, options=()):
         folder = str(folder or self.files)
         env = {
             "PATH": f"{self.work / 'bin'}{os.pathsep}{os.environ['PATH']}",
@@ -505,13 +567,77 @@ class ContentCheck(TestCase):
             "STUB_HOME": str(home or self.home),
             "STUB_FILES": str(files or folder),
         }
-        return subprocess.run([str(CHECK_SCRIPT), folder], cwd=ROOT, env=env,
+        return subprocess.run([str(CHECK_SCRIPT), *options, folder], cwd=ROOT, env=env,
                               capture_output=True, text=True, check=False)
+
+    def run_list(self, **arguments):
+        """Runs the list step, as just after the restore. The test fails if the step fails."""
+        result = self.run_check(options=("--list",), **arguments)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result
 
     def assertRefused(self, message, **arguments):
         result = self.run_check(**arguments)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn(message, result.stderr)
+
+    def test_lists_the_path_and_the_sha256_of_each_restored_file(self):
+        result = self.run_list()
+        self.assertIn("2 restored files", result.stdout)
+        expected = sorted(f"{hashlib.sha256((self.files / package / ARCHIVE_NAME).read_bytes()).hexdigest()}  "
+                          f"{package}/{ARCHIVE_NAME}" for package in INSTALLED_PACKAGES)
+        self.assertEqual(sorted(self.list.read_bytes().decode().split("\0")[:-1]), expected)
+
+    def test_lists_no_file_without_a_restored_cache(self):
+        subprocess.run(["rm", "-rf", "--", str(self.files)], check=True)
+        self.list.unlink()
+        result = self.run_list()
+        self.assertIn("0 restored files", result.stdout)
+        self.assertEqual(self.list.read_bytes(), b"")
+
+    def test_accepts_an_unchanged_restored_file(self):
+        package_zip(self.files / "acme/restored" / ARCHIVE_NAME, INSTALLED_PACKAGES[0])
+        self.run_list()
+        result = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("3 package archives", result.stdout)
+
+    def test_refuses_a_restored_file_that_changed(self):
+        path = package_zip(self.files / "acme/restored" / ARCHIVE_NAME, INSTALLED_PACKAGES[0])
+        self.run_list()
+        package_zip(path, INSTALLED_PACKAGES[1])
+        self.assertTrue(zipfile.is_zipfile(path))
+        self.assertRefused(f"acme/restored/{ARCHIVE_NAME} is not an archive of a package "
+                           f"that Composer installed in this job, and not a restored file with the same SHA-256")
+
+    def test_applies_the_other_rules_to_the_restored_files(self):
+        cases = (
+            ("vendor/package", ARCHIVE_NAME, b"PK\x03\x04fixture", "is not a valid ZIP archive"),
+            ("release", "bookstack-full-mcp-v0.2.0-fixture.zip", b"PK\x03\x04fixture", "is a module ZIP"),
+            ("vendor/package", "autoload.php", b"<?php", "is not a package archive of Composer"),
+            ("vendor/package", "auth.json", b"{}", "is a Composer configuration file"),
+        )
+        for package, name, content, message in cases:
+            with self.subTest(name=f"{package}/{name}"):
+                path = self.archive(package, name, content)
+                self.run_list()
+                self.assertRefused(f"{package}/{name} {message}")
+                path.unlink()
+
+    def test_refuses_an_unknown_package_with_a_list_of_restored_files(self):
+        self.run_list()
+        self.assertGreater(self.list.stat().st_size, 0)
+        package_zip(self.files / "acme/unknown" / ARCHIVE_NAME, INSTALLED_PACKAGES[0])
+        self.assertRefused(f"acme/unknown/{ARCHIVE_NAME} is not an archive of a package "
+                           f"that Composer installed in this job")
+
+    def test_refuses_a_missing_or_unreadable_list(self):
+        self.list.unlink()
+        self.assertRefused(f"{self.list} is missing")
+        for content in (b"not a list\0", b"0" * 64 + b"  psr/log\n", b"g" * 64 + b"  psr/log/x.zip\0"):
+            with self.subTest(content=content):
+                self.list.write_bytes(content)
+                self.assertRefused(f"{self.list} is not a list of SHA-256 sums")
 
     def test_accepts_package_archives(self):
         for package in INSTALLED_PACKAGES:
@@ -612,37 +738,77 @@ class ContentCheck(TestCase):
 
 
 class RealInstall(TestCase):
-    """Runs the check on the cache-files-dir of a real composer install. It downloads two packages."""
+    """Runs the list step and the check around real composer installs. The first job downloads two packages
+    into an empty cache. A second job restores this cache, and its install needs one package only."""
 
     def setUp(self):
         self.work = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.work)
-        self.workspace, self.runner_temp = self.work / "workspace", self.work / "runner-temp"
-        project = self.workspace / "project"
-        for folder in (project, self.runner_temp):
+        self.cache = self.work / "home/.cache/composer"
+
+    def job(self, name, require):
+        """Gives the environment of a new job, with its own workspace and runner temp folder, and its project."""
+        workspace, runner_temp = self.work / name / "workspace", self.work / name / "runner-temp"
+        project = workspace / "project"
+        for folder in (project, runner_temp):
             folder.mkdir(parents=True)
-        (project / "composer.json").write_text(
-            '{"require": {"psr/container": "2.0.2", "psr/log": "3.0.2"}}\n', encoding="utf-8")
-        self.env = {
+        (project / "composer.json").write_text(f'{{"require": {require}}}\n', encoding="utf-8")
+        env = {
             "PATH": os.environ["PATH"],
             "HOME": str(self.work / "home"),
             "COMPOSER_HOME": str(self.work / "home/.composer"),
-            "COMPOSER_CACHE_DIR": str(self.work / "home/.cache/composer"),
-            "GITHUB_WORKSPACE": str(self.workspace),
-            "RUNNER_TEMP": str(self.runner_temp),
+            "COMPOSER_CACHE_DIR": str(self.cache),
+            "GITHUB_WORKSPACE": str(workspace),
+            "RUNNER_TEMP": str(runner_temp),
         }
-        subprocess.run(["composer", "install", "--no-interaction", "--no-progress"], cwd=project, env=self.env,
+        return env, project, runner_temp / RESTORED_LIST
+
+    def files(self, env):
+        return subprocess.run(["composer", "config", "cache-files-dir"], cwd=ROOT, env=env,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    def script(self, env, *arguments):
+        return subprocess.run([str(CHECK_SCRIPT), *arguments, self.files(env)], cwd=ROOT, env=env,
+                              capture_output=True, text=True, check=False)
+
+    def install(self, env, project):
+        subprocess.run(["composer", "install", "--no-interaction", "--no-progress"], cwd=project, env=env,
                        check=True, capture_output=True)
 
+    def first_job(self):
+        env, project, _ = self.job("first", '{"psr/container": "2.0.2", "psr/log": "3.0.2"}')
+        listed = self.script(env, "--list")
+        self.assertEqual(listed.returncode, 0, listed.stdout + listed.stderr)
+        self.assertIn("0 restored files", listed.stdout)
+        self.install(env, project)
+        return env
+
     def test_accepts_the_cache_of_a_real_install(self):
-        files = subprocess.run(["composer", "config", "cache-files-dir"], cwd=ROOT, env=self.env,
-                               check=True, capture_output=True, text=True).stdout.strip()
+        env = self.first_job()
+        files = self.files(env)
         archives = sorted(Path(files).rglob("*.zip"))
         self.assertEqual([path.parent.relative_to(files).as_posix() for path in archives], list(INSTALLED_PACKAGES))
-        result = subprocess.run([str(CHECK_SCRIPT), files], cwd=ROOT, env=self.env,
-                                capture_output=True, text=True, check=False)
+        result = self.script(env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("2 package archives", result.stdout)
+
+    def test_accepts_a_restored_archive_that_the_job_does_not_install(self):
+        self.first_job()
+        env, project, restored = self.job("second", '{"psr/container": "2.0.2"}')
+        listed = self.script(env, "--list")
+        self.assertEqual(listed.returncode, 0, listed.stdout + listed.stderr)
+        self.assertIn("2 restored files", listed.stdout)
+        self.install(env, project)
+        result = self.script(env)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("2 package archives", result.stdout)
+
+        restored.write_bytes(b"")
+        result = self.script(env)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        archive = next(Path(self.files(env), "psr/log").glob("*.zip"))
+        self.assertIn(f"psr/log/{archive.name} is not an archive of a package that Composer installed in this job",
+                      result.stderr)
 
 
 class Documentation(TestCase):
@@ -669,6 +835,17 @@ class Documentation(TestCase):
         self.assertIn("The log has one `Cache saved with key:` line in each of the six `BookStack host` jobs, "
                       "and the six keys are different.", self.text)
         self.assertIn("The cache list has each of these six keys, with the ref `refs/heads/main`.", self.text)
+
+    def test_describes_the_rule_of_the_restored_files(self):
+        for sentence in (
+                "Just after the restore, `scripts/check-composer-cache.sh --list` writes the path and the SHA-256 "
+                "of each restored file to the runner temp folder.",
+                "The check accepts a file that has the path and the SHA-256 of a line of this list.",
+                "The check fails if the list is missing or unreadable.",
+                "Each other rule of the check applies also to the restored files.",
+                "Cache key matching", "Restrictions for accessing a cache"):
+            with self.subTest(sentence=sentence):
+                self.assertIn(sentence, self.text)
 
     def test_restores_before_the_first_composer_command_that_installs_dependencies(self):
         self.assertIn("before the first Composer command that installs dependencies", self.text)
