@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\OAuth\Scopes;
 use BookStackFullMcp\Tests\Http\Support\Browser;
 use BookStackFullMcp\Tests\Http\Support\Client;
+use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
 use BookStackFullMcp\Tests\Http\Support\Html;
@@ -487,6 +489,83 @@ it('asks an anonymous visitor to sign in to BookStack before consent', function 
     expect($response->status)->toBe(302)
         ->and($response->header('Location'))->toBe(Fixtures::get()->baseUrl() . '/login');
 });
+
+/**
+ * Runs the check with the public access of BookStack on, then restores the
+ * setting. With public access, the "auth" group of BookStack lets a visitor
+ * without an account through.
+ */
+function httpWithPublicAccess(Closure $check): void
+{
+    $previous = Database::rows('settings', ['setting_key' => 'app-public'])[0]['value'] ?? null;
+    Database::setting('app-public', 'true');
+
+    try {
+        $check();
+    } finally {
+        Database::setting('app-public', is_string($previous) ? $previous : null);
+    }
+}
+
+it('sends a visitor of a public BookStack to the sign-in, refuses the decision of the visitor, then shows the same consent after the sign-in', function (): void {
+    httpWithPublicAccess(function (): void {
+        $fixtures = Fixtures::get();
+        $url = httpAuthorizationRequest(OAuth::WRITE)['url'];
+        $transfers = httpCimdTransferCount('client.json');
+        $browser = Browser::anonymous();
+
+        $visit = $browser->get($url);
+        expect($visit->status)->toBe(302)
+            ->and($visit->header('Location'))->toBe($fixtures->baseUrl() . '/login')
+            ->and(httpCimdTransferCount('client.json'))->toBe($transfers);
+
+        $token = Html::csrfToken($browser->get($fixtures->baseUrl() . '/login')->body);
+        $decision = $browser->post(OAuth::endpoint('authorization_endpoint'), [
+            '_token' => $token,
+            'authorization' => bin2hex(random_bytes(20)),
+            'decision' => 'approve',
+        ]);
+        expect($decision->status)->toBe(400)
+            ->and($decision->header('Location'))->toBeNull()
+            ->and($decision->body)->toContain('No pending authorization.');
+
+        $login = $browser->post($fixtures->baseUrl() . '/login', [
+            '_token' => $token,
+            'email' => $fixtures->email('writer'),
+            'password' => $fixtures->password('writer'),
+        ]);
+        expect($login->status)->toBe(302)
+            ->and($login->header('Location'))->toBe($url);
+
+        $name = Database::rows('users', ['id' => $fixtures->userId('writer')])[0]['name'] ?? null;
+        $page = $browser->get($url);
+        expect($name)->toBeString()->not->toBe('')
+            ->and($page->status)->toBe(200)
+            ->and($page->body)->toContain('signed in to BookStack as ' . htmlspecialchars((string) $name) . '.')
+            ->and(Html::decisionForm($page->body, 'approve'))->not->toBeNull()
+            ->and(httpCimdTransferCount('client.json'))->toBeGreaterThan($transfers);
+    });
+});
+
+it('describes on the consent page each scope that the client asks for, and only these', function (string $scope): void {
+    $page = Browser::signedIn('writer')->get(httpAuthorizationRequest($scope)['url']);
+    $asked = explode(' ', $scope);
+
+    expect($page->status)->toBe(200);
+
+    foreach (Scopes::DESCRIPTIONS as $name => $description) {
+        $code = '<code>' . htmlspecialchars($name) . '</code>';
+        if (in_array($name, $asked, true)) {
+            expect($page->body)->toContain('<li>' . $code . ': ' . htmlspecialchars($description) . '</li>');
+        } else {
+            expect($page->body)->not->toContain($code);
+        }
+    }
+})->with([
+    'read' => [Scopes::READ],
+    'write' => [Scopes::WRITE],
+    'read and write' => [Scopes::READ . ' ' . Scopes::WRITE],
+]);
 
 /**
  * The same authorization response with another "iss" value, or without "iss".

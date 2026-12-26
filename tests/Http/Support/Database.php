@@ -94,6 +94,24 @@ final class Database
     }
 
     /**
+     * Sets a BookStack setting of the instance, or removes it with null.
+     * BookStack reads its settings again at each request.
+     */
+    public static function setting(string $key, ?string $value): void
+    {
+        $table = '`' . Fixtures::get()->database()['prefix'] . 'settings`';
+
+        if ($value === null) {
+            self::pdo()->prepare('DELETE FROM ' . $table . ' WHERE setting_key = ?')->execute([$key]);
+
+            return;
+        }
+
+        self::pdo()->prepare('REPLACE INTO ' . $table . ' (setting_key, value, created_at, updated_at) VALUES (?, ?, NOW(), NOW())')
+            ->execute([$key, $value]);
+    }
+
+    /**
      * Every value of every row of the table, as one string.
      */
     public static function dump(string $table): string
