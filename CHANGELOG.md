@@ -8,8 +8,9 @@
 - Accept clients from their client metadata document and public clients that the module settings list. Ask for read and write consent separately.
 - Accept only HTTPS redirect URIs. Accept plain HTTP redirect URIs on a loopback host only for the clients listed in `native_client_ids`. Only their port can change. Refuse redirect URIs with a control character.
 - Revoke an authorization when its client presents a replaced refresh token again. The client must ask for consent again.
-- Limit the OAuth sign-in, consent, token, and revocation requests to 30 per minute for each client address.
-- Stop the request for a client metadata document after 5 seconds. Keep a valid document in the BookStack cache for 5 minutes.
+- Limit the OAuth authorization, consent, token, and revocation requests to 30 per minute for each client address. The count stays exact when several PHP workers serve requests at the same time.
+- Refuse a client metadata document that takes more than 5 seconds from the start of the connection to the end of the document. The name resolution is part of these 5 seconds when the PHP `curl` extension uses an asynchronous resolver.
+- Refuse a client metadata response without `Content-Length` or the chunked transfer coding, and a response that ends before its end. Keep a valid document in the BookStack cache for 5 minutes.
 
 ### Content
 
