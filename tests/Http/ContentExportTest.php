@@ -140,7 +140,9 @@ function contentExportPdfFixture(?int $lengthAdjustment = 0): string
         $pdf .= "$number 0 obj\n$object\nendobj\n";
     }
 
-    return $pdf . "xref\n0 5\n$rows" . "trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n" . strlen($pdf) . "\n%%EOF\n";
+    $xrefOffset = strlen($pdf);
+
+    return $pdf . "xref\n0 5\n{$rows}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n$xrefOffset\n%%EOF\n";
 }
 
 it('reads all PDF text when a compressed stream ends with a carriage return', function (): void {
