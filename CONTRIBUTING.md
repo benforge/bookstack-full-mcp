@@ -73,6 +73,7 @@ python3 tests/Integration/contributing.py
 - `tests/Integration/bookstack-workflow.py`
 - `tests/Integration/ci-security.py`
 - `tests/Integration/ci-triggers.py`
+- `tests/Integration/composer-cache.py`
 - `tests/Integration/composer-workflow.py`
 - `tests/Integration/conformance-runner.py`
 - `tests/Integration/conformance-workflow.py`

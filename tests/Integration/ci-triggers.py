@@ -260,6 +260,45 @@ class ManualRun(TestCase):
         self.assertEqual(running_jobs(conformance, Event("workflow_dispatch", CANDIDATE, inputs={"suite": "latest"})), {})
 
 
+class ComposerCacheSave(TestCase):
+    """Only a trusted run on main writes the Composer cache. The other runs only read it."""
+
+    def saves(self, event):
+        """Gives the jobs that run for the event and whether their save step runs."""
+        result = {}
+        for name, workflow in workflows().items():
+            for key in running_jobs(workflow, event):
+                context = context_of(event, workflow)
+                for step in workflow["jobs"][key]["steps"]:
+                    if step.get("uses", "").startswith("actions/cache/save@"):
+                        result[f"{name} {key}"] = evaluate(step.get("if", "success()"), context, [])
+        return result
+
+    def test_each_composer_job_has_a_save_step(self):
+        self.assertEqual(set(self.saves(Event("push", MAIN, SOURCE_CHANGE))),
+                         {"bookstack.yml host", "composer.yml check", "conformance.yml conformance"})
+
+    def test_saves_on_main_for_a_push_a_schedule_and_a_manual_run(self):
+        events = (Event("push", MAIN, SOURCE_CHANGE), Event("schedule", MAIN, cron=NIGHTLY),
+                  Event("schedule", MAIN, cron=WEEKLY), Event("workflow_dispatch", MAIN),
+                  Event("workflow_dispatch", MAIN, inputs={"suite": "latest"}))
+        for event in events:
+            with self.subTest(event=event):
+                saves = self.saves(event)
+                self.assertTrue(saves)
+                self.assertEqual(set(saves.values()), {True})
+
+    def test_does_not_save_for_a_pull_request_or_a_candidate_branch(self):
+        events = (Event("pull_request", "refs/pull/1/merge", SOURCE_CHANGE),
+                  Event("pull_request", MAIN, SOURCE_CHANGE),
+                  Event("push", CANDIDATE, SOURCE_CHANGE), Event("workflow_dispatch", CANDIDATE))
+        for event in events:
+            with self.subTest(event=event):
+                saves = self.saves(event)
+                self.assertEqual(len(saves), 3)
+                self.assertEqual(set(saves.values()), {False})
+
+
 class RequiredChecks(TestCase):
     def test_no_run_cancels_another_run_or_tolerates_a_failure(self):
         for name, workflow in workflows().items():

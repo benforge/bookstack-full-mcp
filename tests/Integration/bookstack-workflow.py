@@ -32,19 +32,11 @@ if strategy["matrix"]["resolution"] != ["locked", "latest"]:
 if not job["services"].get("mysql") or job["runs-on"] != "ubuntu-24.04":
     raise SystemExit("Expected a fresh MySQL service on a GitHub-hosted runner.")
 
-# The repository is public, so the artifacts and caches of its runs are public
-# too. No workflow keeps or moves files that way: the release ZIP stays on the
-# runner of the job that builds and tests it.
+# The release ZIP stays on the runner of the job that builds and tests it.
+# tests/Integration/composer-cache.py refuses the artifacts and each cache except
+# the Composer cache of package archives.
 for path in sorted(workflow_path.parent.glob("*.yml")):
     for name, checked in yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"].items():
-        for step in checked["steps"]:
-            action = step.get("uses", "").split("@")[0]
-            if action in ("actions/upload-artifact", "actions/download-artifact", "actions/cache") \
-                    or "cache" in step.get("with", {}):
-                raise SystemExit(
-                    f"Expected no artifact or cache in {path.name}, so the release ZIP stays on the runner: "
-                    f"{step.get('name', action)}"
-                )
         if "outputs" in checked and (path.name != "conformance.yml" or set(checked["outputs"]) != {"version", "sha"}):
             raise SystemExit(f"Unexpected job outputs in {path.name}: {name}")
 
