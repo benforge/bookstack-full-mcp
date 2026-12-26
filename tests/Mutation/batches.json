@@ -81,7 +81,7 @@
             "name": "oauth-league",
             "domain": "oauth",
             "mode": 1,
-            "min": 65.88,
+            "min": 68.23,
             "files": [
                 "src/OAuth/League/AccessTokenEntity.php",
                 "src/OAuth/League/AccessTokenRepository.php",
