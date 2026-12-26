@@ -63,7 +63,7 @@
             "name": "oauth-revocation",
             "domain": "oauth",
             "mode": 0,
-            "min": 81.66,
+            "min": 98.18,
             "files": ["src/OAuth/AuthorizationRevocation.php"]
         },
         {
