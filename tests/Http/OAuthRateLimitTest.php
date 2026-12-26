@@ -1,0 +1,123 @@
+<?php
+
+declare(strict_types=1);
+
+use BookStackFullMcp\Tests\Http\Support\Browser;
+use BookStackFullMcp\Tests\Http\Support\CimdServer;
+use BookStackFullMcp\Tests\Http\Support\Fixtures;
+use BookStackFullMcp\Tests\Http\Support\Html;
+use BookStackFullMcp\Tests\Http\Support\Http;
+use BookStackFullMcp\Tests\Http\Support\HttpResponse;
+use BookStackFullMcp\Tests\Http\Support\OAuth;
+
+/*
+ * The module limits the OAuth routes to 30 requests per minute for each client
+ * address. Each test sends its requests from its own loopback address.
+ *
+ * The client of these requests has a document that the module refuses, so the
+ * module reads the document again for each request that it does not limit.
+ */
+
+const OAUTH_LIMIT_DOCUMENT = 'mismatch.json';
+
+function httpOAuthTokenRequest(): HttpResponse
+{
+    return OAuth::exchange('not-a-code', OAuth::pkce()['verifier'], ['client_id' => Fixtures::get()->cimdClientId(OAUTH_LIMIT_DOCUMENT)]);
+}
+
+function httpOAuthRevokeRequest(): HttpResponse
+{
+    return OAuth::revoke('not-a-token', 'access_token', Fixtures::get()->cimdClientId(OAUTH_LIMIT_DOCUMENT));
+}
+
+function httpOAuthAuthorizeRequest(): HttpResponse
+{
+    return Browser::signedIn('writer')->get(OAuth::authorizationUrl([
+        'client_id' => Fixtures::get()->cimdClientId(OAUTH_LIMIT_DOCUMENT),
+        'code_challenge' => OAuth::pkce()['challenge'],
+    ]));
+}
+
+function httpOAuthDecisionRequest(): HttpResponse
+{
+    /** @var string|null $token */
+    static $token = null;
+    $browser = Browser::signedIn('writer');
+    $token ??= Html::csrfToken($browser->get(Fixtures::get()->baseUrl() . '/')->body);
+
+    return $browser->post(OAuth::endpoint('authorization_endpoint'), ['_token' => $token, 'decision' => 'approve']);
+}
+
+/**
+ * Sends 30 requests, then a 31st one, from the address of the test. Then sends
+ * one more request from another address.
+ *
+ * @param callable(): HttpResponse $send
+ *
+ * @return array{statuses: list<int>, limited: HttpResponse, limitedReads: int, other: HttpResponse}
+ */
+function httpOAuthLimitRun(callable $send): array
+{
+    $statuses = [];
+
+    for ($request = 1; $request <= 30; ++$request) {
+        $statuses[] = $send()->status;
+    }
+
+    $reads = CimdServer::reads(OAUTH_LIMIT_DOCUMENT);
+    $limited = $send();
+    $limitedReads = CimdServer::reads(OAUTH_LIMIT_DOCUMENT) - $reads;
+
+    Http::useNewSourceAddress();
+
+    return ['statuses' => $statuses, 'limited' => $limited, 'limitedReads' => $limitedReads, 'other' => $send()];
+}
+
+function expectOAuthLimit(array $run): void
+{
+    $retryAfter = $run['limited']->header('Retry-After');
+
+    expect($run['statuses'])->not->toContain(429)
+        ->and($run['limited']->status)->toBe(429)
+        ->and($retryAfter)->toMatch('/^[1-9][0-9]*$/')
+        ->and((int) $retryAfter)->toBeLessThanOrEqual(60)
+        ->and($run['limitedReads'])->toBe(0)
+        ->and($run['other']->status)->not->toBe(429);
+}
+
+it('answers 429 with Retry-After to the 31st token request of one address in a minute, without reading the client metadata', function (): void {
+    $before = CimdServer::reads(OAUTH_LIMIT_DOCUMENT);
+    $run = httpOAuthLimitRun(httpOAuthTokenRequest(...));
+
+    expectOAuthLimit($run);
+
+    // The 30 requests under the limit and the request of the other address
+    // each read the document.
+    expect(CimdServer::reads(OAUTH_LIMIT_DOCUMENT) - $before)->toBe(31);
+});
+
+it('answers 429 with Retry-After to the 31st revocation request of one address in a minute', function (): void {
+    expectOAuthLimit(httpOAuthLimitRun(httpOAuthRevokeRequest(...)));
+});
+
+it('answers 429 with Retry-After to the 31st authorization request of one address in a minute, without reading the client metadata', function (): void {
+    $before = CimdServer::reads(OAUTH_LIMIT_DOCUMENT);
+    $run = httpOAuthLimitRun(httpOAuthAuthorizeRequest(...));
+
+    expectOAuthLimit($run);
+    expect(CimdServer::reads(OAUTH_LIMIT_DOCUMENT) - $before)->toBe(31);
+});
+
+it('answers 429 with Retry-After to the 31st consent decision of one address in a minute', function (): void {
+    expectOAuthLimit(httpOAuthLimitRun(httpOAuthDecisionRequest(...)));
+});
+
+it('counts the requests of one address on all the OAuth routes together', function (): void {
+    for ($request = 1; $request <= 10; ++$request) {
+        httpOAuthTokenRequest();
+        httpOAuthRevokeRequest();
+        httpOAuthAuthorizeRequest();
+    }
+
+    expect(httpOAuthDecisionRequest()->status)->toBe(429);
+});

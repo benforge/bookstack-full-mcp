@@ -8,9 +8,24 @@ use RuntimeException;
 
 /**
  * Minimal HTTP/1.1 client for the plain HTTP test instance. It never follows redirects.
+ *
+ * Each test sends its requests from its own loopback address, so the limits
+ * that BookStack and the module apply to each client address count the
+ * requests of one test only.
  */
 final class Http
 {
+    private static string $sourceAddress = '127.0.0.1';
+
+    /**
+     * Sends the next requests from another loopback address. Linux routes all
+     * of 127.0.0.0/8 to the loopback interface.
+     */
+    public static function useNewSourceAddress(): string
+    {
+        return self::$sourceAddress = sprintf('127.%d.%d.%d', random_int(1, 254), random_int(0, 255), random_int(1, 254));
+    }
+
     /**
      * @param array<string, string> $headers
      * @param array<string, string>|string|null $body a form when it is an array
@@ -89,7 +104,8 @@ final class Http
         $port = $parts['port'] ?? 80;
         $target = ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '');
         $request = self::wireRequest($method, $parts['host'], $port, $target, $headers, $body, $cookies);
-        $socket = stream_socket_client(sprintf('tcp://%s:%d', $parts['host'], $port), $errorCode, $errorMessage, 10);
+        $context = stream_context_create(['socket' => ['bindto' => self::$sourceAddress . ':0']]);
+        $socket = stream_socket_client(sprintf('tcp://%s:%d', $parts['host'], $port), $errorCode, $errorMessage, 10, STREAM_CLIENT_CONNECT, $context);
 
         if ($socket === false) {
             throw new RuntimeException(sprintf('%s %s failed: %s', $method, $url, $errorMessage));
