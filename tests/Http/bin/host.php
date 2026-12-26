@@ -34,5 +34,10 @@ function bootBookStackFixture(string $instance): Application
     $app = loadBookStackFixture($instance);
     $app->make(ConsoleKernel::class)->bootstrap();
 
+    set_exception_handler(static function (Throwable $exception): never {
+        fwrite(STDERR, $exception::class . ': ' . $exception->getMessage() . PHP_EOL);
+        exit(1);
+    });
+
     return $app;
 }
