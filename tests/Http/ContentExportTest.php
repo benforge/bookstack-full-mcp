@@ -144,7 +144,7 @@ function contentExportPdfFixture(?int $lengthAdjustment = 0): string
 }
 
 it('reads all PDF text when a compressed stream ends with a carriage return', function (): void {
-    expect(contentExportPdfText(contentExportPdfFixture()))->toBe("PDF\nPDF");
+    expect(contentExportPdfText(contentExportPdfFixture()))->toBe("\u{FEFF}PDF\n\u{FEFF}PDF");
 });
 
 it('reports an invalid PDF content stream length', function (?int $lengthAdjustment, string $message): void {
@@ -204,7 +204,7 @@ function contentExportPdfText(string $bytes): string
     foreach ($pages[1] as $page) {
         $contents = $objects[(int) contentExportMatch('/\/Contents\s+([0-9]+) 0 R/', $objects[(int) $page] ?? '')[1]] ?? '';
         $stream = contentExportMatch('/\A[0-9]+ 0 obj\s*<<(.*?)>>\s*stream\r?\n/s', $contents);
-        $data = contentExportMatch('/\A(.*?)\r?\nendstream\s*\z/s', substr($contents, strlen($stream[0])))[1];
+        $data = contentExportPdfStreamData($stream[1], substr($contents, strlen($stream[0])));
         $data = str_contains($stream[1], '/FlateDecode') ? gzuncompress($data) : $data;
         expect($data)->toBeString();
         preg_match_all("/\\[((?:$string|[^\\]])*)\\]\\s*TJ|($string)\\s*Tj/s", (string) $data, $shows, PREG_SET_ORDER);
@@ -216,6 +216,20 @@ function contentExportPdfText(string $bytes): string
     }
 
     return implode("\n", $lines);
+}
+
+function contentExportPdfStreamData(string $dictionary, string $stream): string
+{
+    if (preg_match('/\/Length\s+([0-9]+)(?=\s*(?:\/|\z))/', $dictionary, $matches) !== 1) {
+        throw new RuntimeException('PDF content stream is missing a direct /Length value.');
+    }
+
+    $length = (int) $matches[1];
+    if (preg_match('/\A\r?\nendstream\s*\z/', substr($stream, $length)) !== 1) {
+        throw new RuntimeException('PDF content stream /Length does not match endstream.');
+    }
+
+    return substr($stream, 0, $length);
 }
 
 /** Decodes a PDF literal string, "(...)" with its escapes, from UTF-16BE to UTF-8. */
