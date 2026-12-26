@@ -182,7 +182,7 @@ class CandidateBranchPush(TestCase):
     def test_runs_the_pinned_conformance_suite(self):
         jobs = running_jobs(workflows()["conformance.yml"], Event("push", CANDIDATE, SOURCE_CHANGE))
         self.assertEqual(list(jobs), ["conformance"])
-        self.assertEqual(jobs["conformance"]["env"], {"SUITE_TRACK": "pinned"})
+        self.assertEqual(jobs["conformance"]["env"]["SUITE_TRACK"], "pinned")
 
     def test_does_not_run_for_tags_and_other_branches(self):
         for ref in ("refs/tags/v0.2.0", "refs/heads/dependabot/composer/composer-1", "refs/heads/feature",
@@ -241,7 +241,7 @@ class Schedule(TestCase):
     def test_runs_the_latest_suite_each_week(self):
         jobs = running_jobs(workflows()["conformance.yml"], Event("schedule", cron=WEEKLY))
         self.assertEqual(list(jobs), ["latest", "conformance"])
-        self.assertEqual(jobs["conformance"]["env"], {"SUITE_TRACK": "latest"})
+        self.assertEqual(jobs["conformance"]["env"]["SUITE_TRACK"], "latest")
         self.assertEqual(checks(Event("schedule", cron=WEEKLY)), CONFORMANCE | LATEST)
 
 
@@ -256,7 +256,7 @@ class ManualRun(TestCase):
         latest = Event("workflow_dispatch", MAIN, inputs={"suite": "latest"})
         jobs = running_jobs(conformance, latest)
         self.assertEqual(list(jobs), ["latest", "conformance"])
-        self.assertEqual(jobs["conformance"]["env"], {"SUITE_TRACK": "latest"})
+        self.assertEqual(jobs["conformance"]["env"]["SUITE_TRACK"], "latest")
         self.assertEqual(running_jobs(conformance, Event("workflow_dispatch", CANDIDATE, inputs={"suite": "latest"})), {})
 
 

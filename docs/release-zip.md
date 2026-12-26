@@ -35,11 +35,36 @@ The output folder holds three files:
 | `release.json` | The module version, the Git SHA, the BookStack version, the ZIP name, size and SHA-256, the number of files, the uncompressed size and the limit. |
 
 The repository is public.
-GitHub lets each account with read access download the artifacts of its runs, so CI keeps no artifact and no cache.
+GitHub lets each account with read access download the artifacts of its runs.
+CI keeps no artifact.
+It keeps one type of cache only: the Composer archives of public packages, written from `main` only.
+GitHub deletes a cache entry after 7 days without access.
 The ZIP stays in the temp folder of the runner that builds it, and the same job installs it.
 Each job shows `release.json` in its log and in the run summary.
 Its step outputs hold only the name and the SHA-256 of the ZIP.
-`tests/Integration/bookstack-workflow.py` checks these rules.
+`tests/Integration/bookstack-workflow.py` and `tests/Integration/composer-cache.py` check these rules.
+
+### Composer cache
+
+With the Composer cache, a job takes the package archives of the cache instead of downloading them from `codeload.github.com`, which can refuse a download with HTTP 429.
+CI follows the section [Cache Composer Dependencies](https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/README.md#cache-composer-dependencies) of the setup-php README, with two limits:
+
+- Each job that runs Composer in `bookstack.yml`, `composer.yml` and `conformance.yml` restores the folder `composer config cache-files-dir` with `actions/cache/restore`, before its first Composer command.
+- Only a run on `refs/heads/main` that is not a `pull_request` saves this folder with `actions/cache/save`.
+  The [Dependency caching reference](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching) of GitHub tells why: anyone who can open a pull request can read the caches of the base branch, and GitHub does not sign or verify their contents.
+
+The cache never holds `vendor`, the ZIP, a file of the repository or a Composer configuration:
+
+- Each job sets `COMPOSER_CACHE_DIR` to `~/.cache/composer`.
+  setup-php writes `auth.json` with the token of the job in the Composer home, `~/.composer`.
+- Before the save, on each branch, `scripts/check-composer-cache.sh` refuses the folder if it holds another file than a package archive of Composer.
+  It also refuses the folder if it is in the Composer home, in the workspace of the checkouts or in the runner temp folder.
+- The key holds the runner OS, the workflow, the job, each matrix value of the job, the BookStack commit and the hash of `composer.lock`.
+  The restore key keeps the workflow, the job and the matrix values.
+- A job that fails does not save.
+  [`actions/cache/save`](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/src/saveImpl.ts) logs an existing key or a failure of the cache service, and the step passes.
+
+`tests/Integration/composer-cache.py` and `tests/Integration/ci-triggers.py` check these rules.
 
 Each job checks the ZIP with `sha256sum -c SHA256SUMS`.
 `tests/Http/bin/setup.sh` refuses the ZIP if its SHA-256 is not the SHA-256 of the build of the job.
@@ -65,13 +90,14 @@ gh run list --workflow bookstack.yml --branch main --event push --commit "$sha" 
     --json databaseId,conclusion,headSha
 run=<databaseId>
 gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq .total_count
-gh api "repos/{owner}/{repo}/actions/caches" --jq .total_count
+gh api --paginate "repos/{owner}/{repo}/actions/caches" --jq '.actions_caches[] | [.ref, .key] | @tsv'
 gh run view "$run" --json jobs --jq '.jobs[] | [.name, .conclusion] | @tsv'
 gh run view "$run" --log | grep -E 'Module ZIP: |zip_sha256'
 ```
 
-- The run has the `success` conclusion, and the three `BookStack host` jobs passed.
-- The two `total_count` values are 0: the run keeps no artifact, and the repository has no cache.
+- The run has the `success` conclusion, and the six `BookStack host` jobs passed.
+- The `total_count` value is 0: the run keeps no artifact.
+- Each cache has the ref `refs/heads/main` and a key that starts with `Linux-composer-`.
 - In each job, the `Module ZIP:` lines give the SHA-256 of `zip_sha256` in the `release.json` of the same job.
 - The log has no ZIP content. It has only the evidence above, the Composer output and the test results.
 

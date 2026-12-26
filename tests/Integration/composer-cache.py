@@ -478,7 +478,7 @@ class Documentation(TestCase):
         self.assertIn('gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq .total_count', self.text)
         self.assertIn("gh api --paginate \"repos/{owner}/{repo}/actions/caches\" "
                       "--jq '.actions_caches[] | [.ref, .key] | @tsv'", self.text)
-        self.assertIn("each cache has the ref `refs/heads/main` and a key that starts with `Linux-composer-`",
+        self.assertIn("Each cache has the ref `refs/heads/main` and a key that starts with `Linux-composer-`",
                       self.text)
 
 
