@@ -133,8 +133,9 @@ function httpOAuthPendingDecision(): Form
 }
 
 it('reads the client metadata for a pending consent decision under the limit, and answers 429 without a read above it', function (): void {
+    $form = httpOAuthPendingDecision();
     $reads = CimdServer::reads('client.json');
-    $accepted = Browser::signedIn('writer')->submit(httpOAuthPendingDecision());
+    $accepted = Browser::signedIn('writer')->submit($form);
     $acceptedReads = CimdServer::reads('client.json') - $reads;
 
     $form = httpOAuthPendingDecision();
