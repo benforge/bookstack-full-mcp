@@ -650,3 +650,169 @@ function expectNewConsentAfterRefreshMigration(Client $native, TokenSet $replace
     expectActiveAuthorizationRows(httpAuthorizationOf($after), $after);
     expectUsableAuthorization($after, $native);
 }
+
+it('suspends refresh until the API permission returns', function (): void {
+    expect(httpRefreshApiPermission(true)->status)->toBe(200);
+    $tokens = OAuth::issue('revocable', OAuth::READ);
+    $authorization = httpAuthorizationOf($tokens);
+    $before = httpAuthorizationState($authorization);
+
+    expect(httpRefreshApiPermission(false)->status)->toBe(200);
+    try {
+        $response = OAuth::refresh($tokens->refreshToken);
+
+        expect($response->status)->toBe(400)
+            ->and(Json::get($response->json(), 'error'))->toBe('invalid_grant')
+            ->and(httpAuthorizationState($authorization))->toBe($before)
+            ->and(Mcp::initialize($tokens->accessToken, Mcp::CURRENT)->status)->toBe(403);
+    } finally {
+        expect(httpRefreshApiPermission(true)->status)->toBe(200);
+    }
+
+    expectUsableAuthorization($tokens);
+});
+
+function httpRefreshApiPermission(bool $allowed): HttpResponse
+{
+    $fixtures = Fixtures::get();
+
+    return $fixtures->nativeApi('PUT', 'roles/' . $fixtures->roleId('revocable'), [
+        'permissions' => array_values(array_diff($fixtures->contentPermissions(), $allowed ? [] : ['access-api'])),
+    ]);
+}
+
+it('revokes the entire authorization of a supplied token', function (string $hint): void {
+    $old = OAuth::issue('writer', OAuth::READ);
+    $active = httpRotate($old);
+    $other = OAuth::issue('writer', OAuth::READ);
+    $token = $hint === 'access_token' ? $old->accessToken : $old->refreshToken;
+
+    expect(OAuth::revoke($token, $hint)->status)->toBe(200);
+    expectRevokedAuthorizationRows(httpAuthorizationOf($old), $old, $active);
+    expectRevokedAuthorization($active);
+    expectUsableAuthorization($other);
+})->with(['access_token', 'refresh_token']);
+
+it('revokes the authorization when revocation and rotation run concurrently', function (bool $rotationFirst): void {
+    $tokens = OAuth::issue('writer', OAuth::READ);
+    $authorization = httpAuthorizationOf($tokens);
+    $headers = ['Accept' => 'application/json'];
+    $requests = [
+        ['POST', OAuth::endpoint('token_endpoint'), $headers, OAuth::refreshFields($tokens->refreshToken)],
+        ['POST', OAuth::endpoint('revocation_endpoint'), $headers, [
+            'token' => $tokens->accessToken,
+            'client_id' => Fixtures::get()->cimdClient()->id,
+        ]],
+    ];
+
+    Database::lock('full_mcp_authorizations', ['id' => $authorization]);
+    try {
+        $responses = Http::parallel($rotationFirst ? $requests : array_reverse($requests), 0.5, Database::unlock(...));
+    } finally {
+        Database::unlock();
+    }
+
+    [$rotation, $revocation] = $rotationFirst ? $responses : array_reverse($responses);
+    expect($revocation->status)->toBe(200)
+        ->and($rotation->status)->toBe($rotationFirst ? 200 : 400);
+
+    $issued = $rotation->status === 200 ? TokenSet::from($rotation->json()) : $tokens;
+    expectRevokedAuthorizationRows($authorization, $tokens, $issued);
+    expectRevokedAuthorization($issued);
+})->with(['rotation first' => true, 'revocation first' => false]);
+
+it('rolls back the authorization and tokens when an access token update fails', function (): void {
+    $tokens = OAuth::issue('writer', OAuth::READ);
+    $authorization = httpAuthorizationOf($tokens);
+    $before = httpAuthorizationState($authorization);
+    $instance = Fixtures::get()->instancePath();
+
+    Script::run('revoke-failure.php', [$instance, 'create']);
+    try {
+        $response = OAuth::revoke($tokens->refreshToken, 'refresh_token');
+    } finally {
+        Script::run('revoke-failure.php', [$instance, 'drop']);
+    }
+
+    expect($response->status)->toBe(500)
+        ->and(httpAuthorizationState($authorization))->toBe($before);
+    expectUsableAuthorization($tokens);
+});
+
+it('stops only the selected account authorizations from the admin command', function (bool $filter): void {
+    $fixtures = Fixtures::get();
+    $native = $fixtures->preregisteredClient();
+    $variant = $fixtures->webClient();
+    $target = OAuth::issue('owner', OAuth::READ, $native);
+    $otherClient = OAuth::issue('owner', OAuth::READ, $variant);
+    $otherUser = OAuth::issue('second', OAuth::READ, $native);
+    $userId = $fixtures->userId('owner');
+    $rows = Database::rows('full_mcp_authorizations', ['user_id' => $userId, 'revoked' => 0]);
+    $selected = $filter ? array_filter($rows, static fn (array $row): bool => $row['client_id'] === $native->id) : $rows;
+    $args = $filter ? ['http-owner@example.test', '--client=' . $native->id] : [(string) $userId];
+
+    [$status, $output] = httpAdminRevoke(...$args);
+
+    expect($status)->toBe(0)->and($output)->toContain('Revoked ' . count($selected) . ' authorization(s).');
+    expectRevokedAuthorizationRows(httpAuthorizationOf($target), $target);
+    expectRevokedAuthorization($target, $native);
+    expectUsableAuthorization($otherUser, $native);
+
+    if ($filter) {
+        expectUsableAuthorization($otherClient, $variant);
+    } else {
+        expectRevokedAuthorizationRows(httpAuthorizationOf($otherClient), $otherClient);
+        expectRevokedAuthorization($otherClient, $variant);
+    }
+
+    $client = $filter ? $native->id : null;
+    expectOAuthRevocationWarning('OAuth authorizations revoked by administrator.', $userId, $client, count($selected), $target);
+})->with(['selected client' => true, 'all clients' => false]);
+
+it('rejects an unknown account in the admin command', function (): void {
+    [$status, $output] = httpAdminRevoke('missing-account@example.test');
+
+    expect($status)->not->toBe(0)->and($output)->toContain('BookStack account not found.');
+});
+
+it('logs a replay revocation without token data', function (): void {
+    $old = OAuth::issue('second', OAuth::READ);
+    $active = httpRotate($old);
+
+    expect(OAuth::refresh($old->refreshToken)->status)->toBe(400);
+    expectOAuthRevocationWarning(
+        'OAuth authorization revoked after refresh token replay.',
+        Fixtures::get()->userId('second'),
+        Fixtures::get()->cimdClient()->id,
+        1,
+        $old,
+        $active,
+    );
+});
+
+/** @return array{int, string} */
+function httpAdminRevoke(string ...$arguments): array
+{
+    $command = array_map(escapeshellarg(...), [
+        'php', 'artisan', 'bookstack-full-mcp:revoke', ...$arguments,
+    ]);
+    exec('cd ' . escapeshellarg(Fixtures::get()->instancePath()) . ' && ' . implode(' ', $command) . ' 2>&1', $lines, $status);
+
+    return [$status, implode("\n", $lines)];
+}
+
+function expectOAuthRevocationWarning(string $message, int $userId, ?string $client, int $count, TokenSet ...$pairs): void
+{
+    $log = file_get_contents(Fixtures::get()->instancePath() . '/storage/logs/laravel.log');
+    $context = json_encode(['user_id' => $userId, 'client_id' => $client, 'count' => $count], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    $warning = "production.WARNING: $message $context";
+    $matching = array_filter(explode("\n", (string) $log), static fn (string $line): bool => str_contains($line, $warning));
+
+    expect($matching)->not->toBe([]);
+    $entries = implode("\n", $matching);
+    foreach ($pairs as $tokens) {
+        foreach ([$tokens->accessToken, $tokens->refreshToken] as $token) {
+            expect(str_contains($entries, $token) || str_contains($entries, hash('sha256', $token)))->toBeFalse();
+        }
+    }
+}
