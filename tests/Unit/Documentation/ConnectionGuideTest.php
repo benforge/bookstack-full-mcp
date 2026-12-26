@@ -14,10 +14,10 @@ it('names every tool family of a scope in its sign-in description', function (st
     expect($families)->not->toBeEmpty("The catalog must have tools for {$scope}.");
 
     $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/connect.md');
-    preg_match('/^\h*-\h*`' . preg_quote($scope, '/') . '`(.+)$/m', $guide, $match);
-    expect($match)->toHaveKey(1, message: "connect.md must describe {$scope} in a list item.");
+    $description = preg_match('/^\h*-\h*`' . preg_quote($scope, '/') . '`(.+)$/m', $guide, $match) === 1 ? $match[1] : '';
+    expect($description)->not->toBe('', "connect.md must describe {$scope} in a list item.");
 
     foreach ($families as $family) {
-        expect($match[1])->toMatch('/\b' . preg_quote($family, '/') . '\b/i', "The {$scope} description must name {$family}.");
+        expect($description)->toMatch('/\b' . preg_quote($family, '/') . '\b/i', "The {$scope} description must name {$family}.");
     }
 })->with(array_keys(Scopes::DESCRIPTIONS));
