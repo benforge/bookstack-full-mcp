@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\OAuth;
 
-use GuzzleHttp\Psr7\Stream;
-use RuntimeException;
-
 /**
- * Fetches a Client ID Metadata Document over HTTPS.
+ * Fetches a Client ID Metadata Document over HTTPS with the curl extension
+ * of PHP.
  *
- * One deadline of 5 seconds bounds the connection, the TLS handshake, the
- * request, the response headers and the body. Each read of the response gets
- * only the time left before this deadline. The body has a size limit that
- * applies to each read. The client does not follow a redirect, asks for the
- * document without a content coding and refuses a response with a content
- * coding.
+ * One timeout of 5 seconds bounds the whole transfer: the name resolution,
+ * the TCP connection, the TLS handshake, the request, the response headers
+ * and the body. libcurl bounds the name resolution only with an asynchronous
+ * resolver (the AsynchDNS feature), because the module turns off the signals
+ * of libcurl. The client uses HTTPS only, checks the certificate and the host
+ * name of the server, does not follow a redirect and does not use a proxy.
+ * It asks for the document without a content coding. MetadataTransfer checks
+ * the response while it comes.
  */
 final class MetadataFetch
 {
@@ -28,44 +28,44 @@ final class MetadataFetch
      */
     public static function document(string $url): string
     {
-        $deadline = microtime(true) + 5;
-        $connection = MetadataConnection::open($url, $deadline);
-        $stream = new Stream($connection);
+        $transfer = new MetadataTransfer(5120);
+        $handle = curl_init();
 
-        try {
-            return self::read($connection, $stream, $deadline);
-        } catch (InvalidClientMetadata $exception) {
-            throw $exception;
-        } catch (RuntimeException) {
-            // The reason does not copy the message of the transport.
-            throw InvalidClientMetadata::because('the metadata document cannot be read');
-        } finally {
-            // Closing the stream closes the connection, so the transfer stops.
-            $stream->close();
+        if ($handle === false || !curl_setopt_array($handle, self::options($url, $transfer))) {
+            throw InvalidClientMetadata::because('the metadata document cannot be fetched');
         }
+
+        curl_exec($handle);
+
+        return $transfer->document(curl_errno($handle));
     }
 
     /**
-     * @param resource $connection
+     * The curl options of the request.
      *
-     * @throws RuntimeException
+     * @return array<int, mixed>
      */
-    private static function read($connection, Stream $stream, float $deadline): string
+    public static function options(string $url, MetadataTransfer $transfer): array
     {
-        $setReadTimeout = static fn (float $seconds): bool => MetadataConnection::setReadTimeout($connection, $seconds);
-        $head = MetadataHead::read($stream, $deadline, $setReadTimeout);
-
-        if ($head->status !== 200) {
-            throw InvalidClientMetadata::because('the metadata document has another status than 200');
-        }
-
-        MetadataBody::checkContentCoding($head->contentCoding);
-
-        if ($head->chunked) {
-            // PHP decodes the chunks with its own "dechunk" filter.
-            stream_filter_append($connection, 'dechunk', STREAM_FILTER_READ);
-        }
-
-        return MetadataBody::read($stream, 5120, $deadline, $setReadTimeout);
+        return [
+            CURLOPT_URL => $url,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            // An empty proxy turns off the proxies of the environment.
+            CURLOPT_PROXY => '',
+            // The tested path is the path of production: HTTP/1.1 only.
+            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+            // Without Accept-Encoding, the server may use any content coding
+            // (RFC 9110, section 12.5.3). Identity asks for none. curl does
+            // not decode a content coding, because CURLOPT_ACCEPT_ENCODING is not set.
+            CURLOPT_HTTPHEADER => ['Accept: application/json', 'Accept-Encoding: identity'],
+            CURLOPT_USERAGENT => 'BookStack-Full-MCP',
+            CURLOPT_TIMEOUT_MS => 5000,
+            CURLOPT_NOSIGNAL => true,
+            CURLOPT_HEADERFUNCTION => $transfer->header(...),
+            CURLOPT_WRITEFUNCTION => $transfer->write(...),
+        ];
     }
 }
