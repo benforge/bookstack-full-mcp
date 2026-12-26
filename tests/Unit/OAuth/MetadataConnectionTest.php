@@ -77,3 +77,44 @@ it('refuses a URL without a host', function (): void {
     expect(fn (): mixed => MetadataConnection::open('https:///client.json', microtime(true) + 5))
         ->toThrow(InvalidClientMetadata::class, 'the metadata document cannot be fetched');
 });
+
+it('asks for the document without a content coding and closes the connection after the response', function (): void {
+    expect(MetadataConnection::request(['host' => 'client.example.test', 'path' => '/oauth/client.json']))->toBe(implode("\r\n", [
+        'GET /oauth/client.json HTTP/1.1',
+        'Host: client.example.test',
+        'Accept: application/json',
+        'Accept-Encoding: identity',
+        'Connection: close',
+        'User-Agent: BookStack-Full-MCP',
+        '',
+        '',
+    ]));
+});
+
+it('sends the port and the query of the document URL', function (): void {
+    $request = MetadataConnection::request(['host' => 'client.example.test', 'port' => 8443, 'path' => '/client.json', 'query' => 'v=2']);
+
+    expect(explode("\r\n", $request, 3))->toMatchArray(['GET /client.json?v=2 HTTP/1.1', 'Host: client.example.test:8443']);
+});
+
+it('asks for the root path of a URL without a path', function (): void {
+    expect(explode("\r\n", MetadataConnection::request(['host' => 'client.example.test']), 2)[0])->toBe('GET / HTTP/1.1');
+});
+
+it('applies a read timeout in seconds and microseconds to the connection', function (): void {
+    [$server, $address] = silentTcpServer();
+    $connection = stream_socket_client('tcp://' . $address);
+    if (!is_resource($connection)) {
+        throw new RuntimeException('Cannot connect to the local TCP server.');
+    }
+
+    expect(MetadataConnection::setReadTimeout($connection, 0.25))->toBeTrue();
+    $started = microtime(true);
+    // The read gives no data: false or an empty string, by PHP version.
+    expect(fread($connection, 1))->toBeIn([false, ''])
+        ->and(stream_get_meta_data($connection)['timed_out'])->toBeTrue()
+        ->and(microtime(true) - $started)->toBeGreaterThan(0.2)->toBeLessThan(0.6);
+
+    fclose($connection);
+    fclose($server);
+});
