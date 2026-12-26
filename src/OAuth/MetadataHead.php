@@ -16,8 +16,6 @@ use Psr\Http\Message\StreamInterface;
  */
 final readonly class MetadataHead
 {
-    public const int MAX_BYTES = 8192;
-
     private function __construct(
         public int $status,
         public string $contentCoding,
@@ -36,8 +34,8 @@ final readonly class MetadataHead
         $head = '';
 
         while (!str_ends_with($head, "\r\n\r\n")) {
-            if (strlen($head) >= self::MAX_BYTES) {
-                throw InvalidClientMetadata::because(sprintf('the response headers are larger than %d bytes', self::MAX_BYTES));
+            if (strlen($head) >= 8192) {
+                throw InvalidClientMetadata::because('the response headers are larger than 8192 bytes');
             }
 
             if ($stream->eof()) {

@@ -71,17 +71,17 @@ it('reads the head one byte at a time and leaves the body in the stream', functi
 
 it('reads a head of exactly the limit', function (): void {
     $start = "HTTP/1.1 200 OK\r\nX-Filler: ";
-    $head = $start . str_repeat('a', MetadataHead::MAX_BYTES - strlen($start) - 4) . "\r\n\r\n";
+    $head = $start . str_repeat('a', 8192 - strlen($start) - 4) . "\r\n\r\n";
 
     expect(MetadataHead::read(Utils::streamFor($head), microtime(true) + 5, new TimeoutRecorder())->status)->toBe(200);
 });
 
 it('refuses a head larger than the limit after it reads the limit', function (): void {
-    $stream = Utils::streamFor("HTTP/1.1 200 OK\r\nX-Filler: " . str_repeat('a', MetadataHead::MAX_BYTES) . "\r\n\r\n");
+    $stream = Utils::streamFor("HTTP/1.1 200 OK\r\nX-Filler: " . str_repeat('a', 8192) . "\r\n\r\n");
 
     expect(fn (): MetadataHead => MetadataHead::read($stream, microtime(true) + 5, new TimeoutRecorder()))
         ->toThrow(InvalidClientMetadata::class, 'the response headers are larger than 8192 bytes')
-        ->and($stream->tell())->toBe(MetadataHead::MAX_BYTES);
+        ->and($stream->tell())->toBe(8192);
 });
 
 it('refuses a response that ends before the end of its headers', function (): void {

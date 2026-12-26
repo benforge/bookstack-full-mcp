@@ -19,11 +19,9 @@ final class OAuthRateLimit
 {
     private const string NAME = 'bookstack-full-mcp-oauth';
 
-    private const int REQUESTS_PER_MINUTE = 30;
-
     public static function register(): void
     {
-        RateLimiter::for(self::NAME, static fn (Request $request): Limit => Limit::perMinute(self::REQUESTS_PER_MINUTE)->by((string) $request->ip()));
+        RateLimiter::for(self::NAME, static fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->ip()));
     }
 
     public static function middleware(): string
