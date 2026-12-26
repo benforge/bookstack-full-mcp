@@ -21,32 +21,73 @@ final class ScopeReach
      */
     public static function families(string $scope): array
     {
-        return self::unique(array_map(
-            static fn (CatalogEntry $entry): string => explode('/', $entry->operation->path)[0],
-            self::entries($scope),
-        ));
+        return self::unique(array_merge(...array_values(self::familiesByAction($scope))));
     }
 
     /**
-     * The actions of the scope: the first word of each tool title, for example
-     * "list", "export" or "delete". The word "move" is an action too when a
-     * tool description says that the tool moves an item.
+     * The actions of the scope, for example "list", "export" or "delete".
      *
      * @return list<string>
      */
     public static function actions(string $scope): array
     {
-        $actions = [];
+        return array_keys(self::familiesByAction($scope));
+    }
+
+    /**
+     * The tool families of each action of the scope. The action of a tool is
+     * the first word of its title. The word "move" is an action of the tool
+     * too when its description says that the tool moves an item.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function familiesByAction(string $scope): array
+    {
+        $reach = [];
 
         foreach (self::entries($scope) as $entry) {
-            $actions[] = strtolower(explode(' ', $entry->title)[0]);
+            $family = explode('/', $entry->operation->path)[0];
+            $actions = [strtolower(explode(' ', $entry->title)[0])];
 
             if (preg_match('/\bmove\b/i', $entry->description) === 1) {
                 $actions[] = 'move';
             }
+
+            foreach ($actions as $action) {
+                $reach[$action][] = $family;
+            }
         }
 
-        return self::unique($actions);
+        return array_map(self::unique(...), $reach);
+    }
+
+    /**
+     * The tool families that the first sentence of a text gives to each action
+     * of the scope. A run of actions takes the run of families that follows it,
+     * for example "list and read pages and books". The word "and" joins the
+     * words of a run. Any other word ends the run. A word that names an action
+     * and a family, for example "search", gives that family to that action.
+     * The families that follow no action are under the empty key.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function familiesByActionIn(string $scope, string $text): array
+    {
+        $actions = self::actions($scope);
+        $families = self::families($scope);
+        preg_match_all('/[a-z]+/', strtolower(explode('. ', $text, 2)[0]), $words);
+        $marks = array_map(static fn (string $word): string => self::mark($word, $actions, $families), $words[0]);
+        preg_match_all('/((?:a:[a-z]+ )*)((?:f:[a-z]+ )+)/', implode('', $marks), $runs, PREG_SET_ORDER);
+
+        $stated = [];
+
+        foreach ($runs as [, $runActions, $runFamilies]) {
+            foreach ($runActions === '' ? [''] : self::marked($runActions) as $action) {
+                $stated[$action] = [...$stated[$action] ?? [], ...self::marked($runFamilies)];
+            }
+        }
+
+        return array_map(self::unique(...), $stated);
     }
 
     /**
@@ -67,6 +108,32 @@ final class ScopeReach
         }
 
         return self::unique($destinations);
+    }
+
+    /**
+     * The mark of a word in a sentence: "a:" before an action, "f:" before a
+     * family, nothing for "and", and "|" for any other word.
+     *
+     * @param list<string> $actions
+     * @param list<string> $families
+     */
+    private static function mark(string $word, array $actions, array $families): string
+    {
+        if ($word === 'and') {
+            return '';
+        }
+
+        $mark = (in_array($word, $actions, true) ? "a:{$word} " : '') . (in_array($word, $families, true) ? "f:{$word} " : '');
+
+        return $mark === '' ? '| ' : $mark;
+    }
+
+    /** @return list<string> */
+    private static function marked(string $marks): array
+    {
+        preg_match_all('/:([a-z]+)/', $marks, $words);
+
+        return $words[1];
     }
 
     /** @return list<CatalogEntry> */
