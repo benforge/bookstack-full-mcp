@@ -9,10 +9,13 @@ import copy
 import itertools
 import os
 import re
+import shutil
 import subprocess
 import tempfile
+import zipfile
 from pathlib import Path
 from unittest import TestCase, main
+from unittest.mock import patch
 
 import yaml
 
@@ -25,12 +28,47 @@ SETUP_PHP_SOURCE = ("https://github.com/shivammathur/setup-php/blob/c91f2a269170
                     "/README.md#cache-composer-dependencies")
 GITHUB_SOURCE = "https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching"
 SAVE_SOURCE = "https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/src/saveImpl.ts"
+# GitHub ignores case when it compares strings in an expression.
+EXPRESSIONS_SOURCE = "https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators"
+# [[ string == "pattern" ]] matches a quoted pattern as a string, with case unless nocasematch is set.
+BASH_SOURCE = "https://manpages.ubuntu.com/manpages/noble/en/man1/bash.1.html"
+# unzip -t extracts each file in memory and compares its CRC. Its exit code is 0 only without error or warning.
+UNZIP_SOURCE = "https://manpages.ubuntu.com/manpages/noble/en/man1/unzip.1.html"
 CACHE_FOLDER = "~/.cache/composer"
 FILES_OUTPUT = "${{ steps.composer-cache.outputs.dir }}"
 PRIMARY_KEY = "${{ steps.composer-restore.outputs.cache-primary-key }}"
-SAVE_CONDITION = "github.ref == 'refs/heads/main' && github.event_name != 'pull_request'"
+SAVE_CONDITION = "steps.main-ref.outputs.exact == 'true' && github.event_name != 'pull_request'"
+REF_STEP = {
+    "name": "Compare the ref with main, with case",
+    "id": "main-ref",
+    "run": 'shopt -u nocasematch\nif [[ "$GITHUB_REF" == "refs/heads/main" ]]; then\n'
+           '  echo "exact=true" >> "$GITHUB_OUTPUT"\nfi\n',
+}
 CHECK_COMMAND = 'scripts/check-composer-cache.sh "$COMPOSER_CACHE_FILES"'
 CACHE_ACTIONS = ("actions/cache/restore", "actions/cache/save")
+# The closed list of the actions of the workflows, each with the source of its cache behaviour.
+# The guard refuses any other action, for example actions/setup-go, which caches by default:
+# https://github.com/actions/setup-go#caching-dependency-files-and-build-outputs
+ALLOWED_ACTIONS = (
+    # No cache input, and no cache step. The inputs of
+    # https://github.com/actions/checkout/blob/3d3c42e5aac5ba805825da76410c181273ba90b1/action.yml
+    "actions/checkout",
+    # No cache input. The README tells to cache with actions/cache, section Cache Composer Dependencies:
+    # https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/action.yml
+    "shivammathur/setup-php",
+    # Caches npm by default when package.json gives npm as its package manager.
+    # package-manager-cache: false stops it. The inputs cache and package-manager-cache of
+    # https://github.com/actions/setup-node/blob/8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce/action.yml
+    "actions/setup-node",
+    # Runs zizmor, with no cache step. The steps of
+    # https://github.com/zizmorcore/zizmor-action/blob/1b4550e929643b8b26a62303c6bd64814271a4f1/action.yml
+    "zizmorcore/zizmor-action",
+    # The restore and the save of the Composer cache:
+    # https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/restore/action.yml
+    # https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/save/action.yml
+    "actions/cache/restore",
+    "actions/cache/save",
+)
 REFUSED_ACTIONS = ("actions/upload-artifact", "actions/download-artifact", "actions/cache")
 BOOKSTACK_FETCH = re.compile(r"github\.com/BookStackApp/BookStack\.git ([0-9a-f]{40})")
 # A command of a step that can run Composer.
@@ -45,8 +83,15 @@ def load(text):
     return yaml.load(text, Loader=yaml.BaseLoader)
 
 
+def workflow_paths():
+    """GitHub reads a workflow file with the .yml or the .yaml extension, section About YAML syntax for workflows:
+    https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#about-yaml-syntax-for-workflows
+    """
+    return sorted(WORKFLOWS.glob("*.yml"))
+
+
 def workflows():
-    return {path.name: load(path.read_text(encoding="utf-8")) for path in sorted(WORKFLOWS.glob("*.yml"))}
+    return {path.name: load(path.read_text(encoding="utf-8")) for path in workflow_paths()}
 
 
 def action(step):
@@ -62,7 +107,7 @@ def expected_prefix(workflow_name, key, job):
     """The restore key: the runner OS, the workflow, the job and each matrix value."""
     matrix = job.get("strategy", {}).get("matrix", {})
     values = "".join(f"${{{{ matrix.{variable} }}}}-" for variable in matrix)
-    return f"${{{{ runner.os }}}}-composer-{workflow_name.removesuffix('.yml')}-{key}-{values}"
+    return f"${{{{ runner.os }}}}-composer-{Path(workflow_name).stem}-{key}-{values}"
 
 
 def expected_key(workflow_name, key, job):
@@ -127,8 +172,10 @@ def composer_job_problems(where, workflow_name, key, job):
     if "if" in check or check.get("env") != {"COMPOSER_CACHE_FILES": FILES_OUTPUT} \
             or check.get("working-directory", ".") != checkout:
         problems.append(f"{where}: expected the content check of {FILES_OUTPUT} from the checkout, on each branch")
-    if saves[0] != checks[0] + 1:
-        problems.append(f"{where}: expected the content check just before the save")
+    if saves[0] != checks[0] + 2:
+        problems.append(f"{where}: expected the content check just before the ref step and the save")
+    if steps[checks[0] + 1:checks[0] + 2] != [REF_STEP]:
+        problems.append(f"{where}: expected the ref step {REF_STEP} between the content check and the save")
     later = [step for step in steps[checks[0] + 1:] if step is not save]
     if any("uses" in step or COMPOSER_COMMAND.search(step.get("run", "")) for step in later):
         problems.append(f"{where}: expected no Composer command after the content check")
@@ -192,9 +239,14 @@ class Workflows(TestCase):
                 self.assertNotIn(",", prefix)
                 self.assertLess(len(prefix) + 64, 512)
 
+    def test_allow_the_actions_that_the_workflows_use_only(self):
+        used = {action(step) for workflow in workflows().values() for job in workflow["jobs"].values()
+                for step in job["steps"] if "uses" in step}
+        self.assertEqual(used, set(ALLOWED_ACTIONS))
+
     def test_pin_the_cache_actions_to_one_release(self):
         pins = set()
-        for path in sorted(WORKFLOWS.glob("*.yml")):
+        for path in workflow_paths():
             text = path.read_text(encoding="utf-8")
             found = PIN.findall(text)
             uses = re.findall(r"uses:\s*actions/cache\b", text)
@@ -207,8 +259,12 @@ class Workflows(TestCase):
         for name, _, _ in composer_jobs(workflows()):
             text = (WORKFLOWS / name).read_text(encoding="utf-8")
             with self.subTest(workflow=name):
-                for source in (SETUP_PHP_SOURCE, GITHUB_SOURCE, SAVE_SOURCE):
+                for source in (SETUP_PHP_SOURCE, GITHUB_SOURCE, SAVE_SOURCE, EXPRESSIONS_SOURCE, BASH_SOURCE,
+                               UNZIP_SOURCE):
                     self.assertIn(source, text)
+
+    def test_cite_the_source_of_the_zip_check(self):
+        self.assertIn(UNZIP_SOURCE, CHECK_SCRIPT.read_text(encoding="utf-8"))
 
 
 def mutated(change):
@@ -240,6 +296,27 @@ class Guard(TestCase):
                 self.assertRefused(lambda checked: steps_of(checked).append({"uses": f"{name}@{'0' * 40}"}),
                                    f"refused action {name}")
 
+    def test_refuses_an_action_out_of_the_closed_list(self):
+        for name in ("actions/setup-go", "actions/setup-python", "actions/setup-java", "ruby/setup-ruby"):
+            with self.subTest(action=name):
+                self.assertRefused(lambda checked: steps_of(checked).append({"uses": f"{name}@{'0' * 40}"}),
+                                   f"refused action {name}")
+        for reference in ("docker://alpine:3.22", "./.github/actions/local"):
+            with self.subTest(action=reference):
+                self.assertRefused(lambda checked: steps_of(checked).append({"uses": reference}),
+                                   f"refused action {reference}")
+
+    def test_reads_the_workflows_with_the_yaml_extension(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for path in workflow_paths():
+                shutil.copy(path, folder)
+            (Path(folder) / "extra.yaml").write_text(
+                "on: push\njobs:\n  extra:\n    runs-on: ubuntu-24.04\n    steps:\n"
+                f"      - uses: actions/upload-artifact@{'0' * 40}\n", encoding="utf-8")
+            with patch(f"{__name__}.WORKFLOWS", Path(folder)):
+                problems = cache_problems(workflows())
+        self.assertIn("extra.yaml extra: refused action actions/upload-artifact", problems)
+
     def test_refuses_a_cache_that_is_part_of_an_action(self):
         def setup_php_cache(checked):
             find(steps_of(checked), "shivammathur/setup-php")["with"]["cache"] = "true"
@@ -256,7 +333,10 @@ class Guard(TestCase):
         self.assertRefused(setup_node_npm, "refused cache input cache of actions/setup-node")
 
     def test_refuses_a_save_without_the_main_condition(self):
-        for condition in (None, "github.ref == 'refs/heads/main'", "github.event_name != 'pull_request'", "always()"):
+        for condition in (None, "github.ref == 'refs/heads/main'", "github.event_name != 'pull_request'", "always()",
+                          "github.ref == 'refs/heads/main' && github.event_name != 'pull_request'",
+                          "steps.main-ref.outputs.exact == 'true'",
+                          f"always() && {SAVE_CONDITION}"):
             def change(checked):
                 save = find(steps_of(checked), "actions/cache/save")
                 save.pop("if")
@@ -265,6 +345,16 @@ class Guard(TestCase):
 
             with self.subTest(condition=condition):
                 self.assertRefused(change, "expected the save on main outside pull_request only")
+
+    def test_refuses_a_ref_step_that_ignores_case_or_a_pattern(self):
+        for old, new in (("shopt -u nocasematch\n", ""), ("shopt -u", "shopt -s"),
+                         ('"refs/heads/main"', "refs/heads/[Mm]ain"), ('"refs/heads/main"', "refs/heads/main*")):
+            def change(checked):
+                step = find(steps_of(checked), "main-ref")
+                step["run"] = step["run"].replace(old, new)
+
+            with self.subTest(new=new):
+                self.assertRefused(change, "expected the ref step")
 
     def test_refuses_another_path(self):
         for path in ("vendor", f"{FILES_OUTPUT}\nvendor", "~/.composer", "${{ runner.temp }}"):
@@ -322,7 +412,7 @@ class Guard(TestCase):
         def composer_after(checked):
             steps_of(checked).insert(-1, {"run": "composer update"})
 
-        self.assertRefused(late, "expected the content check just before the save")
+        self.assertRefused(late, "expected the content check just before the ref step and the save")
         self.assertRefused(conditional, "on each branch")
         self.assertRefused(composer_after, "expected no Composer command after the content check")
 
@@ -336,6 +426,34 @@ class Guard(TestCase):
             steps_of(checked, "conformance.yml", "latest").append(copy.deepcopy(restore))
 
         self.assertRefused(change, "expected no cache in a job without Composer")
+
+
+ARCHIVE_NAME = "0123456789abcdef0123456789abcdef01234567.zip"
+# Two packages of the install of the repository, in vendor/composer/installed.json.
+INSTALLED_PACKAGES = ("psr/container", "psr/log")
+
+
+def package_zip(path, package):
+    """Writes a ZIP of the files of a package that the repository installed, as Composer downloads it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    source = ROOT / "vendor" / package
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for file in sorted(source.rglob("*")):
+            if file.is_file():
+                archive.write(file, f"{package.replace('/', '-')}-fixture/{file.relative_to(source)}")
+    return path
+
+
+def corrupted(path):
+    """Changes one byte of the compressed data of the largest file of a ZIP. Its structure stays."""
+    with zipfile.ZipFile(path) as archive:
+        member = max(archive.infolist(), key=lambda info: info.compress_size)
+    data = bytearray(path.read_bytes())
+    name_length, extra_length = (int.from_bytes(data[member.header_offset + offset:][:2], "little")
+                                 for offset in (26, 28))
+    start = member.header_offset + 30 + name_length + extra_length
+    data[start + member.compress_size // 2] ^= 0xFF
+    return bytes(data)
 
 
 class ContentCheck(TestCase):
@@ -357,14 +475,22 @@ class ContentCheck(TestCase):
                         '  "config cache-files-dir") echo "$STUB_FILES" ;;\n'
                         '  *) echo "unexpected composer $*" >&2; exit 9 ;;\nesac\n', encoding="utf-8")
         stub.chmod(0o755)
-        self.archive("laravel/framework")
-        self.archive("phpstan/phpstan")
+        self.record(self.workspace / "bookstack-full-mcp")
+        for package in INSTALLED_PACKAGES:
+            package_zip(self.files / package / ARCHIVE_NAME, package)
+
+    def record(self, project):
+        """Gives the project the install record of the repository."""
+        record = project / "vendor/composer/installed.json"
+        record.parent.mkdir(parents=True)
+        shutil.copy(ROOT / "vendor/composer/installed.json", record)
+        return record
 
     def cleanup(self):
         subprocess.run(["chmod", "-R", "u+rwx", str(self.work)], check=False)
         subprocess.run(["rm", "-rf", "--", str(self.work)], check=True)
 
-    def archive(self, package, name="0123456789abcdef0123456789abcdef01234567.zip", content=b"PK\x03\x04fixture"):
+    def archive(self, package, name=ARCHIVE_NAME, content=b"PK\x03\x04fixture"):
         path = self.files / package / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
@@ -388,9 +514,35 @@ class ContentCheck(TestCase):
         self.assertIn(message, result.stderr)
 
     def test_accepts_package_archives(self):
+        for package in INSTALLED_PACKAGES:
+            self.assertTrue(zipfile.is_zipfile(self.files / package / ARCHIVE_NAME))
         result = self.run_check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("2 package archives", result.stdout)
+
+    def test_accepts_an_install_in_the_runner_temp_folder(self):
+        shutil.move(self.workspace / "bookstack-full-mcp", self.runner_temp / "composer-harness")
+        result = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_refuses_a_zip_with_an_invalid_structure(self):
+        path = self.files / INSTALLED_PACKAGES[0] / ARCHIVE_NAME
+        valid = path.read_bytes()
+        for label, content in (("signature only", b"PK\x03\x04fixture"), ("truncated", valid[:len(valid) // 2]),
+                               ("corrupted data", corrupted(path))):
+            with self.subTest(label=label):
+                path.write_bytes(content)
+                self.assertTrue(content.startswith(b"PK\x03\x04"))
+                self.assertRefused(f"{INSTALLED_PACKAGES[0]}/{ARCHIVE_NAME} is not a valid ZIP archive")
+
+    def test_refuses_an_archive_of_a_package_that_no_install_of_the_job_has(self):
+        package_zip(self.files / "acme/unknown" / ARCHIVE_NAME, INSTALLED_PACKAGES[0])
+        self.assertRefused(f"acme/unknown/{ARCHIVE_NAME} is not an archive of a package "
+                           f"that Composer installed in this job")
+
+    def test_refuses_an_install_out_of_the_workspace_and_the_runner_temp_folder(self):
+        shutil.move(self.workspace / "bookstack-full-mcp", self.work / "elsewhere")
+        self.assertRefused(f"/{ARCHIVE_NAME} is not an archive of a package that Composer installed in this job")
 
     def test_accepts_an_empty_folder(self):
         subprocess.run(["rm", "-rf", "--", str(self.files)], check=True)
@@ -459,6 +611,40 @@ class ContentCheck(TestCase):
         self.assertRefused(f"{self.home} is in ", folder=self.home, home=self.home)
 
 
+class RealInstall(TestCase):
+    """Runs the check on the cache-files-dir of a real composer install. It downloads two packages."""
+
+    def setUp(self):
+        self.work = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.work)
+        self.workspace, self.runner_temp = self.work / "workspace", self.work / "runner-temp"
+        project = self.workspace / "project"
+        for folder in (project, self.runner_temp):
+            folder.mkdir(parents=True)
+        (project / "composer.json").write_text(
+            '{"require": {"psr/container": "2.0.2", "psr/log": "3.0.2"}}\n', encoding="utf-8")
+        self.env = {
+            "PATH": os.environ["PATH"],
+            "HOME": str(self.work / "home"),
+            "COMPOSER_HOME": str(self.work / "home/.composer"),
+            "COMPOSER_CACHE_DIR": str(self.work / "home/.cache/composer"),
+            "GITHUB_WORKSPACE": str(self.workspace),
+            "RUNNER_TEMP": str(self.runner_temp),
+        }
+        subprocess.run(["composer", "install", "--no-interaction", "--no-progress"], cwd=project, env=self.env,
+                       check=True, capture_output=True)
+
+    def test_accepts_the_cache_of_a_real_install(self):
+        files = subprocess.run(["composer", "config", "cache-files-dir"], cwd=ROOT, env=self.env,
+                               check=True, capture_output=True, text=True).stdout.strip()
+        archives = sorted(Path(files).rglob("*.zip"))
+        self.assertEqual([path.parent.relative_to(files).as_posix() for path in archives], list(INSTALLED_PACKAGES))
+        result = subprocess.run([str(CHECK_SCRIPT), files], cwd=ROOT, env=self.env,
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("2 package archives", result.stdout)
+
+
 class Documentation(TestCase):
     def setUp(self):
         self.text = " ".join(GUIDE.read_text(encoding="utf-8").split())
@@ -468,7 +654,7 @@ class Documentation(TestCase):
         self.assertIn(" ".join(RULE.split()), self.text)
 
     def test_cites_the_sources(self):
-        for source in (SETUP_PHP_SOURCE, GITHUB_SOURCE, SAVE_SOURCE):
+        for source in (SETUP_PHP_SOURCE, GITHUB_SOURCE, SAVE_SOURCE, EXPRESSIONS_SOURCE, BASH_SOURCE, UNZIP_SOURCE):
             with self.subTest(source=source):
                 self.assertIn(source, self.text)
         self.assertIn("Cache Composer Dependencies", self.text)
@@ -478,8 +664,15 @@ class Documentation(TestCase):
         self.assertIn('gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq .total_count', self.text)
         self.assertIn("gh api --paginate \"repos/{owner}/{repo}/actions/caches\" "
                       "--jq '.actions_caches[] | [.ref, .key] | @tsv'", self.text)
-        self.assertIn("Each cache has the ref `refs/heads/main` and a key that starts with `Linux-composer-`",
-                      self.text)
+        self.assertIn("gh run view \"$run\" --log | grep -E 'Cache saved with key: '", self.text)
+        self.assertNotIn("a key that starts with `Linux-composer-`", self.text)
+        self.assertIn("The log has one `Cache saved with key:` line in each of the six `BookStack host` jobs, "
+                      "and the six keys are different.", self.text)
+        self.assertIn("The cache list has each of these six keys, with the ref `refs/heads/main`.", self.text)
+
+    def test_restores_before_the_first_composer_command_that_installs_dependencies(self):
+        self.assertIn("before the first Composer command that installs dependencies", self.text)
+        self.assertNotIn("before its first Composer command.", self.text)
 
 
 if __name__ == "__main__":
