@@ -41,6 +41,11 @@ FORK_DOCUMENTS = (
 )
 FORK_SETTING = "**Require approval for all external contributors**"
 INTERNAL_DATA = re.compile(r"paperclip|dev factory|codefactory|dropbox|/home/", re.I)
+INDEPENDENCE_NOTICE = (
+    "BookStack Full MCP is an independent, unofficial project. It is not affiliated with the "
+    "[BookStack project](https://codeberg.org/bookstack/bookstack). "
+    "For help with this module, open an issue in this repository, not in the BookStack project."
+)
 
 
 def text(path):
@@ -81,6 +86,12 @@ class ContributionGuide(TestCase):
         green = change.index("makes the test pass")
         self.assertLess(red, green, "Expected the failing test before the change")
         self.assertIn("`composer check`", change)
+
+    def test_explains_the_rules_for_ai_contributions(self):
+        self.assertIn(
+            "You can use AI tools for a contribution. You must understand and test your change. The same review applies.",
+            self.sections["Make a change"].strip().split("\n\n")[1],
+        )
 
     def test_lists_the_local_prerequisites(self):
         setup = self.sections["Set up"]
@@ -201,6 +212,33 @@ class BugForm(TestCase):
 
 
 class PublicDocuments(TestCase):
+    def test_readme_states_that_the_project_is_independent_before_quick_start(self):
+        introduction = text(ROOT / "README.md").split("\n## Quick start\n", 1)[0]
+        self.assertEqual(introduction.strip().split("\n\n")[2:], [INDEPENDENCE_NOTICE])
+
+    def test_readme_explains_how_the_project_is_made_before_the_license(self):
+        readme = sections(text(ROOT / "README.md"))
+        self.assertEqual(list(readme)[-2:], ["How this project is made", "License"])
+        self.assertEqual(
+            readme["How this project is made"].strip(),
+            "AI coding agents write the code, the tests, and the documentation of this project. "
+            "They use Claude and Codex models. An agent that uses the other model reviews each change. "
+            "Each change must pass the full test harness and the CI before it goes into `main`. "
+            "The maintainer decides the scope and approves each release.",
+        )
+
+    def test_readme_ends_the_license_section_with_the_trade_mark_notice(self):
+        license_section = sections(text(ROOT / "README.md"))["License"]
+        self.assertEqual(license_section.strip().splitlines()[-1], "BookStack® is a registered trade mark of Daniel Brown.")
+
+    def test_guide_states_that_the_project_is_independent_before_the_page_list(self):
+        introduction = text(ROOT / "docs/guide/index.md").split("\n1. ", 1)[0]
+        self.assertEqual(introduction.strip().split("\n\n")[2:], [INDEPENDENCE_NOTICE])
+
+    def test_guide_reports_module_problems_to_this_project(self):
+        guide = sections(text(ROOT / "docs/guide/index.md"))
+        self.assertIn("Do not report problems with this module to the BookStack project.", guide["Report a problem"])
+
     def files(self):
         names = ("README.md", "CONTRIBUTING.md", "CHANGELOG.md", "SECURITY.md")
         paths = [ROOT / name for name in names]
