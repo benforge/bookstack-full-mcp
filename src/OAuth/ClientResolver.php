@@ -6,6 +6,7 @@ namespace BookStackFullMcp\OAuth;
 
 use BookStackFullMcp\Module\DataFolder;
 use GuzzleHttp\Psr7\Stream;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
@@ -25,6 +26,8 @@ final class ClientResolver
 
     private const int TIMEOUT_SECONDS = 5;
 
+    private const int CACHE_SECONDS = 300;
+
     /**
      * @var array<string, ClientMetadata|null>
      */
@@ -35,18 +38,69 @@ final class ClientResolver
     public function resolve(string $clientId): ?ClientMetadata
     {
         if (!array_key_exists($clientId, $this->resolved)) {
-            $this->resolved[$clientId] = $this->data->settings()->client($clientId) ?? $this->fetch($clientId);
+            $this->resolved[$clientId] = $this->data->settings()->client($clientId) ?? $this->document($clientId);
         }
 
         return $this->resolved[$clientId];
     }
 
-    private function fetch(string $clientId): ?ClientMetadata
+    /**
+     * A validated document stays in the BookStack cache for 5 minutes. The
+     * module checks it again at each use, because the settings can change.
+     */
+    private function document(string $clientId): ?ClientMetadata
     {
         if (!ClientMetadataDocument::acceptsUrl($clientId, $this->data->settings()->clientMetadataOrigins)) {
             return $this->refuse($clientId, 'not a preregistered client nor an HTTPS metadata URL of an allowed origin');
         }
 
+        $key = 'bookstack-full-mcp:client-metadata:' . hash('sha256', $clientId);
+        $cached = $this->cached($clientId, $key);
+
+        if ($cached instanceof ClientMetadata) {
+            return $cached;
+        }
+
+        $document = $this->fetch($clientId);
+
+        if ($document === null) {
+            return null;
+        }
+
+        try {
+            $metadata = $this->parse($clientId, $document);
+        } catch (InvalidClientMetadata $exception) {
+            return $this->refuse($clientId, $exception->getMessage());
+        }
+
+        Cache::put($key, $document, self::CACHE_SECONDS);
+
+        return $metadata;
+    }
+
+    private function cached(string $clientId, string $key): ?ClientMetadata
+    {
+        $document = Cache::get($key);
+
+        if (!is_string($document)) {
+            return null;
+        }
+
+        try {
+            return $this->parse($clientId, $document);
+        } catch (InvalidClientMetadata) {
+            // The settings changed since the module kept the document.
+            Cache::forget($key);
+
+            return null;
+        }
+    }
+
+    /**
+     * @return string|null the document, or null when the module refuses the client
+     */
+    private function fetch(string $clientId): ?string
+    {
         // One deadline bounds the connection, the TLS handshake, the request,
         // the response headers and the body.
         $deadline = microtime(true) + self::TIMEOUT_SECONDS;
@@ -60,7 +114,7 @@ final class ClientResolver
         $stream = new Stream($connection);
 
         try {
-            return $this->readResponse($clientId, $connection, $stream, $deadline);
+            return $this->readResponse($connection, $stream, $deadline);
         } catch (InvalidClientMetadata $exception) {
             return $this->refuse($clientId, $exception->getMessage());
         } catch (RuntimeException $exception) {
@@ -77,7 +131,7 @@ final class ClientResolver
      * @throws InvalidClientMetadata
      * @throws RuntimeException
      */
-    private function readResponse(string $clientId, $connection, Stream $stream, float $deadline): ClientMetadata
+    private function readResponse($connection, Stream $stream, float $deadline): string
     {
         $setReadTimeout = static fn (float $seconds): bool => stream_set_timeout(
             $connection,
@@ -96,11 +150,15 @@ final class ClientResolver
             throw InvalidClientMetadata::because('the client cannot decode the chunked body');
         }
 
-        return ClientMetadataDocument::parse(
-            $clientId,
-            MetadataBody::read($stream, self::MAX_BYTES, $deadline, $setReadTimeout),
-            $this->data->settings()->isNative($clientId),
-        );
+        return MetadataBody::read($stream, self::MAX_BYTES, $deadline, $setReadTimeout);
+    }
+
+    /**
+     * @throws InvalidClientMetadata
+     */
+    private function parse(string $clientId, string $document): ClientMetadata
+    {
+        return ClientMetadataDocument::parse($clientId, $document, $this->data->settings()->isNative($clientId));
     }
 
     private function refuse(string $clientId, string $reason): null
