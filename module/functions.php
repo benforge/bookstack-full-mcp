@@ -9,6 +9,7 @@ declare(strict_types=1);
 use BookStack\Facades\Theme;
 use BookStack\Theming\ThemeEvents;
 use BookStackFullMcp\Console\InstallCommand;
+use BookStackFullMcp\Console\RevokeCommand;
 use BookStackFullMcp\Module\Bootstrap;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Router;
@@ -24,3 +25,4 @@ Theme::listen(ThemeEvents::ROUTES_REGISTER_WEB_AUTH, static function (Router $ro
 });
 
 Theme::registerCommand(new InstallCommand());
+Theme::registerCommand(new RevokeCommand());

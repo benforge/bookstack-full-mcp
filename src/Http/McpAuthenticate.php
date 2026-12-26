@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Http;
 
-use BookStack\Access\LoginService;
-use BookStack\Permissions\Permission;
 use BookStack\Users\Models\User;
+use BookStackFullMcp\BookStack\AccountAccess;
 use BookStackFullMcp\BookStack\Identity;
 use BookStackFullMcp\Mcp\Catalog;
 use BookStackFullMcp\Module\Endpoints;
@@ -29,7 +28,7 @@ final readonly class McpAuthenticate
     public function __construct(
         private Container $app,
         private GrantStore $store,
-        private LoginService $loginService,
+        private AccountAccess $accountAccess,
     ) {}
 
     /**
@@ -54,7 +53,7 @@ final readonly class McpAuthenticate
             return self::challenge(401, 'invalid_token');
         }
 
-        if (!$this->hasApiAccess($user)) {
+        if (!$this->accountAccess->allows($user)) {
             return response()->json(['error' => 'forbidden', 'error_description' => 'The BookStack account has no API access.'], 403);
         }
 
@@ -82,13 +81,6 @@ final readonly class McpAuthenticate
         $grant = $this->store->usableAccessToken($token);
 
         return $grant !== null && $grant->resource === Endpoints::resource() ? $grant : null;
-    }
-
-    private function hasApiAccess(User $user): bool
-    {
-        return $user->can(Permission::AccessApi)
-            && $user->hasAppAccess()
-            && !$this->loginService->awaitingEmailConfirmation($user);
     }
 
     /** @param Closure(Request): Response $next */
