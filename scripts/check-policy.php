@@ -97,6 +97,16 @@ function checkCoveragePolicy(string $root): void
     }
 }
 
+function checkPhpunitPolicy(string $root): void
+{
+    foreach (['phpunit.xml', 'phpunit.http.xml', 'phpunit.mutation.xml'] as $file) {
+        $document = simplexml_load_string(policySource("$root/$file"), options: LIBXML_NONET);
+        if ($document === false || (string) $document['failOnDeprecation'] !== 'true') {
+            throw new RuntimeException("$file must set failOnDeprecation=\"true\".");
+        }
+    }
+}
+
 function checkHarnessPolicy(string $root): void
 {
     checkComposerSteps($root);
@@ -107,6 +117,7 @@ function checkHarnessPolicy(string $root): void
 
     checkBoundsPolicy($root);
     checkCoveragePolicy($root);
+    checkPhpunitPolicy($root);
 }
 
 if (realpath($argv[0] ?? '') === __FILE__) {
