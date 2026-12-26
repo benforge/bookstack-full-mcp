@@ -71,7 +71,7 @@
             "name": "oauth-metadata-fetch",
             "domain": "oauth",
             "mode": 0,
-            "min": 0.00,
+            "min": 96.81,
             "files": [
                 "src/OAuth/MetadataConnection.php",
                 "src/OAuth/MetadataFetch.php"
