@@ -83,6 +83,43 @@ final class Database
         }
     }
 
+    /** @param array<string, int|string> $row */
+    public static function insert(string $table, array $row): void
+    {
+        $table = Fixtures::get()->database()['prefix'] . $table;
+        $columns = implode('`, `', array_keys($row));
+        $values = implode(', ', array_fill(0, count($row), '?'));
+        self::pdo()->prepare("INSERT INTO `$table` (`$columns`) VALUES ($values)")->execute(array_values($row));
+    }
+
+    public static function waitForAuthorizationLock(string $id): void
+    {
+        $database = Fixtures::get()->database();
+        $table = $database['prefix'] . 'full_mcp_authorizations';
+        $deadline = microtime(true) + 10;
+
+        do {
+            // MySQL shows connections of the same account without the PROCESS privilege.
+            $processes = self::pdo()->query('SHOW FULL PROCESSLIST');
+            foreach ($processes === false ? [] : $processes->fetchAll(PDO::FETCH_ASSOC) as $process) {
+                if (!is_array($process) || $process['db'] !== $database['name']) {
+                    continue;
+                }
+
+                $sql = $process['Info'];
+                $seconds = $process['Time'];
+                if (is_int($seconds) && $seconds >= 1 && is_string($sql)
+                    && str_contains($sql, "`$table`") && str_contains($sql, $id) && str_ends_with($sql, 'for update')) {
+                    return;
+                }
+            }
+
+            usleep(20_000);
+        } while (microtime(true) < $deadline);
+
+        throw new RuntimeException('The revocation command did not wait for the second authorization lock.');
+    }
+
     /**
      * Releases the lock of lock(), if any. The next reads see the latest
      * committed rows.

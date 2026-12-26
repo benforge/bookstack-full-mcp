@@ -12,6 +12,8 @@ use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 use BookStackFullMcp\Tests\Http\Support\Script;
 use BookStackFullMcp\Tests\Http\Support\TokenSet;
+use Illuminate\Process\Factory;
+use Illuminate\Process\PendingProcess;
 
 /**
  * Changes the stored state of a grant, as time or another resource would.
@@ -804,6 +806,56 @@ it('stops only the selected account authorizations from the admin command', func
     $client = $filter ? $native->id : null;
     expectOAuthRevocationWarning($logStart, 'OAuth authorizations revoked by administrator.', $userId, $client, count($selected), $target);
 })->with(['selected client' => true, 'all clients' => false]);
+
+it('revokes both account authorizations after a concurrent rotation inserts tokens', function (): void {
+    $fixtures = Fixtures::get();
+    $account = $fixtures->userId('owner');
+    expect(httpAdminRevoke((string) $account)[0])->toBe(0);
+
+    // Put these two IDs next to each other, after the generated hexadecimal IDs.
+    $suffix = bin2hex(random_bytes(15));
+    $first = 'g' . $suffix . '0';
+    $second = 'g' . $suffix . '1';
+    $grant = ['user_id' => $account, 'client_id' => $fixtures->preregisteredClient()->id];
+    foreach ([$first, $second] as $id) {
+        Database::insert('full_mcp_authorizations', ['id' => $id] + $grant);
+        insertAccountRevocationPair($id, '1' . substr(hash('sha256', $id), 1), $grant);
+    }
+
+    $rotationRefresh = str_repeat('0', 34) . $suffix;
+    $command = (new PendingProcess(new Factory()))->path($fixtures->instancePath())->timeout(20);
+    Database::lock('full_mcp_authorizations', ['id' => $second]);
+
+    try {
+        $revocation = $command->start(['php', 'artisan', 'bookstack-full-mcp:revoke', (string) $account]);
+        Database::waitForAuthorizationLock($second);
+        // Insert before the second authorization's first refresh entry in the index.
+        insertAccountRevocationPair($second, $rotationRefresh, $grant);
+    } finally {
+        Database::unlock();
+        $result = isset($revocation) ? $revocation->wait() : null;
+    }
+
+    expect($result->exitCode())->toBe(0)
+        ->and($result->output())->toContain('Revoked 2 authorization(s).');
+    expectRevokedAuthorizationRows($first);
+    expectRevokedAuthorizationRows($second);
+    expect(Database::rows('full_mcp_refresh_tokens', ['fingerprint' => $rotationRefresh, 'revoked' => 1]))->toHaveCount(1)
+        ->and(Database::rows('full_mcp_access_tokens', ['fingerprint' => hash('sha256', $rotationRefresh), 'revoked' => 1]))->toHaveCount(1);
+});
+
+/** @param array{user_id: int, client_id: string} $grant */
+function insertAccountRevocationPair(string $id, string $refreshFingerprint, array $grant): void
+{
+    $grant += ['scopes' => json_encode([OAuth::READ], JSON_THROW_ON_ERROR), 'resource' => Fixtures::get()->resource(), 'expires_at' => '2099-01-01 00:00:00'];
+    $accessFingerprint = hash('sha256', $refreshFingerprint);
+    Database::insert('full_mcp_access_tokens', ['fingerprint' => $accessFingerprint] + $grant);
+    Database::insert('full_mcp_refresh_tokens', [
+        'fingerprint' => $refreshFingerprint,
+        'access_token_fingerprint' => $accessFingerprint,
+        'authorization_id' => $id,
+    ] + $grant);
+}
 
 it('rejects an unknown account in the admin command', function (): void {
     [$status, $output] = httpAdminRevoke('missing-account@example.test');
