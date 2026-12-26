@@ -103,7 +103,7 @@
             "name": "oauth-authorize",
             "domain": "oauth",
             "mode": 0,
-            "min": 72.41,
+            "min": 79.33,
             "files": [
                 "src/Http/AppendIssuer.php",
                 "src/Http/AuthorizationRequestGuard.php",
