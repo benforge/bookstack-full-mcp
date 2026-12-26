@@ -5,7 +5,7 @@ work=$(mktemp -d "${TMPDIR:?Set TMPDIR to a private directory on disk}/check-pol
 trap 'find "$work" -depth -delete' EXIT
 mkdir "$work/scripts"
 ln -s "$PWD/vendor" "$work/vendor"
-cp composer.json phpstan.neon phpinsights.php "$work"
+cp composer.json phpstan.neon phpinsights.php phpunit.xml phpunit.http.xml phpunit.mutation.xml "$work"
 cp scripts/{check-source-bounds.php,check-line-coverage.php,check-markers.php,check-http.sh,check-policy.php} "$work/scripts/"
 failures=0
 
@@ -29,4 +29,8 @@ witness scripts/check-line-coverage.php 's/REFERENCE_COVERED_LINES = [0-9]*/REFE
 witness composer.json '/"@insights",/d' 'Missing required composer check step: @insights'
 witness composer.json '/"@markers",/d' 'Missing required composer check step: @markers'
 witness composer.json 's/phpinsights analyse module src tests scripts --no-interaction/true/' 'Required composer check command changed: @insights'
+for config in phpunit.xml phpunit.http.xml phpunit.mutation.xml; do
+    witness "$config" 's/ failOnDeprecation="true"//' "$config must set failOnDeprecation=\"true\""
+    witness "$config" 's/failOnDeprecation="true"/failOnDeprecation="false"/' "$config must set failOnDeprecation=\"true\""
+done
 exit "$failures"
