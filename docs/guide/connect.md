@@ -87,7 +87,7 @@ codex mcp login bookstack --scopes mcp:read,mcp:write
 
 ## Stop access
 
-Remove the saved sign-in from the client:
+To remove the saved connection from this device, sign out in the client. The authorization in BookStack stays active.
 
 ```sh [Claude Code]
 claude mcp logout bookstack
@@ -99,4 +99,6 @@ codex mcp logout bookstack
 
 For other clients, disconnect the connector or the server in the client settings.
 
-To stop all MCP access of an account at once, ask the BookStack administrator to remove **Access system API** from its role.
+To suspend all MCP access for the account, ask the BookStack administrator to remove **Access system API**. Unexpired authorizations work again when the administrator restores the permission.
+
+To end access for one client or all clients of the account, ask the BookStack administrator to [revoke the authorizations](install.md#revoke-authorizations). A client with a revoked authorization needs fresh consent to connect again.

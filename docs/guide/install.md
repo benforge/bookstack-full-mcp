@@ -129,3 +129,16 @@ For this client, the MCP URL must be reachable from the internet, with a valid H
 Keep the database and the BookStack administration pages private.
 See [Claude remote connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
 and [ChatGPT endpoint requirements](https://developers.openai.com/plugins/deploy/connect-chatgpt#prepare-the-endpoint).
+
+## Revoke authorizations
+
+From the BookStack folder, run this command to revoke a client's authorizations for an account.
+
+```sh
+php artisan bookstack-full-mcp:revoke ACCOUNT --client=CLIENT_ID
+```
+
+Replace `ACCOUNT` with the BookStack email address or numeric user ID.
+Replace `CLIENT_ID` with the exact OAuth client ID, including its case.
+To revoke all authorizations for the account, omit `--client`.
+The command shows how many authorizations it revoked.

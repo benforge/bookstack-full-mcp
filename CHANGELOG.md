@@ -7,7 +7,8 @@
 - Add BookStack OAuth sign-in. Each MCP call uses the BookStack account that signs in, with the permissions of that account.
 - Accept clients from their client metadata document and public clients that the module settings list. Ask for read and write consent separately.
 - Accept only HTTPS redirect URIs. Accept plain HTTP redirect URIs on a loopback host only for the clients listed in `native_client_ids`. Only their port can change. Refuse redirect URIs with a control character.
-- Revoke an authorization when its client presents a replaced refresh token again. The client must ask for consent again.
+- Revoke the entire authorization when a client revokes an access or refresh token, or reuses a replaced refresh token.
+- Add `php artisan bookstack-full-mcp:revoke` to revoke authorizations for one account, with an optional client filter.
 
 ### Content
 
