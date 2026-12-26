@@ -24,7 +24,9 @@ final class CimdCache
         $folder = Fixtures::get()->instancePath() . '/storage/framework/cache/data';
         $needle = '"client_id":"' . $clientId . '"';
 
-        foreach (glob($folder . '/*/*/*') ?: [] as $file) {
+        $paths = glob($folder . '/*/*/*');
+
+        foreach ($paths === false ? [] : $paths as $file) {
             if (is_file($file) && str_contains((string) file_get_contents($file), $needle)) {
                 $files[] = $file;
             }
