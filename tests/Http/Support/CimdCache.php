@@ -21,7 +21,7 @@ final class CimdCache
     public static function files(string $clientId): array
     {
         $files = [];
-        $folder = Fixtures::get()->instancePath() . '/storage/framework/cache/data';
+        $folder = Fixtures::get()->instancePath() . '/storage/framework/cache';
         $needle = '"client_id":"' . $clientId . '"';
 
         $paths = glob($folder . '/*/*/*');
