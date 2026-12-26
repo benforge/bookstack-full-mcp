@@ -18,8 +18,14 @@ from unittest import TestCase, main
 
 ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / "docs/release-zip.md"
-SECTION = "## Replay the checks on the kept candidate"
-PARAMETERS = {"checkout", "kept", "git_sha", "zip_sha256"}
+SECTION = "## Replay the checks on a ZIP"
+PARAMETERS = {
+    "checkout": "CHECKOUT_FOLDER",
+    "kept": "ZIP_FOLDER",
+    "git_sha": "EXPECTED_GIT_SHA",
+    "zip_sha256": "EXPECTED_ZIP_SHA256",
+}
+PLACEHOLDER = re.compile(r"^(\w+)=([A-Z][A-Z_0-9]*)$", re.M)
 ZIP_NAME = "bookstack-full-mcp-v0.1.0-dev-fixture.zip"
 SUITE_CALLS = [["0"], ["1"], ["0", "--", "tests/Http/bin/data-loss-mutation.sh"]]
 
@@ -54,10 +60,10 @@ def replay_block():
 
 
 def fill(block, values):
-    names = set(re.findall(r"^(\w+)=<[^>\n]+>$", block, re.M))
-    if names != PARAMETERS:
-        raise AssertionError(f"Expected the parameters {sorted(PARAMETERS)} in the replay block, found {sorted(names)}")
-    return re.sub(r"^(\w+)=<[^>\n]+>$", lambda m: f"{m[1]}={shlex.quote(values[m[1]])}", block, flags=re.M)
+    assignments = PLACEHOLDER.findall(block)
+    if sorted(assignments) != sorted(PARAMETERS.items()):
+        raise AssertionError(f"Expected the replay parameters {PARAMETERS}, found {assignments}")
+    return PLACEHOLDER.sub(lambda match: f"{match[1]}={shlex.quote(values[match[1]])}", block)
 
 
 def git(folder, *args):

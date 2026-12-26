@@ -68,6 +68,8 @@ probe tests/Ignore.php '<?php arch("fixture")->ignoring("example");' 'targeted a
 probe tests/Only.php '<?php it("fixture")->only();' 'exclusive test selection'
 probe src/Ignore.php '<?php #[CodeCoverageIgnore] function sample(): void {}' 'analysis suppression'
 probe src/Style.php '<?php // @codingStandardsIgnoreLine' 'analysis suppression'
+probe src/Mutation.php $'<?php\n\n/**\n * @pest-mutate-ignore\n */\nfunction sample(): void {}' 'src/Mutation.php:4'
+probe src/Mutation.php '<?php return "@pest-mutate-ignore: sample";' 'src/Mutation.php:1'
 probe rector.php '<?php return $config->withSkipPath("src");' 'targeted analysis exclusion'
 probe composer-dependency-analyser.php '<?php return $config->ignoreErrorsOnPackage("example/package");' 'analysis suppression'
 probe composer-dependency-analyser.php '<?php return $config->ignoreErrorsOnPath("src");' 'analysis suppression'
