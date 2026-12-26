@@ -124,6 +124,16 @@ if len(builds) != 1 or builds[0].get("working-directory") != repository or not b
     raise SystemExit("Expected one release build step from the repository in the host job, with an id for its outputs.")
 build = builds[0]
 host_install = next(step for step in steps if "scripts/ci-composer.sh host" in step.get("run", ""))
+audit_command = "composer audit --locked --no-dev --no-interaction"
+host_audits = [step for step in steps if audit_command in step.get("run", "")]
+if len(host_audits) != 1:
+    raise SystemExit("Expected one blocking audit of the host production lock in each latest job.")
+host_audit = host_audits[0]
+if (host_audit["run"].strip() != audit_command
+        or host_audit.get("if") != "matrix.resolution == 'latest'"
+        or host_audit.get("working-directory") != host_install.get("working-directory")
+        or not steps.index(host_install) < steps.index(host_audit) < steps.index(build)):
+    raise SystemExit("Expected the host audit in latest jobs only, after host install and before the release build.")
 if not steps.index(php_setup) < steps.index(host_install) < steps.index(build) < steps.index(http_steps[0]):
     raise SystemExit("Expected the release build on the matrix PHP, after the host install and before the HTTP checks.")
 if "sha256sum -c SHA256SUMS" not in build["run"]:
