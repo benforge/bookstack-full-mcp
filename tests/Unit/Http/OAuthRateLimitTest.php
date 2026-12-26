@@ -1,0 +1,135 @@
+<?php
+
+declare(strict_types=1);
+
+use BookStackFullMcp\Http\OAuthRateLimit;
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Events\WritingManyKeys;
+use Illuminate\Cache\Repository;
+use Illuminate\Events\Dispatcher;
+use Illuminate\Foundation\Application;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Facade;
+use Symfony\Component\HttpFoundation\Response;
+
+/*
+ * The limit with the array store of Laravel, which has real locks, and a
+ * fixed time. The HTTP checks prove it with the file store of BookStack and
+ * several PHP workers.
+ */
+
+/**
+ * The array store and the events of the cache of the current test.
+ *
+ * @return array{store: ArrayStore, events: Dispatcher}
+ */
+function rateLimitCache(bool $new = false): array
+{
+    /** @var array{store: ArrayStore, events: Dispatcher}|null $cache */
+    static $cache = null;
+
+    if ($new || $cache === null) {
+        $cache = ['store' => new ArrayStore(), 'events' => new Dispatcher()];
+    }
+
+    return $cache;
+}
+
+beforeEach(function (): void {
+    $cache = rateLimitCache(new: true);
+    $repository = new Repository($cache['store']);
+    $repository->setEventDispatcher($cache['events']);
+    $app = new Application();
+    $app->instance('cache', $repository);
+    Facade::clearResolvedInstances();
+    Facade::setFacadeApplication($app);
+    Carbon::setTestNow(Carbon::parse('2026-12-26 12:00:00'));
+});
+
+afterEach(function (): void {
+    Carbon::setTestNow();
+    Facade::clearResolvedInstances();
+    Facade::setFacadeApplication(null);
+});
+
+/**
+ * Sends one request from an address through the limit. Gives the status, and
+ * the Retry-After header of a refused request.
+ *
+ * @return array{int, mixed}
+ */
+function rateLimitRequest(string $address = '192.0.2.10'): array
+{
+    $request = Request::create('/mcp-oauth/token', 'POST', server: ['REMOTE_ADDR' => $address]);
+
+    try {
+        return [(new OAuthRateLimit())->handle($request, static fn (): Response => new Response('passed'))->getStatusCode(), null];
+    } catch (ThrottleRequestsException $exception) {
+        expect($exception->getMessage())->toBe('Too Many Attempts.');
+
+        return [$exception->getStatusCode(), $exception->getHeaders()['Retry-After'] ?? null];
+    }
+}
+
+/**
+ * @return list<int>
+ */
+function rateLimitStatuses(int $requests, string $address = '192.0.2.10'): array
+{
+    return array_map(static fn (): int => rateLimitRequest($address)[0], range(1, $requests));
+}
+
+function rateLimitLockName(string $address): string
+{
+    return 'bookstack-full-mcp:oauth-limit:' . hash('sha256', $address) . ':lock';
+}
+
+it('lets 30 requests of one address through, then answers 429 with the seconds left of the minute', function (): void {
+    expect(rateLimitStatuses(30))->toBe(array_fill(0, 30, 200))
+        ->and(rateLimitRequest())->toBe([429, 60]);
+
+    Carbon::setTestNow(Carbon::now()->addSeconds(45));
+
+    expect(rateLimitRequest())->toBe([429, 15]);
+});
+
+it('starts a new window of 30 requests at the end of the minute', function (): void {
+    rateLimitStatuses(31);
+    Carbon::setTestNow(Carbon::now()->addSeconds(60));
+
+    expect(rateLimitStatuses(30))->toBe(array_fill(0, 30, 200))
+        ->and(rateLimitRequest())->toBe([429, 60]);
+});
+
+it('counts each client address on its own', function (): void {
+    rateLimitStatuses(30);
+
+    expect(rateLimitRequest('192.0.2.10'))->toBe([429, 60])
+        ->and(rateLimitRequest('192.0.2.20'))->toBe([200, null]);
+});
+
+it('keeps the count under a lock of the address that expires after 10 s', function (): void {
+    $cache = rateLimitCache();
+    $expiresAt = null;
+    $cache['events']->listen(WritingManyKeys::class, static function () use ($cache, &$expiresAt): void {
+        $lock = $cache['store']->locks[rateLimitLockName('192.0.2.10')] ?? [];
+        $expiresAt = ($lock['expiresAt'] ?? null) instanceof Carbon ? $lock['expiresAt']->getTimestamp() : null;
+    });
+
+    rateLimitRequest();
+
+    expect($expiresAt)->toBe(Carbon::now()->getTimestamp() + 10)
+        ->and($cache['store']->locks)->toBe([]);
+});
+
+it('answers 429 with Retry-After 1 when the lock of the address stays taken for about 1 s', function (): void {
+    Cache::lock(rateLimitLockName('192.0.2.10'), 10)->get();
+    $started = microtime(true);
+
+    expect(rateLimitRequest())->toBe([429, 1])
+        ->and(microtime(true) - $started)->toBeGreaterThan(0.95)->toBeLessThan(1.6)
+        ->and(rateLimitRequest('192.0.2.20'))->toBe([200, null]);
+});

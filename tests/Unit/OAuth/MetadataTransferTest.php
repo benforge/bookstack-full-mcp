@@ -63,6 +63,18 @@ it('waits for the final head after an interim response', function (): void {
         ->and($transfer->document(CURLE_OK))->toBe('{}');
 });
 
+it('reads a status below 200 as an interim response', function (): void {
+    $transfer = new MetadataTransfer(5120);
+    $lines = ["HTTP/1.1 199 Interim\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "Content-Length: 0\r\n", "\r\n"];
+
+    expect(metadataHeaderResults($transfer, $lines))->toBe([22, 2, 17, 19, 2])
+        ->and($transfer->document(CURLE_OK))->toBe('');
+});
+
+it('gives the refusal of a transfer that curl could not start', function (): void {
+    expect(MetadataTransfer::failure(CURLE_FAILED_INIT)->getMessage())->toBe('Invalid client metadata: the metadata document cannot be fetched.');
+});
+
 it('refuses an interim response that is not valid', function (): void {
     $transfer = new MetadataTransfer(5120);
 
@@ -123,6 +135,7 @@ it('stops the transfer when the body gets larger than the limit and keeps the li
     'one part of 5121 bytes' => [5121, 0, 0],
     'one part of 16 KiB' => [16384, 0, 0],
     'a part after the limit' => [5120, 1, 5120],
+    'a large part after a first part' => [5000, 16384, 5000],
 ]);
 
 it('uses the limit that it gets', function (): void {
