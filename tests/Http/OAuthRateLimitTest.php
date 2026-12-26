@@ -9,6 +9,7 @@ use BookStackFullMcp\Tests\Http\Support\Html;
 use BookStackFullMcp\Tests\Http\Support\Http;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
+use BookStackFullMcp\Tests\Http\Support\Script;
 
 /*
  * The module limits the OAuth routes to 30 requests per minute for each client
@@ -139,4 +140,20 @@ it('lets exactly 30 of 60 simultaneous requests of one address through when seve
 
     expect($limited)->toHaveCount(30)
         ->and($retryAfter)->each->toMatch('/^[1-9][0-9]*$/');
+});
+
+it('answers 429 with Retry-After when the count of the address stays locked for longer than 1 s', function (): void {
+    $address = Http::useNewSourceAddress();
+    $before = CimdServer::reads(OAUTH_LIMIT_DOCUMENT);
+    Script::run('hold-limit-lock.php', [Fixtures::get()->instancePath(), $address]);
+
+    $started = microtime(true);
+    $response = httpOAuthTokenRequest();
+    $elapsed = microtime(true) - $started;
+
+    // The module waits 1 s for the lock, then refuses the request.
+    expect($response->status)->toBe(429)
+        ->and($response->header('Retry-After'))->toBe('1')
+        ->and($elapsed)->toBeGreaterThan(0.95)->toBeLessThan(1.9)
+        ->and(CimdServer::reads(OAUTH_LIMIT_DOCUMENT))->toBe($before);
 });

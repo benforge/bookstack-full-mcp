@@ -70,13 +70,11 @@ final class Bootstrap
      */
     private static function oauthRoutes(): void
     {
-        OAuthRateLimit::register();
-
         Route::get('.well-known/oauth-protected-resource/mcp', [MetadataController::class, 'protectedResource']);
         Route::get('.well-known/oauth-protected-resource', [MetadataController::class, 'protectedResource']);
         Route::get('.well-known/oauth-authorization-server', [MetadataController::class, 'authorizationServer']);
-        Route::post('mcp-oauth/token', TokenController::class)->middleware([OAuthRateLimit::middleware(), TokenRequestGuard::class]);
-        Route::post('mcp-oauth/revoke', RevokeController::class)->middleware(OAuthRateLimit::middleware());
+        Route::post('mcp-oauth/token', TokenController::class)->middleware([OAuthRateLimit::class, TokenRequestGuard::class]);
+        Route::post('mcp-oauth/revoke', RevokeController::class)->middleware(OAuthRateLimit::class);
     }
 
     /**
@@ -85,8 +83,8 @@ final class Bootstrap
     public static function consentRoutes(Router $router): void
     {
         $router->get('mcp-oauth/authorize', [AuthorizeController::class, 'show'])
-            ->middleware([OAuthRateLimit::middleware(), AuthorizationRequestGuard::class, AppendIssuer::class]);
+            ->middleware([OAuthRateLimit::class, AuthorizationRequestGuard::class, AppendIssuer::class]);
         $router->post('mcp-oauth/authorize', [AuthorizeController::class, 'decide'])
-            ->middleware([OAuthRateLimit::middleware(), AppendIssuer::class]);
+            ->middleware([OAuthRateLimit::class, AppendIssuer::class]);
     }
 }

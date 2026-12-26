@@ -4,28 +4,82 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Http;
 
-use Illuminate\Cache\RateLimiting\Limit;
+use Closure;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Middleware\ThrottleRequests;
-use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Cache;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The request limit of the OAuth routes: 30 requests per minute for each
- * client address, for all these routes together. The limit applies before the
- * module finds the client, so a limited request reads no client metadata.
- * Above the limit, the answer is HTTP 429 with a Retry-After header.
+ * client address, for all these routes together. Above the limit, the answer
+ * is HTTP 429 with a Retry-After header.
+ *
+ * The middleware counts the request before the controller, so a limited
+ * request reads no client metadata. It reads, checks and increments the
+ * count under a lock of the BookStack cache for the address, so the requests
+ * that several PHP workers serve at the same time count exactly. When the
+ * lock does not come within a short wait, the answer is also HTTP 429.
  */
 final class OAuthRateLimit
 {
-    private const string NAME = 'bookstack-full-mcp-oauth';
-
-    public static function register(): void
+    /**
+     * @param Closure(Request): Response $next
+     *
+     * @throws ThrottleRequestsException
+     */
+    public function handle(Request $request, Closure $next): Response
     {
-        RateLimiter::for(self::NAME, static fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->ip()));
+        $retryAfter = self::reserve('bookstack-full-mcp:oauth-limit:' . hash('sha256', (string) $request->ip()));
+
+        if ($retryAfter > 0) {
+            throw new ThrottleRequestsException('Too Many Attempts.', null, ['Retry-After' => $retryAfter]);
+        }
+
+        return $next($request);
     }
 
-    public static function middleware(): string
+    /**
+     * Waits up to 1 s for the lock of the address, and tries again every 10 ms.
+     *
+     * @return int 0 when the request may pass, else the seconds before the next request may pass
+     */
+    private static function reserve(string $key): int
     {
-        return ThrottleRequests::using(self::NAME);
+        // A lock that a stopped worker keeps expires after 10 s.
+        $lock = Cache::lock($key . ':lock', 10);
+        $waitUntil = microtime(true) + 1;
+
+        do {
+            $retryAfter = $lock->get(static fn (): int => self::count($key));
+
+            if (is_int($retryAfter)) {
+                return $retryAfter;
+            }
+
+            usleep(10_000);
+        } while (microtime(true) < $waitUntil);
+
+        return 1;
+    }
+
+    /**
+     * Counts the request in the window of 60 s that the first request of the
+     * address starts. Runs under the lock of the address. The count and the
+     * end of the window expire together at the end of the window.
+     */
+    private static function count(string $key): int
+    {
+        $now = time();
+        $resetsAt = Cache::integer($key . ':resets', $now + 60);
+        $hits = Cache::integer($key, 0);
+
+        if ($hits >= 30) {
+            return $resetsAt - $now;
+        }
+
+        Cache::putMany([$key => $hits + 1, $key . ':resets' => $resetsAt], $resetsAt - $now);
+
+        return 0;
     }
 }
