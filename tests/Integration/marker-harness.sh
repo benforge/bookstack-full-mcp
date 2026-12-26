@@ -4,7 +4,7 @@ set -euo pipefail
 
 work=$(mktemp -d "${TMPDIR:?Set TMPDIR to a private directory on disk}/marker-harness.XXXXXX")
 trap 'find "$work" -depth -delete' EXIT
-mkdir -p "$work/.github/workflows" "$work/src" "$work/tests"
+mkdir -p "$work/.github/workflows" "$work/scripts" "$work/src" "$work/tests"
 cat > "$work/src/Words.php" <<'PHP'
 <?php
 
@@ -73,6 +73,15 @@ probe composer-dependency-analyser.php '<?php return $config->ignoreErrorsOnPack
 probe composer-dependency-analyser.php '<?php return $config->ignoreErrorsOnPath("src");' 'analysis suppression'
 probe phpunit.xml '<phpunit><source><exclude><directory>src</directory></exclude></source></phpunit>' 'targeted PHPUnit exclusion'
 probe phpunit.http.xml '<phpunit><groups><exclude><group>sample</group></exclude></groups></phpunit>' 'targeted PHPUnit exclusion'
+# \x2d writes the dash, so that this file does not contain the option itself.
+probe composer.json $'{"scripts": {"test": "pest --do-not-fail-on\x2ddeprecation"}}' \
+    $'composer.json: test failure override (--do-not-fail-on\x2ddeprecation)'
+probe scripts/sample.sh $'vendor/bin/pest --do-not-fail-on\x2dwarning' \
+    $'scripts/sample.sh: test failure override (--do-not-fail-on\x2dwarning)'
+probe .github/workflows/sample.yml $'jobs:\n  example:\n    steps:\n      - run: vendor/bin/phpunit --do-not-fail-on\x2dphpunit-deprecation' \
+    $'.github/workflows/sample.yml: test failure override (--do-not-fail-on\x2dphpunit-deprecation)'
+probe tests/run.sh $'php vendor/bin/pest -c phpunit.http.xml --do-not-fail-on\x2dnotice' \
+    $'tests/run.sh: test failure override (--do-not-fail-on\x2dnotice)'
 
 cp "$work/phpinsights.php" "$work/config"
 for key in exclude remove; do
