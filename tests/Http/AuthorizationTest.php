@@ -280,16 +280,25 @@ function httpLastCimdCodings(string $document): array
  */
 function httpLastRefusal(string $document): string
 {
-    $clientId = json_encode(Fixtures::get()->cimdClientId($document), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    return httpLastRefusalOf(Fixtures::get()->cimdClientId($document));
+}
+
+/**
+ * The log line of the last refusal of a client by the module. The line gives
+ * the origin and the path of the client_id.
+ */
+function httpLastRefusalOf(string $originAndPath): string
+{
+    $client = json_encode($originAndPath, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     $reason = null;
 
     foreach (httpLinesOfTest(httpBookStackLog()) as $line) {
-        if (str_contains($line, 'BookStack Full MCP: client refused') && str_contains($line, '"client_id":' . $clientId)) {
+        if (str_contains($line, 'BookStack Full MCP: client refused') && str_contains($line, '"client":' . $client)) {
             $reason = $line;
         }
     }
 
-    expect($reason)->not->toBeNull('The module logged no refusal of ' . $document);
+    expect($reason)->not->toBeNull('The module logged no refusal of ' . $originAndPath);
 
     return (string) $reason;
 }
@@ -408,7 +417,7 @@ it('refuses client metadata with a content coding and closes the connection befo
 
     // The server waits up to 2 s for the client to close the connection
     // before it sends the body. The client closed it after the headers.
-    expect(httpLastRefusal($document))->toContain(sprintf('the document has the content coding \\"%s\\", but the client asks for none', $coding))
+    expect(httpLastRefusal($document))->toContain('the document has a content coding, but the client asks for none')
         ->and(httpLastCimdCodings($document))->toBe(['accept_encoding' => 'identity', 'content_encoding' => $coding])
         ->and(httpLastCimdTransfer($document))->toBe(['declared_size' => true, 'body_bytes_sent' => 0, 'complete' => false]);
 })->with(['gzip', 'deflate']);
@@ -450,6 +459,38 @@ it('refuses client metadata from an allowed origin whose certificate the instanc
 
     // The TLS handshake fails, so the server never receives the request.
     expect(httpCimdUntrustedTransferCount())->toBe($transfers);
+});
+
+it('logs the origin and the path of a refused client, without its query, fragment or user information', function (string $prefix, string $suffix): void {
+    $origin = Fixtures::get()->cimdClientId('');
+    $clientId = str_replace('https://', 'https://' . $prefix, $origin) . 'mismatch.json' . $suffix;
+
+    expectErrorPage(httpAuthorizationWith(['client_id' => $clientId]));
+
+    expect(httpLastRefusal('mismatch.json'))->not->toContain('secret-value');
+})->with([
+    'query' => ['', '?token=secret-value'],
+    'fragment' => ['', '#secret-value'],
+    'query and fragment' => ['', '?a=secret-value#secret-value'],
+    'user information' => ['user:secret-value@', ''],
+]);
+
+it('logs a stable reason without the message of the transport', function (): void {
+    $clientId = Fixtures::get()->untrustedCimdClientId();
+
+    expectErrorPage(httpAuthorizationWith(['client_id' => $clientId]));
+
+    expect(httpLastRefusalOf($clientId))->toContain('"reason":"Invalid client metadata: the metadata document cannot be fetched."');
+});
+
+it('logs no identifier for a refused client that is not a URL', function (): void {
+    expectErrorPage(httpAuthorizationWith(['client_id' => 'unknown-secret-value']));
+
+    $lines = array_filter(httpLinesOfTest(httpBookStackLog()), static fn (string $line): bool => str_contains($line, 'BookStack Full MCP: client refused'));
+
+    expect($lines)->toHaveCount(1)
+        ->and(implode("\n", $lines))->toContain('"client":null')
+        ->and(implode("\n", $lines))->not->toContain('secret-value');
 });
 
 it('refuses client metadata from an origin outside the allow list', function (): void {

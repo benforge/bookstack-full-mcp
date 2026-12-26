@@ -67,9 +67,9 @@ it('accepts a body without a content coding', function (): void {
     expect(fn () => MetadataBody::checkContentCoding(''))->not->toThrow(Throwable::class);
 });
 
-it('refuses a body with a content coding, because the client asks for none', function (string $contentEncoding): void {
+it('refuses a body with a content coding, with a reason that does not copy the header', function (string $contentEncoding): void {
     expect(fn () => MetadataBody::checkContentCoding($contentEncoding))
-        ->toThrow(InvalidClientMetadata::class, sprintf('the document has the content coding "%s", but the client asks for none (Accept-Encoding: identity)', $contentEncoding));
+        ->toThrow(InvalidClientMetadata::class, 'Invalid client metadata: the document has a content coding, but the client asks for none (Accept-Encoding: identity).');
 })->with([
     'gzip' => ['gzip'],
     'deflate' => ['deflate'],
