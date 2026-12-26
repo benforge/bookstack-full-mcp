@@ -241,6 +241,20 @@ function phpunitExclusions(SimpleXMLElement $document): array
     return is_array($nodes) ? $nodes : [];
 }
 
+/**
+ * A --do-not-fail-on-... option of PHPUnit cancels the failure settings of the XML configuration.
+ *
+ * @return iterable<string>
+ */
+function failureOverrides(string $source, string $path): iterable
+{
+    // -{2} keeps the option out of this file, which the check also reads.
+    preg_match_all('~-{2}do-not-fail-on-[a-z-]+~', $source, $matches);
+    foreach (array_unique($matches[0]) as $option) {
+        yield "$path: test failure override ($option)";
+    }
+}
+
 /** @return iterable<string> */
 function fileMarkers(string $root, string $path): iterable
 {
@@ -252,11 +266,16 @@ function fileMarkers(string $root, string $path): iterable
         yield "$path: analysis baseline";
     }
 
-    if (preg_match('~\.(?:php|sh|neon|ya?ml|xml)(?:\.dist)?$~', $path) !== 1) {
+    if (preg_match('~\.(?:php|sh|neon|ya?ml|xml|json|py)(?:\.dist)?$~', $path) !== 1) {
         return;
     }
 
     $source = policySource("$root/$path");
+    yield from failureOverrides($source, $path);
+    if (preg_match('~\.(?:json|py)$~', $path) === 1) {
+        return;
+    }
+
     yield from str_ends_with($path, '.php') ? phpMarkers($source, $path) : configurationMarkers($source, $path);
 }
 

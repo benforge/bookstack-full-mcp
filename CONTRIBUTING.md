@@ -50,6 +50,7 @@ Run `composer insights` to see the scores and findings for this check alone.
 The complexity of each function counts only the decisions in its own body.
 A class has at most 250 lines and an average method complexity of at most 5.
 `composer markers` rejects suppressions, test skips, exclusive tests, targeted exclusions and tolerated CI failures.
+It also rejects the `--do-not-fail-on-...` options of PHPUnit, because they cancel the failure settings of the configuration files.
 The full harness also checks the required steps and thresholds.
 
 ### Module dependencies
