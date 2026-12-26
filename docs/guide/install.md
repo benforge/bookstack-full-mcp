@@ -93,7 +93,8 @@ The module accepts only the clients that you allow in `storage/bookstack-full-mc
   For example, the origin of `https://client.example.test:8443/client.json` is `https://client.example.test:8443`.
   The BookStack server must trust the certificate of this origin.
   The document URL must return HTTP 200 directly, without a redirect and without a `Content-Encoding` header.
-  The document limit is 5,120 bytes. The module stops reading the body five seconds after it sends the request.
+  The document limit is 5,120 bytes. The module stops the request five seconds after it starts, and then refuses the client.
+  The module keeps a valid document in the BookStack cache for five minutes. A change to the document applies after at most five minutes.
 - `NATIVE_CLIENT_ID` is the exact `client_id` of a native client, with the same case.
   A native client runs on the user's device and receives the OAuth response on a loopback port, as a CLI client does.
   The entry can be the `client_id` of a preregistered client or the URL of a client metadata document.
@@ -109,7 +110,7 @@ Claude Code and Codex CLI are native clients with a client metadata document. To
 | Codex CLI | `https://chatgpt.com` | `https://chatgpt.com/oauth/codex/client.json` |
 
 For another client, get its `client_id` from the client documentation.
-When the module refuses a client, it writes the `client_id` and the reason in the BookStack log at the `info` level.
+When the module refuses a client, it writes the reason in the BookStack log at the `info` level, with the origin and the path of the `client_id`.
 
 Each redirect URI must use HTTPS and match exactly.
 Only a client in `native_client_ids` can also use plain HTTP on `127.0.0.1`, `[::1]`, or `localhost`.
@@ -121,6 +122,21 @@ The module refuses settings and client metadata with another redirect URI.
 Keep only the lists that you need. Restart the PHP workers after you change the file.
 
 Give your users the MCP URL: `BOOKSTACK_URL/mcp`. `BOOKSTACK_URL` is the value of `APP_URL`.
+
+## Limit the OAuth requests
+
+The module accepts 30 OAuth requests per minute from each client address.
+This limit applies to the sign-in, consent, token, and revocation requests together.
+Above it, the module answers HTTP 429 with a `Retry-After` header.
+
+If BookStack runs behind a reverse proxy, add the address of the proxy to the BookStack `.env` file:
+
+```text
+APP_PROXIES=PROXY_ADDRESS
+```
+
+`PROXY_ADDRESS` is the IP address of the proxy. Separate two or more addresses with commas.
+Without this line, the module counts the requests of all clients as requests from the proxy.
 
 ## Allow a hosted client
 

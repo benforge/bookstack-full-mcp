@@ -10,7 +10,8 @@ Use this page to find the cause of a common error and the action that removes it
 | The client shows no BookStack tools. | Turn on the server or the connector for the session, then start a new session. |
 | `BookStack returned HTTP 403` or `HTTP 404` | Check the names in your request. Then check that you have the [permissions that this request needs](use.md) in BookStack. |
 | `The token does not grant the mcp:write scope.` | [Give write access](connect.md#give-write-access). |
-| `BookStack returned HTTP 429` | BookStack limits the API calls of each account. Wait one minute, or ask the administrator to increase `API_REQUESTS_PER_MIN` in the BookStack `.env` file. |
+| `BookStack returned HTTP 429` | BookStack limits the API calls of each client address, and the MCP calls of all accounts from one address count together. Behind a reverse proxy, all users have the address of the proxy. Wait one minute. If the error comes back, ask the administrator to set a larger number of calls per minute in the BookStack `.env` file, for example `API_REQUESTS_PER_MIN=600`. |
+| The sign-in or the token refresh fails with HTTP 429. | Wait one minute, then sign in again. If the error comes back, ask the administrator to check the [OAuth request limit](install.md#limit-the-oauth-requests). |
 | `The BookStack export exceeds 1048576 bytes.` | Use the export menu in BookStack. See [Export](use.md#export). |
 | `BookStack has no export link for this page.` | The page is a draft. [PDF and ZIP links](use.md#export) exist only for a published page. |
 | An export link opens the BookStack sign-in page. | Sign in to the same BookStack site in this browser, then [open the link](use.md#export) again. |
