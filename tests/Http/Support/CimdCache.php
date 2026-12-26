@@ -4,28 +4,29 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Tests\Http\Support;
 
+use FilesystemIterator;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 use RuntimeException;
+use SplFileInfo;
 
 /**
- * The entries of the BookStack file cache of the test instance that hold a
+ * The BookStack file cache of the test instance, and its entries that hold a
  * client metadata document. The file store writes the expiry time as 10
  * digits, then the serialized value. The document holds its own client_id.
  */
 final class CimdCache
 {
     /**
-     * The cache files that hold the document of a client, or of each client
-     * whose client_id starts with the given text.
+     * The cache files that hold the document of a client.
      *
      * @return list<string>
      */
-    public static function files(string $clientId, bool $exact = true): array
+    public static function files(string $clientId): array
     {
         $files = [];
-        $folder = Fixtures::get()->instancePath() . '/storage/framework/cache';
-        $needle = '"client_id":"' . $clientId . ($exact ? '"' : '');
-
-        $paths = glob($folder . '/*/*/*');
+        $needle = '"client_id":"' . $clientId . '"';
+        $paths = glob(self::folder() . '/*/*/*');
 
         foreach ($paths === false ? [] : $paths as $file) {
             if (is_file($file) && str_contains((string) file_get_contents($file), $needle)) {
@@ -56,19 +57,28 @@ final class CimdCache
     }
 
     /**
-     * Removes all the cached documents of the metadata servers of the checks.
+     * Empties the BookStack cache of the instance: the client metadata
+     * documents and the request counts of the limits.
      *
      * A check that expects a refusal must not find a document that an earlier
      * check left in the cache, for example the run of a mutant that accepted
-     * this document. So each HTTP check starts without a cached document.
+     * this document. Each check also sends its requests from a new address, so
+     * without this the cache would get more files at each check.
      */
-    public static function forgetAll(): void
+    public static function clear(): void
     {
-        foreach ([Fixtures::get()->cimdClientId(''), Fixtures::get()->untrustedCimdClientId()] as $prefix) {
-            foreach (self::files(substr($prefix, 0, (int) strrpos($prefix, '/') + 1), false) as $file) {
-                unlink($file);
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(self::folder(), FilesystemIterator::SKIP_DOTS));
+
+        foreach ($files as $file) {
+            if ($file instanceof SplFileInfo && $file->isFile() && $file->getFilename() !== '.gitignore') {
+                unlink($file->getPathname());
             }
         }
+    }
+
+    private static function folder(): string
+    {
+        return Fixtures::get()->instancePath() . '/storage/framework/cache';
     }
 
     private static function file(string $clientId): string

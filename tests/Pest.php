@@ -9,7 +9,7 @@ use BookStackFullMcp\Tests\Http\Support\Http;
 pest()->in('Http')
     ->beforeEach(function (): void {
         Http::useNewSourceAddress();
-        CimdCache::forgetAll();
+        CimdCache::clear();
         HostMutation::beforeTest();
     })
     ->afterEach(fn () => HostMutation::afterTest());
