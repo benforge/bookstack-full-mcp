@@ -41,7 +41,7 @@ final class RevokeCommand extends Command
 
     private static function findAccount(string $account): ?User
     {
-        return ctype_digit($account)
+        return preg_match('/\A[0-9]+\z/', $account) === 1
             ? User::query()->find($account)
             : User::query()->where('email', $account)->first();
     }
