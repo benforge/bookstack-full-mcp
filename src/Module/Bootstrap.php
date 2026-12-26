@@ -52,13 +52,7 @@ final class Bootstrap
         ));
 
         View::addNamespace('bookstack-full-mcp', $modulePath . '/templates');
-        OAuthRateLimit::register();
-
-        Route::get('.well-known/oauth-protected-resource/mcp', [MetadataController::class, 'protectedResource']);
-        Route::get('.well-known/oauth-protected-resource', [MetadataController::class, 'protectedResource']);
-        Route::get('.well-known/oauth-authorization-server', [MetadataController::class, 'authorizationServer']);
-        Route::post('mcp-oauth/token', TokenController::class)->middleware([OAuthRateLimit::middleware(), TokenRequestGuard::class]);
-        Route::post('mcp-oauth/revoke', RevokeController::class)->middleware(OAuthRateLimit::middleware());
+        self::oauthRoutes();
 
         Route::get('mcp', [McpController::class, 'notAllowed'])->middleware(ValidateOrigin::class);
         Route::delete('mcp', [McpController::class, 'notAllowed'])->middleware(ValidateOrigin::class);
@@ -68,6 +62,21 @@ final class Bootstrap
             McpAuthenticate::class,
             ValidateMcpHeaders::class,
         ]);
+    }
+
+    /**
+     * The OAuth routes outside the consent page. The token and revocation
+     * routes are outside the API group of BookStack, so the module limits them.
+     */
+    private static function oauthRoutes(): void
+    {
+        OAuthRateLimit::register();
+
+        Route::get('.well-known/oauth-protected-resource/mcp', [MetadataController::class, 'protectedResource']);
+        Route::get('.well-known/oauth-protected-resource', [MetadataController::class, 'protectedResource']);
+        Route::get('.well-known/oauth-authorization-server', [MetadataController::class, 'authorizationServer']);
+        Route::post('mcp-oauth/token', TokenController::class)->middleware([OAuthRateLimit::middleware(), TokenRequestGuard::class]);
+        Route::post('mcp-oauth/revoke', RevokeController::class)->middleware(OAuthRateLimit::middleware());
     }
 
     /**
