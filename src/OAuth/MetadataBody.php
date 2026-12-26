@@ -35,7 +35,7 @@ final class MetadataBody
         $coding = trim($contentEncoding);
 
         if ($coding !== '') {
-            throw InvalidClientMetadata::because(sprintf('the document has the content coding "%s", but the client asks for none (Accept-Encoding: identity)', $coding));
+            throw InvalidClientMetadata::because('the document has a content coding, but the client asks for none (Accept-Encoding: identity)');
         }
     }
 

@@ -117,8 +117,8 @@ final class ClientResolver
             return $this->readResponse($connection, $stream, $deadline);
         } catch (InvalidClientMetadata $exception) {
             return $this->refuse($clientId, $exception->getMessage());
-        } catch (RuntimeException $exception) {
-            return $this->refuse($clientId, 'the metadata document cannot be read: ' . $exception->getMessage());
+        } catch (RuntimeException) {
+            return $this->refuse($clientId, 'Invalid client metadata: the metadata document cannot be read.');
         } finally {
             // Closing the stream closes the connection, so the transfer stops.
             $stream->close();
@@ -161,9 +161,13 @@ final class ClientResolver
         return ClientMetadataDocument::parse($clientId, $document, $this->data->settings()->isNative($clientId));
     }
 
+    /**
+     * Logs the origin and the path of the client, and a reason that the module
+     * writes itself. The reason never copies a message of the transport.
+     */
     private function refuse(string $clientId, string $reason): null
     {
-        Log::info('BookStack Full MCP: client refused', ['client_id' => $clientId, 'reason' => $reason]);
+        Log::info('BookStack Full MCP: client refused', ['client' => ClientMetadataDocument::originAndPath($clientId), 'reason' => $reason]);
 
         return null;
     }

@@ -19,6 +19,22 @@ final class ClientMetadataDocument
     public const string REDIRECT_URI_RULE = 'redirect_uris must be absolute HTTPS URIs; plain HTTP is allowed only on 127.0.0.1, [::1] or localhost, for a client in native_client_ids';
 
     /**
+     * The origin and the path of a client identifier, for the log. The query,
+     * the fragment and the user information can hold secrets, so they are left
+     * out. An identifier that is not an absolute URL gives null.
+     */
+    public static function originAndPath(string $clientId): ?string
+    {
+        $parts = parse_url($clientId);
+
+        if (!is_array($parts) || !isset($parts['scheme'], $parts['host'])) {
+            return null;
+        }
+
+        return $parts['scheme'] . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '') . ($parts['path'] ?? '');
+    }
+
+    /**
      * @param list<string> $allowedOrigins
      */
     public static function acceptsUrl(string $clientId, array $allowedOrigins): bool
