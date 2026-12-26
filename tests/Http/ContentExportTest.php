@@ -118,6 +118,43 @@ function contentExportPdfString(string $text): string
     return "\xFE\xFF" . implode('', array_map(static fn (string $char): string => "\0" . $char, str_split($text)));
 }
 
+function contentExportPdfFixture(?int $lengthAdjustment = 0): string
+{
+    $text = contentExportPdfString('PDF');
+    // The comment makes the last byte of the zlib checksum 0x0D.
+    $data = gzcompress("BT ($text) Tj ($text) Tj ET\n% " . str_repeat('a', 24) . "\n", 6);
+    expect($data)->toBeString()->toEndWith("\x0D");
+    $data = (string) $data;
+    $length = $lengthAdjustment === null ? '' : ' /Length ' . (strlen($data) + $lengthAdjustment);
+
+    $objects = [
+        1 => '<< /Type /Catalog /Pages 2 0 R >>',
+        2 => '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        3 => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R >>',
+        4 => "<< /Filter /FlateDecode$length >>\nstream\n$data\nendstream",
+    ];
+    $pdf = "%PDF-1.4\n";
+    $rows = "0000000000 65535 f \n";
+    foreach ($objects as $number => $object) {
+        $rows .= sprintf("%010d 00000 n \n", strlen($pdf));
+        $pdf .= "$number 0 obj\n$object\nendobj\n";
+    }
+
+    return $pdf . "xref\n0 5\n$rows" . "trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n" . strlen($pdf) . "\n%%EOF\n";
+}
+
+it('reads all PDF text when a compressed stream ends with a carriage return', function (): void {
+    expect(contentExportPdfText(contentExportPdfFixture()))->toBe("PDF\nPDF");
+});
+
+it('reports an invalid PDF content stream length', function (?int $lengthAdjustment, string $message): void {
+    expect(fn (): string => contentExportPdfText(contentExportPdfFixture($lengthAdjustment)))->toThrow(RuntimeException::class, $message);
+})->with([
+    'missing length' => [null, 'PDF content stream is missing a direct /Length value.'],
+    'length too short' => [-2, 'PDF content stream /Length does not match endstream.'],
+    'length too long' => [1, 'PDF content stream /Length does not match endstream.'],
+]);
+
 /**
  * Checks the signature and the cross-reference table of a PDF file: each
  * offset in the table points to the start of its object.
