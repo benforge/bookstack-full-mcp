@@ -507,6 +507,20 @@ function httpWithPublicAccess(Closure $check): void
     }
 }
 
+/**
+ * The query parameters of a URL, sorted by name. Laravel sorts them in the
+ * URL that it keeps for the redirect after the sign-in.
+ *
+ * @return array<array-key, mixed>
+ */
+function httpSortedQuery(string $url): array
+{
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+    ksort($query);
+
+    return $query;
+}
+
 it('sends a visitor of a public BookStack to the sign-in, refuses the decision of the visitor, then shows the same consent after the sign-in', function (): void {
     httpWithPublicAccess(function (): void {
         $fixtures = Fixtures::get();
@@ -534,11 +548,13 @@ it('sends a visitor of a public BookStack to the sign-in, refuses the decision o
             'email' => $fixtures->email('writer'),
             'password' => $fixtures->password('writer'),
         ]);
+        $back = (string) $login->header('Location');
         expect($login->status)->toBe(302)
-            ->and($login->header('Location'))->toBe($url);
+            ->and(strtok($back, '?'))->toBe(strtok($url, '?'))
+            ->and(httpSortedQuery($back))->toBe(httpSortedQuery($url));
 
         $name = Database::rows('users', ['id' => $fixtures->userId('writer')])[0]['name'] ?? null;
-        $page = $browser->get($url);
+        $page = $browser->get($back);
         expect($name)->toBeString()->not->toBe('')
             ->and($page->status)->toBe(200)
             ->and($page->body)->toContain('signed in to BookStack as ' . htmlspecialchars((string) $name) . '.')
