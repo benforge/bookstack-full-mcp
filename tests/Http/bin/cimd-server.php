@@ -34,6 +34,7 @@ declare(strict_types=1);
  *                       second, for 12 lines, when the client has not closed the
  *                       connection before. Each read of the client gets data within
  *                       1 s, but the headers end after 11 s.
+ * /cached.json          A valid public client, for the checks of the cache.
  * /chunked.json         A valid public client, sent in three parts with the chunked
  *                       transfer coding.
  * /negotiated.json      A valid public client, sent with the gzip content coding when
@@ -213,6 +214,7 @@ $documents = [
     '/slow-end.json' => ['body' => static fn (): iterable => slow(['client_id' => $origin . '/slow-end.json'] + $valid, [3, 4]), 'declared' => false],
     '/slow-headers.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/slow-headers.json'] + $valid)], 'declared' => true, 'headersAfter' => 6],
     '/dripping-headers.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/dripping-headers.json'] + $valid)], 'declared' => true, 'drippingHeaders' => 12],
+    '/cached.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/cached.json'] + $valid)], 'declared' => true],
     '/chunked.json' => ['body' => static fn (): array => str_split($encode(['client_id' => $origin . '/chunked.json'] + $valid), 100), 'declared' => false, 'chunked' => true],
     '/negotiated.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/negotiated.json'] + $valid)], 'declared' => true, 'coding' => 'negotiated'],
     '/gzip.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/gzip.json'] + $valid)], 'declared' => true, 'coding' => 'gzip'],

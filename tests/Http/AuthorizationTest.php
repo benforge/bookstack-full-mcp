@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use BookStackFullMcp\Tests\Http\Support\Browser;
+use BookStackFullMcp\Tests\Http\Support\CimdCache;
 use BookStackFullMcp\Tests\Http\Support\Client;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
@@ -207,6 +208,12 @@ function httpLinesOfTest(string $path, ?array $start = null): array
 }
 
 beforeEach(function (): void {
+    // The module keeps a validated document in the cache. These checks need a
+    // new transfer of each document that they read.
+    foreach (['limit.json', 'slow-in-budget.json', 'chunked.json', 'negotiated.json'] as $document) {
+        CimdCache::forget(Fixtures::get()->cimdClientId($document));
+    }
+
     $sizes = [];
     foreach ([httpBookStackLog(), Fixtures::get()->runPath() . '/cimd-transfers.jsonl'] as $path) {
         clearstatcache(true, $path);
