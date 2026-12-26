@@ -1,5 +1,6 @@
 """Check the contribution guide, the bug report form and their links."""
 
+import json
 import re
 from pathlib import Path
 from unittest import TestCase, main
@@ -120,6 +121,14 @@ class ContributionGuide(TestCase):
         standalone, environment = (listed.get(group, set()) for group in CHECK_GROUPS)
         self.assertEqual(standalone & environment, set())
         self.assertEqual(standalone | environment, {path.name for path in INTEGRATION.iterdir() if path.is_file()})
+
+    def test_composer_check_runs_the_documented_standalone_files(self):
+        section = subsections(self.guide)["Standalone checks"]
+        paths = re.findall(r"^- `(tests/Integration/[\w.-]+)`$", section, re.M)
+        expected = {f"{'python3' if path.endswith('.py') else 'bash'} {path}" for path in paths}
+        scripts = json.loads(text(ROOT / "composer.json"))["scripts"]
+        launched = set(scripts.get("check-standalone", [])) if "@check-standalone" in scripts["check"] else set()
+        self.assertSetEqual(expected, launched)
 
     def test_separates_fork_ci_from_review(self):
         self.assertIn("Pull requests from forks", self.sections)

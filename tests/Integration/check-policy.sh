@@ -28,5 +28,6 @@ witness scripts/check-source-bounds.php 's/MAX_METHOD_LINES = 30/MAX_METHOD_LINE
 witness scripts/check-line-coverage.php 's/REFERENCE_COVERED_LINES = [0-9]*/REFERENCE_COVERED_LINES = 100/' 'Coverage floor must be at least 1198 / 1293'
 witness composer.json '/"@insights",/d' 'Missing required composer check step: @insights'
 witness composer.json '/"@markers",/d' 'Missing required composer check step: @markers'
+witness composer.json '/"@check-standalone",/d' 'Missing required composer check step: @check-standalone'
 witness composer.json 's/phpinsights analyse module src tests scripts --no-interaction/true/' 'Required composer check command changed: @insights'
 exit "$failures"
