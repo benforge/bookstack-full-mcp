@@ -375,6 +375,14 @@ it('refuses client metadata whose response headers end after the response timeou
         ->and($elapsed)->toBeGreaterThan(4.5)->toBeLessThan(6.0);
 });
 
+it('reads client metadata sent with the chunked transfer coding', function (): void {
+    $response = httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('chunked.json')]);
+
+    expect($response->status)->toBe(200)
+        ->and(Html::decisionForm($response->body, 'approve'))->not->toBeNull()
+        ->and(httpLastCimdTransfer('chunked.json'))->toMatchArray(['declared_size' => false, 'complete' => true]);
+});
+
 it('asks for client metadata without a content coding and reads it from an origin that also offers gzip', function (): void {
     $response = httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('negotiated.json')]);
 

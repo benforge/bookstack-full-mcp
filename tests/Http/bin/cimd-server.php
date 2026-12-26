@@ -34,6 +34,8 @@ declare(strict_types=1);
  *                       second, for 12 lines, when the client has not closed the
  *                       connection before. Each read of the client gets data within
  *                       1 s, but the headers end after 11 s.
+ * /chunked.json         A valid public client, sent in three parts with the chunked
+ *                       transfer coding.
  * /negotiated.json      A valid public client, sent with the gzip content coding when
  *                       the request accepts gzip, else without a content coding. A
  *                       request without Accept-Encoding accepts any coding (RFC 9110,
@@ -180,7 +182,7 @@ function closedByClient($connection, int $seconds): bool
 
 $encode = static fn (array $document): string => json_encode($document, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
-/** @var array<string, array{body: callable(): iterable<string>, declared: bool, coding?: string, headersAfter?: int, drippingHeaders?: int}> $documents */
+/** @var array<string, array{body: callable(): iterable<string>, declared: bool, coding?: string, headersAfter?: int, drippingHeaders?: int, chunked?: bool}> $documents */
 $documents = [
     '/client.json' => ['body' => static fn (): array => [$encode($valid)], 'declared' => true],
     '/mismatch.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/client.json'] + $valid)], 'declared' => true],
@@ -211,6 +213,7 @@ $documents = [
     '/slow-end.json' => ['body' => static fn (): iterable => slow(['client_id' => $origin . '/slow-end.json'] + $valid, [3, 4]), 'declared' => false],
     '/slow-headers.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/slow-headers.json'] + $valid)], 'declared' => true, 'headersAfter' => 6],
     '/dripping-headers.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/dripping-headers.json'] + $valid)], 'declared' => true, 'drippingHeaders' => 12],
+    '/chunked.json' => ['body' => static fn (): array => str_split($encode(['client_id' => $origin . '/chunked.json'] + $valid), 100), 'declared' => false, 'chunked' => true],
     '/negotiated.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/negotiated.json'] + $valid)], 'declared' => true, 'coding' => 'negotiated'],
     '/gzip.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/gzip.json'] + $valid)], 'declared' => true, 'coding' => 'gzip'],
     '/deflate.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/deflate.json'] + $valid)], 'declared' => true, 'coding' => 'deflate'],
@@ -330,6 +333,11 @@ for (;;) {
 
         $chunks = [$compressed];
         $headers .= "Content-Encoding: $coding\r\n";
+    }
+
+    if ($document['chunked'] ?? false) {
+        $chunks = [...array_map(static fn (string $chunk): string => sprintf("%x\r\n%s\r\n", strlen($chunk), $chunk), [...$chunks]), "0\r\n\r\n"];
+        $headers .= "Transfer-Encoding: chunked\r\n";
     }
 
     if ($document['declared']) {
