@@ -87,7 +87,7 @@ def workflow_paths():
     """GitHub reads a workflow file with the .yml or the .yaml extension, section About YAML syntax for workflows:
     https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#about-yaml-syntax-for-workflows
     """
-    return sorted(WORKFLOWS.glob("*.yml"))
+    return sorted(path for pattern in ("*.yml", "*.yaml") for path in WORKFLOWS.glob(pattern))
 
 
 def workflows():
@@ -120,10 +120,10 @@ def expected_key(workflow_name, key, job):
 
 
 def step_problems(where, step):
-    """Refuses artifacts, a one-step cache and a cache that is part of another action."""
+    """Refuses an action out of the closed list, and a cache that is part of an allowed action."""
     name, inputs = action(step), step.get("with", {})
     problems = []
-    if name in REFUSED_ACTIONS or (name.startswith("actions/cache/") and name not in CACHE_ACTIONS):
+    if "uses" in step and name not in ALLOWED_ACTIONS:
         problems.append(f"{where}: refused action {name}")
     for item, value in inputs.items():
         if "cache" in item and not (name == "actions/setup-node" and item == "package-manager-cache"):
