@@ -7,7 +7,7 @@ declare(strict_types=1);
  * REST API, then writes the fixture file that the HTTP checks read.
  * Passwords are random test values. Nothing secret is printed.
  *
- * Usage: php seed-content.php <base-url> <admin-token-file> <fixtures-file> <cimd-origin> <instance-path> <run-path> <route-cache> <untrusted-cimd-origin>
+ * Usage: php seed-content.php <base-url> <admin-token-file> <fixtures-file> <cimd-origin> <instance-path> <run-path> <route-cache> <untrusted-cimd-origin> <slow-cimd-origin>
  */
 
 require_once __DIR__ . '/host.php';
@@ -20,6 +20,7 @@ $instancePath = httpFixtureArgument(5);
 $runPath = httpFixtureArgument(6);
 $routeCache = httpFixtureArgument(7);
 $untrustedCimdOrigin = httpFixtureArgument(8);
+$slowCimdOrigin = httpFixtureArgument(9);
 $authorization = json_decode((string) file_get_contents($tokenFile), true, flags: JSON_THROW_ON_ERROR);
 $adminToken = is_array($authorization) ? ($authorization['token'] ?? null) : null;
 
@@ -173,6 +174,8 @@ $fixtures = [
     'cimd' => ['origin' => $cimdOrigin, 'redirect_uri' => 'http://127.0.0.1:53682/callback'],
     // An allowed origin whose certificate the instance does not trust.
     'untrusted_cimd' => ['origin' => $untrustedCimdOrigin],
+    // An allowed origin whose TCP connection and TLS handshake end late.
+    'slow_cimd' => ['origin' => $slowCimdOrigin],
     // The settings register http://localhost/callback for this client.
     'preregistered' => ['client_id' => 'bsfm-http-preregistered', 'redirect_uri' => 'http://localhost:49152/callback'],
     // A second preregistered client with an HTTPS redirect URI. Its client_id

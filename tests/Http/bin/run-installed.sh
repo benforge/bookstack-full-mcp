@@ -129,7 +129,7 @@ if [[ -n "$worker_slot" ]]; then
     if (( signal != 0 )); then
         exit "$signal"
     fi
-    export DB_DATABASE=$schema HTTP_TEST_PORT=0 HTTP_TEST_CIMD_PORT=0 HTTP_TEST_CIMD_UNTRUSTED_PORT=0
+    export DB_DATABASE=$schema HTTP_TEST_PORT=0 HTTP_TEST_CIMD_PORT=0 HTTP_TEST_CIMD_UNTRUSTED_PORT=0 HTTP_TEST_CIMD_SLOW_PORT=0
 fi
 
 echo "Work folder: $root"

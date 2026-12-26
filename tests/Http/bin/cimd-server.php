@@ -19,15 +19,17 @@ declare(strict_types=1);
  * /Client.json          A valid public client, with the redirect URIs of /client.json.
  *                       Its client_id differs from the one of /client.json only by
  *                       case. The settings do not list it as native.
- * /limit.json           A valid public client of exactly 5120 bytes, without a declared size.
- * /over-limit.json      The same document with one more byte, without a declared size.
- * /oversized.json       A body of 32 MiB, without a declared size.
+ * /limit.json           A valid public client of exactly 5120 bytes.
+ * /over-limit.json      The same document with one more byte.
+ * /oversized.json       A body of 32 MiB, sent with the chunked transfer coding, so
+ *                       without a declared size.
  * /redirect.json        A redirect to /redirect-target.json.
  * /redirect-target.json A valid public client whose client_id is /redirect.json.
- * /slow-in-budget.json  A valid public client whose body stops for 1 s, without a declared size.
+ * /slow-in-budget.json  A valid public client whose body stops for 1 s, sent with the
+ *                       chunked transfer coding.
  * /slow-end.json        A valid public client whose body stops for 3 s, then 4 s before
- *                       its last bytes, without a declared size. The last read of the
- *                       client starts before the 5 s timeout and ends after it.
+ *                       its last bytes, sent with the chunked transfer coding. The last
+ *                       read of the client starts before the 5 s timeout and ends after it.
  * /slow-headers.json    A valid public client whose headers come after 6 s, when the
  *                       client has not closed the connection before.
  * /dripping-headers.json A valid public client whose header lines come one per
@@ -37,6 +39,14 @@ declare(strict_types=1);
  * /cached.json          A valid public client, for the checks of the cache.
  * /chunked.json         A valid public client, sent in three parts with the chunked
  *                       transfer coding.
+ * /short-body.json      A valid public client whose Content-Length is 64 bytes more
+ *                       than its body. The server closes the connection after the body.
+ * /unterminated-chunked.json
+ *                       A valid public client, sent with the chunked transfer coding
+ *                       but without the last chunk. The server closes the connection
+ *                       after the other chunks.
+ * /undelimited.json     A valid public client without Content-Length and without the
+ *                       chunked transfer coding. Only the end of the connection ends it.
  * /negotiated.json      A valid public client, sent with the gzip content coding when
  *                       the request accepts gzip, else without a content coding. A
  *                       request without Accept-Encoding accepts any coding (RFC 9110,
@@ -145,6 +155,25 @@ function oversized(): iterable
 }
 
 /**
+ * The parts of a body with the chunked transfer coding, made while they are
+ * sent, so that the pauses of a slow body stay between the chunks.
+ *
+ * @param iterable<string> $parts
+ *
+ * @return iterable<string>
+ */
+function chunked(iterable $parts, bool $lastChunk): iterable
+{
+    foreach ($parts as $part) {
+        yield sprintf("%x\r\n%s\r\n", strlen($part), $part);
+    }
+
+    if ($lastChunk) {
+        yield "0\r\n\r\n";
+    }
+}
+
+/**
  * Whether an Accept-Encoding header accepts the gzip coding. A request without
  * the header accepts any coding.
  */
@@ -183,7 +212,7 @@ function closedByClient($connection, int $seconds): bool
 
 $encode = static fn (array $document): string => json_encode($document, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
-/** @var array<string, array{body: callable(): iterable<string>, declared: bool, coding?: string, headersAfter?: int, drippingHeaders?: int, chunked?: bool}> $documents */
+/** @var array<string, array{body: callable(): iterable<string>, declared: bool, coding?: string, headersAfter?: int, drippingHeaders?: int, chunked?: bool, lastChunk?: bool, missing?: int}> $documents */
 $documents = [
     '/client.json' => ['body' => static fn (): array => [$encode($valid)], 'declared' => true],
     '/mismatch.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/client.json'] + $valid)], 'declared' => true],
@@ -206,16 +235,19 @@ $documents = [
         'redirect_uris' => ['http://127.0.0.1/callback'],
     ] + $valid)], 'declared' => true],
     '/Client.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/Client.json'] + $valid)], 'declared' => true],
-    '/limit.json' => ['body' => static fn (): array => [padded(['client_id' => $origin . '/limit.json'] + $valid, LIMIT)], 'declared' => false],
-    '/over-limit.json' => ['body' => static fn (): array => [padded(['client_id' => $origin . '/over-limit.json'] + $valid, LIMIT + 1)], 'declared' => false],
-    '/oversized.json' => ['body' => oversized(...), 'declared' => false],
+    '/limit.json' => ['body' => static fn (): array => [padded(['client_id' => $origin . '/limit.json'] + $valid, LIMIT)], 'declared' => true],
+    '/over-limit.json' => ['body' => static fn (): array => [padded(['client_id' => $origin . '/over-limit.json'] + $valid, LIMIT + 1)], 'declared' => true],
+    '/oversized.json' => ['body' => oversized(...), 'declared' => false, 'chunked' => true],
     '/redirect-target.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/redirect.json'] + $valid)], 'declared' => true],
-    '/slow-in-budget.json' => ['body' => static fn (): iterable => slow(['client_id' => $origin . '/slow-in-budget.json'] + $valid, [1]), 'declared' => false],
-    '/slow-end.json' => ['body' => static fn (): iterable => slow(['client_id' => $origin . '/slow-end.json'] + $valid, [3, 4]), 'declared' => false],
+    '/slow-in-budget.json' => ['body' => static fn (): iterable => slow(['client_id' => $origin . '/slow-in-budget.json'] + $valid, [1]), 'declared' => false, 'chunked' => true],
+    '/slow-end.json' => ['body' => static fn (): iterable => slow(['client_id' => $origin . '/slow-end.json'] + $valid, [3, 4]), 'declared' => false, 'chunked' => true],
     '/slow-headers.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/slow-headers.json'] + $valid)], 'declared' => true, 'headersAfter' => 6],
     '/dripping-headers.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/dripping-headers.json'] + $valid)], 'declared' => true, 'drippingHeaders' => 12],
     '/cached.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/cached.json'] + $valid)], 'declared' => true],
     '/chunked.json' => ['body' => static fn (): array => str_split($encode(['client_id' => $origin . '/chunked.json'] + $valid), 100), 'declared' => false, 'chunked' => true],
+    '/short-body.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/short-body.json'] + $valid)], 'declared' => true, 'missing' => 64],
+    '/unterminated-chunked.json' => ['body' => static fn (): array => str_split($encode(['client_id' => $origin . '/unterminated-chunked.json'] + $valid), 100), 'declared' => false, 'chunked' => true, 'lastChunk' => false],
+    '/undelimited.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/undelimited.json'] + $valid)], 'declared' => false],
     '/negotiated.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/negotiated.json'] + $valid)], 'declared' => true, 'coding' => 'negotiated'],
     '/gzip.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/gzip.json'] + $valid)], 'declared' => true, 'coding' => 'gzip'],
     '/deflate.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/deflate.json'] + $valid)], 'declared' => true, 'coding' => 'deflate'],
@@ -338,13 +370,13 @@ for (;;) {
     }
 
     if ($document['chunked'] ?? false) {
-        $chunks = [...array_map(static fn (string $chunk): string => sprintf("%x\r\n%s\r\n", strlen($chunk), $chunk), [...$chunks]), "0\r\n\r\n"];
+        $chunks = chunked($chunks, $document['lastChunk'] ?? true);
         $headers .= "Transfer-Encoding: chunked\r\n";
     }
 
     if ($document['declared']) {
         $chunks = [...$chunks];
-        $headers .= 'Content-Length: ' . array_sum(array_map(strlen(...), $chunks)) . "\r\n";
+        $headers .= 'Content-Length: ' . (array_sum(array_map(strlen(...), $chunks)) + ($document['missing'] ?? 0)) . "\r\n";
     }
 
     $closedBeforeHeaders = isset($document['headersAfter']) && closedByClient($connection, $document['headersAfter']);

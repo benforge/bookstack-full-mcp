@@ -97,6 +97,15 @@ final class Fixtures
     }
 
     /**
+     * A client on an allowed origin whose TCP connection and TLS handshake end
+     * late (tests/Http/bin/cimd-slow-server.php).
+     */
+    public function slowCimdClientId(): string
+    {
+        return Json::string($this->data, 'slow_cimd.origin') . '/client.json';
+    }
+
+    /**
      * The client registered in the module settings, with a localhost redirect URI.
      */
     public function preregisteredClient(): Client

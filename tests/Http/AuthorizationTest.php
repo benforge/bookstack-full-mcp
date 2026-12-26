@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use BookStackFullMcp\Tests\Http\Support\Browser;
+use BookStackFullMcp\Tests\Http\Support\CimdCache;
 use BookStackFullMcp\Tests\Http\Support\Client;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
@@ -313,17 +314,17 @@ function httpClientBytesRead(string $document): int
     return (int) $match[1];
 }
 
-it('reads client metadata of exactly 5120 bytes without a declared size', function (): void {
+it('reads client metadata of exactly 5120 bytes', function (): void {
     $response = httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('limit.json')]);
 
     expect($response->status)->toBe(200)
         ->and(Html::decisionForm($response->body, 'approve'))->not->toBeNull()
-        ->and(httpLastCimdTransfer('limit.json'))->toBe(['declared_size' => false, 'body_bytes_sent' => 5120, 'complete' => true]);
+        ->and(httpLastCimdTransfer('limit.json'))->toBe(['declared_size' => true, 'body_bytes_sent' => 5120, 'complete' => true]);
 });
 
-it('refuses client metadata of 5121 bytes without a declared size', function (): void {
+it('refuses client metadata of 5121 bytes', function (): void {
     expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('over-limit.json')]));
-    expect(httpLastCimdTransfer('over-limit.json'))->toBe(['declared_size' => false, 'body_bytes_sent' => 5121, 'complete' => true])
+    expect(httpLastCimdTransfer('over-limit.json'))->toBe(['declared_size' => true, 'body_bytes_sent' => 5121, 'complete' => true])
         ->and(httpClientBytesRead('over-limit.json'))->toBe(5121);
 });
 
@@ -383,6 +384,63 @@ it('refuses client metadata whose response headers end after the response timeou
     expect(httpLastRefusal('dripping-headers.json'))->toContain('the document takes longer than the response timeout')
         ->and($elapsed)->toBeGreaterThan(4.5)->toBeLessThan(6.0);
 });
+
+/**
+ * The events that the slow metadata server of the checks logged after the
+ * given size of its log (tests/Http/bin/cimd-slow-server.php).
+ *
+ * @return list<array<mixed>>
+ */
+function httpSlowCimdEvents(int $from): array
+{
+    $log = Fixtures::get()->runPath() . '/cimd-slow-transfers.jsonl';
+    clearstatcache(true, $log);
+    $lines = preg_split('/\R/', is_file($log) ? (string) file_get_contents($log, offset: $from) : '', flags: PREG_SPLIT_NO_EMPTY);
+    $events = [];
+
+    foreach ($lines === false ? [] : $lines as $line) {
+        $event = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+        $events[] = is_array($event) ? $event : [];
+    }
+
+    return $events;
+}
+
+it('refuses client metadata within 6 s when the TCP connection and the TLS handshake end late and the headers come slowly', function (): void {
+    $log = Fixtures::get()->runPath() . '/cimd-slow-transfers.jsonl';
+    clearstatcache(true, $log);
+    $from = is_file($log) ? (int) filesize($log) : 0;
+    $browser = Browser::signedIn('writer');
+    $url = OAuth::authorizationUrl(['client_id' => Fixtures::get()->slowCimdClientId(), 'code_challenge' => OAuth::pkce()['challenge']]);
+
+    // The server frees its accept queue 3.5 s after the trigger, so the TCP
+    // connection ends about 4 s after the start. The TLS handshake starts 4 s
+    // later, then the header lines come one per second. The 5 s timeout
+    // counts from the start of the connection.
+    touch(Fixtures::get()->runPath() . '/cimd-slow.trigger');
+    $started = microtime(true);
+    $response = $browser->get($url);
+    $elapsed = microtime(true) - $started;
+    $accepted = array_values(array_filter(httpSlowCimdEvents($from), static fn (array $event): bool => ($event['event'] ?? null) === 'accepted'));
+
+    expectErrorPage($response);
+    expect($elapsed)->toBeGreaterThan(4.5)->toBeLessThan(6.0)
+        ->and(httpLastRefusalOf(Fixtures::get()->slowCimdClientId()))->toContain('the document takes longer than the response timeout')
+        ->and($accepted)->toHaveCount(1)
+        ->and($accepted[0]['seconds_after_trigger'] ?? 0)->toBeGreaterThanOrEqual(3.5);
+});
+
+it('refuses incomplete client metadata, logs a stable reason and keeps nothing in the cache', function (string $document, string $reason): void {
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId($document)]));
+
+    expect(httpCimdTransferCount($document))->toBeGreaterThan(0)
+        ->and(httpLastRefusal($document))->toContain('"reason":"' . $reason . '"')
+        ->and(CimdCache::files(Fixtures::get()->cimdClientId($document)))->toBe([]);
+})->with([
+    'a body shorter than its Content-Length' => ['short-body.json', 'the response ends before the end of the document'],
+    'the chunked transfer coding without its last chunk' => ['unterminated-chunked.json', 'the response ends before the end of the document'],
+    'neither Content-Length nor the chunked transfer coding' => ['undelimited.json', 'the response has neither a Content-Length nor the chunked transfer coding'],
+]);
 
 it('reads client metadata sent with the chunked transfer coding', function (): void {
     $response = httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('chunked.json')]);

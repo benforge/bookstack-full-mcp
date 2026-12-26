@@ -17,6 +17,10 @@
 #                           HTTPS port of a second metadata server, on an allowed
 #                           origin, whose certificate the instance does not trust
 #                           (default 8445).
+#   HTTP_TEST_CIMD_SLOW_PORT
+#                           HTTPS port of a third metadata server, on an allowed
+#                           origin, whose TCP connection and TLS handshake end late
+#                           (default 8446).
 #   Set a port to 0 to let the operating system choose a free port.
 #   HTTP_TEST_ROUTE_CACHE   Set to 1 to cache the routes before the server starts.
 #   HTTP_TEST_MODULE_ZIP    Module ZIP to install, for example the release ZIP of
@@ -49,6 +53,7 @@ base=${HTTP_TEST_BOOKSTACK:-$root/bookstack-base}
 port=${HTTP_TEST_PORT:-8044}
 cimd_port=${HTTP_TEST_CIMD_PORT:-8444}
 untrusted_port=${HTTP_TEST_CIMD_UNTRUSTED_PORT:-8445}
+slow_port=${HTTP_TEST_CIMD_SLOW_PORT:-8446}
 prefix=${HTTP_TEST_TABLE_PREFIX:-bsfm_http_}
 instance="$root/instance"
 run="$root/run"
@@ -88,7 +93,9 @@ chmod 700 "$run"
 stop_pid "$run/bookstack.pid"
 stop_pid "$run/cimd.pid"
 stop_pid "$run/cimd-untrusted.pid"
-rm -f "$run/fixtures.json" "$run/install.json" "$run/cimd-transfers.jsonl" "$run/cimd-untrusted-transfers.jsonl"
+stop_pid "$run/cimd-slow.pid"
+rm -f "$run/fixtures.json" "$run/install.json" "$run/cimd-transfers.jsonl" "$run/cimd-untrusted-transfers.jsonl" \
+    "$run/cimd-slow-transfers.jsonl" "$run/cimd-slow.trigger"
 
 rm -rf "$instance"
 cp -a "$base" "$instance"
@@ -115,6 +122,10 @@ nohup php "$bin/cimd-server.php" "$untrusted_port" "$run/cimd-untrusted-cert.pem
     "$run/cimd-untrusted-transfers.jsonl" > "$run/cimd-untrusted.log" 2>&1 &
 echo $! > "$run/cimd-untrusted.pid"
 
+nohup php "$bin/cimd-slow-server.php" "$slow_port" "$run/cimd-cert.pem" "$run/cimd-key.pem" "$run/cimd-slow.trigger" \
+    "$run/cimd-slow-transfers.jsonl" > "$run/cimd-slow.log" 2>&1 &
+echo $! > "$run/cimd-slow.pid"
+
 (cd "$instance/public" && PHP_CLI_SERVER_WORKERS=4 exec nohup php \
     -d "curl.cainfo=$run/cimd-cert.pem" -d "openssl.cafile=$run/cimd-cert.pem" \
     -S "127.0.0.1:$port" "$instance/vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php" \
@@ -139,6 +150,7 @@ bound_port() {
 port=$(bound_port "$run/bookstack.log" "$(cat "$run/bookstack.pid")")
 cimd_port=$(bound_port "$run/cimd.log" "$(cat "$run/cimd.pid")")
 untrusted_port=$(bound_port "$run/cimd-untrusted.log" "$(cat "$run/cimd-untrusted.pid")")
+slow_port=$(bound_port "$run/cimd-slow.log" "$(cat "$run/cimd-slow.pid")")
 
 # Every client of the checks calls the API from 127.0.0.1. BookStack counts
 # these calls in one bucket, so the instance allows many more than the default.
@@ -186,7 +198,8 @@ if [ "$with_module" = 1 ]; then
     (cd "$instance/themes/bsfm-http-tests/modules/bookstack-full-mcp" && composer check-platform-reqs --no-dev)
     tables_before=$(php "$bin/drop-tables.php" "$prefix" --list-module-tables)
     first_install=$(php artisan bookstack-full-mcp:install)
-    php "$bin/write-settings.php" "$instance" "https://127.0.0.1:$cimd_port" "https://127.0.0.1:$untrusted_port"
+    php "$bin/write-settings.php" "$instance" "https://127.0.0.1:$cimd_port" "https://127.0.0.1:$untrusted_port" \
+        "https://127.0.0.1:$slow_port"
     second_install=$(php artisan bookstack-full-mcp:install)
 
     php -r '
@@ -223,7 +236,8 @@ curl -sS -o /dev/null -w "GET /status -> %{http_code}\n" "http://127.0.0.1:$port
 php -r 'echo "Instance PHP: ", PHP_VERSION, " (", PHP_OS_FAMILY, ")\n";'
 
 php "$bin/seed-content.php" "http://127.0.0.1:$port" "$run/admin-token.json" "$run/fixtures.json" \
-    "https://127.0.0.1:$cimd_port" "$instance" "$run" "${HTTP_TEST_ROUTE_CACHE:-0}" "https://127.0.0.1:$untrusted_port"
+    "https://127.0.0.1:$cimd_port" "$instance" "$run" "${HTTP_TEST_ROUTE_CACHE:-0}" "https://127.0.0.1:$untrusted_port" \
+    "https://127.0.0.1:$slow_port"
 
 for account in writer second reader owner source destination; do
     php "$bin/seed-token.php" "$instance" "$run/$account-token.json" "http-$account@example.test"
