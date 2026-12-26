@@ -118,6 +118,45 @@ function contentExportPdfString(string $text): string
     return "\xFE\xFF" . implode('', array_map(static fn (string $char): string => "\0" . $char, str_split($text)));
 }
 
+function contentExportPdfFixture(?int $lengthAdjustment = 0): string
+{
+    $text = contentExportPdfString('PDF');
+    // The comment makes the last byte of the zlib checksum 0x0D.
+    $data = gzcompress("BT ($text) Tj ($text) Tj ET\n% " . str_repeat('a', 24) . "\n", 6);
+    expect($data)->toBeString()->toEndWith("\x0D");
+    $data = (string) $data;
+    $length = $lengthAdjustment === null ? '' : ' /Length ' . (strlen($data) + $lengthAdjustment);
+
+    $objects = [
+        1 => '<< /Type /Catalog /Pages 2 0 R >>',
+        2 => '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        3 => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R >>',
+        4 => "<< /Filter /FlateDecode$length >>\nstream\n$data\nendstream",
+    ];
+    $pdf = "%PDF-1.4\n";
+    $rows = "0000000000 65535 f \n";
+    foreach ($objects as $number => $object) {
+        $rows .= sprintf("%010d 00000 n \n", strlen($pdf));
+        $pdf .= "$number 0 obj\n$object\nendobj\n";
+    }
+
+    $xrefOffset = strlen($pdf);
+
+    return $pdf . "xref\n0 5\n{$rows}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n$xrefOffset\n%%EOF\n";
+}
+
+it('reads all PDF text when a compressed stream ends with a carriage return', function (): void {
+    expect(contentExportPdfText(contentExportPdfFixture()))->toBe("\u{FEFF}PDF\n\u{FEFF}PDF");
+});
+
+it('reports an invalid PDF content stream length', function (?int $lengthAdjustment, string $message): void {
+    expect(fn (): string => contentExportPdfText(contentExportPdfFixture($lengthAdjustment)))->toThrow(RuntimeException::class, $message);
+})->with([
+    'missing length' => [null, 'PDF content stream is missing a direct /Length value.'],
+    'length too short' => [-2, 'PDF content stream /Length does not match endstream.'],
+    'length too long' => [1, 'PDF content stream /Length does not match endstream.'],
+]);
+
 /**
  * Checks the signature and the cross-reference table of a PDF file: each
  * offset in the table points to the start of its object.
@@ -167,7 +206,7 @@ function contentExportPdfText(string $bytes): string
     foreach ($pages[1] as $page) {
         $contents = $objects[(int) contentExportMatch('/\/Contents\s+([0-9]+) 0 R/', $objects[(int) $page] ?? '')[1]] ?? '';
         $stream = contentExportMatch('/\A[0-9]+ 0 obj\s*<<(.*?)>>\s*stream\r?\n/s', $contents);
-        $data = contentExportMatch('/\A(.*?)\r?\nendstream\s*\z/s', substr($contents, strlen($stream[0])))[1];
+        $data = contentExportPdfStreamData($stream[1], substr($contents, strlen($stream[0])));
         $data = str_contains($stream[1], '/FlateDecode') ? gzuncompress($data) : $data;
         expect($data)->toBeString();
         preg_match_all("/\\[((?:$string|[^\\]])*)\\]\\s*TJ|($string)\\s*Tj/s", (string) $data, $shows, PREG_SET_ORDER);
@@ -179,6 +218,20 @@ function contentExportPdfText(string $bytes): string
     }
 
     return implode("\n", $lines);
+}
+
+function contentExportPdfStreamData(string $dictionary, string $stream): string
+{
+    if (preg_match('/\/Length\s+([0-9]+)(?=\s*(?:\/|\z))/', $dictionary, $matches) !== 1) {
+        throw new RuntimeException('PDF content stream is missing a direct /Length value.');
+    }
+
+    $length = (int) $matches[1];
+    if (preg_match('/\A\r?\nendstream\s*\z/', substr($stream, $length)) !== 1) {
+        throw new RuntimeException('PDF content stream /Length does not match endstream.');
+    }
+
+    return substr($stream, 0, $length);
 }
 
 /** Decodes a PDF literal string, "(...)" with its escapes, from UTF-16BE to UTF-8. */
