@@ -30,6 +30,10 @@ declare(strict_types=1);
  *                       client starts before the 5 s timeout and ends after it.
  * /slow-headers.json    A valid public client whose headers come after 6 s, when the
  *                       client has not closed the connection before.
+ * /dripping-headers.json A valid public client whose header lines come one per
+ *                       second, for 12 lines, when the client has not closed the
+ *                       connection before. Each read of the client gets data within
+ *                       1 s, but the headers end after 11 s.
  * /negotiated.json      A valid public client, sent with the gzip content coding when
  *                       the request accepts gzip, else without a content coding. A
  *                       request without Accept-Encoding accepts any coding (RFC 9110,
@@ -176,7 +180,7 @@ function closedByClient($connection, int $seconds): bool
 
 $encode = static fn (array $document): string => json_encode($document, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
-/** @var array<string, array{body: callable(): iterable<string>, declared: bool, coding?: string, headersAfter?: int}> $documents */
+/** @var array<string, array{body: callable(): iterable<string>, declared: bool, coding?: string, headersAfter?: int, drippingHeaders?: int}> $documents */
 $documents = [
     '/client.json' => ['body' => static fn (): array => [$encode($valid)], 'declared' => true],
     '/mismatch.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/client.json'] + $valid)], 'declared' => true],
@@ -206,10 +210,38 @@ $documents = [
     '/slow-in-budget.json' => ['body' => static fn (): iterable => slow(['client_id' => $origin . '/slow-in-budget.json'] + $valid, [1]), 'declared' => false],
     '/slow-end.json' => ['body' => static fn (): iterable => slow(['client_id' => $origin . '/slow-end.json'] + $valid, [3, 4]), 'declared' => false],
     '/slow-headers.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/slow-headers.json'] + $valid)], 'declared' => true, 'headersAfter' => 6],
+    '/dripping-headers.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/dripping-headers.json'] + $valid)], 'declared' => true, 'drippingHeaders' => 12],
     '/negotiated.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/negotiated.json'] + $valid)], 'declared' => true, 'coding' => 'negotiated'],
     '/gzip.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/gzip.json'] + $valid)], 'declared' => true, 'coding' => 'gzip'],
     '/deflate.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/deflate.json'] + $valid)], 'declared' => true, 'coding' => 'deflate'],
 ];
+
+/**
+ * Sends the header lines one per second, after filler lines up to the given
+ * number of lines. Stops when the client has closed the connection.
+ *
+ * @param resource $connection
+ */
+function sendDripping($connection, string $headers, int $lines): bool
+{
+    $parts = explode("\r\n", rtrim($headers, "\r\n"));
+
+    for ($filler = count($parts); $filler < $lines; ++$filler) {
+        $parts[] = 'X-Filler-' . $filler . ': ' . $filler;
+    }
+
+    foreach ($parts as $index => $line) {
+        if ($index > 0 && closedByClient($connection, 1)) {
+            return false;
+        }
+
+        if (send($connection, $line . "\r\n") !== strlen($line) + 2) {
+            return false;
+        }
+    }
+
+    return send($connection, "\r\n") === 2;
+}
 
 /**
  * Writes all the bytes, or stops when the client no longer reads or has closed the connection.
@@ -306,7 +338,11 @@ for (;;) {
     }
 
     $closedBeforeHeaders = isset($document['headersAfter']) && closedByClient($connection, $document['headersAfter']);
-    $complete = !$closedBeforeHeaders && send($connection, $headers . "\r\n") === strlen($headers) + 2;
+    if (isset($document['drippingHeaders'])) {
+        $complete = sendDripping($connection, $headers, $document['drippingHeaders']);
+    } else {
+        $complete = !$closedBeforeHeaders && send($connection, $headers . "\r\n") === strlen($headers) + 2;
+    }
     $sent = 0;
 
     if ($complete && $coding !== null && closedByClient($connection, 2)) {

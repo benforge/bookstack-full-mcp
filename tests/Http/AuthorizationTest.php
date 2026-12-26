@@ -365,6 +365,16 @@ it('refuses client metadata whose response headers come after the response timeo
         ->and(microtime(true) - $started)->toBeGreaterThan(4.5);
 });
 
+it('refuses client metadata whose response headers end after the response timeout, also when each read gets data in time', function (): void {
+    $started = microtime(true);
+    expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('dripping-headers.json')]));
+    $elapsed = microtime(true) - $started;
+
+    // The server sends one header line per second, for 11 s. The client stops at 5 s.
+    expect(httpLastRefusal('dripping-headers.json'))->toContain('the document takes longer than the response timeout')
+        ->and($elapsed)->toBeGreaterThan(4.5)->toBeLessThan(6.0);
+});
+
 it('asks for client metadata without a content coding and reads it from an origin that also offers gzip', function (): void {
     $response = httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('negotiated.json')]);
 
