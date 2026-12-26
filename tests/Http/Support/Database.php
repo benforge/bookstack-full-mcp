@@ -10,10 +10,15 @@ use RuntimeException;
 /**
  * Reads the tables of the test instance. The password comes from DB_PASSWORD.
  * It can also hold a row lock, so that concurrent requests of the module wait
- * for it.
+ * for it, and save the module tables to put them back later.
  */
 final class Database
 {
+    private const string MODULE_TABLES = 'full_mcp_';
+
+    /** The start of the copies of saveModuleTables(), after the table prefix. */
+    private const string SAVED = 'saved_';
+
     private static ?PDO $pdo = null;
 
     /**
@@ -23,19 +28,48 @@ final class Database
      */
     public static function moduleTables(): array
     {
-        $database = Fixtures::get()->database();
-        $statement = self::pdo()->prepare('SELECT table_name FROM information_schema.tables WHERE table_schema = ? AND table_name LIKE ? ORDER BY table_name');
-        $statement->execute([$database['name'], str_replace('_', '\_', $database['prefix']) . 'full\_mcp\_%']);
+        return self::tablesStartingWith(self::MODULE_TABLES);
+    }
 
-        $tables = [];
+    /**
+     * The CREATE TABLE statement of the table.
+     */
+    public static function definition(string $table): string
+    {
+        $statement = self::pdo()->prepare('SHOW CREATE TABLE `' . Fixtures::get()->database()['prefix'] . $table . '`');
+        $statement->execute();
+        $row = $statement->fetch(PDO::FETCH_NUM);
 
-        foreach ($statement->fetchAll(PDO::FETCH_COLUMN) as $name) {
-            if (is_string($name)) {
-                $tables[] = substr($name, strlen($database['prefix']));
-            }
+        return is_array($row) && is_string($row[1] ?? null) ? $row[1] : '';
+    }
+
+    /**
+     * Copies each module table with its rows. The copies replace the copies
+     * of an earlier call.
+     */
+    public static function saveModuleTables(): void
+    {
+        self::drop(self::SAVED . self::MODULE_TABLES);
+        foreach (self::moduleTables() as $table) {
+            self::copy($table, self::SAVED . $table);
         }
+    }
 
-        return $tables;
+    public static function hasSavedModuleTables(): bool
+    {
+        return self::tablesStartingWith(self::SAVED . self::MODULE_TABLES) !== [];
+    }
+
+    /**
+     * Replaces the module tables with the copies of saveModuleTables(). A
+     * module table without a copy is dropped.
+     */
+    public static function restoreModuleTables(): void
+    {
+        self::drop(self::MODULE_TABLES);
+        foreach (self::tablesStartingWith(self::SAVED . self::MODULE_TABLES) as $saved) {
+            self::copy($saved, substr($saved, strlen(self::SAVED)));
+        }
     }
 
     /**
@@ -99,6 +133,44 @@ final class Database
     public static function dump(string $table): string
     {
         return (string) json_encode(self::rows($table));
+    }
+
+    /**
+     * The tables whose name starts with the table prefix of the instance and
+     * the given start, without the table prefix.
+     *
+     * @return list<string>
+     */
+    private static function tablesStartingWith(string $start): array
+    {
+        $database = Fixtures::get()->database();
+        $statement = self::pdo()->prepare('SELECT table_name FROM information_schema.tables WHERE table_schema = ? AND table_name LIKE ? ORDER BY table_name');
+        $statement->execute([$database['name'], str_replace('_', '\\_', $database['prefix'] . $start) . '%']);
+
+        $tables = [];
+
+        foreach ($statement->fetchAll(PDO::FETCH_COLUMN) as $name) {
+            if (is_string($name)) {
+                $tables[] = substr($name, strlen($database['prefix']));
+            }
+        }
+
+        return $tables;
+    }
+
+    private static function drop(string $start): void
+    {
+        $prefix = Fixtures::get()->database()['prefix'];
+        foreach (self::tablesStartingWith($start) as $table) {
+            self::pdo()->exec('DROP TABLE `' . $prefix . $table . '`');
+        }
+    }
+
+    private static function copy(string $from, string $to): void
+    {
+        $prefix = Fixtures::get()->database()['prefix'];
+        self::pdo()->exec(sprintf('CREATE TABLE `%2$s%1$s` LIKE `%2$s%3$s`', $to, $prefix, $from));
+        self::pdo()->exec(sprintf('INSERT INTO `%2$s%1$s` SELECT * FROM `%2$s%3$s`', $to, $prefix, $from));
     }
 
     private static function pdo(): PDO
