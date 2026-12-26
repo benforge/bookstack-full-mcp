@@ -97,6 +97,26 @@ for (const scheme of schemes) {
     test.describe(`identity in ${scheme}`, () => {
         test.use({ colorScheme: scheme })
 
+        test('shows the independence and AI notices and their links in the footer', async ({ page }) => {
+            await page.goto(base)
+            await expect(page.locator('html')).toHaveClass(scheme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/)
+            const footer = page.locator('footer.VPFooter')
+            const independence = footer.getByText(
+                'Independent project, not affiliated with the BookStack project. BookStack® is a registered trade mark of Daniel Brown.',
+                { exact: true },
+            )
+            const license = footer.getByText(
+                'Released under the AGPL-3.0-only license. Written with AI coding agents.',
+                { exact: true },
+            )
+            await expect(independence).toBeVisible()
+            await expect(license).toBeVisible()
+            await expect(independence.getByRole('link', { name: 'BookStack project' }))
+                .toHaveAttribute('href', 'https://codeberg.org/bookstack/bookstack')
+            await expect(license.getByRole('link', { name: 'AGPL-3.0-only' }))
+                .toHaveAttribute('href', 'https://github.com/benforge/bookstack-full-mcp/blob/main/LICENSE')
+        })
+
         test('uses its own name, logo, colors, and fonts', async ({ page }) => {
             await page.goto(base)
             await expect(page.locator('.VPNavBarTitle')).toContainText('BookStack Full MCP')
