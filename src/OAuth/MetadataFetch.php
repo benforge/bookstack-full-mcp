@@ -34,8 +34,11 @@ final class MetadataFetch
 
         try {
             return self::read($connection, $stream, $deadline);
-        } catch (RuntimeException $exception) {
-            throw $exception instanceof InvalidClientMetadata ? $exception : InvalidClientMetadata::because('the metadata document cannot be read');
+        } catch (InvalidClientMetadata $exception) {
+            throw $exception;
+        } catch (RuntimeException) {
+            // The reason does not copy the message of the transport.
+            throw InvalidClientMetadata::because('the metadata document cannot be read');
         } finally {
             // Closing the stream closes the connection, so the transfer stops.
             $stream->close();
@@ -58,8 +61,9 @@ final class MetadataFetch
 
         MetadataBody::checkContentCoding($head->contentCoding);
 
-        if ($head->chunked && stream_filter_append($connection, 'dechunk', STREAM_FILTER_READ) === false) {
-            throw InvalidClientMetadata::because('the client cannot decode the chunked body');
+        if ($head->chunked) {
+            // PHP decodes the chunks with its own "dechunk" filter.
+            stream_filter_append($connection, 'dechunk', STREAM_FILTER_READ);
         }
 
         return MetadataBody::read($stream, 5120, $deadline, $setReadTimeout);

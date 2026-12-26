@@ -18,8 +18,6 @@ use Illuminate\Support\Facades\Log;
  */
 final class ClientResolver
 {
-    private const int CACHE_SECONDS = 300;
-
     /**
      * @var array<string, ClientMetadata|null>
      */
@@ -60,7 +58,7 @@ final class ClientResolver
             return $this->refuse($clientId, $exception->getMessage());
         }
 
-        Cache::put($key, $document, self::CACHE_SECONDS);
+        Cache::put($key, $document, 300);
 
         return $metadata;
     }
@@ -76,9 +74,8 @@ final class ClientResolver
         try {
             return $this->parse($clientId, $document);
         } catch (InvalidClientMetadata) {
-            // The settings changed since the module kept the document.
-            Cache::forget($key);
-
+            // The settings changed since the module kept the document, so
+            // the module reads it again.
             return null;
         }
     }
