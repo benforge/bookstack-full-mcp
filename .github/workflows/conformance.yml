@@ -194,17 +194,34 @@ jobs:
         working-directory: bookstack
         run: git diff --exit-code -- composer.lock
 
+      # The check refuses a file that is not a package archive, a ZIP that unzip -t refuses, and the
+      # archive of a package that no Composer install of the job has. unzip -t extracts each file in
+      # memory and compares its CRC, sections OPTIONS and DIAGNOSTICS of
+      # https://manpages.ubuntu.com/manpages/noble/en/man1/unzip.1.html
       - name: Check the Composer cache of package archives
         working-directory: bookstack-full-mcp
         env:
           COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
         run: scripts/check-composer-cache.sh "$COMPOSER_CACHE_FILES"
 
+      # GitHub ignores case when it compares strings, section Operators of
+      # https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators
+      # Thus github.ref == 'refs/heads/main' is also true for a branch Main or MAIN. Bash compares
+      # a quoted pattern as a string, with case unless nocasematch is set, section Compound Commands of
+      # https://manpages.ubuntu.com/manpages/noble/en/man1/bash.1.html
+      - name: Compare the ref with main, with case
+        id: main-ref
+        run: |
+          shopt -u nocasematch
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            echo "exact=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # A job that fails does not save. actions/cache/save logs an existing key or a failure
       # of the cache service as a message, and the step passes:
       # https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/src/saveImpl.ts
       - name: Save the Composer cache from main
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: steps.main-ref.outputs.exact == 'true' && github.event_name != 'pull_request'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.composer-cache.outputs.dir }}

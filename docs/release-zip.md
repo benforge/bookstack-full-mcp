@@ -49,8 +49,12 @@ Its step outputs hold only the name and the SHA-256 of the ZIP.
 With the Composer cache, a job takes the package archives of the cache instead of downloading them from `codeload.github.com`, which can refuse a download with HTTP 429.
 CI follows the section [Cache Composer Dependencies](https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/README.md#cache-composer-dependencies) of the setup-php README, with two limits:
 
-- Each job that runs Composer in `bookstack.yml`, `composer.yml` and `conformance.yml` restores the folder `composer config cache-files-dir` with `actions/cache/restore`, before its first Composer command.
+- Each job that runs Composer in `bookstack.yml`, `composer.yml` and `conformance.yml` restores the folder `composer config cache-files-dir` with `actions/cache/restore`, before the first Composer command that installs dependencies.
 - Only a run on `refs/heads/main` that is not a `pull_request` saves this folder with `actions/cache/save`.
+  GitHub ignores case when it compares strings, section [Operators](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators) of the expressions reference.
+  Thus `github.ref == 'refs/heads/main'` is also true for a branch `Main` or `MAIN`.
+  A Bash step compares `GITHUB_REF` with `refs/heads/main`, with case, and the save runs only when they are equal.
+  In [Bash](https://manpages.ubuntu.com/manpages/noble/en/man1/bash.1.html), `[[ ... == "..." ]]` compares a quoted pattern as a string, and with case unless the option `nocasematch` is set.
   The [Dependency caching reference](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching) of GitHub tells why: anyone who can open a pull request can read the caches of the base branch, and GitHub does not sign or verify their contents.
 
 The cache never holds `vendor`, the ZIP, a file of the repository or a Composer configuration:
@@ -58,6 +62,11 @@ The cache never holds `vendor`, the ZIP, a file of the repository or a Composer 
 - Each job sets `COMPOSER_CACHE_DIR` to `~/.cache/composer`.
   setup-php writes `auth.json` with the token of the job in the Composer home, `~/.composer`.
 - Before the save, on each branch, `scripts/check-composer-cache.sh` refuses the folder if it holds another file than a package archive of Composer.
+  Each archive must be a valid ZIP.
+  [`unzip -t`](https://manpages.ubuntu.com/manpages/noble/en/man1/unzip.1.html) reads its structure, extracts each file in memory and compares its CRC.
+  The check refuses the archive if `unzip -t` finds an error or a warning.
+  A Composer install of the job, in the workspace or in the runner temp folder, must have installed the package of each archive.
+  The check reads the packages in the `vendor/composer/installed.json` file of each install.
   It also refuses the folder if it is in the Composer home, in the workspace of the checkouts or in the runner temp folder.
 - The key holds the runner OS, the workflow, the job, each matrix value of the job, the BookStack commit and the hash of `composer.lock`.
   The restore key keeps the workflow, the job and the matrix values.
@@ -93,11 +102,13 @@ gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq .total_count
 gh api --paginate "repos/{owner}/{repo}/actions/caches" --jq '.actions_caches[] | [.ref, .key] | @tsv'
 gh run view "$run" --json jobs --jq '.jobs[] | [.name, .conclusion] | @tsv'
 gh run view "$run" --log | grep -E 'Module ZIP: |zip_sha256'
+gh run view "$run" --log | grep -E 'Cache saved with key: '
 ```
 
 - The run has the `success` conclusion, and the six `BookStack host` jobs passed.
 - The `total_count` value is 0: the run keeps no artifact.
-- Each cache has the ref `refs/heads/main` and a key that starts with `Linux-composer-`.
+- The log has one `Cache saved with key:` line in each of the six `BookStack host` jobs, and the six keys are different.
+- The cache list has each of these six keys, with the ref `refs/heads/main`.
 - In each job, the `Module ZIP:` lines give the SHA-256 of `zip_sha256` in the `release.json` of the same job.
 - The log has no ZIP content. It has only the evidence above, the Composer output and the test results.
 
