@@ -10,6 +10,7 @@
             "src/Http/AuthorizationRequestGuard.php",
             "src/Http/AuthorizeController.php",
             "src/Http/MetadataController.php",
+            "src/Http/OAuthRateLimit.php",
             "src/Http/PendingAuthorization.php",
             "src/Http/Psr.php",
             "src/Http/RevokeController.php",
@@ -121,6 +122,7 @@
             "min": 73.43,
             "files": [
                 "src/Http/MetadataController.php",
+                "src/Http/OAuthRateLimit.php",
                 "src/Http/Psr.php",
                 "src/Http/RevokeController.php",
                 "src/Http/TokenController.php",
