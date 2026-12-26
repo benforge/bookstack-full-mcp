@@ -14,15 +14,16 @@ use RuntimeException;
 final class CimdCache
 {
     /**
-     * The cache files that hold the document of a client.
+     * The cache files that hold the document of a client, or of each client
+     * whose client_id starts with the given text.
      *
      * @return list<string>
      */
-    public static function files(string $clientId): array
+    public static function files(string $clientId, bool $exact = true): array
     {
         $files = [];
         $folder = Fixtures::get()->instancePath() . '/storage/framework/cache';
-        $needle = '"client_id":"' . $clientId . '"';
+        $needle = '"client_id":"' . $clientId . ($exact ? '"' : '');
 
         $paths = glob($folder . '/*/*/*');
 
@@ -55,12 +56,18 @@ final class CimdCache
     }
 
     /**
-     * Removes the cached document of a client, so the next request reads it.
+     * Removes all the cached documents of the metadata servers of the checks.
+     *
+     * A check that expects a refusal must not find a document that an earlier
+     * check left in the cache, for example the run of a mutant that accepted
+     * this document. So each HTTP check starts without a cached document.
      */
-    public static function forget(string $clientId): void
+    public static function forgetAll(): void
     {
-        foreach (self::files($clientId) as $file) {
-            unlink($file);
+        foreach ([Fixtures::get()->cimdClientId(''), Fixtures::get()->untrustedCimdClientId()] as $prefix) {
+            foreach (self::files(substr($prefix, 0, (int) strrpos($prefix, '/') + 1), false) as $file) {
+                unlink($file);
+            }
         }
     }
 

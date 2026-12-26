@@ -22,10 +22,6 @@ function httpMetadataAuthorization(string $document): HttpResponse
     ]));
 }
 
-beforeEach(function (): void {
-    CimdCache::forget(Fixtures::get()->cimdClientId('cached.json'));
-});
-
 it('reads a validated client metadata document once for several requests', function (): void {
     $before = CimdServer::reads('cached.json');
     $statuses = array_map(static fn (): int => httpMetadataAuthorization('cached.json')->status, range(1, 3));
