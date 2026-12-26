@@ -152,6 +152,13 @@ function insightsPolicy(NodeFinder $finder, array $nodes): iterable
 /** @return iterable<string> */
 function phpMarkers(string $source, string $path): iterable
 {
+    // Pest reads the source lines directly, including PHP strings.
+    foreach (explode("\n", $source) as $index => $line) {
+        if (str_contains($line, '@pest-' . 'mutate-ignore')) {
+            yield "$path:" . ($index + 1) . ' mutation suppression';
+        }
+    }
+
     yield from tokenMarkers($source, $path);
     if (str_ends_with($path, '.blade.php')) {
         return;

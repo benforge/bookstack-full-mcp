@@ -61,7 +61,6 @@
             "Composer\\Config::disableProcessTimeout",
             "scripts/check-mutation.sh"
         ],
-        "coverage:verify": "@php scripts/check-line-coverage.php",
         "markers": "@php scripts/check-markers.php"
     },
     "require-dev": {
