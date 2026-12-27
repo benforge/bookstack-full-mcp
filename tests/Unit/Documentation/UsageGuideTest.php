@@ -22,3 +22,11 @@ it('shows how to work with comments and warns about permanent deletion', functio
         ->toMatch('/archive .*comment/i')
         ->toMatch('/permanently deletes comments/i');
 });
+
+it('explains gallery images, drawings, the transfer limit and permanent deletion', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    expect($guide)->toMatch('/^## .*image/im')
+        ->toContain('draw.io')
+        ->toMatch('/image.{0,80}1,048,576 bytes/i')
+        ->toMatch('/permanently deletes the image/i');
+});
