@@ -83,6 +83,7 @@ You can also run each file on its own.
 - `tests/Integration/contributing.py`
 - `tests/Integration/release-replay.py`
 - `tests/Integration/test-doubles.sh`
+- `tests/Integration/testbench-vendor.py`
 
 `tests/Integration/ci-security.py` runs zizmor. Put `zizmor` on `PATH`, or set `ZIZMOR` to its path.
 A candidate branch is a branch whose name matches the pattern `DEV-*`. The `*` does not match `/`, so a push to `DEV-1/change` starts no workflow.
