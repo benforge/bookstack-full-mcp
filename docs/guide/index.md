@@ -1,6 +1,6 @@
 # BookStack Full MCP guide
 
-Use this guide to install the module, connect an MCP client, and work with BookStack pages, chapters, books, and shelves.
+Use this guide to install the module, connect an MCP client, and work with BookStack pages, chapters, books, shelves, and comments.
 
 BookStack Full MCP is an independent, unofficial project. It is not affiliated with the [BookStack project](https://codeberg.org/bookstack/bookstack). For help with this module, see [Report a problem](#report-a-problem).
 
