@@ -307,6 +307,28 @@ class Integration(TestCase):
         self.assertIn("denied", self.invoke("ci", status=2))
         self.invoke("check", "--" + TOKEN, status=64)
 
+    def test_22_limits_slow_api_requests(self):
+        def delayed():
+            time.sleep(4)
+            return self.rules
+
+        self.routes["/repos/a/b/rules/branches/trunk"] = delayed
+        start = time.monotonic()
+        self.invoke("ci", "--timeout", "1", status=75)
+        self.assertLess(time.monotonic() - start, 3)
+
+    def test_23_rechecks_head_after_ci_even_when_already_landed(self):
+        self.push(self.sha)
+        self.push(self.sha, "trunk")
+
+        def move():
+            self.git("--git-dir", str(self.remote), "update-ref", "refs/heads/topic", self.base)
+            return self.rules
+
+        self.routes["/repos/a/b/rules/branches/trunk"] = move
+        self.invoke("land", status=2)
+        self.assertEqual(self.base, self.head())
+
 
 if __name__ == "__main__":
     main(verbosity=2)
