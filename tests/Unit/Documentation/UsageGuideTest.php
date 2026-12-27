@@ -22,3 +22,13 @@ it('shows how to work with comments and warns about permanent deletion', functio
         ->toMatch('/archive .*comment/i')
         ->toMatch('/permanently deletes comments/i');
 });
+
+it('shows how to set a cover image and add images to a page, with their limits', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    expect($guide)->toMatch('/^## .*image/im')
+        ->toMatch('/cover image of the .* book/i')
+        ->toMatch('/remove the cover image/i')
+        ->toMatch('/cover images have the same size limits as \[attached files\]\(#attach-files-and-links\)/i')
+        ->toMatch('/permission to create images/i')
+        ->toMatch('/removes an image above its upload limit/i');
+});
