@@ -2,16 +2,19 @@
 # Run the mutation batches of tests/Mutation/batches.json on disposable BookStack hosts.
 #
 # Usage: scripts/check-mutation.sh [batch name...]
-# Without a name, run all the batches. The batches of route cache modes 0 and 1
-# run at the same time. HTTP_TEST_PROCESSES gives the number of CPUs for each
-# mode: pest-plugin-mutate 5.0.2 counts the CPUs that taskset allows, because
-# it does not accept --processes for a mutant.
+# Without a name, run all the batches. First refuse a manifest that leaves out
+# a PHP file of a domain. The batches of route cache modes 0 and 1 run at the
+# same time. HTTP_TEST_PROCESSES gives the number of CPUs for each mode, for
+# example 4 for one batch on a CI runner with 4 CPUs: pest-plugin-mutate 5.0.2
+# counts the CPUs that taskset allows, because it does not accept --processes
+# for a mutant.
 set -euo pipefail
 
-scripts/check-http.sh
 export BSFM_COVERAGE_PHP
 BSFM_COVERAGE_PHP=$(command -v php)
 pest_php=${HTTP_TEST_PEST_PHP:-$BSFM_COVERAGE_PHP}
+plan=$("$pest_php" scripts/mutation-batches.php "$@")
+scripts/check-http.sh
 
 for binary in "$BSFM_COVERAGE_PHP" "$pest_php"; do
     if ! "$binary" -r 'exit(extension_loaded("pcov") ? 0 : 1);'; then
@@ -21,15 +24,14 @@ for binary in "$BSFM_COVERAGE_PHP" "$pest_php"; do
 done
 
 processes=${HTTP_TEST_PROCESSES:-1}
-case "$processes" in
-    1 | 2) ;;
-    *) echo 'Set HTTP_TEST_PROCESSES to 1 or 2 CPUs per mode.' >&2; exit 2 ;;
-esac
+if [[ ! $processes =~ ^[1-9][0-9]*$ ]]; then
+    echo 'Set HTTP_TEST_PROCESSES to a positive number of CPUs for each route cache mode.' >&2
+    exit 2
+fi
 # A batch takes less than 7 minutes with 2 CPUs per mode. The limit with 1 CPU
 # only stops a batch that hangs on a slower CI runner.
-limit=$((processes == 2 ? 420 : 1260))
+limit=$((processes == 1 ? 1260 : 420))
 
-plan=$("$pest_php" scripts/mutation-batches.php "$@")
 modes=$(cut -f2 <<<"$plan" | sort -u)
 
 # Give each mode its own CPUs from the CPUs that this process can use.

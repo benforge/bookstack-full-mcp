@@ -142,6 +142,13 @@ LOCATE_COMMENT = (
     "the base branch, and GitHub does not sign or verify them. Each job restores the archives of public packages, "
     "and only main saves them. " + BEST_PRACTICES_SOURCE)
 FIRST_RUN = "### Check the first run after a change of the workflow"
+# A mutation job installs the packages of the harness job of its resolution. It restores the cache of this job,
+# with the same key, and does not save it.
+CACHE_READERS = {("composer.yml", "mutation"): "check"}
+# The manifest check of the mutation batches writes the class autoloader only: it installs no package and keeps
+# no cache. These are its only commands.
+NO_PACKAGE_JOBS = {("composer.yml", "batches"): ["composer dump-autoload --dev --no-interaction",
+                                                 "scripts/ci-mutation.sh"]}
 
 
 def load(text):
@@ -200,9 +207,12 @@ def step_problems(where, step):
     return problems
 
 
-def composer_job_problems(where, workflow_name, key, job):
-    """Checks the restore, the content check and the save of a Composer job."""
-    steps = job["steps"]
+def composer_job_problems(where, workflow_name, key, job, key_job):
+    """Checks the restore, the content check and the save of a Composer job.
+
+    The key and key_job give the job of the cache: the job itself, or the job whose cache a reader restores.
+    """
+    steps, reader = job["steps"], key_job is not job
     problems = []
     if job.get("env", {}).get("COMPOSER_CACHE_DIR") != CACHE_FOLDER:
         problems.append(f"{where}: expected COMPOSER_CACHE_DIR: {CACHE_FOLDER} in the job env")
@@ -210,9 +220,11 @@ def composer_job_problems(where, workflow_name, key, job):
     restores = [i for i, step in enumerate(steps) if action(step) == "actions/cache/restore"]
     checks = [i for i, step in enumerate(steps) if step.get("run", "").strip() == CHECK_COMMAND]
     saves = [i for i, step in enumerate(steps) if action(step) == "actions/cache/save"]
-    if len(located) != 1 or len(restores) != 1 or len(checks) != 1 or len(saves) != 1:
+    if reader and (len(located) != 1 or len(restores) != 1 or len(checks) != 1 or saves):
+        return problems + [f"{where}: expected one locate, one restore, one check and no save step of the Composer cache"]
+    if not reader and (len(located) != 1 or len(restores) != 1 or len(checks) != 1 or len(saves) != 1):
         return problems + [f"{where}: expected one locate, one restore, one check and one save step of the Composer cache"]
-    locate, restore, check, save = steps[located[0]], steps[restores[0]], steps[checks[0]], steps[saves[0]]
+    locate, restore, check = steps[located[0]], steps[restores[0]], steps[checks[0]]
 
     first = [action(step) for step in steps[:restores[0]]]
     if first != ["actions/checkout", "shivammathur/setup-php", ""] or located[0] != restores[0] - 1:
@@ -223,7 +235,7 @@ def composer_job_problems(where, workflow_name, key, job):
         problems.append(f"{where}: expected the locate step to give the output of composer config cache-files-dir")
 
     restore_inputs = restore.get("with", {})
-    prefix, primary = expected_prefix(workflow_name, key, job), expected_key(workflow_name, key, job)
+    prefix, primary = expected_prefix(workflow_name, key, key_job), expected_key(workflow_name, key, key_job)
     if restore.get("id") != "composer-restore" or "if" in restore or set(restore_inputs) != {"path", "key", "restore-keys"}:
         problems.append(f"{where}: expected the restore step composer-restore with path, key and restore-keys only")
     if restore_inputs.get("path") != FILES_OUTPUT:
@@ -246,6 +258,11 @@ def composer_job_problems(where, workflow_name, key, job):
     if "if" in check or check.get("env") != {"COMPOSER_CACHE_FILES": FILES_OUTPUT} \
             or check.get("working-directory", ".") != checkout:
         problems.append(f"{where}: expected the content check of {FILES_OUTPUT} from the checkout, on each branch")
+    if reader:
+        if any("uses" in step or COMPOSER_COMMAND.search(step.get("run", "")) for step in steps[checks[0] + 1:]):
+            problems.append(f"{where}: expected no Composer command after the content check")
+        return problems
+    save = steps[saves[0]]
     if saves[0] != checks[0] + 2:
         problems.append(f"{where}: expected the content check just before the ref step and the save")
     if steps[checks[0] + 1:checks[0] + 2] != [REF_STEP]:
@@ -261,6 +278,18 @@ def composer_job_problems(where, workflow_name, key, job):
     return problems
 
 
+def no_package_problems(where, job, commands):
+    """Checks that a job without package runs its commands only, and keeps no cache."""
+    problems = []
+    if [step["run"].strip() for step in job["steps"] if "run" in step] != commands:
+        problems.append(f"{where}: expected the commands {commands} only")
+    if re.search(r"\bcomposer\b", (ROOT / "scripts/ci-mutation.sh").read_text(encoding="utf-8")):
+        problems.append(f"{where}: expected scripts/ci-mutation.sh to run no Composer command")
+    if any(action(step) in CACHE_ACTIONS for step in job["steps"]):
+        problems.append(f"{where}: expected no cache in a job without package")
+    return problems
+
+
 def cache_problems(checked):
     """Gives the broken artifact and cache rules of the workflows."""
     problems = []
@@ -271,8 +300,11 @@ def cache_problems(checked):
                 problems += step_problems(where, step)
             if "continue-on-error" in job:
                 problems.append(f"{where}: expected a failed step to fail the job")
-            if is_composer_job(job):
-                problems += composer_job_problems(where, workflow_name, key, job)
+            if (workflow_name, key) in NO_PACKAGE_JOBS:
+                problems += no_package_problems(where, job, NO_PACKAGE_JOBS[(workflow_name, key)])
+            elif is_composer_job(job):
+                source = CACHE_READERS.get((workflow_name, key), key)
+                problems += composer_job_problems(where, workflow_name, source, job, workflow["jobs"][source])
             elif any(action(step) in CACHE_ACTIONS for step in job["steps"]):
                 problems.append(f"{where}: expected no cache in a job without Composer")
     return problems
@@ -280,7 +312,7 @@ def cache_problems(checked):
 
 def composer_jobs(checked):
     return [(name, key, job) for name, workflow in checked.items()
-            for key, job in workflow["jobs"].items() if is_composer_job(job)]
+            for key, job in workflow["jobs"].items() if is_composer_job(job) and (name, key) not in NO_PACKAGE_JOBS]
 
 
 class Workflows(TestCase):
@@ -289,12 +321,14 @@ class Workflows(TestCase):
 
     def test_restore_a_cache_in_each_job_that_runs_composer(self):
         names = {(name, key) for name, key, _ in composer_jobs(workflows())}
-        self.assertEqual(names, {("bookstack.yml", "host"), ("composer.yml", "check"),
+        self.assertEqual(names, {("bookstack.yml", "host"), ("composer.yml", "check"), ("composer.yml", "mutation"),
                                  ("conformance.yml", "conformance")})
 
     def test_give_each_job_its_own_key(self):
         keys, prefixes = [], []
         for name, key, job in composer_jobs(workflows()):
+            if (name, key) in CACHE_READERS:
+                continue
             primary = expected_key(name, key, job)
             prefix = expected_prefix(name, key, job)
             matrix = job.get("strategy", {}).get("matrix", {})
@@ -366,12 +400,19 @@ class Workflows(TestCase):
 
 
 def step_comment(text, step):
-    """Gives the comment lines just above the step, joined with spaces."""
+    """Gives the comment lines just above the step, joined with spaces.
+
+    A step with an anchor starts with the line "- &anchor", just above its name.
+    """
+    lines = [line.strip() for line in text.splitlines()]
+    for index, line in enumerate(lines[1:], 1):
+        if line == f"name: {step}" and re.fullmatch(r"- &[\w-]+", lines[index - 1]):
+            return line_comment(text, lines[index - 1])
     return line_comment(text, f"- name: {step}")
 
 
 def line_comment(text, target):
-    """Gives the comment lines just above the line, joined with spaces."""
+    """Gives the comment lines just above the first line that is the target, joined with spaces."""
     lines = text.splitlines()
     index = next(i for i, line in enumerate(lines) if line.strip() == target)
     comment = []
@@ -575,6 +616,30 @@ class Guard(TestCase):
         self.assertRefused(late, "expected the content check just before the ref step and the save")
         self.assertRefused(conditional, "on each branch")
         self.assertRefused(composer_after, "expected no Composer command after the content check")
+
+    def test_refuses_a_save_or_another_key_in_a_reader_of_the_harness_cache(self):
+        def save(checked):
+            steps = steps_of(checked, job="mutation")
+            steps.append(copy.deepcopy(find(steps_of(checked), "actions/cache/save")))
+
+        def other_key(checked):
+            steps = steps_of(checked, job="mutation")
+            index = steps.index(find(steps, "actions/cache/restore"))
+            steps[index] = copy.deepcopy(steps[index])
+            steps[index]["with"]["key"] = steps[index]["with"]["key"].replace("composer-check-", "composer-mutation-")
+
+        self.assertRefused(save, "composer.yml mutation: expected one locate, one restore, one check and no save step")
+        self.assertRefused(other_key, "composer.yml mutation: expected the key")
+
+    def test_refuses_a_package_or_a_cache_in_the_manifest_check(self):
+        def install(checked):
+            steps_of(checked, job="batches").append({"run": "composer install"})
+
+        def restore(checked):
+            steps_of(checked, job="batches").append(copy.deepcopy(find(steps_of(checked), "actions/cache/restore")))
+
+        self.assertRefused(install, "composer.yml batches: expected the commands")
+        self.assertRefused(restore, "composer.yml batches: expected no cache in a job without package")
 
     def test_refuses_a_tolerated_failure(self):
         self.assertRefused(lambda checked: find(steps_of(checked), "actions/cache/save").update({"continue-on-error": "true"}),

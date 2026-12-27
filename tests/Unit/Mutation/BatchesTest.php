@@ -8,8 +8,8 @@ use BookStackFullMcp\Tests\Mutation\Batches;
 /*
  * The mutation tests of the OAuth and rights domains run in batches, so that
  * each part is a short command. These tests make sure that the batches keep
- * the full scope: each PHP file of a domain is in exactly one batch, and
- * composer check runs all the batches.
+ * the full scope: composer mutation first checks that each PHP file of a
+ * domain is in exactly one batch, then runs all the batches.
  */
 
 const MUTATION_ROOT = __DIR__ . '/../../..';
@@ -39,7 +39,7 @@ function removeMutationFixture(string $root): void
     );
     foreach ($iterator as $file) {
         if ($file instanceof SplFileInfo) {
-            $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+            $file->isDir() && ! $file->isLink() ? rmdir($file->getPathname()) : unlink($file->getPathname());
         }
     }
 
@@ -70,10 +70,6 @@ function mutationProblems(array $batches): array
         removeMutationFixture($root);
     }
 }
-
-it('puts each PHP file of the OAuth and rights domains in exactly one batch', function (): void {
-    expect(Batches::load(MUTATION_ROOT)->problems(MUTATION_ROOT))->toBe([]);
-});
 
 it('accepts batches that share out all the files of a domain', function (): void {
     expect(mutationProblems([
@@ -125,15 +121,46 @@ it('refuses two batches with the same name', function (): void {
     ]))->toBe(['Two batches have the name one.']);
 });
 
-it('makes composer check run all the batches', function (): void {
+it('makes composer mutation, and not composer check, run all the batches', function (): void {
     $composer = json_decode((string) file_get_contents(MUTATION_ROOT . '/composer.json'), true, flags: JSON_THROW_ON_ERROR);
     $batches = Batches::load(MUTATION_ROOT);
 
     expect($composer)->toBeArray();
     assert(is_array($composer));
-    expect(Json::array($composer, 'scripts.check'))->toContain('@mutation')
+    expect(Json::array($composer, 'scripts.check'))->not->toContain('@mutation')
         ->and(Json::array($composer, 'scripts.mutation'))->toBe(['Composer\\Config::disableProcessTimeout', 'scripts/check-mutation.sh'])
         ->and($batches->select([]))->toBe($batches->batches);
+});
+
+it('makes composer mutation refuse a domain file without batch before any other step', function (): void {
+    $root = mutationFixture([
+        'scripts/check-mutation.sh' => (string) file_get_contents(MUTATION_ROOT . '/scripts/check-mutation.sh'),
+        'scripts/mutation-batches.php' => (string) file_get_contents(MUTATION_ROOT . '/scripts/mutation-batches.php'),
+        'src/OAuth/A.php' => '<?php',
+        'src/OAuth/Inner/B.php' => '<?php',
+        Batches::MANIFEST => json_encode([
+            'domains' => ['oauth' => ['src/OAuth/']],
+            'batches' => [['name' => 'one', 'domain' => 'oauth', 'mode' => 0, 'min' => 50.0, 'files' => ['src/OAuth/A.php']]],
+        ], JSON_THROW_ON_ERROR),
+    ]);
+    symlink((string) realpath(MUTATION_ROOT . '/vendor'), "$root/vendor");
+
+    try {
+        // Without the HTTP bench settings, the other steps of the script fail with other messages.
+        $process = proc_open(['bash', 'scripts/check-mutation.sh'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, [
+            'PATH' => (string) getenv('PATH'),
+            'HTTP_TEST_PEST_PHP' => PHP_BINARY,
+        ]);
+        assert(is_resource($process));
+        $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+        $status = proc_close($process);
+    } finally {
+        unlink("$root/vendor");
+        removeMutationFixture($root);
+    }
+
+    expect($output)->toBe('src/OAuth/Inner/B.php is in no mutation batch.' . PHP_EOL)
+        ->and($status)->toBe(1);
 });
 
 it('selects the named batches only, and refuses an unknown name', function (): void {
@@ -142,4 +169,70 @@ it('selects the named batches only, and refuses an unknown name', function (): v
 
     expect($batches->select([$first->name]))->toBe([$first])
         ->and(static fn (): array => $batches->select(['no-such-batch']))->toThrow(InvalidArgumentException::class, 'No mutation batch has the name no-such-batch.');
+});
+
+it('selects a repeated name once, in the order of its first occurrence', function (): void {
+    $batches = Batches::load(MUTATION_ROOT);
+    [$first, $second] = $batches->batches;
+
+    expect($batches->select([$second->name, $first->name, $second->name, $first->name]))->toBe([$second, $first]);
+});
+
+/**
+ * A copy of scripts/check-mutation.sh with one batch of route cache mode 0 and a stub of the HTTP
+ * settings check.
+ */
+function oneModeMutationFixture(): string
+{
+    $root = mutationFixture([
+        'scripts/check-mutation.sh' => (string) file_get_contents(MUTATION_ROOT . '/scripts/check-mutation.sh'),
+        'scripts/mutation-batches.php' => (string) file_get_contents(MUTATION_ROOT . '/scripts/mutation-batches.php'),
+        'scripts/check-http.sh' => '',
+        'src/OAuth/A.php' => '<?php',
+        Batches::MANIFEST => json_encode([
+            'domains' => ['oauth' => ['src/OAuth/']],
+            'batches' => [['name' => 'one', 'domain' => 'oauth', 'mode' => 0, 'min' => 50.0, 'files' => ['src/OAuth/A.php']]],
+        ], JSON_THROW_ON_ERROR),
+    ]);
+    chmod("$root/scripts/check-http.sh", 0700);
+    symlink((string) realpath(MUTATION_ROOT . '/vendor'), "$root/vendor");
+
+    return $root;
+}
+
+/**
+ * Run the script of oneModeMutationFixture() on the CPUs of the list. Without the other HTTP bench
+ * settings, the script stops at the first step that needs them.
+ *
+ * @return array{string, int} The output and the exit code.
+ */
+function runOneModeMutation(string $cpuList, string $processes): array
+{
+    $root = oneModeMutationFixture();
+
+    try {
+        $command = ['taskset', '--cpu-list', $cpuList, 'bash', 'scripts/check-mutation.sh'];
+        $environment = ['PATH' => (string) getenv('PATH'), 'HTTP_TEST_PEST_PHP' => PHP_BINARY, 'HTTP_TEST_PROCESSES' => $processes];
+        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, $environment);
+        assert(is_resource($process));
+        $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+
+        return [$output, proc_close($process)];
+    } finally {
+        unlink("$root/vendor");
+        removeMutationFixture($root);
+    }
+}
+
+it('gives the 4 CPUs of a CI runner to the batch of one route cache mode', function (): void {
+    [$output, $status] = runOneModeMutation('0-3', '4');
+
+    // The script passes the CPU check, then stops at the first setting of the bench.
+    expect($output)->toContain('HTTP_TEST_WORK: unbound variable')
+        ->and($status)->toBe(1);
+});
+
+it('refuses more CPUs for each route cache mode than the process can use', function (): void {
+    expect(runOneModeMutation('0-2', '4'))->toBe(['The mutation batches need 4 CPUs for each route cache mode.' . PHP_EOL, 2])
+        ->and(runOneModeMutation('0-3', '0'))->toBe(['Set HTTP_TEST_PROCESSES to a positive number of CPUs for each route cache mode.' . PHP_EOL, 2]);
 });

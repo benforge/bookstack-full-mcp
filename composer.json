@@ -45,8 +45,7 @@
             "@insights",
             "@bounds",
             "bash scripts/test-harness-guards.sh",
-            "@coverage",
-            "@mutation"
+            "@coverage"
         ],
         "check-standalone": [
             "python3 tests/Integration/contributing.py",

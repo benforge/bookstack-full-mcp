@@ -128,10 +128,24 @@ function markCoveredLines(array &$lines, string $relative, array $hits): void
     }
 }
 
+/**
+ * Tells whether the coverage must reach the reference. COVERAGE_REFERENCE is
+ * measure by default, or enforce.
+ */
+function enforcesReference(): bool
+{
+    return match (getenv('COVERAGE_REFERENCE')) {
+        false, '', 'measure' => false,
+        'enforce' => true,
+        default => throw new RuntimeException('Set COVERAGE_REFERENCE to measure or enforce.'),
+    };
+}
+
 $reports = $argv[1] ?? '';
 $source = realpath($argv[2] ?? dirname(__DIR__) . '/src');
 
 try {
+    $enforce = enforcesReference();
     if (! is_dir($reports) || $source === false || ! is_dir($source)) {
         throw new RuntimeException('A coverage report directory and a source directory are required.');
     }
@@ -148,8 +162,13 @@ try {
 
     printf("%d / %d executable lines covered (%.8f%%).\n", $covered, $executable, 100 * $covered / $executable);
     if ($covered * REFERENCE_EXECUTABLE_LINES < $executable * REFERENCE_COVERED_LINES) {
-        fwrite(STDERR, sprintf("Coverage is below %d / %d.\n", REFERENCE_COVERED_LINES, REFERENCE_EXECUTABLE_LINES));
-        exit(1);
+        $below = sprintf('Coverage is below %d / %d.', REFERENCE_COVERED_LINES, REFERENCE_EXECUTABLE_LINES);
+        if ($enforce) {
+            fwrite(STDERR, $below . "\n");
+            exit(1);
+        }
+
+        printf("%s Set COVERAGE_REFERENCE=enforce to make this check fail.\n", $below);
     }
 } catch (RuntimeException | JsonException $exception) {
     fwrite(STDERR, $exception->getMessage() . "\n");

@@ -33,24 +33,30 @@ for mode, lines in enumerate(([2, 1198], [2, int(sys.argv[2])])):
 PY
 }
 
+# Usage: expect_result <COVERAGE_REFERENCE value, or - to leave it unset> <exit code> <text>
 expect_result() {
-    local expected_status=$1 expected_text=$2 status=0
-    php scripts/check-line-coverage.php "$work" "$work/src" > "$work/output" 2>&1 || status=$?
+    local reference=$1 expected_status=$2 expected_text=$3 status=0
+    local -a setting=(-u COVERAGE_REFERENCE)
+    [[ "$reference" == - ]] || setting=("COVERAGE_REFERENCE=$reference")
+    env "${setting[@]}" php scripts/check-line-coverage.php "$work" "$work/src" > "$work/output" 2>&1 || status=$?
     if [[ "$status" -ne "$expected_status" ]] || ! grep -Fq "$expected_text" "$work/output"; then
         printf 'Expected "%s" (exit %s), got exit %s.\n' "$expected_text" "$expected_status" "$status" >&2
         cat "$work/output" >&2
         return 1
     fi
 
-    printf 'Coverage reported "%s" (exit %s).\n' "$expected_text" "$status"
+    printf 'Coverage with reference "%s" reported "%s" (exit %s).\n' "$reference" "$expected_text" "$status"
 }
 
 fixture 1199
-expect_result 0 '1198 / 1293 executable lines covered'
+expect_result enforce 0 '1198 / 1293 executable lines covered'
 fixture 1198
-expect_result 1 '1197 / 1293 executable lines covered'
+expect_result - 0 '1197 / 1293 executable lines covered'
+expect_result measure 0 '1197 / 1293 executable lines covered'
+expect_result enforce 1 'Coverage is below 1198 / 1293.'
+expect_result other 2 'Set COVERAGE_REFERENCE to measure or enforce.'
 unlink "$work/http-1/http-fixture"
-expect_result 2 'Missing HTTP coverage for route cache mode 1'
+expect_result - 2 'Missing HTTP coverage for route cache mode 1'
 fixture 1199
 printf '\n// stale coverage witness\n' >> "$work/src/Example.php"
-expect_result 2 'HTTP coverage source differs: Example.php'
+expect_result - 2 'HTTP coverage source differs: Example.php'

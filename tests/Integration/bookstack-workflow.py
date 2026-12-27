@@ -8,7 +8,8 @@ import tempfile
 import yaml
 
 
-workflow_path = Path(__file__).resolve().parents[2] / ".github/workflows/bookstack.yml"
+ROOT = Path(__file__).resolve().parents[2]
+workflow_path = ROOT / ".github/workflows/bookstack.yml"
 if not workflow_path.is_file():
     raise SystemExit("Missing BookStack host workflow for PHP 8.3, 8.4 and 8.5.")
 
@@ -34,10 +35,12 @@ if not job["services"].get("mysql") or job["runs-on"] != "ubuntu-24.04":
 
 # The release ZIP stays on the runner of the job that builds and tests it.
 # tests/Integration/composer-cache.py refuses the artifacts and each cache except
-# the Composer cache of package archives.
+# the Composer cache of package archives. The only job outputs are the suite
+# release of the conformance job and the mutation batch names of the run.
+allowed_outputs = {("conformance.yml", "latest"): {"version", "sha"}, ("composer.yml", "batches"): {"batches"}}
 for path in sorted(workflow_path.parent.glob("*.yml")):
     for name, checked in yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"].items():
-        if "outputs" in checked and (path.name != "conformance.yml" or set(checked["outputs"]) != {"version", "sha"}):
+        if "outputs" in checked and set(checked["outputs"]) != allowed_outputs.get((path.name, name)):
             raise SystemExit(f"Unexpected job outputs in {path.name}: {name}")
 
 if set(workflow["jobs"]) != {"host"}:
@@ -101,13 +104,19 @@ if "ignore-platform" in commands or "composer check\n" in commands:
 
 runner = "tests/Http/bin/run-installed.sh"
 data_loss = f"{runner} 0 -- tests/Http/bin/data-loss-mutation.sh"
-http_steps = [step for step in steps if re.fullmatch(rf"{re.escape(runner)} [01]\n?", step.get("run", ""))]
-modes = [step["run"].strip()[-1] for step in http_steps]
-if modes != ["0", "1"]:
-    raise SystemExit("Expected one step for the HTTP checks without the route cache, then one with it.")
+parallel = 'scripts/run-parallel.sh "$reports" "$HTTP_TEST_PEST_PHP" "$HTTP_TEST_PROCESSES"'
+http_steps = [step for step in steps if parallel in step.get("run", "")]
+if len(http_steps) != 1 or any(re.search(rf"{re.escape(runner)} [01]\s*$", step.get("run", ""), re.M) for step in steps):
+    raise SystemExit("Expected one step that runs the HTTP checks with and without the route cache at the same time.")
 data_loss_steps = [step for step in steps if step.get("run", "").strip() == data_loss]
 if len(data_loss_steps) != 1 or steps.index(data_loss_steps[0]) < steps.index(http_steps[-1]):
     raise SystemExit("Expected the check of the replacement with lost module data after the HTTP checks.")
+if http_steps[0]["env"].get("HTTP_TEST_PROCESSES") != "2":
+    raise SystemExit("Expected 2 Pest workers for each HTTP mode, so that the two modes use the 4 CPUs of the runner.")
+# Each HTTP worker creates its own database, as in the Composer job.
+grants = [step for step in steps if "GRANT ALL ON `bsfm\\_%`.* TO 'bookstack_ci'@'%';" in step.get("run", "")]
+if len(grants) != 1 or steps.index(grants[0]) > steps.index(http_steps[0]):
+    raise SystemExit("Expected the test account to get the worker databases before the HTTP checks.")
 
 # Each host job builds the release ZIP of its commit with the PHP version of
 # the matrix, checks its SHA-256, then installs these bytes.
@@ -153,30 +162,78 @@ if not any('cmp bookstack/composer.lock "$RUNNER_TEMP/host-installed.lock"' in s
     raise SystemExit("Expected a check of the host lock file after the HTTP checks.")
 
 
-def run_step(step: dict, status: int) -> subprocess.CompletedProcess:
-    """Runs the script of a step as GitHub runs a bash step, with a stub runner."""
-    with tempfile.TemporaryDirectory() as work:
+# The work folders of the probe have a space in their name, as a checkout under "Dev Factory/".
+# The CI paths have no space and would not show a path that stops at the first space.
+WORK_PREFIX = "bookstack workflow "
+
+# A run-installed.sh that gives a worker instance to the slot of the worker, then waits for the stop file.
+STUB_INSTANCE = """#!/usr/bin/env bash
+set -euo pipefail
+instance=$(mktemp "$STUB_WORK/instance-$1.XXXXXX")
+printf '%s %s\\n' "$1" "$BSFM_HTTP_WORKER_SLOT" >> "$STUB_WORK/instances"
+ln -s "$instance" "$BSFM_HTTP_WORKER_SLOT"
+while [[ ! -e "$BSFM_HTTP_STOP" ]]; do
+    sleep .1
+done
+"""
+# A Pest PHP that fails when its mode does not run at the same time as the other mode.
+STUB_PEST = """#!/usr/bin/env bash
+set -euo pipefail
+mode=$HTTP_TEST_ROUTE_CACHE
+touch "$STUB_WORK/started-$mode"
+for _ in {1..100}; do
+    [[ -e "$STUB_WORK/started-$((1 - mode))" ]] && break
+    sleep .1
+done
+if [[ ! -e "$STUB_WORK/started-$((1 - mode))" ]]; then
+    echo "HTTP mode $mode ran alone." >&2
+    exit 42
+fi
+echo "stub Pest route_cache=$mode fixtures=$HTTP_TEST_FIXTURES_DIR $*"
+[[ "$STUB_FAIL_MODE" != "$mode" ]]
+"""
+
+
+def run_http_step(step: dict, fail_mode: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+    """Runs the HTTP step as GitHub runs a bash step, with the real scripts/run-parallel.sh and stub instances.
+
+    Gives the result and the mode and slot of each worker instance.
+    """
+    with tempfile.TemporaryDirectory(prefix=WORK_PREFIX) as work:
         folder = Path(work, step["working-directory"])
-        stub = folder / runner
-        stub.parent.mkdir(parents=True)
-        stub.write_text('#!/usr/bin/env bash\necho "stub route_cache=$1"\nexit "$STUB_STATUS"\n', encoding="utf-8")
-        stub.chmod(0o755)
+        files = {runner: STUB_INSTANCE, "pest-php": STUB_PEST}
+        for name, content in files.items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_text(content, encoding="utf-8")
+            (folder / name).chmod(0o755)
+        (folder / "scripts").mkdir()
+        (folder / "scripts/run-parallel.sh").write_bytes((ROOT / "scripts/run-parallel.sh").read_bytes())
+        (folder / "scripts/run-parallel.sh").chmod(0o755)
         script = Path(work, "step.sh")
         script.write_text(step["run"], encoding="utf-8")
         env = {name: "fixture" for name in step.get("env", {})}
-        env.update(PATH=os.environ["PATH"], STUB_STATUS=str(status))
-        return subprocess.run(
+        env.update(PATH=os.environ["PATH"], RUNNER_TEMP=work, STUB_WORK=work, STUB_FAIL_MODE=fail_mode,
+                   HTTP_TEST_PEST_PHP=str(folder / "pest-php"), HTTP_TEST_PROCESSES=step["env"]["HTTP_TEST_PROCESSES"])
+        result = subprocess.run(
             ["bash", "--noprofile", "--norc", "-eo", "pipefail", str(script)],
-            cwd=folder, env=env, capture_output=True, text=True, check=False,
+            cwd=folder, env=env, capture_output=True, text=True, check=False, timeout=120,
         )
+        instances = Path(work, "instances")
+        return result, instances.read_text(encoding="utf-8").splitlines() if instances.is_file() else []
 
 
-for step, mode in zip(http_steps, ["0", "1"]):
-    if run_step(step, 1).returncode == 0:
-        raise SystemExit(f"A failed HTTP run must fail the step: {step['name']}")
-    passed = run_step(step, 0)
-    if passed.returncode != 0 or f"stub route_cache={mode}" not in passed.stdout:
-        raise SystemExit(f"Expected the step to pass and show route_cache={mode}: {step['name']}")
+http_step = http_steps[0]
+for mode in ("0", "1"):
+    failed, _ = run_http_step(http_step, mode)
+    if failed.returncode == 0 or "ran alone" in failed.stderr:
+        raise SystemExit(f"A failed HTTP mode {mode} must fail the step, after both modes started:\n{failed.stderr}")
+passed, instances = run_http_step(http_step, "")
+workers = int(http_step["env"]["HTTP_TEST_PROCESSES"])
+if passed.returncode != 0 or any(f"stub Pest route_cache={mode} " not in passed.stdout for mode in "01"):
+    raise SystemExit(f"Expected both HTTP modes to pass at the same time:\n{passed.stdout}\n{passed.stderr}")
+if sorted(line.split(maxsplit=1)[0] for line in instances) != ["0"] * workers + ["1"] * workers \
+        or len({line.split(maxsplit=1)[1] for line in instances}) != 2 * workers:
+    raise SystemExit(f"Expected one BookStack instance for each worker of each mode: {instances}")
 
 # A build-release.php that writes a fixture ZIP, as the real script writes its files.
 FAKE_BUILD = """<?php
@@ -195,7 +252,7 @@ echo $json;
 
 def run_build(step: dict, tamper: bool) -> tuple[subprocess.CompletedProcess, str, str, dict]:
     """Runs the build step with a fake build-release.php. Gives the result, the step outputs and the summary."""
-    with tempfile.TemporaryDirectory() as work:
+    with tempfile.TemporaryDirectory(prefix=WORK_PREFIX) as work:
         folder = Path(work, step["working-directory"])
         (folder / "scripts").mkdir(parents=True)
         (folder / "scripts/build-release.php").write_text(FAKE_BUILD, encoding="utf-8")

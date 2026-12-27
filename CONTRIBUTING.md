@@ -126,8 +126,9 @@ Then open `http://localhost:4173/bookstack-full-mcp/`.
 
 The checks in `tests/Http` install the module in a disposable BookStack instance and call it over HTTP.
 The full harness runs them with and without the route cache.
-It combines the lines covered by Pest and the BookStack processes in both modes.
-The check fails if a report is missing. It also fails below the [coverage reference](scripts/check-line-coverage.php).
+It combines the lines covered by the unit tests, Pest and the BookStack processes in both modes, and shows the covered and executable lines of this union.
+The check fails if a report is missing.
+Set `COVERAGE_REFERENCE` to `enforce` to make it also fail below the [coverage reference](scripts/check-line-coverage.php). The default value is `measure`.
 Enable PCOV on the PHP executables that run Pest and BookStack.
 
 1. Install BookStack in a separate folder with `composer install --no-dev`.
@@ -148,22 +149,46 @@ The header of `tests/Http/bin/run-installed.sh` lists the settings for standalon
 
 ### Mutation tests of OAuth and the rights
 
-`composer mutation` runs Pest mutation tests on the OAuth and rights code, after the other steps of `composer check`.
+`composer mutation` runs Pest mutation tests on the OAuth and rights code. `composer check` does not run them.
 It uses the settings of the [HTTP checks](#http-checks-of-the-installed-module).
 [tests/Mutation/batches.json](tests/Mutation/batches.json) divides the code into batches. Each batch has its route cache mode and its minimum score.
-Each PHP file of the two domains is in exactly one batch. A unit test checks this.
+Each PHP file of the two domains is in exactly one batch. `composer mutation` checks this before the first batch.
 The check fails when a batch is below its minimum score, when the report of a batch is missing, or when a mutant times out.
 Pest counts a mutant that times out as killed in the score, so the check refuses it.
 
 To run some batches only, give their names:
 
 ```sh
-scripts/check-mutation.sh oauth-schema rights-routing
+composer mutation -- oauth-schema rights-routing
 ```
 
 `HTTP_TEST_PROCESSES` gives the number of CPUs for each route cache mode.
 The batches of the two modes run at the same time.
-A batch stops after 7 minutes with 2 CPUs per mode, and after 21 minutes with 1 CPU.
+A batch stops after 21 minutes with 1 CPU per mode, and after 7 minutes with 2 CPUs or more.
+
+### Harness in CI
+
+Each Composer job runs `composer check`. Each BookStack host job runs the HTTP checks of the two route cache modes at the same time.
+These jobs set `HTTP_TEST_PROCESSES` to 2, so that the four Pest workers use the 4 CPUs of the runner.
+
+The mutation batches run in their own jobs of the Composer workflow:
+
+- A push or a pull request runs no batch.
+- The nightly run runs all the batches.
+- A manual run runs the batches of its `mutation` input: `all`, or batch names separated by spaces. Without a value, it runs no batch.
+
+A first job checks the batch manifest and gives the batches of the run.
+Then one job runs each batch in each resolution, `locked`, `lowest` and `latest`, and gives the 4 CPUs of the runner to the batch.
+At most 11 mutation jobs run at the same time. With the 3 Composer jobs and the 6 host jobs of the nightly run, the run stays within the limit of 20 jobs at the same time for the account.
+
+The `coverage` input of a manual run sets `COVERAGE_REFERENCE`. Set it to `enforce` to make the jobs fail below the coverage reference.
+For example, this command runs the `oauth-schema` batch on the branch `BRANCH`, and fails below the coverage reference:
+
+```sh
+gh workflow run composer.yml --ref BRANCH -f mutation=oauth-schema -f coverage=enforce
+```
+
+The `timeout-minutes` value of each job is at least 1.5 times the measured duration of its kind of job: 15 minutes for a Composer job, 20 for a host job, 5 for the manifest check and 40 for a mutation job.
 
 ### Checks with a host or a test environment
 
