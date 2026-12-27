@@ -28,6 +28,32 @@ Rename the Restore checklist page in the Operations book to Restore procedure.
 
 BookStack saves the new page in the chapter or changes the existing page. To create a page or chapter, you need permission to view its parent and create that type of item there. To create a book or a shelf, your role needs permission to create books or shelves. To modify an item, you need permission to view and edit it. If a change times out, check BookStack before you ask again.
 
+## Discuss a page in comments
+
+```text
+List the comments on the Restore procedure page. Read the question about backups and its replies.
+```
+
+```text
+Add a comment to the Restore procedure page asking when we last tested the backup.
+```
+
+```text
+Reply to the comment about backups with "We tested the backup on Monday."
+```
+
+```text
+Change Monday to Tuesday in my reply.
+```
+
+```text
+Archive the comment that started the discussion about backups.
+```
+
+You can read comments only on pages you can see. You need permission to create comments to post a question or reply.
+You need permission to edit a comment to change its text, archive it, or restore it.
+You can archive and restore only the first comment in a discussion. You cannot archive a reply.
+
 ## Organize
 
 ```text
@@ -101,4 +127,10 @@ HTML, plain text, and Markdown come back as text. The client can receive up to 1
 Delete the Backup rotation page from the Draft procedures chapter of the Operations book.
 ```
 
-You need permission to view and delete the item. BookStack sends it to the recycle bin. When you delete a book or chapter, its contents go with it. When you delete a shelf, its books remain available. When you delete an attachment, BookStack removes it and its file permanently. It does not go to the recycle bin. See [BookStack recycle bin](https://www.bookstackapp.com/docs/admin/other-config/#recycle-bin-lifetime).
+```text
+Delete my reply about the backup test on the Restore procedure page.
+```
+
+You need permission to view and delete the item. **BookStack permanently deletes comments and replies.**
+
+BookStack sends deleted pages, chapters, books, and shelves to the recycle bin. When you delete a book or chapter, its contents go with it. When you delete a shelf, its books remain available. When you delete an attachment, BookStack removes it and its file permanently. It does not go to the recycle bin. See [BookStack recycle bin](https://www.bookstackapp.com/docs/admin/other-config/#recycle-bin-lifetime).

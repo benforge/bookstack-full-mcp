@@ -23,7 +23,7 @@ features:
     details: Search all of BookStack or one book or chapter, then read the pages that you need.
     link: /docs/guide/use#find-and-read
   - title: Write and organize
-    details: Create, change, and delete pages, chapters, books, and shelves. Move pages and chapters, set tags, and attach files and links to pages.
+    details: Create, change, and delete pages, chapters, books, shelves, and comments. Move pages and chapters, set tags, and attach files and links to pages.
     link: /docs/guide/use#create-and-modify
   - title: Export content
     details: Get pages, chapters, and books as HTML, PDF, plain text, Markdown, or ZIP.

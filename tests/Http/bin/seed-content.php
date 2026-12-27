@@ -78,16 +78,17 @@ $organizationPermissions = [
 ];
 
 $attachmentPermissions = ['attachment-create-all', 'attachment-update-all', 'attachment-delete-all'];
+$commentPermissions = ['comment-create-all', 'comment-update-all', 'comment-delete-all'];
 
 $roles = [];
 foreach ([
-    'writer' => ['HTTP Writer', [...$contentPermissions, ...$chapterPermissions, ...$organizationPermissions, ...$attachmentPermissions, 'content-export']],
-    'second' => ['HTTP Second', [...$contentPermissions, 'content-export']],
+    'writer' => ['HTTP Writer', [...$contentPermissions, ...$chapterPermissions, ...$organizationPermissions, ...$attachmentPermissions, ...$commentPermissions, 'content-export']],
+    'second' => ['HTTP Second', [...$contentPermissions, ...$commentPermissions, 'content-export']],
     'revocable' => ['HTTP Revocable', $contentPermissions],
     // Sees the content but cannot create, update or delete a page.
     'reader' => ['HTTP Reader', $viewPermissions],
     // Sees the content, creates pages, but updates and deletes only its own pages.
-    'owner' => ['HTTP Owner', [...$viewPermissions, 'page-create-all', 'page-update-own', 'page-delete-own']],
+    'owner' => ['HTTP Owner', [...$viewPermissions, 'page-create-all', 'page-update-own', 'page-delete-own', 'comment-create-all']],
     // Change pages and chapters everywhere. The move checks remove the rights
     // of one role on the destination book, and of the other on the source book.
     'source' => ['HTTP Source', [...$contentPermissions, ...$chapterPermissions]],

@@ -76,7 +76,7 @@ function catalogDeletions(): array
 it('has deletion tools that send the content to a destination and deletion tools that delete it permanently', function (): void {
     $permanent = array_filter(catalogDeletions(), static fn (CatalogEntry $entry): bool => str_contains($entry->description, 'permanently'));
 
-    expect(array_keys($permanent))->toBe(['bookstack_attachments_delete'])
+    expect(array_keys($permanent))->toBe(['bookstack_attachments_delete', 'bookstack_comments_delete'])
         ->and(count(catalogDeletions()))->toBeGreaterThan(count($permanent));
 });
 
@@ -87,11 +87,12 @@ it('tells on the consent page what happens to the content of each deletion tool 
     $fate = array_values(array_filter($fates, static fn (string $fate): bool => str_contains(strtolower($entry->description), $fate === 'permanently' ? $fate : 'to the ' . $fate)));
     expect($fate)->toHaveCount(1, "The description of {$entry->operation->toolName} must give one destination of its scope, or say permanently.");
 
-    // The sentences of the consent text that give the fate of a deleted item of this type.
+    // The sentences of the consent text that give the fate of a deleted item of this type,
+    // for example "A deleted page goes to ..." or "BookStack permanently deletes comments."
     $split = preg_split('/(?<=\.) /', Scopes::DESCRIPTIONS[$entry->scope]);
     $sentences = array_filter(
         is_array($split) ? $split : [],
-        static fn (string $sentence): bool => preg_match('/\bdeleted\b.*\b' . preg_quote($item, '/') . '\b/i', $sentence) === 1
+        static fn (string $sentence): bool => preg_match('/\b(?:deleted\b.*\b' . preg_quote($item, '/') . '|deletes\b.*\b' . preg_quote($item, '/') . 's)\b/i', $sentence) === 1
             && array_filter($fates, static fn (string $one): bool => str_contains(strtolower($sentence), $one)) !== [],
     );
     expect($sentences)->not->toBeEmpty("The {$entry->scope} description must tell what happens to a deleted {$item}.");

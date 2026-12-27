@@ -31,6 +31,7 @@ final class Catalog
             ...self::exports(ExportFamily::Book, 'Export one BookStack book with its visible chapters and pages'),
             ...OrganizationCatalog::entries('shelves', 'shelf'),
             ...AttachmentCatalog::entries(),
+            ...CommentCatalog::entries(),
             self::searchEntry(),
             self::searchEntry('book'),
             self::searchEntry('chapter'),
