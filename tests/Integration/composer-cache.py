@@ -29,6 +29,11 @@ SETUP_PHP_SOURCE = ("https://github.com/shivammathur/setup-php/blob/c91f2a269170
                     "/README.md#cache-composer-dependencies")
 GITHUB_SOURCE = "https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching"
 SAVE_SOURCE = "https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/src/saveImpl.ts"
+# saveImpl logs "Cache saved with key: <primary key>" only when saveCache gives a cache ID, so not for an existing key.
+SAVED_LINE_SOURCE = f"{SAVE_SOURCE}#L65-L74"
+# restoreImpl logs "Cache restored from key: <key of the restored cache>" after a restore.
+RESTORED_LINE_SOURCE = ("https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+                        "/src/restoreImpl.ts#L80-L84")
 # GitHub ignores case when it compares strings in an expression.
 EXPRESSIONS_SOURCE = "https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators"
 # [[ string == "pattern" ]] matches a quoted pattern as a string, with case unless nocasematch is set.
@@ -104,6 +109,8 @@ AUTH_JSON_SOURCE = ("https://github.com/shivammathur/setup-php/blob/c91f2a269170
 # Anyone who can open a pull request can read the caches of the base branch, and caches are not signed or verified.
 BEST_PRACTICES_SOURCE = f"{GITHUB_SOURCE}#best-practices-for-using-caches-securely"
 RESTRICTIONS_SOURCE = f"{GITHUB_SOURCE}#restrictions-for-accessing-a-cache"
+# GitHub deletes a cache entry after 7 days without access, and the oldest caches above the size limit.
+EVICTION_SOURCE = f"{GITHUB_SOURCE}#usage-limits-and-eviction-policy"
 # The comment of COMPOSER_CACHE_DIR in each workflow.
 CACHE_DIR_COMMENT = ("A fixed folder out of the Composer home. setup-php writes auth.json with the token in the "
                      "Composer home, functions set_composer_auth_helper and update_auth_json of " + AUTH_JSON_SOURCE)
@@ -121,11 +128,12 @@ CHECK_COMMENT = (
     "https://manpages.ubuntu.com/manpages/noble/en/man1/unzip.1.html")
 # The comment of the list step of each workflow.
 LIST_COMMENT = (
-    "The restore tries the primary key, then the restore key, first in the current branch, then in main, "
-    "sections Cache key matching and Restrictions for accessing a cache of "
+    "The restore tries the primary key, then the restore key. It searches the current branch, then main. "
+    "A pull request can also restore the caches of its base branch. Sections Cache key matching and "
+    "Restrictions for accessing a cache of "
     "https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching "
-    "If no Composer install of the job installed the package of a restored archive, the check accepts the "
-    "archive only with the SHA-256 that this step lists.")
+    "The check accepts a package archive if one of two conditions is true: a Composer install of the job "
+    "installed its package, or the list that this step writes has its path and its SHA-256.")
 # The comment of the first cache step of each workflow.
 LOCATE_COMMENT = (
     "Cache Composer Dependencies, README of setup-php: " + SETUP_PHP_SOURCE + " Dependency caching reference, "
@@ -330,6 +338,14 @@ class Workflows(TestCase):
 
     def test_cite_the_source_of_the_zip_check(self):
         self.assertIn(UNZIP_SOURCE, CHECK_SCRIPT.read_text(encoding="utf-8"))
+
+    def test_give_the_restore_order_in_the_header_of_the_check(self):
+        lines = CHECK_SCRIPT.read_text(encoding="utf-8").splitlines()[1:]
+        header = " ".join(line[1:].strip() for line in itertools.takewhile(lambda line: line.startswith("#"), lines))
+        self.assertIn("The restore tries the primary key first, then the most recent cache whose key starts with "
+                      "the restore key. It searches the current branch, then main. A pull request can also restore "
+                      "the caches of its base branch.", header)
+        self.assertNotIn("with the same prefix", header)
 
     def test_state_the_one_rule_of_the_content_check_and_the_restore_order(self):
         for name, _, _ in composer_jobs(workflows()):
@@ -916,16 +932,77 @@ class Documentation(TestCase):
                       "--jq '.actions_caches[] | [.ref, .key] | @tsv'", self.text)
         self.assertNotIn("a key that starts with `Linux-composer-`", self.text)
         self.assertNotIn("and the six keys are different.", self.text)
+        self.assertNotIn("The block compares this key with the `Cache saved with key:` line", self.text)
         for sentence in (
                 "For each of the six `BookStack host` jobs, the block computes the primary key that the checkout "
                 "gives:",
-                "The block compares this key with the `Cache saved with key:` line of the job in the log, "
-                "and with the caches of the ref `refs/heads/main`.",
+                "The block accepts this key for a job if one of these two conditions is true: "
+                "- The save step of the job saved the key. The log of the job has the line "
+                "`Cache saved with key:` with this key. "
+                f"[`actions/cache/save`]({SAVED_LINE_SOURCE}) logs this line only when `saveCache` gives a cache ID. "
+                "When the key exists already, the job logs no such line. "
+                "- The restore step of the job restored exactly this key. The log of the job has the line "
+                "`Cache restored from key:` with this key. "
+                f"[`actions/cache/restore`]({RESTORED_LINE_SOURCE}) logs this line with the key of the restored "
+                "cache. "
+                "In the two cases, the caches of the ref `refs/heads/main` must have the key.",
+                "A `Cache saved with key:` line with another key makes the block fail. "
+                "Without a `Cache saved with key:` line, a `Cache restored from key:` line with another key makes "
+                "the block fail.",
+                "A `FAIL` line gives the job and the expected key.",
                 "The block ends with `The six keys are the expected keys.` and gives no `FAIL` line.",
                 "section [hashFiles](" + HASHFILES_DOCUMENTATION + ") of the expressions reference",
                 HASHFILES_SOURCE):
             with self.subTest(sentence=sentence):
                 self.assertIn(sentence, self.text)
+
+    def test_compares_the_module_zip_line_with_the_manifest_of_the_same_job(self):
+        self.assertIn("In each job, compare the SHA-256 of the `Module ZIP:` line with the `zip_sha256` value of the "
+                      "`release.json` of the same job.", self.text)
+        self.assertNotIn("give the SHA-256 of `zip_sha256`", self.text)
+
+    def test_limits_the_exit_code_of_the_block_to_the_keys(self):
+        section = " ".join(first_run_section().split())
+        self.assertIn("The exit code of the block covers only the keys. After the end of the run, check the "
+                      "conclusion, the jobs, the artifacts and the ZIPs by hand, with the lines above.", section)
+        self.assertNotIn("The log has no ZIP content.", self.text)
+
+    def test_requires_an_ended_run_with_its_caches(self):
+        section = " ".join(first_run_section().split())
+        self.assertIn("Run the block after the end of the run. The check is valid only if GitHub did not delete "
+                      f"the caches of the run, section [Usage limits and eviction policy]({EVICTION_SOURCE}) of the "
+                      "Dependency caching reference.", section)
+
+    def test_describes_the_downloads_the_saved_caches_and_the_restore_key(self):
+        for sentence in (
+                "Composer still downloads the archives that are not in the cache.",
+                "A cache that these workflows save never holds `vendor`, the ZIP, a file of the repository or a "
+                "Composer configuration:",
+                "The restore key is the start of the key: the runner OS, the workflow, the job and each matrix "
+                "value."):
+            with self.subTest(sentence=sentence):
+                self.assertIn(sentence, self.text)
+        for sentence in ("The cache never holds", "The restore key is the start of the key, up to the matrix values."):
+            with self.subTest(sentence=sentence):
+                self.assertNotIn(sentence, self.text)
+
+    def test_keeps_the_zip_checks_in_the_build_and_checks_section(self):
+        guide = GUIDE.read_text(encoding="utf-8")
+        build = " ".join(guide.split("## Build and checks", 1)[1].split("### Composer cache", 1)[0].split())
+        cache = " ".join(guide.split("### Composer cache", 1)[1].split("\n### ", 1)[0].split())
+        for sentence in ("Each job checks the ZIP with `sha256sum -c SHA256SUMS`.",
+                         "`tests/Http/bin/data-loss-mutation.sh` shows that this check fails when the module data is "
+                         "lost.",
+                         "Each build is a different ZIP.",
+                         "Compare the SHA-256 of a job only with the `Module ZIP:` line of the same job."):
+            with self.subTest(sentence=sentence):
+                self.assertIn(sentence, build)
+                self.assertNotIn(sentence, cache)
+
+    def test_tells_once_that_only_main_saves_with_a_link_from_the_summary(self):
+        self.assertIn(" ".join(RULE.split()) + " The section [Composer cache](#composer-cache) gives the full rule "
+                      "of the cache.", self.text)
+        self.assertEqual(len(re.findall(r"`main` only|only `main`", self.text)), 1, self.text)
 
     def test_describes_the_rule_of_the_restored_files(self):
         for sentence in (
@@ -972,15 +1049,15 @@ class Documentation(TestCase):
     def test_requires_an_authenticated_github_cli_session_before_the_block(self):
         section = first_run_section()
         before = section[:section.index(f"```sh\n{first_run_block()}")]
-        self.assertIn("\n```sh\ngh auth status\n```\n", before)
+        self.assertIn("\n```sh\ngh auth status --hostname github.com\n```\n", before)
         before = " ".join(before.split())
         for sentence in (
                 "The block below needs a [GitHub CLI](https://cli.github.com/) session with read access to the logs "
                 "and the caches of the GitHub Actions runs of the repository.",
                 f"The REST API reference gives this access for [the run logs]({LOGS_ACCESS_SOURCE}) "
                 f"and [the caches]({CACHES_ACCESS_SOURCE}).",
-                "The command gives the active account of each GitHub host.",
-                "It exits with 1 when an account has an authentication problem, "
+                "The command gives the active account of `github.com`.",
+                "It exits with 1 when this account has an authentication problem, "
                 f"in the manual page [gh auth status]({GH_AUTH_STATUS_SOURCE})."):
             with self.subTest(sentence=sentence):
                 self.assertIn(sentence, before)
@@ -1000,7 +1077,7 @@ class Documentation(TestCase):
         for sentence in (
                 "of the setup-php README, with two differences:",
                 f"The section [Best practices for using caches securely]({BEST_PRACTICES_SOURCE}) of the "
-                "Dependency caching reference tells why only `main` saves:",
+                "Dependency caching reference gives the reason for this rule:",
                 "section Compound Commands,",
                 "Each job sets `COMPOSER_CACHE_DIR` to `~/.cache/composer`, out of the Composer home, `~/.composer`.",
                 "functions `set_composer_auth_helper` and `update_auth_json` of "
@@ -1008,7 +1085,6 @@ class Documentation(TestCase):
                 f"in its section [Restrictions for accessing a cache]({RESTRICTIONS_SOURCE})",
                 "On each branch, `scripts/check-composer-cache.sh` checks the folder in the step before the save.",
                 "The save comes after the check, so each restored file passed the check in an earlier run on `main`.",
-                "The restore key is the start of the key, up to the matrix values.",
                 "The save step has no status check function, so it runs only if all the steps before it passed, "
                 f"section [Status check functions]({STATUS_CHECK_SOURCE}) of the expressions reference.",
                 f"replaces `{{owner}}` and `{{repo}}` with the repository of the current folder, "
@@ -1061,6 +1137,7 @@ printf '%s\\n' "$*" >> "$STUB_CALLS"
 case "$*" in
   "run list --workflow bookstack.yml --branch main --event push --commit $STUB_SHA --json databaseId --jq .[0].databaseId")
     echo "$STUB_RUN" ;;
+  "run view $STUB_RUN --json databaseId,attempt --jq "*) echo "Run $STUB_RUN, attempt 1" ;;
   "run view $STUB_RUN --json conclusion --jq .conclusion") echo success ;;
   "run view $STUB_RUN --json jobs --jq "*) cat "$STUB_JOBS" ;;
   "run view $STUB_RUN --log") cat "$STUB_LOG" ;;
@@ -1069,6 +1146,14 @@ case "$*" in
   *) echo "unexpected gh $*" >&2; exit 9 ;;
 esac
 """
+
+
+# Wrong keys: another prefix, another hash of composer.lock, another BookStack commit.
+KEY_CHANGES = {
+    "prefix": lambda key: key.replace("Linux-composer-bookstack-host-", "Linux-composer-bookstack-hosts-"),
+    "lock hash": lambda key: key[:-64] + "0" * 64,
+    "BookStack commit": lambda key: re.sub(r"-bookstack-[0-9a-f]{40}-", "-bookstack-" + "e" * 40 + "-", key),
+}
 
 
 class FirstRun(TestCase):
@@ -1095,19 +1180,22 @@ class FirstRun(TestCase):
         subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "fixture"], check=True)
         return subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
 
-    def run_block(self, saved, listed):
-        """Runs the block. saved gives the key in the log of each job, listed the ref and key of each cache."""
+    def run_block(self, keys, saved, restored, listed):
+        """Runs the block. saved and restored give the key that the log of each job saves and restores, or None.
+        listed gives the ref and the key of each cache."""
         self.sha = self.commit()
         log = []
-        for job, key in saved.items():
-            log.append(f"{job}\tRestore the Composer cache of package archives\t2026-12-27T10:00:00.0000000Z "
-                       f"Cache not found for input keys: {key}, {key.rsplit('-bookstack-', 1)[0]}-")
-            log.append(f"{job}\tSave the Composer cache from main\t2026-12-27T10:20:00.0000000Z "
-                       f"Cache saved with key: {key}")
+        for job, key in keys.items():
+            restore = (f"Cache restored from key: {restored[job]}" if restored.get(job)
+                       else f"Cache not found for input keys: {key}, {key.rsplit('-bookstack-', 1)[0]}-")
+            log.append(f"{job}\tRestore the Composer cache of package archives\t2026-12-27T10:00:00.0000000Z {restore}")
+            if saved.get(job):
+                log.append(f"{job}\tSave the Composer cache from main\t2026-12-27T10:20:00.0000000Z "
+                           f"Cache saved with key: {saved[job]}")
         files = {
             "STUB_LOG": "\n".join(log) + "\n",
             "STUB_CACHES": "".join(f"{ref}\t{key}\n" for ref, key in listed),
-            "STUB_JOBS": "".join(f"{job}\tsuccess\n" for job in saved),
+            "STUB_JOBS": "".join(f"{job}\tsuccess\n" for job in keys),
         }
         env = {"PATH": f"{self.work / 'bin'}{os.pathsep}{os.environ['PATH']}", "HOME": str(self.work),
                "STUB_SHA": self.sha, "STUB_RUN": self.run_id, "STUB_CALLS": str(self.work / "calls")}
@@ -1119,27 +1207,82 @@ class FirstRun(TestCase):
         self.assertNotIn("unexpected gh", result.stderr)
         return result
 
-    def run_with(self, change_saved=None, change_listed=None):
+    def run_with(self, change_saved=None, change_listed=None, change_restored=None, created=True):
+        """Runs the block on a run whose jobs saved their keys, or restored them exactly if created is False."""
         keys = host_keys(self.checkout)
-        saved = dict(keys)
+        saved = dict(keys) if created else {}
+        restored = {} if created else dict(keys)
         listed = [("refs/heads/DEV-1", "Linux-composer-other-key"), *(("refs/heads/main", key) for key in keys.values())]
         if change_saved:
             change_saved(saved)
+        if change_restored:
+            change_restored(restored)
         if change_listed:
             listed = change_listed(listed)
-        return keys, self.run_block(saved, listed)
+        return keys, self.run_block(keys, saved, restored, listed)
 
-    def assertFailsFor(self, job, result):
+    def assertPasses(self, result):
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("FAIL ", result.stderr)
+        self.assertTrue(result.stdout.endswith("The six keys are the expected keys.\n"), result.stdout)
+
+    def assertFailsFor(self, job, result, key=None):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("The six keys are the expected keys.", result.stdout)
         failed = [line for line in result.stderr.splitlines() if line.startswith("FAIL ")]
         self.assertTrue(failed, result.stderr)
         self.assertTrue(all(line.startswith(f"FAIL {job}: ") for line in failed), result.stderr)
+        if key:
+            self.assertTrue(all(key in line for line in failed), result.stderr)
 
     def test_is_valid_bash(self):
         result = subprocess.run(["bash", "-n"], input=first_run_block(), capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotRegex(first_run_block(), r"<[^<>\n]*>", "Expected no placeholder in the block")
+
+    def test_shows_the_run_and_its_attempt(self):
+        self.assertIn("gh run view \"$run\" --json databaseId,attempt --jq ", first_run_block())
+        _, result = self.run_with()
+        self.assertEqual(result.stdout.splitlines()[0], f"Run {self.run_id}, attempt 1", result.stdout)
+
+    def test_accepts_a_key_that_the_job_saved(self):
+        keys, result = self.run_with()
+        self.assertPasses(result)
+
+    def test_accepts_a_saved_key_after_the_restore_of_an_older_key(self):
+        def older(restored):
+            restored.update({job: key[:-64] + "0" * 64 for job, key in host_keys(self.checkout).items()})
+
+        _, result = self.run_with(change_restored=older)
+        self.assertPasses(result)
+
+    def test_accepts_an_existing_key_that_the_job_restored_exactly(self):
+        _, result = self.run_with(created=False)
+        self.assertPasses(result)
+
+    def test_fails_and_names_the_job_when_its_restored_key_differs(self):
+        for job in host_keys(self.checkout):
+            for change, rewrite in KEY_CHANGES.items():
+                with self.subTest(job=job, change=change):
+                    def change_restored(restored):
+                        restored[job] = rewrite(restored[job])
+
+                    _, result = self.run_with(change_restored=change_restored, created=False)
+                    self.assertFailsFor(job, result)
+
+    def test_fails_and_names_the_job_when_its_saved_key_differs_after_an_exact_restore(self):
+        job, key = next(iter(host_keys(self.checkout).items()))
+
+        def change_saved(saved):
+            saved[job] = KEY_CHANGES["lock hash"](key)
+
+        _, result = self.run_with(change_saved=change_saved, created=False)
+        self.assertFailsFor(job, result)
+
+    def test_fails_and_gives_the_job_and_the_expected_key_without_a_save_or_an_exact_restore(self):
+        job, key = next(iter(host_keys(self.checkout).items()))
+        _, result = self.run_with(change_saved=lambda saved: saved.update({job: None}))
+        self.assertFailsFor(job, result, key)
 
     def test_reads_the_commit_and_the_run_with_commands(self):
         _, result = self.run_with()
@@ -1179,13 +1322,8 @@ class FirstRun(TestCase):
         self.assertIn(f"for resolution in {' '.join(matrix['resolution'])}; do", block)
 
     def test_fails_and_names_the_job_when_its_log_key_differs(self):
-        changes = {
-            "prefix": lambda key: key.replace("Linux-composer-bookstack-host-", "Linux-composer-bookstack-hosts-"),
-            "lock hash": lambda key: key[:-64] + "0" * 64,
-            "BookStack commit": lambda key: re.sub(r"-bookstack-[0-9a-f]{40}-", "-bookstack-" + "e" * 40 + "-", key),
-        }
         for job in host_keys(self.checkout):
-            for change, rewrite in changes.items():
+            for change, rewrite in KEY_CHANGES.items():
                 with self.subTest(job=job, change=change):
                     def change_saved(saved):
                         saved[job] = rewrite(saved[job])
@@ -1204,12 +1342,7 @@ class FirstRun(TestCase):
                         return [rewrite(ref, item) if item == key else (ref, item) for ref, item in listed]
 
                     _, result = self.run_with(change_listed=change_listed)
-                    self.assertFailsFor(job, result)
-
-    def test_fails_and_names_the_job_without_a_saved_key(self):
-        job = next(iter(host_keys(self.checkout)))
-        _, result = self.run_with(change_saved=lambda saved: saved.update({job: ""}))
-        self.assertFailsFor(job, result)
+                    self.assertFailsFor(job, result, key)
 
 
 if __name__ == "__main__":
