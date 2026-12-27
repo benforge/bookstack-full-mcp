@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\Http\Support\AuditLog;
 use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
@@ -16,16 +17,6 @@ use BookStackFullMcp\Tests\Http\Support\OAuth;
  * moved chapter, the links of other pages to the moved content, the audit log
  * and the refusals of BookStack.
  */
-
-/**
- * @return array<array-key, mixed>
- */
-function httpMoveResult(HttpResponse $response): array
-{
-    expect($response->status)->toBe(200);
-
-    return Json::array($response->json(), 'result');
-}
 
 /**
  * Two new books and a chapter in each, created by the admin.
@@ -95,23 +86,6 @@ function httpMoveRawHtml(int $id): string
 }
 
 /**
- * @return list<array{mixed, mixed}>
- */
-function httpMoveAudit(string $type, int $id): array
-{
-    $response = Fixtures::get()->nativeApi('GET', 'audit-log?' . http_build_query([
-        'filter' => ['loggable_type' => $type, 'loggable_id' => $id],
-        'sort' => 'id',
-    ]));
-    expect($response->status)->toBe(200);
-
-    return array_map(
-        static fn (mixed $entry): array => [Json::get((array) $entry, 'type'), Json::get((array) $entry, 'user_id')],
-        array_values(Json::array($response->json(), 'data')),
-    );
-}
-
-/**
  * Every chapter and page row of the books, read in the database of the test
  * instance and ordered by ID. The read includes the drafts and the deleted
  * pages, which the REST lists of BookStack do not show.
@@ -177,7 +151,7 @@ it('moves a page between a book, a chapter of another book and back, and updates
         $named = static fn (string $twin): array => isset($arguments['name'])
             ? ['name' => sprintf('%s %s page %s', $twin, $arguments['name'], $suffix)] + $arguments
             : $arguments;
-        $mcp = httpMoveResult(Mcp::callTool($token, 'bookstack_pages_update', ['id' => $pages['mcp']['page']] + $named('mcp')));
+        $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_pages_update', ['id' => $pages['mcp']['page']] + $named('mcp')));
         $rest = $fixtures->nativeAs('writer', 'PUT', 'pages/' . $pages['rest']['page'], $named('rest'));
         $audit = [...$audit, ...($moved ? [['page_move', $writer]] : []), ['page_update', $writer]];
         expectPageMoveState($mcp, $rest, $pages, $parent, $audit, $case);
@@ -201,7 +175,7 @@ it('moves a chapter with its pages to another book and back, and updates the lin
         $named = static fn (string $twin): array => isset($arguments['name'])
             ? ['name' => sprintf('%s %s chapter %s', $twin, $arguments['name'], $suffix)] + $arguments
             : $arguments;
-        $mcp = httpMoveResult(Mcp::callTool($token, 'bookstack_chapters_update', ['id' => $twins['mcp']['chapter']] + $named('mcp')));
+        $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_chapters_update', ['id' => $twins['mcp']['chapter']] + $named('mcp')));
         $rest = $fixtures->nativeAs('writer', 'PUT', 'chapters/' . $twins['rest']['chapter'], $named('rest'));
         $audit = [...$audit, ...($moved ? [['chapter_move', $writer]] : []), ['chapter_update', $writer]];
 
@@ -210,8 +184,8 @@ it('moves a chapter with its pages to another book and back, and updates the lin
             ->and(Json::get($mcp, 'structuredContent.book_id'))->toBe($book, $case)
             ->and(array_keys(Json::array($mcp, 'structuredContent')))->toBe(array_keys($rest->json()))
             ->and(Json::get($mcp, 'structuredContent.tags'))->toBe(Json::get($rest->json(), 'tags'))
-            ->and(httpMoveAudit('chapter', $twins['mcp']['chapter']))->toBe($audit, $case)
-            ->and(httpMoveAudit('chapter', $twins['rest']['chapter']))->toBe($audit, $case);
+            ->and(AuditLog::entries('chapter', $twins['mcp']['chapter']))->toBe($audit, $case)
+            ->and(AuditLog::entries('chapter', $twins['rest']['chapter']))->toBe($audit, $case);
 
         expectMovedChapterChildren($fixtures, $twins, $writer, $book, $case);
     }
@@ -234,15 +208,15 @@ it('refuses a move when the account may change only the source, and the reverse,
     $books = [$content['source'], $content['destination']];
     $rows = httpMoveRows($books);
     $audit = [
-        'page' => httpMoveAudit('page', $page),
-        'child' => httpMoveAudit('page', $child),
-        'chapter' => httpMoveAudit('chapter', $content['source_chapter']),
+        'page' => AuditLog::entries('page', $page),
+        'child' => AuditLog::entries('page', $child),
+        'chapter' => AuditLog::entries('chapter', $content['source_chapter']),
     ];
     expectMovePermissionRefusals($fixtures, $cases, $books, $rows);
 
-    expect(httpMoveAudit('page', $page))->toBe($audit['page'])
-        ->and(httpMoveAudit('page', $child))->toBe($audit['child'])
-        ->and(httpMoveAudit('chapter', $content['source_chapter']))->toBe($audit['chapter'])
+    expect(AuditLog::entries('page', $page))->toBe($audit['page'])
+        ->and(AuditLog::entries('page', $child))->toBe($audit['child'])
+        ->and(AuditLog::entries('chapter', $content['source_chapter']))->toBe($audit['chapter'])
         ->and(Json::int($fixtures->nativeApi('GET', 'pages?' . http_build_query(['filter' => ['name' => $refusedName]]))->json(), 'total'))->toBe(0)
         ->and(Json::int($fixtures->nativeApi('GET', 'chapters?' . http_build_query(['filter' => ['name' => $refusedName]]))->json(), 'total'))->toBe(0);
     expectRightsOnAllowedBook($page, $content, $suffix);
@@ -261,11 +235,11 @@ it('refuses a move to a missing or hidden parent as REST does, without a change 
     $cases = invalidMoveCases($page, $chapter, $hiddenBook, $hiddenChapter, $content['destination'], $refusedName);
     $books = [$content['source'], $content['destination'], $hiddenBook, $fixtures->bookId()];
     $rows = httpMoveRows($books);
-    $audit = [httpMoveAudit('page', $page), httpMoveAudit('chapter', $chapter)];
+    $audit = [AuditLog::entries('page', $page), AuditLog::entries('chapter', $chapter)];
 
     expectMissingMoveParentRefusals($fixtures, $token, $cases, $books, $rows);
 
-    expect([httpMoveAudit('page', $page), httpMoveAudit('chapter', $chapter)])->toBe($audit)
+    expect([AuditLog::entries('page', $page), AuditLog::entries('chapter', $chapter)])->toBe($audit)
         ->and(Json::int($fixtures->nativeApi('GET', 'pages?' . http_build_query(['filter' => ['name' => $refusedName]]))->json(), 'total'))->toBe(0)
         ->and(Json::int($fixtures->nativeApi('GET', 'chapters?' . http_build_query(['filter' => ['name' => $refusedName]]))->json(), 'total'))->toBe(0);
 });
@@ -357,7 +331,7 @@ function expectMovedChapterChildren(Fixtures $fixtures, array $twins, int $write
         expect(Json::get($fixtures->nativeApi('GET', 'chapters/' . $chapter)->json(), 'book_id'))->toBe($book, $case)
             ->and($rows)->toEqualCanonicalizing([[$children[0], $book, $chapter], [$children[1], $book, $chapter]])
             ->and(httpMovedPage($children[0])['book_id'])->toBe($book)
-            ->and(httpMoveAudit('page', $children[0]))->toBe([['page_create', $writer]])
+            ->and(AuditLog::entries('page', $children[0]))->toBe([['page_create', $writer]])
             ->and($html)->toContain('href="' . httpMoveUrl('chapter', $chapter) . '"')
             ->and($html)->toContain('href="' . httpMoveUrl('page', $children[0]) . '"');
     }
@@ -409,7 +383,7 @@ function expectMovePermissionRefusals(Fixtures $fixtures, array $cases, array $b
             $mcp = Mcp::callTool($token, $tool, $arguments);
             $afterMcp = httpMoveRows($books);
             $rest = $fixtures->nativeAs($account, 'PUT', $path, array_diff_key($arguments, ['id' => true]));
-            $result = httpMoveResult($mcp);
+            $result = Mcp::result($mcp);
 
             expect($rest->status)->toBe(403, $account . ': ' . $case)
                 ->and(Json::get($result, 'isError'))->toBeTrue()
@@ -427,8 +401,8 @@ function expectRightsOnAllowedBook(int $page, array $content, string $suffix): v
 {
 
     // Each account still has its rights on its own book.
-    $source = httpMoveResult(Mcp::callTool(OAuth::token('source', OAuth::WRITE)->accessToken, 'bookstack_pages_update', ['id' => $page, 'name' => 'Renamed in place ' . $suffix]));
-    $destination = httpMoveResult(Mcp::callTool(OAuth::token('destination', OAuth::WRITE)->accessToken, 'bookstack_pages_create', [
+    $source = Mcp::result(Mcp::callTool(OAuth::token('source', OAuth::WRITE)->accessToken, 'bookstack_pages_update', ['id' => $page, 'name' => 'Renamed in place ' . $suffix]));
+    $destination = Mcp::result(Mcp::callTool(OAuth::token('destination', OAuth::WRITE)->accessToken, 'bookstack_pages_create', [
         'chapter_id' => $content['destination_chapter'],
         'name' => 'Created in the destination ' . $suffix,
         'html' => '<p>Allowed.</p>',
@@ -483,7 +457,7 @@ function expectMissingMoveParentRefusals(Fixtures $fixtures, string $token, arra
         $mcp = Mcp::callTool($token, $tool, $arguments);
         $afterMcp = httpMoveRows($books);
         $rest = $fixtures->nativeAs('writer', 'PUT', $path, array_diff_key($arguments, ['id' => true]));
-        $result = httpMoveResult($mcp);
+        $result = Mcp::result($mcp);
 
         expect($rest->status)->toBe($status, $case)
             ->and(Json::get($result, 'isError'))->toBeTrue()
@@ -512,6 +486,6 @@ function expectPageMoveState(array $mcp, HttpResponse $rest, array $pages, array
         ->and([$state['book_id'], $state['chapter_id']])->toBe($parent, $case)
         ->and($state)->toBe(httpMovedPage($pages['rest']['page']), $case)
         ->and(httpMovedPage($pages['mcp']['link']))->toBe(httpMovedPage($pages['rest']['link']), $case)
-        ->and(httpMoveAudit('page', $pages['mcp']['page']))->toBe($audit, $case)
-        ->and(httpMoveAudit('page', $pages['rest']['page']))->toBe($audit, $case);
+        ->and(AuditLog::entries('page', $pages['mcp']['page']))->toBe($audit, $case)
+        ->and(AuditLog::entries('page', $pages['rest']['page']))->toBe($audit, $case);
 }

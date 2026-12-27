@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\Http\Support\AuditLog;
 use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\Http;
@@ -11,16 +12,6 @@ use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 use BookStackFullMcp\Tests\Http\Support\Script;
 use BookStackFullMcp\Tests\Http\Support\TokenSet;
-
-/**
- * @return array<array-key, mixed>
- */
-function httpToolResult(HttpResponse $response): array
-{
-    expect($response->status)->toBe(200);
-
-    return Json::array($response->json(), 'result');
-}
 
 function httpPageCount(string $name): int
 {
@@ -87,7 +78,7 @@ it('reads, refuses the write, asks for the write consent and creates a page, for
     $name = 'Created through MCP ' . bin2hex(random_bytes(4));
 
     $read = httpConsent('writer', OAuth::READ);
-    $readResult = httpToolResult(Mcp::callTool($read['tokens']->accessToken, 'bookstack_pages_read', ['id' => $shared]));
+    $readResult = Mcp::result(Mcp::callTool($read['tokens']->accessToken, 'bookstack_pages_read', ['id' => $shared]));
     $nativeRead = $fixtures->nativeApi('GET', 'pages/' . $shared)->json();
     $refused = Mcp::callTool($read['tokens']->accessToken, 'bookstack_pages_create', httpNewPage($name));
     $pagesAfterRefusal = httpPageCount($name);
@@ -99,11 +90,11 @@ it('lets BookStack refuse a write after the account loses the create right', fun
     expect(httpRevocableRights()->status)->toBe(200);
     $write = httpConsent('revocable', OAuth::WRITE);
 
-    $allowed = httpToolResult(Mcp::callTool($write['tokens']->accessToken, 'bookstack_pages_create', httpNewPage('Before right removal ' . bin2hex(random_bytes(4)))));
+    $allowed = Mcp::result(Mcp::callTool($write['tokens']->accessToken, 'bookstack_pages_create', httpNewPage('Before right removal ' . bin2hex(random_bytes(4)))));
 
     $update = httpRevocableRights(['page-create-all']);
     $name = 'After right removal ' . bin2hex(random_bytes(4));
-    $refused = httpToolResult(Mcp::callTool($write['tokens']->accessToken, 'bookstack_pages_create', httpNewPage($name)));
+    $refused = Mcp::result(Mcp::callTool($write['tokens']->accessToken, 'bookstack_pages_create', httpNewPage($name)));
 
     expect(Json::get($allowed, 'isError'))->toBeFalse()
         ->and($update->status)->toBe(200)
@@ -172,12 +163,12 @@ it('isolates two successive requests of distinct accounts', function (): void {
     $second = OAuth::token('second', OAuth::READ)->accessToken;
     $page = ['id' => $fixtures->pageId('writer_only')];
 
-    $first = httpToolResult(Mcp::callTool($writer, 'bookstack_pages_read', $page));
-    $other = httpToolResult(Mcp::callTool($second, 'bookstack_pages_read', $page));
-    $again = httpToolResult(Mcp::callTool($writer, 'bookstack_pages_read', $page));
+    $first = Mcp::result(Mcp::callTool($writer, 'bookstack_pages_read', $page));
+    $other = Mcp::result(Mcp::callTool($second, 'bookstack_pages_read', $page));
+    $again = Mcp::result(Mcp::callTool($writer, 'bookstack_pages_read', $page));
 
     $secondWrite = httpConsent('second', OAuth::WRITE);
-    $created = httpToolResult(Mcp::callTool($secondWrite['tokens']->accessToken, 'bookstack_pages_create', httpNewPage('Second account page ' . bin2hex(random_bytes(4)))));
+    $created = Mcp::result(Mcp::callTool($secondWrite['tokens']->accessToken, 'bookstack_pages_create', httpNewPage('Second account page ' . bin2hex(random_bytes(4)))));
     $native = $fixtures->nativeApi('GET', 'pages/' . Json::int($created, 'structuredContent.id'))->json();
 
     expect(Json::get($first, 'isError'))->toBeFalse()
@@ -193,9 +184,9 @@ it('gives the text export and the file export link of a page only to an account 
     $second = OAuth::token('second', OAuth::READ)->accessToken;
     $page = ['id' => $fixtures->pageId('writer_only')];
 
-    $text = httpToolResult(Mcp::callTool($writer, 'bookstack_pages_export_plaintext', $page));
-    $link = httpToolResult(Mcp::callTool($writer, 'bookstack_pages_export_pdf', $page));
-    $refused = httpToolResult(Mcp::callTool($second, 'bookstack_pages_export_plaintext', $page));
+    $text = Mcp::result(Mcp::callTool($writer, 'bookstack_pages_export_plaintext', $page));
+    $link = Mcp::result(Mcp::callTool($writer, 'bookstack_pages_export_pdf', $page));
+    $refused = Mcp::result(Mcp::callTool($second, 'bookstack_pages_export_plaintext', $page));
     $native = $fixtures->nativeReadAs('writer', 'pages/' . $page['id'] . '/export/plaintext');
 
     expect(Json::get($text, 'isError'))->toBeFalse()
@@ -217,7 +208,7 @@ it('refuses arguments outside the closed schema of a tool, before any BookStack 
         }
     }
 
-    $result = httpToolResult(Mcp::callTool($token, $tool, $sent));
+    $result = Mcp::result(Mcp::callTool($token, $tool, $sent));
 
     expect(Json::get($result, 'isError'))->toBeTrue()
         ->and(Json::encode($result))->not->toContain('BookStack returned')
@@ -237,12 +228,12 @@ it('refuses arguments outside the closed schema of a tool, before any BookStack 
 function expectWriteConsentPage(Fixtures $fixtures, int $shared, string $name, array $read, array $readResult, array $nativeRead, HttpResponse $refused, int $pagesAfterRefusal): void
 {
     $write = httpConsent('writer', OAuth::WRITE);
-    $created = httpToolResult(Mcp::callTool($write['tokens']->accessToken, 'bookstack_pages_create', httpNewPage($name), Mcp::MODERN));
+    $created = Mcp::result(Mcp::callTool($write['tokens']->accessToken, 'bookstack_pages_create', httpNewPage($name), Mcp::MODERN));
     $pageId = Json::int($created, 'structuredContent.id');
     $nativePage = $fixtures->nativeApi('GET', 'pages/' . $pageId)->json();
-    $audit = $fixtures->nativeApi('GET', 'audit-log?' . http_build_query([
+    $audit = AuditLog::read([
         'filter' => ['type' => 'page_create', 'loggable_id' => $pageId],
-    ]))->json();
+    ]);
     $readGrant = httpStoredGrant($read['tokens']->accessToken);
     $writeGrant = httpStoredGrant($write['tokens']->accessToken);
 

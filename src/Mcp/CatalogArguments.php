@@ -6,7 +6,10 @@ namespace BookStackFullMcp\Mcp;
 
 use stdClass;
 
-/** Validates the closed input schema of a catalog tool. */
+/**
+ * Checks argument names, required fields, types and nested structures.
+ * BookStack checks numeric limits and string lengths.
+ */
 final class CatalogArguments
 {
     /**
