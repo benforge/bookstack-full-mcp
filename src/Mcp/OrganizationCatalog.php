@@ -25,11 +25,11 @@ final class OrganizationCatalog
             $tools->create('Create a BookStack ' . $entity . ' with the rights of the signed-in account.', static fn (JsonSchema $schema): array => [
                 'name' => $schema->string()->max(255)->description('The ' . $entity . ' name.')->required(),
                 ...self::organizationFields($schema, $entity),
-            ]),
+            ], ['image']),
             $tools->update('Update a BookStack ' . $entity . ' with the rights of the signed-in account.', static fn (JsonSchema $schema): array => [
                 'name' => $schema->string()->min(1)->max(255)->description('The new ' . $entity . ' name.'),
                 ...self::organizationFields($schema, $entity),
-            ]),
+            ], ['image']),
             $tools->delete($entity === 'shelf'
                 ? 'Send a BookStack shelf to the recycle bin. Its books remain available.'
                 : 'Send a BookStack book, its chapters, and its pages to the recycle bin.'),
@@ -44,7 +44,7 @@ final class OrganizationCatalog
     {
         $fields = [
             ...CatalogFields::description($schema),
-            'image' => $schema->union(['null'])->description('Give null to remove the cover image on an update.'),
+            'image' => CatalogFields::file($schema, 'The cover image: a JPEG, PNG, GIF, WebP or AVIF file. Give null to remove the cover image on an update.')->nullable(),
         ];
 
         if ($entity === 'shelf') {
