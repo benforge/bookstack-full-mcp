@@ -105,7 +105,7 @@ with tempfile.TemporaryDirectory() as work:
     print("Incompatible fixture: Composer rejected PHP >=99 with exit code 2 and no lock file.")
 
 manifest = json.loads((root / "composer.json").read_text(encoding="utf-8"))
-check = manifest["scripts"]["check"]
+check = manifest["scripts"]["check-steps"]
 if "@markers" not in check:
     raise SystemExit("Expected composer check to reject suppression markers.")
 if "@bounds" not in check:

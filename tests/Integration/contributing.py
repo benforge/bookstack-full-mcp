@@ -133,7 +133,7 @@ class ContributionGuide(TestCase):
         paths = re.findall(r"^- `(tests/Integration/[\w.-]+)`$", section, re.M)
         expected = {f"{'python3' if path.endswith('.py') else 'bash'} {path}" for path in paths}
         scripts = json.loads(text(ROOT / "composer.json"))["scripts"]
-        launched = set(scripts.get("check-standalone", [])) if "@check-standalone" in scripts["check"] else set()
+        launched = set(scripts.get("check-standalone", [])) if "@check-standalone" in scripts["check-steps"] else set()
         self.assertSetEqual(expected, launched)
 
     def test_separates_fork_ci_from_review(self):
