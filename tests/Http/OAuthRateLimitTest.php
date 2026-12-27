@@ -175,9 +175,31 @@ it('lets exactly 30 of 60 simultaneous requests of one address through when seve
     $responses = Http::parallel(array_fill(0, 60, $request));
     $limited = array_values(array_filter($responses, static fn (HttpResponse $response): bool => $response->status === 429));
     $retryAfter = array_map(static fn (HttpResponse $response): string => (string) $response->header('Retry-After'), $limited);
+    $statuses = array_count_values(array_map(static fn (HttpResponse $response): int => $response->status, $responses));
 
-    expect($limited)->toHaveCount(30)
+    // The revocation controller answers 200 to an unknown token.
+    expect($statuses)->toBe([200 => 30, 429 => 30])
         ->and($retryAfter)->each->toMatch('/^[1-9][0-9]*$/');
+});
+
+it('answers 429 with Retry-After 1, without the controller, when the module cannot write the count of the address', function (): void {
+    $address = Http::useNewSourceAddress();
+    $before = CimdServer::reads(OAUTH_LIMIT_DOCUMENT);
+
+    // A folder in the place of the cache file of the count makes each write
+    // of the count fail.
+    $entry = CimdCache::path('bookstack-full-mcp:oauth-limit:' . hash('sha256', $address));
+    mkdir($entry, 0o700, true);
+
+    try {
+        $response = httpOAuthTokenRequest();
+    } finally {
+        rmdir($entry);
+    }
+
+    expect($response->status)->toBe(429)
+        ->and($response->header('Retry-After'))->toBe('1')
+        ->and(CimdServer::reads(OAUTH_LIMIT_DOCUMENT))->toBe($before);
 });
 
 it('answers 429 with Retry-After when the count of the address stays locked for longer than 1 s', function (): void {

@@ -76,6 +76,16 @@ final class CimdCache
         }
     }
 
+    /**
+     * The path of the cache file of a key, as the file store of Laravel makes it.
+     */
+    public static function path(string $key): string
+    {
+        $hash = sha1($key);
+
+        return sprintf('%s/%s/%s/%s', self::folder(), substr($hash, 0, 2), substr($hash, 2, 2), $hash);
+    }
+
     private static function folder(): string
     {
         return Fixtures::get()->instancePath() . '/storage/framework/cache';
