@@ -36,8 +36,13 @@ if not job["services"].get("mysql") or job["runs-on"] != "ubuntu-24.04":
 # The release ZIP stays on the runner of the job that builds and tests it.
 # tests/Integration/composer-cache.py refuses the artifacts and each cache except
 # the Composer cache of package archives. The only job outputs are the suite
-# release, the mutation batch names and the lookup result for previous runs.
-allowed_outputs = {("conformance.yml", "latest"): {"version", "sha"}, ("composer.yml", "batches"): {"batches"}}
+# release, the mutation batch names, the list of stable BookStack tags and
+# the lookup result for previous runs.
+allowed_outputs = {
+    ("conformance.yml", "latest"): {"version", "sha"},
+    ("composer.yml", "batches"): {"batches"},
+    ("bookstack-watch.yml", "discover"): {"tags"},
+}
 for path in sorted(workflow_path.parent.glob("*.yml")):
     for name, checked in yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"].items():
         expected = {"reuse"} if name == "previous" else allowed_outputs.get((path.name, name))
