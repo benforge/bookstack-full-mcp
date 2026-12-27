@@ -1149,14 +1149,29 @@ def cache_section(guide):
     return before, section, after
 
 
+# The closed list of the lines out of the section Composer cache that name main or the default branch. They are
+# the lines of the procedure for the first run.
+MAIN_LINES = (
+    "On the first `push` run on `main` after the integration, go to a clean clone of the GitHub repository, at the "
+    "integrated commit.",
+    'run=$(gh run list --workflow bookstack.yml --branch main --event push --commit "$sha" \\',
+    '        if ! grep -qxF "refs/heads/main"$\'\\t\'"$key" <<< "$caches"; then',
+    '            echo "FAIL $job: refs/heads/main has no cache with the expected key $key." >&2',
+    "In the two cases, the caches of the ref `refs/heads/main` must have the key.",
+)
+
+
 def save_rule_problems(guide):
-    """Gives the lines out of the section Composer cache that tell the save rule of the cache."""
+    """Gives the lines out of the section Composer cache that name main or the default branch, out of MAIN_LINES,
+    and the lines of MAIN_LINES that are missing.
+
+    A test that searches for words cannot find each paraphrase of the save rule, so the set of these lines must be
+    exactly MAIN_LINES. A paraphrase that names neither main nor the default branch is not found."""
     before, _, after = cache_section(guide)
-    # The guide has one sentence on each line. Out of the section, no line names main, with or without
-    # refs/heads/, together with a verb that saves or writes the cache.
-    ref = re.compile(r"\bmain\b", re.IGNORECASE)
-    save = re.compile(r"\b(?:sav(?:e|es|ed|ing)|writ(?:e|es|ten|ing)|wrote)\b", re.IGNORECASE)
-    return [line for line in (before + "\n" + after).splitlines() if ref.search(line) and save.search(line)]
+    ref = re.compile(r"\bmain\b|\bdefault branch\b", re.IGNORECASE)
+    lines = [line for line in (before + "\n" + after).splitlines() if ref.search(line)]
+    return ([line for line in lines if line not in MAIN_LINES]
+            + [f"Missing line: {line}" for line in MAIN_LINES if line not in lines])
 
 
 def first_run_section():
