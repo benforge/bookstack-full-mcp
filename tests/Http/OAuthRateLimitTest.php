@@ -245,11 +245,12 @@ function httpOAuthLimitAfterEntry(int $hits, int $resetsIn): array
     $key = httpOAuthLimitKey(Http::useNewSourceAddress());
 
     for ($attempt = 1; $attempt <= 5; ++$attempt) {
+        // Wait for earlier transfers outside the second that we measure.
+        $reads = CimdServer::reads(OAUTH_LIMIT_DOCUMENT);
         // Starts 10 ms after the start of the next second.
         usleep(1_010_000 - (int) (fmod(microtime(true), 1.0) * 1_000_000));
         $second = (int) microtime(true);
         CimdCache::put($key, [$hits, $second + $resetsIn], $second + 3600);
-        $reads = CimdServer::reads(OAUTH_LIMIT_DOCUMENT);
         $response = httpOAuthTokenRequest();
 
         if ((int) microtime(true) === $second) {

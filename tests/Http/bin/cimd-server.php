@@ -61,7 +61,8 @@ declare(strict_types=1);
  * headers closes it before the server sends the body.
  *
  * The server answers one connection at a time, which is enough for the checks.
- * For each request, it adds one JSON line to the transfer log: the path, the
+ * It records the path before it sends a response. After the transfer,
+ * it adds one JSON line to the transfer log: the path, the
  * Accept-Encoding of the request, the content coding of the response, the
  * body bytes that the connection accepted, and whether the full body was sent.
  * A client that stops reading during the transfer leaves "complete" false.
@@ -79,6 +80,10 @@ $port = httpFixtureArgument(1);
 $certificate = httpFixtureArgument(2);
 $key = httpFixtureArgument(3);
 $transferLog = httpFixtureArgument(4);
+$requests = fopen($transferLog . '.requests', 'wb');
+if ($requests === false) {
+    throw new RuntimeException('Cannot open the metadata request log.');
+}
 
 $context = stream_context_create(['ssl' => ['local_cert' => $certificate, 'local_pk' => $key]]);
 $server = stream_socket_server('tls://127.0.0.1:' . $port, $errorCode, $errorMessage, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
@@ -330,6 +335,12 @@ for (;;) {
 
     $path = parse_url(explode(' ', $requestLine)[1] ?? '/', PHP_URL_PATH);
     $document = is_string($path) ? ($documents[$path] ?? null) : null;
+
+    if (is_string($path) && ($document !== null || $path === '/redirect.json')) {
+        if (fwrite($requests, $path . "\n") !== strlen($path) + 1 || !fflush($requests)) {
+            throw new RuntimeException('Cannot record the metadata request.');
+        }
+    }
 
     if ($path === '/redirect.json') {
         send($connection, "HTTP/1.1 302 Found\r\nLocation: $origin/redirect-target.json\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
