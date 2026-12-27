@@ -345,7 +345,7 @@ class CacheOnlyPush(TestCase):
 
 class PreviousRunApi(TestCase):
     sha = "a" * 40
-    success = {"id": 6, "head_sha": sha, "conclusion": "success"}
+    success = {"event": "push", "id": 6, "head_sha": sha, "conclusion": "success"}
 
     def query(self, status, payload):
         requests = []
@@ -388,8 +388,12 @@ class PreviousRunApi(TestCase):
                 server.shutdown()
                 thread.join()
 
-    def test_accepts_a_success_for_the_same_sha(self):
-        self.assertEqual(self.query(200, {"workflow_runs": [self.success]})[0], "reuse=true\n")
+    def test_reuses_only_push_and_pull_request_successes_for_the_same_sha(self):
+        for event, expected in (("push", "true"), ("pull_request", "true"),
+                                ("workflow_dispatch", "false"), ("schedule", "false")):
+            with self.subTest(event=event):
+                run = {**self.success, "event": event}
+                self.assertEqual(self.query(200, {"workflow_runs": [run]})[0], f"reuse={expected}\n")
 
     def test_rejects_an_empty_result(self):
         self.assertEqual(self.query(200, {"workflow_runs": []})[0], "reuse=false\n")
