@@ -237,6 +237,7 @@ def running_jobs(workflow, event):
             outputs = job_outputs(job, env, event, workflow.get("name"))
             jobs[key] = {"checks": check_names(key, job, context), "env": env, "timeout": timeout,
                          "max-parallel": int(job.get("strategy", {}).get("max-parallel", 0)), "outputs": outputs}
+        context[f"needs.{key}.result"] = "success" if ran[key] else "skipped"
         context.update({f"needs.{key}.outputs.{name}": value for name, value in outputs.items()})
     return jobs
 
@@ -804,6 +805,21 @@ ACCOUNT_JOBS = 20
 
 class ComposerMutation(TestCase):
     """The mutation batches run in their own jobs, each night and on request only."""
+
+    def test_mysql_uses_only_direct_dependencies_for_each_mutation_run(self):
+        workflow = workflows()["composer.yml"]
+        job = workflow["jobs"]["mutation"]
+        needs = job["needs"]
+        needs = [needs] if isinstance(needs, str) else needs
+        image = job["services"]["mysql"]["image"]
+        for event in (Event("schedule", cron=NIGHTLY),
+                      Event("workflow_dispatch", CANDIDATE, inputs={"mutation": "all"})):
+            with self.subTest(event=event):
+                jobs = running_jobs(workflow, event)
+                self.assertIn("mutation", jobs)
+                context = {f"needs.{key}.outputs.{name}": jobs.get(key, {}).get("outputs", {}).get(name)
+                           for key in needs for name in workflow["jobs"][key].get("outputs", {})}
+                self.assertTrue(evaluate(image, context, []).startswith("mysql:"))
 
     def test_runs_no_mutation_job_for_a_push_a_pull_request_or_a_manual_run_without_batches(self):
         for event in NO_BATCH_EVENTS:
