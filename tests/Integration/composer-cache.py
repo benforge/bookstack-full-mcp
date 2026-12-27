@@ -23,7 +23,6 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github/workflows"
 CHECK_SCRIPT = ROOT / "scripts/check-composer-cache.sh"
-GUIDE = ROOT / "docs/release-zip.md"
 
 SETUP_PHP_SOURCE = ("https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a"
                     "/README.md#cache-composer-dependencies")
@@ -123,7 +122,6 @@ LOCATE_COMMENT = (
     "section Best practices for using caches securely: anyone who can open a pull request can read the caches of "
     "the base branch, and GitHub does not sign or verify them. Each job restores the archives of public packages, "
     "and only main saves them. " + BEST_PRACTICES_SOURCE)
-FIRST_RUN = "### Check the first run after a change of the workflow"
 # A mutation job installs the packages of the harness job of its resolution. It restores the cache of this job,
 # with the same key, and does not save it.
 CACHE_READERS = {("composer.yml", "mutation"): "check"}
@@ -993,15 +991,12 @@ class RealInstall(TestCase):
                       result.stderr)
 
 
-def first_run_section():
-    """Gives the procedure for the first run, up to the next section of the guide."""
-    return GUIDE.read_text(encoding="utf-8").split(FIRST_RUN, 1)[1].split("\n## ", 1)[0]
+FIRST_RUN_SCRIPT = "scripts/check-first-run.sh"
 
 
-def first_run_block():
-    """Gives the sh block of the procedure for the first run that reads the run, as a reader copies it."""
-    blocks = re.findall(r"^```sh\n(.*?)^```$", first_run_section(), re.M | re.S)
-    return next(block for block in blocks if "gh run list" in block)
+def first_run_script():
+    """Gives the text of the script that checks the cache keys of the first run."""
+    return (ROOT / FIRST_RUN_SCRIPT).read_text(encoding="utf-8")
 
 
 def hash_files(path):
@@ -1050,7 +1045,7 @@ KEY_CHANGES = {
 
 
 class FirstRun(TestCase):
-    """Runs the block of the procedure for the first run in a checkout, with a stub gh that gives a fixture run."""
+    """Runs scripts/check-first-run.sh in a fixture checkout, with a stub gh that gives a fixture run."""
 
     run_id = "52002244553"
 
@@ -1061,6 +1056,8 @@ class FirstRun(TestCase):
         (self.checkout / ".github/workflows").mkdir(parents=True)
         shutil.copy(WORKFLOWS / "bookstack.yml", self.checkout / ".github/workflows/bookstack.yml")
         shutil.copy(ROOT / "composer.lock", self.checkout / "composer.lock")
+        (self.checkout / "scripts").mkdir()
+        shutil.copy(ROOT / FIRST_RUN_SCRIPT, self.checkout / FIRST_RUN_SCRIPT)
         (self.work / "bin").mkdir()
         (self.work / "bin/gh").write_text(GH_STUB, encoding="utf-8")
         (self.work / "bin/gh").chmod(0o755)
@@ -1074,7 +1071,7 @@ class FirstRun(TestCase):
         return subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
 
     def run_block(self, keys, saved, restored, listed):
-        """Runs the block. saved and restored give the key that the log of each job saves and restores, or None.
+        """Runs the script from another folder. saved and restored give the key that the log of each job saves and restores, or None.
         listed gives the ref and the key of each cache."""
         self.sha = self.commit()
         log = []
@@ -1095,13 +1092,13 @@ class FirstRun(TestCase):
         for name, content in files.items():
             (self.work / name).write_text(content, encoding="utf-8")
             env[name] = str(self.work / name)
-        result = subprocess.run(["bash", "-c", first_run_block()], cwd=self.checkout, env=env,
+        result = subprocess.run([str(self.checkout / FIRST_RUN_SCRIPT)], cwd=self.work, env=env,
                                 capture_output=True, text=True, check=False)
         self.assertNotIn("unexpected gh", result.stderr)
         return result
 
     def run_with(self, change_saved=None, change_listed=None, change_restored=None, created=True):
-        """Runs the block on a run whose jobs saved their keys, or restored them exactly if created is False."""
+        """Runs the script on a run whose jobs saved their keys, or restored them exactly if created is False."""
         keys = host_keys(self.checkout)
         saved = dict(keys) if created else {}
         restored = {} if created else dict(keys)
@@ -1129,12 +1126,13 @@ class FirstRun(TestCase):
             self.assertTrue(all(key in line for line in failed), result.stderr)
 
     def test_is_valid_bash(self):
-        result = subprocess.run(["bash", "-n"], input=first_run_block(), capture_output=True, text=True, check=False)
+        result = subprocess.run(["bash", "-n", str(ROOT / FIRST_RUN_SCRIPT)], capture_output=True, text=True,
+                                check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotRegex(first_run_block(), r"<[^<>\n]*>", "Expected no placeholder in the block")
+        self.assertNotRegex(first_run_script(), r"<[^<>\n]*>", "Expected no placeholder in the script")
 
     def test_shows_the_run_and_its_attempt(self):
-        self.assertIn("gh run view \"$run\" --json databaseId,attempt --jq ", first_run_block())
+        self.assertIn("gh run view \"$run\" --json databaseId,attempt --jq ", first_run_script())
         _, result = self.run_with()
         self.assertEqual(result.stdout.splitlines()[0], f"Run {self.run_id}, attempt 1", result.stdout)
 
@@ -1210,9 +1208,9 @@ class FirstRun(TestCase):
 
     def test_uses_the_matrix_of_the_workflow(self):
         matrix = workflows()["bookstack.yml"]["jobs"]["host"]["strategy"]["matrix"]
-        block = first_run_block()
-        self.assertIn(f"for php in {' '.join(matrix['php'])}; do", block)
-        self.assertIn(f"for resolution in {' '.join(matrix['resolution'])}; do", block)
+        script = first_run_script()
+        self.assertIn(f"for php in {' '.join(matrix['php'])}; do", script)
+        self.assertIn(f"for resolution in {' '.join(matrix['resolution'])}; do", script)
 
     def test_fails_and_names_the_job_when_its_log_key_differs(self):
         for job in host_keys(self.checkout):
