@@ -1020,6 +1020,7 @@ def host_keys(checkout):
 
 # gh run view --log writes each line as "<job name>\t<step name>\t<line>", in displayLogSegments of
 # https://github.com/cli/cli/blob/v2.108.0/pkg/cmd/run/view/view.go
+# The stub gives STUB_CACHES as the ref and the key of each cache, so it accepts only this projection.
 GH_STUB = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$STUB_CALLS"
 case "$*" in
@@ -1029,8 +1030,9 @@ case "$*" in
   "run view $STUB_RUN --json conclusion --jq .conclusion") echo success ;;
   "run view $STUB_RUN --json jobs --jq "*) cat "$STUB_JOBS" ;;
   "run view $STUB_RUN --log") cat "$STUB_LOG" ;;
-  "api repos/{owner}/{repo}/actions/runs/$STUB_RUN/artifacts --jq .total_count") echo 0 ;;
-  "api --paginate repos/{owner}/{repo}/actions/caches --jq "*) cat "$STUB_CACHES" ;;
+  "api repos/{owner}/{repo}/actions/runs/$STUB_RUN/artifacts --jq .total_count") echo "$STUB_ARTIFACTS" ;;
+  "api --paginate repos/{owner}/{repo}/actions/caches --jq .actions_caches[] | [.ref, .key] | @tsv")
+    cat "$STUB_CACHES" ;;
   *) echo "unexpected gh $*" >&2; exit 9 ;;
 esac
 """
@@ -1048,6 +1050,7 @@ class FirstRun(TestCase):
     """Runs scripts/check-first-run.sh in a fixture checkout, with a stub gh that gives a fixture run."""
 
     run_id = "52002244553"
+    artifact_count = "4"
 
     def setUp(self):
         self.work = Path(tempfile.mkdtemp())
@@ -1088,7 +1091,8 @@ class FirstRun(TestCase):
             "STUB_JOBS": "".join(f"{job}\tsuccess\n" for job in keys),
         }
         env = {"PATH": f"{self.work / 'bin'}{os.pathsep}{os.environ['PATH']}", "HOME": str(self.work),
-               "STUB_SHA": self.sha, "STUB_RUN": self.run_id, "STUB_CALLS": str(self.work / "calls")}
+               "STUB_SHA": self.sha, "STUB_RUN": self.run_id, "STUB_ARTIFACTS": self.artifact_count,
+               "STUB_CALLS": str(self.work / "calls")}
         for name, content in files.items():
             (self.work / name).write_text(content, encoding="utf-8")
             env[name] = str(self.work / name)
@@ -1135,6 +1139,13 @@ class FirstRun(TestCase):
         self.assertIn("gh run view \"$run\" --json databaseId,attempt --jq ", first_run_script())
         _, result = self.run_with()
         self.assertEqual(result.stdout.splitlines()[0], f"Run {self.run_id}, attempt 1", result.stdout)
+
+    def test_shows_the_artifact_count_of_the_run(self):
+        _, result = self.run_with()
+        self.assertPasses(result)
+        calls = (self.work / "calls").read_text(encoding="utf-8").splitlines()
+        self.assertIn(f"api repos/{{owner}}/{{repo}}/actions/runs/{self.run_id}/artifacts --jq .total_count", calls)
+        self.assertIn(self.artifact_count, result.stdout.splitlines(), result.stdout)
 
     def test_accepts_a_key_that_the_job_saved(self):
         keys, result = self.run_with()
