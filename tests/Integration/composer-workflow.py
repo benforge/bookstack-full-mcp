@@ -108,6 +108,15 @@ manifest = json.loads((root / "composer.json").read_text(encoding="utf-8"))
 check = manifest["scripts"]["check"]
 if "@markers" not in check:
     raise SystemExit("Expected composer check to reject suppression markers.")
+if "@check-standalone" not in check:
+    raise SystemExit("Expected composer check to run the standalone checks.")
+interpreters = {".py": "python3", ".sh": "bash"}
+for command in manifest["scripts"]["check-standalone"]:
+    interpreter, _, path = command.partition(" ")
+    standalone = root / path
+    if standalone.parent != root / "tests/Integration" or not standalone.is_file() \
+            or interpreters.get(standalone.suffix) != interpreter:
+        raise SystemExit(f"Expected each standalone check to run a file of tests/Integration: {command}")
 if "@bounds" not in check:
     raise SystemExit("Expected composer check to enforce the source bounds.")
 if "@insights" not in check or "@coverage" not in check:
