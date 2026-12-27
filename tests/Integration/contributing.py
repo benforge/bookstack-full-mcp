@@ -95,9 +95,18 @@ class BugForm(TestCase):
 
 
 class PublicDocuments(TestCase):
+    def test_readme_has_one_bookstack_host_badge_below_the_title(self):
+        readme = text(ROOT / "README.md")
+        workflow = f"{REPOSITORY}/actions/workflows/bookstack.yml"
+        image = f"{workflow}/badge.svg?branch=main&event=push"
+        runs = f"{workflow}?query=branch%3Amain+event%3Apush"
+        badge = f"[![BookStack host tests]({image})]({runs})"
+        self.assertEqual(readme.split("\n\n", 2)[:2], ["# BookStack Full MCP", badge])
+        self.assertEqual(len(re.findall(r"(?i)!\[|<img\b", readme)), 1)
+
     def test_readme_states_that_the_project_is_independent_before_quick_start(self):
         introduction = text(ROOT / "README.md").split("\n## Quick start\n", 1)[0]
-        self.assertEqual(introduction.strip().split("\n\n")[2:], [README_NOTICE])
+        self.assertEqual(introduction.strip().split("\n\n")[3:], [README_NOTICE])
 
     def test_readme_explains_how_the_project_is_made_before_the_license(self):
         readme = sections(text(ROOT / "README.md"))
