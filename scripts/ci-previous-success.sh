@@ -25,6 +25,7 @@ runs = json.load(sys.stdin)["workflow_runs"]
 print(str(any(
     run["head_sha"] == os.environ["GITHUB_SHA"]
     and run["conclusion"] == "success"
+    and run["event"] in ("push", "pull_request")
     and run["id"] != int(os.environ["GITHUB_RUN_ID"])
     for run in runs
 )).lower())
