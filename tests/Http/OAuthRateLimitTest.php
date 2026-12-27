@@ -103,7 +103,7 @@ it('answers 429 with Retry-After to the 31st token request of one address in a m
 
     // The 30 requests under the limit and the request of the other address
     // each read the document.
-    expect(CimdServer::reads(OAUTH_LIMIT_DOCUMENT) - $before)->toBe(31);
+    expect(CimdServer::readsAtLeast(OAUTH_LIMIT_DOCUMENT, $before + 31) - $before)->toBe(31);
 });
 
 it('answers 429 with Retry-After to the 31st revocation request of one address in a minute', function (): void {
@@ -115,7 +115,7 @@ it('answers 429 with Retry-After to the 31st authorization request of one addres
     $run = httpOAuthLimitRun(httpOAuthAuthorizeRequest(...));
 
     expectOAuthLimit($run);
-    expect(CimdServer::reads(OAUTH_LIMIT_DOCUMENT) - $before)->toBe(31);
+    expect(CimdServer::readsAtLeast(OAUTH_LIMIT_DOCUMENT, $before + 31) - $before)->toBe(31);
 });
 
 /**
@@ -136,7 +136,7 @@ it('reads the client metadata for a pending consent decision under the limit, an
     $form = httpOAuthPendingDecision();
     $reads = CimdServer::reads('client.json');
     $accepted = Browser::signedIn('writer')->submit($form);
-    $acceptedReads = CimdServer::reads('client.json') - $reads;
+    $acceptedReads = CimdServer::readsAtLeast('client.json', $reads + 1) - $reads;
 
     $form = httpOAuthPendingDecision();
     for ($request = 1; $request <= 30; ++$request) {
@@ -235,7 +235,7 @@ function httpOAuthLimitKey(string $address): string
  * cache for 1 h, also after the end of its window: the file store computes
  * the expiry time of an entry from its own reading of the clock.
  *
- * @return array{second: int, key: string, response: HttpResponse, reads: int}
+ * @return array{second: int, key: string, response: HttpResponse, readsBefore: int}
  */
 function httpOAuthLimitAfterEntry(int $hits, int $resetsIn): array
 {
@@ -250,7 +250,7 @@ function httpOAuthLimitAfterEntry(int $hits, int $resetsIn): array
         $response = httpOAuthTokenRequest();
 
         if ((int) microtime(true) === $second) {
-            return ['second' => $second, 'key' => $key, 'response' => $response, 'reads' => CimdServer::reads(OAUTH_LIMIT_DOCUMENT) - $reads];
+            return ['second' => $second, 'key' => $key, 'response' => $response, 'readsBefore' => $reads];
         }
     }
 
@@ -262,7 +262,7 @@ it('opens a new window of 60 s when the count of the address outlives the end of
 
     // The token controller reads the client metadata document.
     expect($run['response']->status)->not->toBe(429)
-        ->and($run['reads'])->toBe(1)
+        ->and(CimdServer::readsAtLeast(OAUTH_LIMIT_DOCUMENT, $run['readsBefore'] + 1) - $run['readsBefore'])->toBe(1)
         ->and(CimdCache::entry($run['key']))->toBe(['expires' => $run['second'] + 60, 'value' => [1, $run['second'] + 60]]);
 })->with([
     '30 requests, window ends now' => [30, 0],
@@ -276,6 +276,6 @@ it('answers 429 with Retry-After 1 to a request in the last second of a window w
 
     expect($run['response']->status)->toBe(429)
         ->and($run['response']->header('Retry-After'))->toBe('1')
-        ->and($run['reads'])->toBe(0)
+        ->and(CimdServer::reads(OAUTH_LIMIT_DOCUMENT) - $run['readsBefore'])->toBe(0)
         ->and(CimdCache::entry($run['key']))->toBe(['expires' => $run['second'] + 3600, 'value' => [30, $run['second'] + 1]]);
 });
