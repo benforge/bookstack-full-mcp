@@ -5,7 +5,8 @@ declare(strict_types=1);
 use BookStack\Http\ApiController;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Application;
-use Illuminate\Support\Facades\Route;
+use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Route as Routes;
 use Illuminate\Validation\Rules\Password;
 
 /** @return array<string, mixed>|string */
@@ -14,28 +15,32 @@ function inventoryRule(string|Stringable|Password $rule): string|array
     return $rule instanceof Password ? ['password' => $rule->appliedRules()] : (string) $rule;
 }
 
+/** @return array<string, mixed> */
+function inventoryRules(Route $route): array
+{
+    $controller = $route->getController();
+    if (! $controller instanceof ApiController) {
+        throw new RuntimeException('Unsupported API action ' . $route->getActionName());
+    }
+
+    $rules = $controller->getValidationRules()[$route->getActionMethod()] ?? [];
+    ksort($rules);
+
+    return array_map(static fn (array $field): array => array_map(inventoryRule(...), $field), $rules);
+}
+
 /** @return array<string, array{action: string, rules: array<string, mixed>}> */
 function inventoryRoutes(): array
 {
     $routes = [];
-    foreach (Route::getRoutes()->getRoutes() as $route) {
+    foreach (Routes::getRoutes()->getRoutes() as $route) {
         if (! in_array('api', $route->middleware(), true)) {
             continue;
         }
 
-        $controller = $route->getController();
-        $action = $route->getActionName();
-        if (! $controller instanceof ApiController) {
-            throw new RuntimeException("Unsupported API action $action");
-        }
-
-        $rules = $controller->getValidationRules()[$route->getActionMethod()] ?? [];
-        ksort($rules);
+        $contract = ['action' => $route->getActionName(), 'rules' => inventoryRules($route)];
         foreach (array_diff($route->methods(), ['HEAD']) as $method) {
-            $routes[$method . ' /' . $route->uri()] = [
-                'action' => $action,
-                'rules' => array_map(static fn (array $field): array => array_map(inventoryRule(...), $field), $rules),
-            ];
+            $routes[$method . ' /' . $route->uri()] = $contract;
         }
     }
 
