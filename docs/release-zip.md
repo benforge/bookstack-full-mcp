@@ -49,25 +49,41 @@ GitHub lets each account with read access download the artifacts of its runs.
 CI keeps no artifact.
 It keeps one type of cache only: the Composer archives of public packages, written from `main` only.
 GitHub deletes a cache entry after 7 days without access.
+The section [Composer cache](#composer-cache) gives the full rule of the cache.
 The ZIP stays in the temp folder of the runner that builds it, and the same job installs it.
 Each job shows `release.json` in its log and in the run summary.
 Its step outputs hold only the name and the SHA-256 of the ZIP.
 `tests/Integration/bookstack-workflow.py` and `tests/Integration/composer-cache.py` check these rules.
 
+Each job checks the ZIP with `sha256sum -c SHA256SUMS`.
+`tests/Http/bin/setup.sh` refuses the ZIP if its SHA-256 is not the SHA-256 of the build of the job.
+The job installs the ZIP with `php artisan bookstack:install-module`.
+The HTTP checks run without and with the route cache.
+`tests/Http/UpgradeTest.php` replaces the module with the same ZIP.
+It reads a page through MCP before and after the replacement.
+It checks that the settings, the encryption key and the grants stay, outside the module folder.
+`tests/Http/bin/data-loss-mutation.sh` shows that this check fails when the module data is lost.
+
+Each build is a different ZIP.
+The ZIP holds the file times of the build, and Composer resolves the module packages when the build runs.
+Thus the SHA-256 of a job can differ from the SHA-256 of another job or a local build.
+Compare the SHA-256 of a job only with the `Module ZIP:` line of the same job.
+
 ### Composer cache
 
 With the Composer cache, a job takes the package archives of the cache instead of downloading them from `codeload.github.com`, which can refuse a download with HTTP 429.
+Composer still downloads the archives that are not in the cache.
 CI follows the section [Cache Composer Dependencies](https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/README.md#cache-composer-dependencies) of the setup-php README, with two differences:
 
 - Each job that runs Composer in `bookstack.yml`, `composer.yml` and `conformance.yml` restores the folder that `composer config cache-files-dir` gives with `actions/cache/restore`, before the first Composer command that installs dependencies.
 - Only a run on `refs/heads/main` that is not a `pull_request` saves this folder with `actions/cache/save`.
-  The section [Best practices for using caches securely](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#best-practices-for-using-caches-securely) of the Dependency caching reference tells why only `main` saves: anyone who can open a pull request can read the caches of the base branch, and GitHub does not sign or verify their contents.
+  The section [Best practices for using caches securely](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#best-practices-for-using-caches-securely) of the Dependency caching reference gives the reason for this rule: anyone who can open a pull request can read the caches of the base branch, and GitHub does not sign or verify their contents.
   GitHub ignores case when it compares strings, section [Operators](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators) of the expressions reference.
   Thus `github.ref == 'refs/heads/main'` is also true for a branch `Main` or `MAIN`.
   A Bash step compares `GITHUB_REF` with `refs/heads/main`, with case, and the save runs only when they are equal.
   In [Bash](https://manpages.ubuntu.com/manpages/noble/en/man1/bash.1.html), section Compound Commands, `[[ ... == "..." ]]` compares a quoted pattern as a string, and with case unless the option `nocasematch` is set.
 
-The cache never holds `vendor`, the ZIP, a file of the repository or a Composer configuration:
+A cache that these workflows save never holds `vendor`, the ZIP, a file of the repository or a Composer configuration:
 
 - Each job sets `COMPOSER_CACHE_DIR` to `~/.cache/composer`, out of the Composer home, `~/.composer`.
   setup-php writes `auth.json` with the token of the job in the Composer home, functions `set_composer_auth_helper` and `update_auth_json` of [`add_tools.sh`](https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/src/scripts/tools/add_tools.sh).
@@ -93,7 +109,7 @@ The cache never holds `vendor`, the ZIP, a file of the repository or a Composer 
   The save comes after the check, so each restored file passed the check in an earlier run on `main`.
 
 The key holds the runner OS, the workflow, the job, each matrix value of the job, the BookStack commit and the hash of `composer.lock`.
-The restore key is the start of the key, up to the matrix values.
+The restore key is the start of the key: the runner OS, the workflow, the job and each matrix value.
 
 A job that fails does not save.
 The save step has no status check function, so it runs only if all the steps before it passed, section [Status check functions](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions) of the expressions reference.
@@ -101,33 +117,21 @@ The save step has no status check function, so it runs only if all the steps bef
 
 `tests/Integration/composer-cache.py` and `tests/Integration/ci-triggers.py` check these rules.
 
-Each job checks the ZIP with `sha256sum -c SHA256SUMS`.
-`tests/Http/bin/setup.sh` refuses the ZIP if its SHA-256 is not the SHA-256 of the build of the job.
-The job installs the ZIP with `php artisan bookstack:install-module`.
-The HTTP checks run without and with the route cache.
-`tests/Http/UpgradeTest.php` replaces the module with the same ZIP.
-It reads a page through MCP before and after the replacement.
-It checks that the settings, the encryption key and the grants stay, outside the module folder.
-`tests/Http/bin/data-loss-mutation.sh` shows that this check fails when the module data is lost.
-
-Each build is a different ZIP.
-The ZIP holds the file times of the build, and Composer resolves the module packages when the build runs.
-Thus the SHA-256 of a job can differ from the SHA-256 of another job or a local build.
-Compare the SHA-256 of a job only with the `Module ZIP:` line of the same job.
-
 ### Check the first run after a change of the workflow
 
 On the first `push` run on `main` after the integration, go to a clean clone of the GitHub repository, at the integrated commit.
+Run the block after the end of the run.
+The check is valid only if GitHub did not delete the caches of the run, section [Usage limits and eviction policy](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#usage-limits-and-eviction-policy) of the Dependency caching reference.
 The block below needs a [GitHub CLI](https://cli.github.com/) session with read access to the logs and the caches of the GitHub Actions runs of the repository.
 The REST API reference gives this access for [the run logs](https://docs.github.com/en/rest/actions/workflow-runs#download-workflow-run-logs) and [the caches](https://docs.github.com/en/rest/actions/cache#list-github-actions-caches-for-a-repository).
 Check the session:
 
 ```sh
-gh auth status
+gh auth status --hostname github.com
 ```
 
-The command gives the active account of each GitHub host.
-It exits with 1 when an account has an authentication problem, in the manual page [gh auth status](https://cli.github.com/manual/gh_auth_status).
+The command gives the active account of `github.com`.
+It exits with 1 when this account has an authentication problem, in the manual page [gh auth status](https://cli.github.com/manual/gh_auth_status).
 
 Then run this block in Bash, with the GitHub CLI, OpenSSL and `sha256sum`:
 
@@ -135,6 +139,7 @@ Then run this block in Bash, with the GitHub CLI, OpenSSL and `sha256sum`:
 sha=$(git rev-parse HEAD)
 run=$(gh run list --workflow bookstack.yml --branch main --event push --commit "$sha" \
     --json databaseId --jq '.[0].databaseId')
+gh run view "$run" --json databaseId,attempt --jq '"Run \(.databaseId), attempt \(.attempt)"'
 gh run view "$run" --json conclusion --jq .conclusion
 gh run view "$run" --json jobs --jq '.jobs[] | [.name, .conclusion] | @tsv'
 gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq .total_count
@@ -152,13 +157,18 @@ for php in 8.3 8.4 8.5; do
         key=${key//'${{ matrix.resolution }}'/$resolution}
         key=${key//"\${{ hashFiles('bookstack-full-mcp/composer.lock') }}"/$lock}
         echo "$job: expected key $key"
-        saved=$(awk -F '\t' -v job="$job" '$1 == job' <<< "$log" | sed -n 's/.*Cache saved with key: //p')
-        if [[ "$saved" != "$key" ]]; then
-            echo "FAIL $job: the log gives the key '$saved'." >&2
+        lines=$(awk -F '\t' -v job="$job" '$1 == job' <<< "$log")
+        saved=$(sed -n 's/.*Cache saved with key: //p' <<< "$lines")
+        restored=$(sed -n 's/.*Cache restored from key: //p' <<< "$lines")
+        if [[ -n "$saved" && "$saved" != "$key" ]]; then
+            echo "FAIL $job: the saved key '$saved' is not the expected key $key." >&2
+            failed=1
+        elif [[ -z "$saved" && "$restored" != "$key" ]]; then
+            echo "FAIL $job: no saved key, and the restored key '$restored' is not the expected key $key." >&2
             failed=1
         fi
         if ! grep -qxF "refs/heads/main"$'\t'"$key" <<< "$caches"; then
-            echo "FAIL $job: refs/heads/main has no cache with the expected key." >&2
+            echo "FAIL $job: refs/heads/main has no cache with the expected key $key." >&2
             failed=1
         fi
     done
@@ -166,17 +176,32 @@ done
 [[ $failed -eq 0 ]] && echo "The six keys are the expected keys."
 ```
 
-- The first line is `success`, and the six `BookStack host` jobs passed.
+- The first line gives the ID and the attempt of the run.
+- The second line is `success`, and the six `BookStack host` jobs passed.
 - The `total_count` value is 0: the run keeps no artifact.
-- In each job, the `Module ZIP:` lines give the SHA-256 of `zip_sha256` in the `release.json` of the same job.
+- In each job, compare the SHA-256 of the `Module ZIP:` line with the `zip_sha256` value of the `release.json` of the same job.
 - The block ends with `The six keys are the expected keys.` and gives no `FAIL` line.
-- The log has no ZIP content. It has only the evidence above, the Composer output and the test results.
+
+The exit code of the block covers only the keys.
+After the end of the run, check the conclusion, the jobs, the artifacts and the ZIPs by hand, with the lines above.
 
 For each of the six `BookStack host` jobs, the block computes the primary key that the checkout gives:
 the key of the restore step in `.github/workflows/bookstack.yml`, with the runner OS `Linux`, the PHP version and the resolution of the job, and the hash of `composer.lock`.
 This key holds the prefix and the BookStack commit of the workflow.
-The block compares this key with the `Cache saved with key:` line of the job in the log, and with the caches of the ref `refs/heads/main`.
-A `FAIL` line gives the job and the key that differs.
+The block accepts this key for a job if one of these two conditions is true:
+
+- The save step of the job saved the key.
+  The log of the job has the line `Cache saved with key:` with this key.
+  [`actions/cache/save`](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/src/saveImpl.ts#L65-L74) logs this line only when `saveCache` gives a cache ID.
+  When the key exists already, the job logs no such line.
+- The restore step of the job restored exactly this key.
+  The log of the job has the line `Cache restored from key:` with this key.
+  [`actions/cache/restore`](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/src/restoreImpl.ts#L80-L84) logs this line with the key of the restored cache.
+
+In the two cases, the caches of the ref `refs/heads/main` must have the key.
+A `Cache saved with key:` line with another key makes the block fail.
+Without a `Cache saved with key:` line, a `Cache restored from key:` line with another key makes the block fail.
+A `FAIL` line gives the job and the expected key.
 `gh` replaces `{owner}` and `{repo}` with the repository of the current folder, in the manual page [gh api](https://cli.github.com/manual/gh_api).
 
 `hashFiles` gives one SHA-256 hash for the set of files that its pattern finds, section [hashFiles](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#hashfiles) of the expressions reference.

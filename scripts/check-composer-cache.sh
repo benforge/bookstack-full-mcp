@@ -10,9 +10,11 @@
 # With --list, just after the restore, the script writes the path and the
 # SHA-256 of each restored file to the runner temp folder, and nothing else.
 # Without a restored cache, the list is empty. The check reads this list, and
-# fails if it is missing or unreadable. A branch restores the most recent cache
-# of its own branch or of main with the same prefix, sections "Cache key
-# matching" and "Restrictions for accessing a cache" of
+# fails if it is missing or unreadable. The restore tries the primary key
+# first, then the most recent cache whose key starts with the restore key. It
+# searches the current branch, then main. A pull request can also restore the
+# caches of its base branch. Sections "Cache key matching" and "Restrictions
+# for accessing a cache" of
 # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
 # Only main saves, after this check. So a restored file was checked before.
 set -euo pipefail

@@ -77,11 +77,12 @@ jobs:
           key: ${{ runner.os }}-composer-composer-check-${{ matrix.resolution }}-bookstack-e3198608d9f6c797ab31fec8b3fa38821ed45f33-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-composer-check-${{ matrix.resolution }}-
 
-      # The restore tries the primary key, then the restore key, first in the current branch, then in
-      # main, sections Cache key matching and Restrictions for accessing a cache of
+      # The restore tries the primary key, then the restore key. It searches the current branch, then
+      # main. A pull request can also restore the caches of its base branch. Sections Cache key
+      # matching and Restrictions for accessing a cache of
       # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
-      # If no Composer install of the job installed the package of a restored archive, the check
-      # accepts the archive only with the SHA-256 that this step lists.
+      # The check accepts a package archive if one of two conditions is true: a Composer install of
+      # the job installed its package, or the list that this step writes has its path and its SHA-256.
       - name: List the restored files of the Composer cache
         env:
           COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
