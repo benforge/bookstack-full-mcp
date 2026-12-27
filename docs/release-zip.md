@@ -47,7 +47,7 @@ The output folder holds three files:
 The repository is public.
 GitHub lets each account with read access download the artifacts of its runs.
 CI keeps no artifact.
-It keeps one type of cache only: the Composer archives of public packages, written from `main` only.
+It keeps one type of cache only: the Composer archives of public packages.
 GitHub deletes a cache entry after 7 days without access.
 The section [Composer cache](#composer-cache) gives the full rule of the cache.
 The ZIP stays in the temp folder of the runner that builds it, and the same job installs it.
