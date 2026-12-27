@@ -210,8 +210,9 @@ php artisan bookstack-full-mcp:purge
 
 The command deletes the codes and the tokens whose expiry date has passed, and the authorizations that have no refresh token left.
 It keeps the codes and the tokens that have not expired, also the used and revoked ones.
-Thus, when a client presents again a replaced refresh token that has not expired, the module still detects the replay and refuses the token.
-If the authorization is active, the module revokes it and writes the warning.
+Thus, the module can still detect the replay of a replaced refresh token that has not expired, and it refuses this token.
+The module revokes the authorization and writes the warning only if the client of the token presents it, the account still has API access, and the authorization is active.
+If another client presents the token, or if the account has no API access, the module refuses the token but does not revoke the authorization.
 If the authorization is already revoked, for example after an earlier replay, the module writes no new warning.
 A refresh token expires 30 days after the module issues it.
 After the command deletes an expired refresh token, the module only refuses this token. It does not revoke the authorization and it writes no warning.
