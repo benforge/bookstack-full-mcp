@@ -162,6 +162,10 @@ if not any('cmp bookstack/composer.lock "$RUNNER_TEMP/host-installed.lock"' in s
     raise SystemExit("Expected a check of the host lock file after the HTTP checks.")
 
 
+# The work folders of the probe have a space in their name, as a checkout under "Dev Factory/".
+# The CI paths have no space and would not show a path that stops at the first space.
+WORK_PREFIX = "bookstack workflow "
+
 # A run-installed.sh that gives a worker instance to the slot of the worker, then waits for the stop file.
 STUB_INSTANCE = """#!/usr/bin/env bash
 set -euo pipefail
@@ -195,7 +199,7 @@ def run_http_step(step: dict, fail_mode: str) -> tuple[subprocess.CompletedProce
 
     Gives the result and the mode and slot of each worker instance.
     """
-    with tempfile.TemporaryDirectory() as work:
+    with tempfile.TemporaryDirectory(prefix=WORK_PREFIX) as work:
         folder = Path(work, step["working-directory"])
         files = {runner: STUB_INSTANCE, "pest-php": STUB_PEST}
         for name, content in files.items():
@@ -248,7 +252,7 @@ echo $json;
 
 def run_build(step: dict, tamper: bool) -> tuple[subprocess.CompletedProcess, str, str, dict]:
     """Runs the build step with a fake build-release.php. Gives the result, the step outputs and the summary."""
-    with tempfile.TemporaryDirectory() as work:
+    with tempfile.TemporaryDirectory(prefix=WORK_PREFIX) as work:
         folder = Path(work, step["working-directory"])
         (folder / "scripts").mkdir(parents=True)
         (folder / "scripts/build-release.php").write_text(FAKE_BUILD, encoding="utf-8")
