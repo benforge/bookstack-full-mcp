@@ -468,6 +468,28 @@ it('invalidates once the refresh tokens without an authorization, without groupi
     expectRefreshReinstallPreservesConsents($native, $firstReplaced, $identified);
 });
 
+// The setup creates the module tables before the mutation hooks install a
+// mutant. This check drops them all, so the install step of this run creates
+// them again. It comes before the check of the earlier schema, which adds a
+// column to a table that the first install created.
+it('creates again each missing module table with the definition of the first install', function (): void {
+    $tables = Database::moduleTables();
+    $definitions = array_map(Database::definition(...), $tables);
+
+    Database::dropModuleTables();
+    $install = Script::run('install-step.sh', [Fixtures::get()->instancePath()]);
+
+    expect(Database::moduleTables())->toBe($tables)
+        ->and(array_map(Database::definition(...), $tables))->toBe($definitions)
+        ->and($install)->not->toContain('created column');
+
+    foreach ($tables as $table) {
+        expect($install)->toContain('created table ' . $table);
+    }
+
+    expectUsableAuthorization(OAuth::issue('reader', OAuth::READ));
+});
+
 // This check changes the schema, so it comes last: after it, every refresh
 // token from before it is revoked.
 it('invalidates once the refresh tokens of the earlier schema and creates no authorization for them', function (): void {
