@@ -578,6 +578,104 @@ class ComposerCacheSave(TestCase):
                         self.assertFalse(save_runs(workflow, job, event))
 
 
+class CommitPolicy(TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.repo = Path(folder.name)
+        self.git("init", "-q", "-b", "main")
+        self.base = self.commit("docs: historical DEV-1")
+        self.git("update-ref", "refs/remotes/origin/main", self.base)
+        self.git("switch", "-qc", "candidate")
+
+    def git(self, *args, **identity):
+        env = {"PATH": os.environ["PATH"], "GIT_CONFIG_GLOBAL": os.devnull,
+               "GIT_AUTHOR_NAME": "benforge", "GIT_COMMITTER_NAME": "benforge",
+               "GIT_AUTHOR_EMAIL": "101741234+benforge@users.noreply.github.com",
+               "GIT_COMMITTER_EMAIL": "101741234+benforge@users.noreply.github.com"}
+        return subprocess.check_output(["git", *args], cwd=self.repo, env=env | identity, text=True).strip()
+
+    def commit(self, message, **identity):
+        self.git("commit", "-q", "--allow-empty", "-m", message, **identity)
+        return self.git("rev-parse", "HEAD")
+
+    def check_event(self, name, **payload):
+        path = self.repo / "event.json"
+        path.write_text(json.dumps({"repository": {"default_branch": "main"}, **payload}), encoding="utf-8")
+        env = {"PATH": os.environ["PATH"], "GITHUB_EVENT_NAME": name, "GITHUB_EVENT_PATH": str(path),
+               "GIT_CONFIG_GLOBAL": os.devnull}
+        return subprocess.run(["python3", ROOT / "scripts/check-commits.py"], cwd=self.repo,
+                              env=env, text=True, capture_output=True)
+
+    def push(self, before, after, ref=CANDIDATE):
+        return self.check_event("push", before=before, after=after, ref=ref)
+
+    def rejected(self, result, sha, reason):
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(self.git("rev-parse", "--short", sha), result.stderr)
+        self.assertIn(reason, result.stderr)
+        self.assertNotIn(self.git("rev-parse", "--short", self.base), result.stderr)
+
+    def test_accepts_clean_messages_and_word_fragments(self):
+        clean = self.commit("refactor: use UTF-8 for DEVELOPMENT")
+        head = self.commit("test: check XDEV-2 DEV-3x FACTOR paperclips and Co-Authored-By in prose")
+        for before, after in ((self.base, clean), ("0" * 40, head)):
+            with self.subTest(before=before):
+                result = self.push(before, after)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_rejects_each_term_in_the_subject_body_or_trailers(self):
+        for term in ("DEV-83", "pAPerClip", "CTO", "Dev Claude", "Dev Codex", "Auditeur Claude", "Auditeur Codex",
+                     "Co-Authored-By", "Co-authored-by"):
+            with self.subTest(term=term):
+                before = self.git("rev-parse", "HEAD")
+                message = f"fix: handle ({term})"
+                if term == "DEV-83":
+                    message = f"fix: check the build\n\nThe build of {term} failed."
+                if term.startswith("Co-"):
+                    message = f"fix: handle input\n\n{term}: Example <test@example.org>"
+                head = self.commit(message)
+                self.rejected(self.push(before, head), head, term)
+
+    def test_checks_both_identity_fields_for_each_role(self):
+        for role in ("author", "committer"):
+            for field, value in (("NAME", "other"), ("EMAIL", "test@example.org")):
+                with self.subTest(role=role, field=field):
+                    before = self.git("rev-parse", "HEAD")
+                    head = self.commit("fix: handle input", **{f"GIT_{role.upper()}_{field}": value})
+                    self.rejected(self.push(before, head), head, role)
+
+    def test_checks_the_whole_new_branch_and_only_the_requested_range(self):
+        bad = self.commit("fix: DEV-4")
+        head = self.commit("fix: handle input")
+        self.commit("fix: DEV-5")
+        self.rejected(self.push("0" * 40, head), bad, "DEV-4")
+        result = self.push(bad, head)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for base in (self.base, bad):
+            result = self.check_event("pull_request", pull_request={"base": {"sha": base}, "head": {"sha": head}})
+            if base == bad:
+                self.assertEqual(result.returncode, 0, result.stderr)
+            else:
+                self.rejected(result, bad, "DEV-4")
+
+    def test_excludes_main_history_on_candidates_but_checks_a_push_to_main(self):
+        before = self.commit("test: start the branch")
+        self.git("switch", "-q", "main")
+        bad = self.commit("fix: DEV-6")
+        self.git("update-ref", "refs/remotes/origin/main", bad)
+        self.rejected(self.push(self.base, bad, MAIN), bad, "DEV-6")
+        self.git("switch", "-q", "candidate")
+        self.git("merge", "-q", "main", "-m", "chore: merge main")
+        result = self.push(before, self.git("rev-parse", "HEAD"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_missing_history_fails_the_check(self):
+        result = self.push("a" * 40, self.base)
+        self.assertIn("a" * 40, result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+
+
 class RequiredChecks(TestCase):
     def test_no_run_cancels_another_run_or_tolerates_a_failure(self):
         for name, workflow in workflows().items():
