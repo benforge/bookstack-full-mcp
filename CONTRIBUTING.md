@@ -129,7 +129,8 @@ Then open `http://localhost:4173/bookstack-full-mcp/`.
 
 The checks in `tests/Http` install the module in a disposable BookStack instance and call it over HTTP.
 The full harness runs them with and without the route cache.
-It combines the lines covered by the unit tests, Pest and the BookStack processes in both modes, and shows the covered and executable lines of this union.
+The coverage check runs the Pest `Unit` suite in `tests/Unit`, then the `Http` suite in both modes.
+It combines the lines that the `Unit` suite covers with the lines that the BookStack processes run during the `Http` suite, and shows the covered and executable lines of this union.
 The check fails if a report is missing.
 Set `COVERAGE_REFERENCE` to `enforce` to make it also fail below the [coverage reference](scripts/check-line-coverage.php). The default value is `measure`.
 Enable PCOV on the PHP executables that run Pest and BookStack.
