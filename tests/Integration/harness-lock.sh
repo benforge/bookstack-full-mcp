@@ -134,6 +134,30 @@ done
 busy composer check
 busy composer coverage
 busy composer mutation
+
+# Usage: broken <command...>
+# Run the command from the main worktree, then check that it stopped on the Git error before any check.
+broken() {
+    local status=0
+    : > "$log"
+    (cd "$repo" && "$@") > "$scratch/output" 2>&1 < /dev/null || status=$?
+    [[ $status -eq 2 ]] || fail "$* with a Git error: exit $status, expected 2."
+    grep -Fq 'fatal: not a git repository: ' "$scratch/output" || fail "$*: no Git diagnostic."
+    grep -Fq 'Not in a Git repository' "$scratch/output" && fail "$*: the Git error shows as no repository."
+    [[ ! -s $log ]] || fail "$* ran after a Git error."
+    printf '%s with a Git error: exit 2 and the Git diagnostic.\n' "$*"
+}
+
+# A GIT_DIR that names a missing folder, then a worktree without its metadata folder.
+missing=(env GIT_DIR="$scratch/missing")
+broken "${missing[@]}" scripts/harness-lock.sh scripts/fake.sh 0
+broken "${missing[@]}" scripts/fake-heavy.sh 0
+broken "${missing[@]}" scripts/check-http.sh
+broken "${missing[@]}" composer check
+mv "$repo/.git/worktrees/tree" "$scratch/metadata"
+broken "$tree/scripts/harness-lock.sh" scripts/fake.sh 0
+broken "$tree/scripts/fake-heavy.sh" 0
+mv "$scratch/metadata" "$repo/.git/worktrees/tree"
 kill "${stray[-1]}"
 wait "${stray[-1]}" || true
 grep -Fq 'BSFM_HARNESS_LOCK_WAIT:-420' scripts/harness-lock.sh || fail 'The default wait is not 420 s.'
