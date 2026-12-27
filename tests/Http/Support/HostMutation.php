@@ -16,6 +16,11 @@ use SebastianBergmann\CodeCoverage\Data\RawCodeCoverageData;
  *
  * - Before each HTTP test, the module of the worker instance gets the source of
  *   the repository, with the mutant of this Pest process if there is one.
+ * - Before the first HTTP test of each Pest process, the module tables of the
+ *   worker instance get back the tables and rows of the first HTTP test on
+ *   this instance. A test that an earlier mutant stopped half way can leave
+ *   them broken, and the batches of a route cache mode use the same
+ *   instances. The next mutant or batch must not fail because of that.
  * - After each HTTP test of the first run, the host lines of the test go into
  *   the coverage of the test, so the plugin knows which tests cover a mutant.
  */
@@ -24,6 +29,8 @@ final class HostMutation
     private const string MUTANT_ORIGINAL = 'PEST_MUTATION_TESTING';
 
     private const string MUTANT_FILE = 'PEST_MUTATION_FILE';
+
+    private static bool $tablesReady = false;
 
     /**
      * The plugin gives each mutant a time limit of the first run plus 20 %. A
@@ -50,6 +57,7 @@ final class HostMutation
         // The coverage of a test holds only the requests of that test: not the
         // setup of the instance, an earlier test or the run of a mutant.
         self::fragments(self::coverageDirectory($reports));
+        self::prepareModuleTables();
         $source = self::source();
         $module = Fixtures::get()->instancePath() . '/themes/bsfm-http-tests/modules/bookstack-full-mcp/src';
         foreach (self::sourceFiles($source) as $relative) {
@@ -72,6 +80,25 @@ final class HostMutation
         $coverage = CodeCoverage::instance();
         if ($lines !== [] && $coverage->isActive()) {
             $coverage->codeCoverage()->append(RawCodeCoverageData::fromLineCoverage($lines));
+        }
+    }
+
+    /**
+     * Saves the module tables at the first HTTP test on the instance. Puts
+     * them back at the first HTTP test of each later Pest process: the
+     * mutants and the first runs of the next batches.
+     */
+    private static function prepareModuleTables(): void
+    {
+        if (self::$tablesReady) {
+            return;
+        }
+
+        self::$tablesReady = true;
+        if (Database::hasSavedModuleTables()) {
+            Database::restoreModuleTables();
+        } else {
+            Database::saveModuleTables();
         }
     }
 

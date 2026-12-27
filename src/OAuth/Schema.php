@@ -68,18 +68,15 @@ final class Schema
      */
     public static function revokeRefreshTokensWithoutAuthorization(): int
     {
-        $revoked = 0;
-
-        DB::transaction(static function () use (&$revoked): void {
+        return DB::transaction(static function (): int {
             $earlier = DB::table(self::REFRESH_TOKENS)->whereNull(self::AUTHORIZATION_COLUMN)->where('revoked', false);
 
             DB::table(self::ACCESS_TOKENS)
                 ->whereIn('fingerprint', (clone $earlier)->select('access_token_fingerprint'))
                 ->update(['revoked' => true]);
-            $revoked = $earlier->update(['revoked' => true]);
-        });
 
-        return $revoked;
+            return $earlier->update(['revoked' => true]);
+        });
     }
 
     /** @return array<string, \Closure(Blueprint): void> */
