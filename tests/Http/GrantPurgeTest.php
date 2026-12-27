@@ -213,8 +213,9 @@ it('still detects the replay of a used refresh token after the purge, and revoke
         ->and(Json::get($refresh->json(), 'error'))->toBe('invalid_grant');
 });
 
-it('removes from the counts of the revoke command an authorization whose rows the purge deleted', function (): void {
+it('removes from the counts of the revoke command an authorization whose rows the purge deleted, and keeps the other authorizations of the account', function (): void {
     $account = (string) Fixtures::get()->userId('reader');
+    $cached = OAuth::token('reader', OAuth::READ);
     expect(httpPurgeArtisan('bookstack-full-mcp:revoke', $account)[0])->toBe(0);
     $tokens = OAuth::issue('reader', OAuth::READ);
     $authorization = Json::string(Database::rows('full_mcp_refresh_tokens', ['fingerprint' => hash('sha256', $tokens->refreshToken)])[0] ?? [], 'authorization_id');
@@ -229,5 +230,6 @@ it('removes from the counts of the revoke command an authorization whose rows th
         ->and($purge)->toBe(0)
         ->and(Database::rows('full_mcp_authorizations', ['id' => $authorization]))->toBe([])
         ->and($status)->toBe(0)
-        ->and($output)->toContain('Revoked 0 authorization(s) and 0 unused authorization code(s).');
+        ->and($output)->toContain('Revoked 0 authorization(s) and 0 unused authorization code(s).')
+        ->and(Mcp::initialize($cached->accessToken, Mcp::CURRENT)->status)->toBe(200);
 });
