@@ -105,7 +105,8 @@ If it finds a match, the workflow skips the checks. The `zizmor` and Documentati
 Each required job looks up its Composer cache key. If the key is missing, the job installs dependencies and builds the module.
 It checks the package archives before it saves the cache.
 
-Read the **BookStack API watch** summary in GitHub Actions and update the baseline with `php scripts/bookstack-inventory.php BOOKSTACK_PATH > tests/Fixtures/bookstack-api.json` on a clean BookStack installation.
+Read the **BookStack API watch** report in the job log or the run summary in GitHub Actions.
+To update the baseline, run `php scripts/bookstack-inventory.php BOOKSTACK_PATH > tests/Fixtures/bookstack-api.json` on a clean BookStack installation.
 
 - [MCP conformance](docs/conformance.md) tells how CI runs the official MCP conformance suite.
 - [Release ZIP](docs/release-zip.md) tells how CI builds and tests the module ZIP.

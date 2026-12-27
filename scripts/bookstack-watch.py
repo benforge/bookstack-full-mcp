@@ -1,4 +1,4 @@
-"""Report differences from the pinned BookStack API in a GitHub job summary."""
+"""Report differences from the pinned BookStack API."""
 
 import json
 import os
@@ -76,6 +76,7 @@ def discover():
 
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         print(f"tags={json.dumps(selected)}", file=output)
+    print(message)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         print(message, file=summary)
 

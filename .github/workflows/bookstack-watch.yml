@@ -160,4 +160,4 @@ jobs:
         working-directory: bookstack-full-mcp
         run: |
           python3 scripts/bookstack-watch.py compare tests/Fixtures/bookstack-api.json \
-            "$RUNNER_TEMP/api.json" >> "$GITHUB_STEP_SUMMARY"
+            "$RUNNER_TEMP/api.json" | tee -a "$GITHUB_STEP_SUMMARY"
