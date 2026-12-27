@@ -140,6 +140,11 @@ it('refuses a tool that is not in the closed registry', function (string $profil
 })->with('profiles');
 
 const HTTP_EXPECTED_SCHEMAS = [
+    'bookstack_attachments_create' => [['uploaded_to' => 'integer', 'name' => 'string', 'file' => 'object', 'link' => 'string'], ['uploaded_to', 'name']],
+    'bookstack_attachments_delete' => [['id' => 'integer'], ['id']],
+    'bookstack_attachments_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
+    'bookstack_attachments_read' => [['id' => 'integer'], ['id']],
+    'bookstack_attachments_update' => [['id' => 'integer', 'uploaded_to' => 'integer', 'name' => 'string', 'file' => 'object', 'link' => 'string'], ['id']],
     'bookstack_books_create' => [['name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'image' => ['null'], 'default_template_id' => ['integer', 'null']], ['name']],
     'bookstack_books_delete' => [['id' => 'integer'], ['id']],
     'bookstack_books_export_html' => [['id' => 'integer'], ['id']],
@@ -216,6 +221,8 @@ it('publishes the same closed schemas in each profile', function (string $profil
     expectProfileNameAndDescriptionLimits($schemas);
 
     expectProfileCollectionSchemas($schemas);
+
+    expectProfileAttachmentSchemas($schemas);
 })->with('profiles');
 
 it('matches a filtered page list with sort, count and offset for both accounts', function (string $profile): void {
@@ -340,10 +347,25 @@ function expectProfileCollectionSchemas(array $schemas): void
         expect(Json::get($schemas['bookstack_shelves_' . $action] ?? [], 'properties.books.items.type'))->toBe('integer');
     }
 
-    foreach (['bookstack_pages_list', 'bookstack_chapters_list', 'bookstack_books_list', 'bookstack_shelves_list'] as $tool) {
+    foreach (['bookstack_pages_list', 'bookstack_chapters_list', 'bookstack_books_list', 'bookstack_shelves_list', 'bookstack_attachments_list'] as $tool) {
         $filter = Json::array($schemas[$tool] ?? [], 'properties.filter');
         expect($filter['minProperties'] ?? null)->toBe(1)
             ->and(Json::get($filter, 'additionalProperties.type'))->toBe(['string', 'number', 'boolean']);
+    }
+}
+
+/** @param array<string, array<array-key, mixed>> $schemas */
+function expectProfileAttachmentSchemas(array $schemas): void
+{
+    foreach (['create' => null, 'update' => 1] as $action => $minimum) {
+        $properties = Json::array($schemas['bookstack_attachments_' . $action] ?? [], 'properties');
+        $file = Json::array($properties, 'file');
+
+        expect([Json::get($properties, 'name.minLength'), Json::get($properties, 'name.maxLength')])->toBe([$minimum, 255])
+            ->and(Json::get($properties, 'link.maxLength'))->toBe(2000)
+            ->and($file['additionalProperties'] ?? null)->toBeFalse()
+            ->and($file['required'] ?? null)->toBe(['name', 'content_base64'])
+            ->and([Json::get($file, 'properties.name.type'), Json::get($file, 'properties.content_base64.type')])->toBe(['string', 'string']);
     }
 }
 

@@ -38,7 +38,7 @@ final readonly class CrudCatalog
     {
         return new CatalogEntry(
             $this->operation('read', 'GET', true),
-            'Read a ' . $this->entity,
+            'Read ' . $this->named(),
             $description,
             Scopes::READ,
             readOnly: true,
@@ -47,31 +47,39 @@ final readonly class CrudCatalog
         );
     }
 
-    /** @param Closure(JsonSchema): array<string, Type> $fields */
-    public function create(string $description, Closure $fields): CatalogEntry
+    /**
+     * @param Closure(JsonSchema): array<string, Type> $fields
+     * @param list<string> $uploads
+     */
+    public function create(string $description, Closure $fields, array $uploads = []): CatalogEntry
     {
         return new CatalogEntry(
             $this->operation('create', 'POST'),
-            'Create a ' . $this->entity,
+            'Create ' . $this->named(),
             $description,
             Scopes::WRITE,
             readOnly: false,
             destructive: false,
             schema: $fields,
+            uploads: $uploads,
         );
     }
 
-    /** @param Closure(JsonSchema): array<string, Type> $fields */
-    public function update(string $description, Closure $fields): CatalogEntry
+    /**
+     * @param Closure(JsonSchema): array<string, Type> $fields
+     * @param list<string> $uploads
+     */
+    public function update(string $description, Closure $fields, array $uploads = []): CatalogEntry
     {
         return new CatalogEntry(
             $this->operation('update', 'PUT', true),
-            'Update a ' . $this->entity,
+            'Update ' . $this->named(),
             $description,
             Scopes::WRITE,
             readOnly: false,
             destructive: true,
             schema: fn (JsonSchema $schema): array => [...$this->id($schema), ...$fields($schema)],
+            uploads: $uploads,
         );
     }
 
@@ -95,13 +103,19 @@ final readonly class CrudCatalog
     {
         return new CatalogEntry(
             $this->operation('delete', 'DELETE', true),
-            'Delete a ' . $this->entity,
+            'Delete ' . $this->named(),
             $description,
             Scopes::WRITE,
             readOnly: false,
             destructive: true,
             schema: $this->id(...),
         );
+    }
+
+    /** The entity with its indefinite article, for example "an attachment". */
+    private function named(): string
+    {
+        return (in_array($this->entity[0], ['a', 'e', 'i', 'o', 'u'], true) ? 'an ' : 'a ') . $this->entity;
     }
 
     /** @return array<string, Type> */
