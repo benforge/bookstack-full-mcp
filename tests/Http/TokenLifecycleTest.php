@@ -842,7 +842,6 @@ it('refuses only the unexchanged code for the exact client and account selected'
 it('reports the authorization and unused code counts in the command and its warning', function (): void {
     $account = (string) Fixtures::get()->userId('owner');
     expect(httpAdminRevoke($account)[0])->toBe(0);
-    httpGrantState('expire-codes', $account);
     $client = Fixtures::get()->preregisteredClient();
     $tokens = OAuth::issue('owner', OAuth::READ, $client);
     OAuth::code('owner', OAuth::READ, $client);
@@ -937,11 +936,12 @@ it('stops only the selected account authorizations from the admin command', func
     $fixtures = Fixtures::get();
     $native = $fixtures->preregisteredClient();
     $variant = $fixtures->webClient();
-    httpGrantState('expire-codes', (string) $fixtures->userId('owner'));
+    $userId = $fixtures->userId('owner');
+    OAuth::code('owner', OAuth::READ, $native);
+    httpGrantState('expire-codes', (string) $userId);
     $target = OAuth::issue('owner', OAuth::READ, $native);
     $otherClient = OAuth::issue('owner', OAuth::READ, $variant);
     $otherUser = OAuth::issue('second', OAuth::READ, $native);
-    $userId = $fixtures->userId('owner');
     $rows = Database::rows('full_mcp_authorizations', ['user_id' => $userId, 'revoked' => 0]);
     $selected = $filter ? array_filter($rows, static fn (array $row): bool => $row['client_id'] === $native->id) : $rows;
     $args = $filter ? ['http-owner@example.test', '--client=' . $native->id] : [(string) $userId];
