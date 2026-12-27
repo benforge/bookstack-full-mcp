@@ -215,16 +215,18 @@ it('still detects the replay of a used refresh token after the purge, and revoke
 
 it('removes from the counts of the revoke command an authorization whose rows the purge deleted, and keeps the other authorizations of the account', function (): void {
     $account = (string) Fixtures::get()->userId('reader');
+    // OAuth::token() never uses this client, so the revocations leave the cached tokens usable.
+    $client = Fixtures::get()->preregisteredClient();
     $cached = OAuth::token('reader', OAuth::READ);
-    expect(httpPurgeArtisan('bookstack-full-mcp:revoke', $account)[0])->toBe(0);
-    $tokens = OAuth::issue('reader', OAuth::READ);
+    expect(httpPurgeArtisan('bookstack-full-mcp:revoke', $account, '--client=' . $client->id)[0])->toBe(0);
+    $tokens = OAuth::issue('reader', OAuth::READ, $client);
     $authorization = Json::string(Database::rows('full_mcp_refresh_tokens', ['fingerprint' => hash('sha256', $tokens->refreshToken)])[0] ?? [], 'authorization_id');
     foreach (['access' => $tokens->accessToken, 'refresh' => $tokens->refreshToken] as $kind => $token) {
         Script::run('grant-state.php', [Fixtures::get()->instancePath(), 'expire', $kind, $token]);
     }
 
     [$purge] = httpPurgeArtisan('bookstack-full-mcp:purge');
-    [$status, $output] = httpPurgeArtisan('bookstack-full-mcp:revoke', $account);
+    [$status, $output] = httpPurgeArtisan('bookstack-full-mcp:revoke', $account, '--client=' . $client->id);
 
     expect($authorization)->not->toBe('')
         ->and($purge)->toBe(0)
