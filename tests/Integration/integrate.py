@@ -1,0 +1,312 @@
+"""Exercise the integration commands with a local origin and a local API."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from unittest import TestCase, main
+from urllib.parse import urlsplit
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts/integrate.py"
+TOKEN = "sample-token-for-output-tests"
+NAME = "benforge"
+EMAIL = "101741234+benforge@users.noreply.github.com"
+AUDIT = "Security audit of the workflows and the Dependabot configuration"
+
+
+def job(name="build", number=12, result="success"):
+    return {
+        "name": name, "id": number, "app": {"id": 8},
+        "status": "completed" if result else "queued", "conclusion": result,
+        "html_url": f"https://example.org/a/b/actions/runs/{number + 100}/job/{number}",
+        "started_at": "2026-01-02T03:04:05Z",
+        "completed_at": "2026-01-02T03:05:06Z" if result else None,
+    }
+
+
+class Api(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+            self.send_error(401)
+            return
+        if path not in self.server.routes:
+            self.send_error(404)
+            return
+        data = self.server.routes[path]
+        if callable(data):
+            data = data()
+        self.send_response(200)
+        self.end_headers()
+        try:
+            self.wfile.write(json.dumps(data).encode())
+        except BrokenPipeError:
+            pass
+
+
+class Integration(TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.remote = self.root / "a/b.git"
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        self.git("init", "-b", "trunk")
+        self.git("init", "--bare", "-b", "trunk", str(self.remote))
+        self.git("remote", "add", "origin", str(self.remote))
+        self.git("config", "user.name", NAME)
+        self.git("config", "user.email", EMAIL)
+        self.base = self.commit(".github/workflows/test.yml")
+        self.push(self.base, "trunk")
+        self.git("switch", "-c", "topic")
+        self.sha = self.commit("change")
+        self.jobs = [job(), job("lint", 13)]
+        self.runs = [{"id": 414, "conclusion": "success", "head_sha": self.base,
+                      "html_url": "https://example.org/a/b/actions/runs/414"}]
+        self.rules = [{"type": "required_status_checks", "parameters": {
+            "required_status_checks": [{"context": "build", "integration_id": 8}, {"context": "lint"}]
+        }}]
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Api)
+        self.routes = server.routes = {
+            "/repos/a/b": {"default_branch": "trunk"},
+            "/repos/a/b/rules/branches/trunk": self.rules,
+            "/repos/a/b/actions/workflows/zizmor.yml/runs": {"workflow_runs": self.runs},
+        }
+        self.env.update(GH_TOKEN=TOKEN, GITHUB_API_URL=f"http://127.0.0.1:{server.server_port}")
+        thread = Thread(target=server.serve_forever, args=(0.01,))
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], cwd=self.root, env=self.env,
+                                       stderr=subprocess.PIPE, text=True).strip()
+
+    def commit(self, path, message="test: change a file", *args):
+        file = self.root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(message)
+        self.git("add", path)
+        self.git("commit", "-m", message, *args)
+        return self.git("rev-parse", "HEAD")
+
+    def push(self, sha, branch="topic"):
+        self.git("push", "origin", f"{sha}:refs/heads/{branch}")
+
+    def head(self, branch="topic"):
+        return self.git("ls-remote", "origin", f"refs/heads/{branch}").partition("\t")[0]
+
+    def advance(self, path="upstream", branch="trunk"):
+        self.git("switch", "--detach", self.base)
+        other = self.commit(path, "fix: update upstream")
+        self.push(other, branch)
+        self.git("switch", "topic")
+        return other
+
+    def hook(self, name, commands):
+        file = self.remote / "hooks" / name
+        file.write_text("#!/bin/sh\n" + commands + "\n")
+        file.chmod(0o700)
+
+    def invoke(self, command, *args, status=0, sha=None, branch="topic", repo=True):
+        sha = sha or self.sha
+        self.routes[f"/repos/a/b/commits/{sha}/check-runs"] = {"check_runs": self.jobs}
+        options = ["--repo", "a/b"] if repo else []
+        result = subprocess.run([sys.executable, str(SCRIPT), command, branch, sha, *options, *args],
+                                cwd=self.root, env=self.env, text=True, capture_output=True, timeout=8)
+        self.assertNotIn(TOKEN, result.stdout + result.stderr)
+        self.assertTrue(SCRIPT.is_file(), "Missing integration command")
+        self.assertEqual(status, result.returncode, result.stderr)
+        return result.stdout if status == 0 else result.stderr
+
+    def test_01_checks_full_sha_and_local_ancestry(self):
+        for value in (self.sha[:12], "x" * 40):
+            self.assertIn("40", self.invoke("check", sha=value, status=2))
+        self.assertIn("topic", self.invoke("check", sha=self.base, status=2))
+        self.assertEqual("", self.head())
+
+    def test_02_reports_commit_errors(self):
+        self.sha = self.commit("bad", "test: change\n\nCo-Authored-By: Other <a@example.org>",
+                               "--author=Other <a@example.org>")
+        error = self.invoke("ci", status=2)
+        self.assertIn("unexpected author", error)
+        self.assertIn("forbidden co-author key", error)
+        self.assertEqual("", self.head())
+
+    def test_03_reports_merge_state(self):
+        self.advance()
+        report = self.invoke("check")
+        self.assertIn("merge needed", report)
+        self.assertIn("merge-tree clean", report)
+        self.git("switch", "trunk")
+        self.git("merge", "--ff-only", "origin/trunk")
+        self.push(self.commit("change", "fix: conflict"), "trunk")
+        self.assertIn("change", self.invoke("check", status=2))
+
+    def test_04_requires_exact_lease(self):
+        old = self.advance(branch="topic")
+        self.assertIn("topic", self.invoke("check", status=2))
+        self.invoke("ci", "--replace", self.base, status=2)
+        self.assertEqual(old, self.head())
+        self.invoke("ci", "--replace", old)
+        self.assertEqual(self.sha, self.head())
+
+    def test_05_compares_watched_paths_with_previous_head(self):
+        self.assertIn("zizmor unchanged", self.invoke("check", repo=False))
+        self.sha = self.commit(".github/dependabot.yml")
+        self.assertIn("zizmor runs", self.invoke("check"))
+        self.push(self.sha)
+        self.sha = self.commit(".github/other")
+        self.assertIn("zizmor unchanged", self.invoke("check"))
+        self.assertNotEqual(self.sha, self.head())
+
+    def test_06_pushes_only_candidate(self):
+        self.assertIn("trunk", self.invoke("ci", branch="trunk", status=2))
+        self.assertEqual(self.base, self.head("trunk"))
+        self.invoke("ci")
+        self.assertEqual(self.sha, self.head())
+
+    def test_07_prints_checks_and_audit(self):
+        self.sha = self.commit(".github/workflows/new.yml")
+        self.jobs.append(job(AUDIT, 14))
+        self.runs.clear()
+        report = self.invoke("ci")
+        for field in [self.sha, self.base, "ancestor", "merge-tree", "success", "112", "113", "114",
+                      *[j["html_url"] for j in self.jobs], self.jobs[0]["started_at"], self.jobs[0]["completed_at"]]:
+            self.assertIn(field, report)
+
+    def test_08_reuses_only_a_success_with_the_same_tree(self):
+        other = self.advance(".github/other", "other")
+        run = self.runs.pop()
+        self.runs.extend([dict(run, head_sha=other), dict(run, conclusion="failure")])
+        self.assertIn("zizmor", self.invoke("ci", status=2))
+        self.runs.append(run)
+        report = self.invoke("ci")
+        self.assertIn(run["html_url"], report)
+        self.assertIn(self.git("rev-parse", "HEAD:.github"), report)
+
+    def test_09_lists_all_failed_jobs(self):
+        self.jobs[:] = [job(result="failure"), job("lint", 13, "cancelled")]
+        error = self.invoke("ci", status=1)
+        for field in ("failure", "cancelled", "112", "113", *[j["html_url"] for j in self.jobs]):
+            self.assertIn(field, error)
+        self.jobs[:] = [job(result="timed_out")]
+        self.assertIn("timed_out", self.invoke("ci", status=1))
+
+    def test_10_resumes_without_push_and_still_requires_audit(self):
+        self.sha = self.commit(".github/workflows/new.yml")
+        self.jobs[0] = job(result=None)
+        start = time.monotonic()
+        self.assertIn("timeout", self.invoke("ci", "--timeout", "1", status=75))
+        self.assertLess(time.monotonic() - start, 3)
+        self.assertEqual(self.sha, self.head())
+        self.git("remote", "set-url", "--push", "origin", str(self.root / "missing"))
+        self.jobs[0] = job()
+        self.jobs.append(job(AUDIT, 14, "failure"))
+        self.assertIn(AUDIT, self.invoke("ci", status=1))
+        self.jobs[-1] = job(AUDIT, 15)
+        self.invoke("ci")
+
+    def test_11_uses_latest_run_of_required_app(self):
+        self.jobs.extend([job(number=10, result="failure"), dict(job(number=20, result="failure"), app={"id": 9})])
+        self.assertIn(self.jobs[0]["html_url"], self.invoke("ci"))
+        self.jobs.insert(0, job(number=19, result="failure"))
+        self.assertIn("failure", self.invoke("ci", status=1))
+
+    def test_12_merge_is_optional(self):
+        self.assertIn(self.sha, self.invoke("merge"))
+        self.assertEqual(self.sha, self.git("rev-parse", "HEAD"))
+
+    def test_13_creates_only_a_clean_merge_object(self):
+        base = self.advance()
+        self.git("config", "user.name", "Other")
+        (self.root / "change").write_text("local")
+        merged = self.invoke("merge").strip()
+        self.assertEqual(f"{self.sha} {base}", self.git("show", "-s", "--format=%P", merged))
+        identity = f"{NAME} <{EMAIL}>"
+        self.assertEqual([identity, identity, "chore: merge the updated main branch"],
+                         self.git("show", "-s", "--format=%an <%ae>%n%cn <%ce>%n%B", merged).splitlines())
+        self.assertEqual("", self.git("show", "--format=", "--remerge-diff", merged))
+        self.assertEqual(self.sha, self.git("rev-parse", "topic"))
+        self.assertEqual("local", (self.root / "change").read_text())
+        self.assertEqual("", self.head())
+        self.invoke("check", sha=merged)
+
+    def test_14_refuses_conflicts(self):
+        self.advance("change")
+        self.assertIn("change", self.invoke("merge", status=2))
+        self.assertNotIn("unreachable commit", self.git("fsck", "--no-reflogs", "--unreachable"))
+        self.assertEqual(self.sha, self.git("rev-parse", "HEAD"))
+
+    def test_15_refuses_stale_base(self):
+        base = self.advance()
+        self.push(self.sha)
+        self.assertIn("merge", self.invoke("land", status=2))
+        self.assertEqual(base, self.head("trunk"))
+        self.assertEqual(self.sha, self.head())
+
+    def test_16_does_not_wait_or_push_without_proof(self):
+        self.push(self.sha)
+        self.jobs[0] = job(result=None)
+        self.assertIn("build", self.invoke("land", status=2))
+        self.jobs[0] = job(result="failure")
+        self.invoke("land", status=1)
+        self.jobs[0] = job()
+        self.runs.clear()
+        self.invoke("land", status=2)
+        self.assertEqual(self.base, self.head("trunk"))
+        self.assertEqual(self.sha, self.head())
+
+    def test_17_lands_and_deletes_only_remote_topic(self):
+        self.push(self.sha)
+        candidate = self.commit("extra")
+        (self.root / "extra").write_text("local")
+        report = self.invoke("land", sha=candidate)
+        for value in (self.sha, candidate, self.base, "deleted"):
+            self.assertIn(value, report)
+        self.assertEqual(candidate, self.head("trunk"))
+        self.assertEqual("", self.head())
+        self.assertEqual(candidate, self.git("rev-parse", "topic"))
+        self.assertEqual("local", (self.root / "extra").read_text())
+
+    def test_18_preserves_unmerged_or_moved_head(self):
+        other = self.advance(branch="topic")
+        self.invoke("land", status=2)
+        self.assertEqual(other, self.head())
+        self.git("push", "--force", "origin", "topic")
+        self.hook("post-receive", f"git update-ref refs/heads/topic {self.base}")
+        self.invoke("land", status=2)
+        self.assertEqual(self.base, self.head())
+
+    def test_19_reports_remote_refusal(self):
+        self.push(self.sha)
+        self.hook("pre-receive", "echo 'rule denied' >&2\nexit 1")
+        self.assertIn("rule denied", self.invoke("land", status=2))
+        self.assertEqual(self.base, self.head("trunk"))
+        self.assertEqual(self.sha, self.head())
+
+    def test_20_skips_completed_default_push(self):
+        self.push(self.sha)
+        self.push(self.sha, "trunk")
+        self.hook("pre-receive", 'read old new ref\ntest "$ref" = refs/heads/topic')
+        self.assertIn("deleted", self.invoke("land"))
+        self.assertEqual("", self.head())
+
+    def test_21_redacts_remote_output_and_usage_errors(self):
+        self.hook("pre-receive", f"echo 'denied {TOKEN}' >&2\nexit 1")
+        self.assertIn("denied", self.invoke("ci", status=2))
+        self.invoke("check", "--" + TOKEN, status=64)
+
+
+if __name__ == "__main__":
+    main(verbosity=2)
