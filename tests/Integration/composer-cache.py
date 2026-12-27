@@ -130,7 +130,7 @@ CACHE_READERS = {("composer.yml", "mutation"): "check"}
 NO_PACKAGE_JOBS = {("composer.yml", "batches"): ["composer dump-autoload --dev --no-interaction",
                                                  "scripts/ci-mutation.sh"],
                    **{(name, "previous"): ["bash scripts/ci-previous-success.sh"]
-                      for name in ("composer.yml", "bookstack.yml", "conformance.yml", "zizmor.yml")}}
+                      for name in ("composer.yml", "bookstack.yml", "conformance.yml", "site.yml", "zizmor.yml")}}
 
 
 def load(text):
