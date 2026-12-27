@@ -62,6 +62,7 @@ final readonly class Batches
 
     /**
      * The batches with the given names, or all the batches without a name.
+     * A repeated name gives its batch once, at its first occurrence.
      *
      * @param list<string> $names
      *
@@ -81,7 +82,7 @@ final readonly class Batches
             }
 
             throw new InvalidArgumentException("No mutation batch has the name $name.");
-        }, $names);
+        }, array_values(array_unique($names)));
     }
 
     /**
