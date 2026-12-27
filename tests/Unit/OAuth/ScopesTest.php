@@ -17,24 +17,31 @@ it('names on the consent page every item type, action and destination of a scope
 })->with(array_keys(Scopes::DESCRIPTIONS));
 
 it('gives each action of a scope exactly its catalog item types in the first sentence of the consent text', function (string $scope): void {
-    $catalog = ScopeReach::familiesByAction($scope);
-    $stated = ScopeReach::familiesByActionIn($scope, Scopes::DESCRIPTIONS[$scope]);
-    $errors = [];
-
-    foreach (array_keys($stated + $catalog) as $action) {
-        foreach (array_diff($stated[$action] ?? [], $catalog[$action] ?? []) as $family) {
-            $errors[] = $action === ''
-                ? "The {$scope} description names {$family} without an action."
-                : "The {$scope} description gives {$action} to {$family}, but the catalog has no {$action} tool for {$family}.";
-        }
-
-        foreach (array_diff($catalog[$action] ?? [], $stated[$action] ?? []) as $family) {
-            $errors[] = "The {$scope} description must give {$action} to {$family}, as the catalog does.";
-        }
-    }
-
-    expect($errors)->toBe([]);
+    expect(ScopeReach::errors($scope, Scopes::DESCRIPTIONS[$scope]))->toBe([]);
 })->with(array_keys(Scopes::DESCRIPTIONS));
+
+it('rejects a consent text that gives an action an item type that its catalog tools do not have', function (string $scope, string $search, string $replace, string ...$named): void {
+    $text = str_replace($search, $replace, Scopes::DESCRIPTIONS[$scope]);
+    expect($text)->not->toBe(Scopes::DESCRIPTIONS[$scope], "The {$scope} description must contain \"{$search}\".");
+
+    $naming = array_filter(
+        ScopeReach::errors($scope, $text),
+        static fn (string $error): bool => array_filter($named, static fn (string $word): bool => preg_match('/\b' . $word . '\b/', $error) !== 1) === [],
+    );
+
+    expect($naming)->not->toBeEmpty('An error must name ' . implode(' and ', $named) . '.');
+})->with([
+    'move given to tags, an item type of another scope' => [Scopes::WRITE, 'move pages and chapters', 'move pages, chapters, and tags', 'move', 'tags'],
+    'export given to attachments, an item type outside the catalog' => [Scopes::READ, 'export pages, chapters, and books', 'export pages, chapters, books, and attachments', 'attachments'],
+    'export given to shelves, an item type of the same scope' => [Scopes::READ, 'export pages, chapters, and books', 'export pages, chapters, books, and shelves', 'export', 'shelves'],
+]);
+
+it('keeps the linking words of a consent text out of the catalog actions and item types', function (): void {
+    $scopes = array_unique(array_map(static fn (CatalogEntry $entry): string => $entry->scope, Catalog::entries()));
+    $catalog = array_merge(...array_map(static fn (string $scope): array => [...ScopeReach::actions($scope), ...ScopeReach::families($scope)], array_values($scopes)));
+
+    expect(array_values(array_intersect(ScopeReach::LINKING_WORDS, $catalog)))->toBe([]);
+});
 
 it('reaches every tool of the catalog from the action that starts its title', function (CatalogEntry $entry): void {
     $reached = array_filter(

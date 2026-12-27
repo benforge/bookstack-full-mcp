@@ -14,6 +14,14 @@ use BookStackFullMcp\Mcp\CatalogEntry;
 final class ScopeReach
 {
     /**
+     * The words that the first sentence of a consent text may use besides the
+     * actions and item types of the catalog and the word "and".
+     *
+     * @var list<string>
+     */
+    public const array LINKING_WORDS = ['content', 'with', 'your', 'bookstack', 'account'];
+
+    /**
      * The tool families of the scope: the first segment of each BookStack
      * route, for example "pages", "search" or "tags".
      *
@@ -88,6 +96,33 @@ final class ScopeReach
         }
 
         return array_map(self::unique(...), $stated);
+    }
+
+    /**
+     * The differences between the families that the first sentence of a text
+     * gives to each action of the scope and the families of the catalog tools.
+     *
+     * @return list<string>
+     */
+    public static function errors(string $scope, string $text): array
+    {
+        $catalog = self::familiesByAction($scope);
+        $stated = self::familiesByActionIn($scope, $text);
+        $errors = [];
+
+        foreach (array_keys($stated + $catalog) as $action) {
+            foreach (array_diff($stated[$action] ?? [], $catalog[$action] ?? []) as $family) {
+                $errors[] = $action === ''
+                    ? "The {$scope} description names {$family} without an action."
+                    : "The {$scope} description gives {$action} to {$family}, but the catalog has no {$action} tool for {$family}.";
+            }
+
+            foreach (array_diff($catalog[$action] ?? [], $stated[$action] ?? []) as $family) {
+                $errors[] = "The {$scope} description must give {$action} to {$family}, as the catalog does.";
+            }
+        }
+
+        return $errors;
     }
 
     /**
