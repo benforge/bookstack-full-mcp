@@ -17,7 +17,7 @@ from unittest import TestCase, main
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = "scripts/replay-release-zip.sh"
-ZIP_NAME = "bookstack-full-mcp-v0.1.0-dev-fixture.zip"
+ZIP_NAME = "bookstack-full-mcp-v0.1.0-dev.zip"
 SUITE_CALLS = [["0"], ["1"], ["0", "--", "tests/Http/bin/data-loss-mutation.sh"]]
 
 # The stub suite logs its arguments, its folder and the ZIP that it gets.
