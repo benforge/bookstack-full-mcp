@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Check that the heavy checks take the repository harness lock.
+# Run from the root of the repository with a private TMPDIR. Needs Git, flock and Composer.
+set -euo pipefail
+
+scratch=$(mktemp -d "${TMPDIR:?Set TMPDIR to a private directory on disk}/harness-lock.XXXXXX")
+scratch=$(cd "$scratch" && pwd -P)
+declare -a stray=()
+cleanup() {
+    local pid
+    for pid in "${stray[@]}"; do
+        kill "$pid" 2>/dev/null || true
+    done
+    find "$scratch" -depth -delete
+}
+trap cleanup EXIT
+# A heavy check that runs this probe must not change its results.
+unset BSFM_HARNESS_UNLOCKED
+export BSFM_HARNESS_LOCK_WAIT=1 GIT_CEILING_DIRECTORIES="$scratch"
+heavy=(scripts/check-http.sh scripts/check-coverage.sh scripts/check-mutation.sh)
+
+repo="$scratch/repo"
+git init -q "$repo"
+mkdir "$repo/scripts"
+cp composer.json "$repo/"
+cp scripts/harness-lock.sh "${heavy[@]}" "$repo/scripts/"
+log="$scratch/log"
+export FAKE_LOG="$log"
+
+# A heavy check stand-in. Usage: fake <exit code> [service] [command...]
+# It logs whether the lock is busy, can start a service in the background, then runs the command.
+cat > "$repo/scripts/fake.sh" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+status=$1
+shift
+if [[ -z ${FAKE_LOCK:-} ]]; then
+    echo ran >> "$FAKE_LOG"
+elif flock -n "$FAKE_LOCK" true; then
+    echo free >> "$FAKE_LOG"
+else
+    echo busy >> "$FAKE_LOG"
+fi
+if [[ ${1:-} == service ]]; then
+    shift
+    sleep 60 > /dev/null 2>&1 < /dev/null &
+    echo "$!" > "$FAKE_LOG.service"
+fi
+if (( $# > 0 )); then
+    "$@"
+fi
+exit "$status"
+SH
+# A heavy check script that takes the lock as the real ones do.
+cat > "$repo/scripts/fake-heavy.sh" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/harness-lock.sh" "$@"
+exec "$(dirname "${BASH_SOURCE[0]}")/fake.sh" "$@"
+SH
+chmod +x "$repo/scripts/fake.sh" "$repo/scripts/fake-heavy.sh"
+git -C "$repo" add -A
+git -C "$repo" -c user.name=probe -c user.email=probe@example.invalid -c commit.gpgsign=false commit -qm probe
+tree="$scratch/tree"
+git -C "$repo" worktree add -q "$tree"
+lock="$(git -C "$tree" rev-parse --path-format=absolute --git-common-dir)/harness.lock"
+export FAKE_LOCK="$lock"
+
+fail() {
+    printf '%s\n' "$1" >&2
+    cat "$scratch/output" >&2
+    exit 1
+}
+
+# Usage: expect <description> <exit code> <expected log> <command...>
+# Run the command from the main worktree, then check its exit code, its log and the free lock.
+expect() {
+    local description=$1 expected=$2 logged=$3 status=0
+    shift 3
+    : > "$log"
+    (cd "$repo" && "$@") > "$scratch/output" 2>&1 || status=$?
+    [[ $status -eq $expected ]] || fail "$description: exit $status, expected $expected."
+    [[ $(paste -sd ' ' "$log") == "$logged" ]] || fail "$description: log '$(paste -sd ' ' "$log")', expected '$logged'."
+    flock -n "$lock" true || fail "$description: the lock stays busy after the command."
+    printf '%s: exit %s.\n' "$description" "$status"
+}
+
+expect 'Free lock, success' 0 busy scripts/harness-lock.sh scripts/fake.sh 0
+expect 'Free lock, failure' 3 busy scripts/harness-lock.sh scripts/fake.sh 3
+expect 'Free lock, heavy check script' 4 busy scripts/fake-heavy.sh 4
+expect 'Free lock, from another worktree' 0 busy "$tree/scripts/harness-lock.sh" scripts/fake.sh 0
+
+expect 'Lock of an ancestor wrapper' 0 'busy busy' \
+    scripts/harness-lock.sh scripts/fake.sh 0 scripts/harness-lock.sh scripts/fake.sh 0
+expect 'Lock of an ancestor wrapper, heavy check script' 0 'busy busy' \
+    scripts/harness-lock.sh scripts/fake.sh 0 scripts/fake-heavy.sh 0
+expect 'Lock of an ancestor flock -o' 0 busy \
+    flock -w 420 -E 75 -o "$lock" scripts/harness-lock.sh scripts/fake.sh 0
+expect 'Lock of an ancestor flock -o, heavy check script' 0 busy \
+    flock -w 420 -E 75 -o "$lock" scripts/fake-heavy.sh 0
+
+expect 'Service in the background' 0 busy scripts/harness-lock.sh scripts/fake.sh 0 service
+service=$(< "$log.service")
+stray+=("$service")
+kill -0 "$service" || fail 'The background service stopped with the command.'
+
+# Hold the lock in another process, then check that each heavy command stops before any check.
+bash -c 'exec 9>> "$1" && flock 9 && exec sleep 60' holder "$lock" &
+stray+=("$!")
+for _ in {1..50}; do
+    flock -n "$lock" true || break
+    sleep 0.1
+done
+flock -n "$lock" true && fail 'The other process did not take the lock.'
+for command in "scripts/harness-lock.sh scripts/fake.sh 0" "scripts/fake-heavy.sh 0" \
+    "$tree/scripts/fake-heavy.sh 0" "${heavy[@]}" "composer check" "composer coverage" "composer mutation"; do
+    status=0
+    (cd "$repo" && read -ra words <<<"$command" && "${words[@]}") > "$scratch/output" 2>&1 < /dev/null || status=$?
+    [[ $status -eq 75 ]] || fail "$command with a busy lock: exit $status, expected 75."
+    grep -Fq "The harness lock $lock stayed busy for 1 s." "$scratch/output" || fail "$command: no lock path."
+    [[ ! -s $log ]] || fail "$command ran with a busy lock."
+    printf '%s with a busy lock: exit 75 and the lock path.\n' "$command"
+done
+kill "${stray[-1]}"
+wait "${stray[-1]}" || true
+grep -Fq 'BSFM_HARNESS_LOCK_WAIT:-420' scripts/harness-lock.sh || fail 'The default wait is not 420 s.'
+
+# Outside a Git repository, run without the lock and say it once.
+plain="$scratch/plain"
+mkdir -p "$plain/scripts"
+cp "$repo"/scripts/{harness-lock.sh,fake.sh,fake-heavy.sh} "$plain/scripts/"
+unset FAKE_LOCK
+: > "$log"
+status=0
+(cd "$plain" && scripts/harness-lock.sh scripts/fake-heavy.sh 5) > "$scratch/output" 2>&1 || status=$?
+[[ $status -eq 5 && $(paste -sd ' ' "$log") == ran ]] || fail "Outside Git: exit $status, expected 5 and one run."
+[[ $(< "$scratch/output") == 'Not in a Git repository: run without the harness lock.' ]] \
+    || fail 'Outside Git: expected one line.'
+echo 'Outside Git: exit 5 and one line.'

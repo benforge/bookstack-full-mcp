@@ -197,7 +197,7 @@ The `timeout-minutes` value of each job is at least 1.5 times the measured durat
 ### Checks with a host or a test environment
 
 - `tests/Integration/architecture-harness.sh` and `tests/Integration/http-harness.sh` need a disposable copy with Composer dependencies and a private `TMPDIR`.
-- `composer check` runs the guard probes in `tests/Integration/marker-harness.sh`, `tests/Integration/source-bounds.sh`, `tests/Integration/coverage-harness.sh` and `tests/Integration/check-policy.sh`.
+- `composer check` runs the guard probes in `tests/Integration/marker-harness.sh`, `tests/Integration/source-bounds.sh`, `tests/Integration/coverage-harness.sh`, `tests/Integration/check-policy.sh` and `tests/Integration/harness-lock.sh`.
 - `tests/Integration/script-analysis.sh` checks the analysis scope in a disposable copy with Composer dependencies and a private `TMPDIR`.
 - `tests/Integration/php-harness.sh` needs a disposable copy with Composer dependencies and a private `TMPDIR`.
 - Run `tests/Integration/parallel-http.sh success` and `tests/Integration/parallel-http.sh failure` on the HTTP test bench to check worker isolation and cleanup.
