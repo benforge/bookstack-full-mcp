@@ -236,3 +236,40 @@ it('refuses more CPUs for each route cache mode than the process can use', funct
     expect(runOneModeMutation('0-2', '4'))->toBe(['The mutation batches need 4 CPUs for each route cache mode.' . PHP_EOL, 2])
         ->and(runOneModeMutation('0-3', '0'))->toBe(['Set HTTP_TEST_PROCESSES to a positive number of CPUs for each route cache mode.' . PHP_EOL, 2]);
 });
+
+it('sets the batch timeout for the number of CPUs per mode', function (string $processes, int $seconds): void {
+    $root = oneModeMutationFixture();
+
+    try {
+        // Stop at timeout and print its duration instead of starting Pest.
+        file_put_contents("$root/timeout", '#!/bin/sh' . PHP_EOL . 'echo "Timeout: $2 seconds"');
+        chmod("$root/timeout", 0700);
+        foreach (['build-module', 'zip-folder', 'check-mutation-report'] as $script) {
+            file_put_contents("$root/scripts/$script.php", '');
+        }
+
+        mkdir("$root/tests/Http/bin", 0700, true);
+        $worker = "$root/tests/Http/bin/run-installed.sh";
+        file_put_contents($worker, <<<'SH'
+            #!/bin/sh
+            ln -s "$0" "$BSFM_HTTP_WORKER_SLOT"
+            while [ ! -e "$BSFM_HTTP_STOP" ]; do sleep .1; done
+            SH);
+        chmod($worker, 0700);
+        $process = proc_open(['bash', 'scripts/check-mutation.sh'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $root, [
+            'PATH' => "$root:" . getenv('PATH'),
+            'HTTP_TEST_WORK' => $root,
+            'HTTP_TEST_BOOKSTACK' => $root,
+            'HTTP_TEST_PROCESSES' => $processes,
+        ]);
+        assert(is_resource($process));
+        $output = stream_get_contents($pipes[1]);
+        $status = proc_close($process);
+    } finally {
+        unlink("$root/vendor");
+        removeMutationFixture($root);
+    }
+
+    expect($output)->toContain("Timeout: $seconds seconds")
+        ->and($status)->toBe(0);
+})->with([['1', 1620], ['2', 600]]);
