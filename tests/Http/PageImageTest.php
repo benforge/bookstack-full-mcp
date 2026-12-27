@@ -130,7 +130,9 @@ it('moves an image in base64 of a page to the gallery of the page, as REST does 
     // BookStack removes an image above its upload limit from the content, without an error.
     httpEmbeddedTwins('writer', $ids, [$format => httpEmbeddedContent($format, 'Large diagram', Png::ofSize(HTTP_EMBEDDED_LIMIT + 1))]);
     expectEmbeddedImages($ids, [$first, $second], shown: false);
-    expect(Json::string(httpEmbeddedPage('writer', $ids['mcp']), 'html'))->toContain('Large diagram')->not->toContain('IMAGE');
+    $html = Json::string(httpEmbeddedPage('writer', $ids['mcp']), 'html');
+    expect($html)->toContain('Large diagram')
+        ->and($html)->not->toContain('IMAGE');
 })->with(['html', 'markdown']);
 
 it('removes an image in base64 from a page, as REST does for an account without the image right', function (string $format): void {
@@ -138,7 +140,9 @@ it('removes an image in base64 from a page, as REST does for an account without 
     httpEmbeddedTwins('second', $ids, [$format => httpEmbeddedContent($format, 'Updated diagram', Png::random())]);
 
     foreach ($ids as $id) {
+        $html = Json::string(httpEmbeddedPage('second', $id), 'html');
         expect(httpEmbeddedRows($id))->toBe([])
-            ->and(Json::string(httpEmbeddedPage('second', $id), 'html'))->toContain('Updated diagram')->not->toContain('IMAGE');
+            ->and($html)->toContain('Updated diagram')
+            ->and($html)->not->toContain('IMAGE');
     }
 })->with(['html', 'markdown']);

@@ -33,7 +33,7 @@ final class Png
     {
         $image = self::random();
 
-        return $image . random_bytes(max(0, $bytes - strlen($image)));
+        return $image . str_repeat("\0", max(0, $bytes - strlen($image)));
     }
 
     private static function chunk(string $type, string $data): string

@@ -157,42 +157,52 @@ function httpCoverCreateTwins(string $token, string $resource, string $suffix, s
     return ['mcp' => Json::int($mcp, 'id'), 'rest' => Json::int($rest->json(), 'id')];
 }
 
-it('creates, replaces and removes the cover of a book and a shelf with the same stored bytes as REST', function (string $resource): void {
+/**
+ * Replaces the cover of both twins, and clears their tags and shelf links in
+ * the same MCP call. A JSON update through REST clears them for the REST twin.
+ *
+ * @param array{mcp: int, rest: int} $ids
+ * @param list<string> $oldFiles
+ */
+function expectCoverReplaced(string $token, string $resource, array $ids, array $oldFiles): void
+{
     $fixtures = Fixtures::get();
-    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
-    $suffix = bin2hex(random_bytes(4));
-    $first = Png::random();
-    $ids = httpCoverCreateTwins($token, $resource, $suffix, $first);
-    $firstFiles = expectCoverTwins($resource, $ids, 'cover.png', $first);
-
-    // A JSON update can clear the tags and the shelf links. The MCP call keeps this with a cover file.
-    $cleared = ['tags' => []] + ($resource === 'shelves' ? ['books' => []] : ['default_template_id' => null]);
+    $links = $resource === 'shelves' ? 'books' : 'default_template_id';
     foreach ($ids as $id) {
-        expect($fixtures->nativeAs('writer', 'PUT', $resource . '/' . $id, ['tags' => [['name' => 'Kind', 'value' => 'Old']]] + ($resource === 'shelves' ? ['books' => [$fixtures->bookId()]] : []))->status)->toBe(200);
+        $set = ['tags' => [['name' => 'Kind', 'value' => 'Old']]] + ($resource === 'shelves' ? ['books' => [$fixtures->bookId()]] : []);
+        expect($fixtures->nativeAs('writer', 'PUT', $resource . '/' . $id, $set)->status)->toBe(200);
     }
 
-    $second = Png::random();
-    $mcp = httpCoverData(httpCoverCall($token, $resource, 'update', ['id' => $ids['mcp'], 'image' => httpCoverFile('replaced.png', $second)] + $cleared));
-    $rest = httpCoverUpload($resource . '/' . $ids['rest'], ['_method' => 'PUT'], 'replaced.png', $second);
+    $empty = $resource === 'shelves' ? [] : null;
+    $cleared = ['tags' => [], $links => $empty];
+    $bytes = Png::random();
+    $mcp = httpCoverData(httpCoverCall($token, $resource, 'update', ['id' => $ids['mcp'], 'image' => httpCoverFile('replaced.png', $bytes)] + $cleared));
+    $rest = httpCoverUpload($resource . '/' . $ids['rest'], ['_method' => 'PUT'], 'replaced.png', $bytes);
     expect($rest->status)->toBe(200, $rest->body)
         ->and($fixtures->nativeAs('writer', 'PUT', $resource . '/' . $ids['rest'], $cleared)->status)->toBe(200)
         ->and(Json::get($mcp, 'id'))->toBe($ids['mcp']);
-    expectCoverTwins($resource, $ids, 'replaced.png', $second);
-    expect(array_map(file_exists(...), $firstFiles))->toBe([false, false]);
+    expectCoverTwins($resource, $ids, 'replaced.png', $bytes);
 
-    $mcpState = httpCoverEntity($resource, $ids['mcp']);
-    $restState = httpCoverEntity($resource, $ids['rest']);
-    expect(Json::array($mcpState, 'tags'))->toBe([])
-        ->and(Json::array($restState, 'tags'))->toBe([])
-        ->and($resource === 'shelves' ? Json::array($mcpState, 'books') : Json::get($mcpState, 'default_template_id'))
-        ->toBe($resource === 'shelves' ? Json::array($restState, 'books') : Json::get($restState, 'default_template_id'));
-    if ($resource === 'shelves') {
-        expect(Json::array($mcpState, 'books'))->toBe([]);
+    foreach ($ids as $id) {
+        $state = httpCoverEntity($resource, $id);
+        expect(Json::array($state, 'tags'))->toBe([])
+            ->and(Json::get($state, $links))->toBe($empty);
     }
 
-    $secondFiles = [httpCoverStoredFile($resource, $ids['mcp']), httpCoverStoredFile($resource, $ids['rest'])];
+    expect(array_map(file_exists(...), $oldFiles))->toBe([false, false]);
+}
+
+/**
+ * Removes the cover of both twins with null, and checks that BookStack
+ * deletes the image rows and the stored files.
+ *
+ * @param array{mcp: int, rest: int} $ids
+ */
+function expectCoverRemoved(string $token, string $resource, array $ids): void
+{
+    $files = array_map(static fn (int $id): ?string => httpCoverStoredFile($resource, $id), array_values($ids));
     $removed = httpCoverData(httpCoverCall($token, $resource, 'update', ['id' => $ids['mcp'], 'image' => null]));
-    expect($fixtures->nativeAs('writer', 'PUT', $resource . '/' . $ids['rest'], ['image' => null])->status)->toBe(200)
+    expect(Fixtures::get()->nativeAs('writer', 'PUT', $resource . '/' . $ids['rest'], ['image' => null])->status)->toBe(200)
         ->and(Json::get($removed, 'cover'))->toBeNull();
 
     foreach ($ids as $id) {
@@ -200,7 +210,17 @@ it('creates, replaces and removes the cover of a book and a shelf with the same 
             ->and(httpCoverRows($resource, $id))->toBe([]);
     }
 
-    expect(array_map(static fn (?string $file): bool => is_string($file) && file_exists($file), $secondFiles))->toBe([false, false]);
+    expect(array_map(static fn (?string $file): bool => is_string($file) && file_exists($file), $files))->toBe([false, false]);
+}
+
+it('creates, replaces and removes the cover of a book and a shelf with the same stored bytes as REST', function (string $resource): void {
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $first = Png::random();
+    $ids = httpCoverCreateTwins($token, $resource, bin2hex(random_bytes(4)), $first);
+    $files = expectCoverTwins($resource, $ids, 'cover.png', $first);
+
+    expectCoverReplaced($token, $resource, $ids, $files);
+    expectCoverRemoved($token, $resource, $ids);
 })->with(['books', 'shelves']);
 
 /**
