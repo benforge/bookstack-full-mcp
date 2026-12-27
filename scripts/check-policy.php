@@ -23,7 +23,7 @@ function checkComposerSteps(string $root): void
 {
     $manifest = json_decode(policySource("$root/composer.json"), true, flags: JSON_THROW_ON_ERROR);
     $scripts = is_array($manifest) ? ($manifest['scripts'] ?? null) : null;
-    $steps = is_array($scripts) ? ($scripts['check'] ?? null) : null;
+    $steps = is_array($scripts) ? ($scripts['check-steps'] ?? null) : null;
     if (! is_array($steps)) {
         throw new RuntimeException('Missing required composer check script.');
     }
@@ -46,6 +46,10 @@ function checkComposerSteps(string $root): void
 function checkComposerAliases(array $scripts): void
 {
     $required = [
+        'check' => [
+            'Composer\\Config::disableProcessTimeout',
+            'scripts/harness-lock.sh "$PHP_BINARY" "$COMPOSER_BINARY" run-script check-steps',
+        ],
         'markers' => '@php scripts/check-markers.php',
         'analyse' => ['@php scripts/link-testbench-vendor.php', 'phpstan analyse --no-progress'],
         'rector' => 'rector process --dry-run --no-progress-bar',

@@ -42,6 +42,10 @@
     "minimum-stability": "stable",
     "scripts": {
         "check": [
+            "Composer\\Config::disableProcessTimeout",
+            "scripts/harness-lock.sh \"$PHP_BINARY\" \"$COMPOSER_BINARY\" run-script check-steps"
+        ],
+        "check-steps": [
             "@markers",
             "scripts/check-http.sh",
             "@check-standalone",
