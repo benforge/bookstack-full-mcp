@@ -95,7 +95,7 @@
             "name": "oauth-schema",
             "domain": "oauth",
             "mode": 1,
-            "min": 64.55,
+            "min": 100.00,
             "files": ["src/OAuth/Schema.php"]
         },
         {
