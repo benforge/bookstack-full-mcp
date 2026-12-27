@@ -24,6 +24,25 @@ commands = "\n".join(step.get("run", "") for step in steps)
 if "git archive HEAD" not in commands or "composer check" not in commands:
     raise SystemExit("Expected the full harness in a disposable copy.")
 full_check = next(step for step in steps if "composer check" in step.get("run", ""))
+# tests/Integration/ci-triggers.py checks the batches that scripts/ci-mutation.sh runs for each event.
+if full_check["run"].strip().splitlines()[-2:] != ["composer check -v", "scripts/ci-mutation.sh"]:
+    raise SystemExit("Expected composer check, then the mutation batches of the run, in the disposable copy.")
+if "mutation" in commands.replace("scripts/ci-mutation.sh", ""):
+    raise SystemExit("Expected scripts/ci-mutation.sh to start each mutation batch.")
+inputs = workflow["on"]["workflow_dispatch"]["inputs"]
+expected_inputs = {
+    "mutation": {"type": "string", "required": "false", "default": ""},
+    "coverage": {"type": "choice", "options": ["measure", "enforce"], "default": "measure"},
+}
+for name, expected in expected_inputs.items():
+    if {key: value for key, value in inputs.get(name, {}).items() if key != "description"} != expected:
+        raise SystemExit(f"Expected the manual input {name}: {expected}")
+for page in ("https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onworkflow_dispatchinputs",
+             "https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability"):
+    if page not in workflow_path.read_text(encoding="utf-8"):
+        raise SystemExit(f"Expected the workflow to cite {page}")
+if {"MUTATION_BATCHES", "COVERAGE_REFERENCE"} - job.get("env", {}).keys():
+    raise SystemExit("Expected the batches and the coverage mode of the run in the job environment.")
 http_env = full_check.get("env", {})
 http_variables = {"HTTP_TEST_BOOKSTACK", "HTTP_TEST_WORK", "DB_HOST", "DB_PORT",
                   "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD"}
@@ -62,6 +81,9 @@ if "@bounds" not in check:
     raise SystemExit("Expected composer check to enforce the source bounds.")
 if "@insights" not in check or "@coverage" not in check:
     raise SystemExit("Expected composer check to run PHP Insights and the combined coverage check.")
+if "@mutation" in check or manifest["scripts"]["mutation"] != ["Composer\\Config::disableProcessTimeout",
+                                                              "scripts/check-mutation.sh"]:
+    raise SystemExit("Expected composer mutation, and not composer check, to run the mutation batches.")
 coverage = manifest["scripts"].get("coverage", [])
 if "scripts/check-coverage.sh" not in coverage:
     raise SystemExit("Expected composer coverage to run the coverage harness.")

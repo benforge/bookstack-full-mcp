@@ -45,10 +45,24 @@ SCHEDULES = {"bookstack.yml": [NIGHTLY], "composer.yml": [NIGHTLY], "conformance
 
 FILTERS = {"push": {"branches", "paths"}, "pull_request": {"paths"}, "workflow_dispatch": {"inputs"}}
 FUNCTIONS = {"always()": True, "cancelled()": False, "failure()": False}
-TOKEN = re.compile(r"\s*(?:(?P<string>'[^']*')|(?P<operator>==|!=|&&|\|\||!|\(|\))"
-                   r"|(?P<function>[a-z]+\(\))|(?P<name>[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)+))")
-OPERATORS = {"==": "==", "!=": "!=", "&&": "and", "||": "or", "!": "not", "(": "(", ")": ")"}
+TOKEN = re.compile(r"\s*(?:(?P<string>'[^']*')|(?P<number>\d+)|(?P<operator>==|!=|&&|\|\||!|\(|\)|,)"
+                   r"|(?P<call>case\()|(?P<function>[a-z]+\(\))|(?P<name>[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)+))")
+OPERATORS = {"==": "==", "!=": "!=", "&&": "and", "||": "or", "!": "not", "(": "(", ")": ")", ",": ","}
 STEP_OUTPUT = re.compile(r"\bsteps\.([\w-]+)\.outputs\.(\w+)\b")
+
+
+def case(*arguments):
+    """Gives the value of the first true predicate, else the default, section case of
+    https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#case
+    """
+    if len(arguments) < 3 or len(arguments) % 2 == 0:
+        raise AssertionError("The model knows case() with predicate and value pairs and a default only.")
+    for predicate, value in zip(arguments[0:-1:2], arguments[1:-1:2]):
+        if not isinstance(predicate, bool):
+            raise AssertionError(f"The model knows Boolean case() predicates only: {predicate!r}")
+        if predicate:
+            return value
+    return arguments[-1]
 
 
 class Text(str):
@@ -125,6 +139,8 @@ def evaluate(expression, context, needs_ran):
         kind, text = token.lastgroup, token.group(token.lastgroup)
         if kind == "string":
             python.append(f"Text({text[1:-1]!r})")
+        elif kind in ("number", "call"):
+            python.append(text)
         elif kind == "operator":
             # Python gives "not" a lower precedence than "!", so "!" must apply to one call or one group.
             if text == "!" and not re.match(r"\s*(?:[a-z]+\(\)|\()", expression[position:]):
@@ -139,15 +155,21 @@ def evaluate(expression, context, needs_ran):
                 raise AssertionError(f"The model does not know this context value: {text}")
             value = context[text]
             python.append(f"Text({value!r})" if isinstance(value, str) else repr(value))
-    # The Python text holds only the literals, the Text strings and the operators of the token table.
-    return eval(" ".join(python), {"__builtins__": {}, "Text": Text})
+    # The Python text holds only the literals, the Text strings, case() and the operators of the token table.
+    return eval(" ".join(python), {"__builtins__": {}, "Text": Text, "case": case})
 
 
 def context_of(event, workflow):
-    defaults = {name: spec.get("default") for name, spec in
-                ((workflow["on"].get("workflow_dispatch") or {}).get("inputs") or {}).items()}
+    """Gives the context values. The inputs of a manual run have their defaults.
+
+    The inputs context has the inputs of a manual run only, section inputs context of
+    https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#inputs-context
+    """
+    declared = (workflow["on"].get("workflow_dispatch") or {}).get("inputs") or {}
+    defaults = {name: spec.get("default") for name, spec in declared.items()}
     inputs = {**defaults, **event.inputs} if event.name == "workflow_dispatch" else {}
-    return {"github.ref": event.ref, "github.event_name": event.name, "inputs.suite": inputs.get("suite")}
+    return {"github.ref": event.ref, "github.event_name": event.name,
+            **{f"inputs.{name}": inputs.get(name) for name in declared}}
 
 
 def check_names(key, job):
@@ -165,7 +187,7 @@ def check_names(key, job):
 
 
 def running_jobs(workflow, event):
-    """Returns the jobs that run, with their environment, for the event."""
+    """Returns the jobs that run, with their environment and time limit, for the event."""
     if not triggered(workflow, event):
         return {}
     context, ran, jobs = context_of(event, workflow), {}, {}
@@ -176,7 +198,9 @@ def running_jobs(workflow, event):
         if ran[key]:
             env = {name: evaluate(value, context, []) if "${{" in value else value
                    for name, value in job.get("env", {}).items()}
-            jobs[key] = {"checks": check_names(key, job), "env": env}
+            timeout = job.get("timeout-minutes", "360")
+            timeout = evaluate(timeout, context, []) if "${{" in timeout else int(timeout)
+            jobs[key] = {"checks": check_names(key, job), "env": env, "timeout": timeout}
     return jobs
 
 
@@ -391,6 +415,99 @@ class RequiredChecks(TestCase):
         self.assertEqual(len(names), len(set(names)))
 
 
+def batch_commands(env):
+    """Runs scripts/ci-mutation.sh with the environment of a job and a stub Composer.
+
+    Gives the arguments of each Composer call.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        stub, log = Path(folder) / "composer", Path(folder) / "calls"
+        stub.write_text('#!/usr/bin/env bash\nprintf \'%s\\n\' "$*" >> "$STUB_LOG"\n', encoding="utf-8")
+        stub.chmod(0o755)
+        environment = {"PATH": f"{folder}:{os.environ['PATH']}", "STUB_LOG": str(log),
+                       "MUTATION_BATCHES": env["MUTATION_BATCHES"]}
+        subprocess.run(["bash", str(ROOT / "scripts/ci-mutation.sh")], cwd=ROOT, env=environment, check=True,
+                       capture_output=True, text=True)
+        return log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
+
+
+def composer_job(event):
+    return running_jobs(workflows()["composer.yml"], event)["check"]
+
+
+# Measured durations of each kind of job, in minutes. The Composer job takes up to 8 minutes before
+# the mutation batches, and the batches take up to 58 minutes more. The host job takes up to
+# 12 minutes and 53 seconds with the two HTTP modes one after the other.
+COMPOSER_MINUTES = 8
+MUTATION_MINUTES = 8 + 58
+HOST_MINUTES = 12 + 53 / 60
+NO_BATCH_EVENTS = (Event("push", CANDIDATE, SOURCE_CHANGE), Event("push", MAIN, SOURCE_CHANGE),
+                   Event("pull_request", "refs/pull/1/merge", SOURCE_CHANGE),
+                   Event("workflow_dispatch", CANDIDATE), Event("workflow_dispatch", MAIN))
+
+
+class ComposerMutation(TestCase):
+    """The mutation batches run each night and on request only."""
+
+    def test_runs_no_batch_for_a_push_a_pull_request_or_a_manual_run_without_batches(self):
+        for event in NO_BATCH_EVENTS:
+            with self.subTest(event=event):
+                job = composer_job(event)
+                self.assertEqual(job["env"]["MUTATION_BATCHES"], "")
+                self.assertEqual(batch_commands(job["env"]), [])
+
+    def test_runs_all_the_batches_each_night(self):
+        job = composer_job(Event("schedule", cron=NIGHTLY))
+        self.assertEqual(job["env"]["MUTATION_BATCHES"], "all")
+        self.assertEqual(batch_commands(job["env"]), ["mutation -v"])
+
+    def test_runs_the_batches_of_the_manual_input(self):
+        cases = {"oauth-schema": ["mutation -v -- oauth-schema"], "all": ["mutation -v"],
+                 "oauth-schema rights-routing": ["mutation -v -- oauth-schema rights-routing"]}
+        for value, commands in cases.items():
+            with self.subTest(value=value):
+                job = composer_job(Event("workflow_dispatch", CANDIDATE, inputs={"mutation": value}))
+                self.assertEqual(job["env"]["MUTATION_BATCHES"], value)
+                self.assertEqual(batch_commands(job["env"]), commands)
+
+
+class ComposerCoverage(TestCase):
+    def test_measures_the_coverage_without_the_reference_by_default(self):
+        for event in (*NO_BATCH_EVENTS, Event("schedule", cron=NIGHTLY)):
+            with self.subTest(event=event):
+                self.assertEqual(composer_job(event)["env"]["COVERAGE_REFERENCE"], "measure")
+
+    def test_enforces_the_reference_on_request(self):
+        inputs = workflows()["composer.yml"]["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(inputs["coverage"]["options"], ["measure", "enforce"])
+        for ref in (MAIN, CANDIDATE):
+            with self.subTest(ref=ref):
+                job = composer_job(Event("workflow_dispatch", ref, inputs={"coverage": "enforce"}))
+                self.assertEqual(job["env"]["COVERAGE_REFERENCE"], "enforce")
+
+
+class TimeLimits(TestCase):
+    """Each time limit is at least 1.5 times the measured duration of its kind of job."""
+
+    def test_gives_the_composer_job_a_limit_for_its_batches(self):
+        for event in NO_BATCH_EVENTS:
+            with self.subTest(event=event):
+                timeout = composer_job(event)["timeout"]
+                self.assertGreaterEqual(timeout, 1.5 * COMPOSER_MINUTES)
+                self.assertLessEqual(timeout, 2 * COMPOSER_MINUTES)
+        for event in (Event("schedule", cron=NIGHTLY),
+                      Event("workflow_dispatch", CANDIDATE, inputs={"mutation": "oauth-schema"})):
+            with self.subTest(event=event):
+                self.assertGreaterEqual(composer_job(event)["timeout"], 1.5 * MUTATION_MINUTES)
+
+    def test_gives_the_host_job_a_limit(self):
+        for event in (Event("push", CANDIDATE, SOURCE_CHANGE), Event("schedule", cron=NIGHTLY)):
+            with self.subTest(event=event):
+                timeout = running_jobs(workflows()["bookstack.yml"], event)["host"]["timeout"]
+                self.assertGreaterEqual(timeout, 1.5 * HOST_MINUTES)
+                self.assertLess(timeout, 1.5 * 30)
+
+
 class Model(TestCase):
     def test_rejects_the_filters_and_expressions_that_it_does_not_know(self):
         unknown = [
@@ -405,6 +522,17 @@ class Model(TestCase):
         for workflow, event in unknown:
             with self.subTest(workflow=workflow), self.assertRaises(AssertionError):
                 running_jobs(workflow, event)
+
+    def test_gives_the_value_of_the_first_true_case(self):
+        context = {"github.event_name": "push", "inputs.mutation": None}
+        self.assertEqual(evaluate("${{ case(github.event_name == 'schedule', 100, 15) }}", context, []), 15)
+        self.assertEqual(evaluate("case(github.event_name != 'push', 'a', github.event_name == 'push', 'b', 'c')",
+                                  context, []), "b")
+        self.assertEqual(evaluate("case(github.event_name != 'push', 'a', 'c')", context, []), "c")
+        with self.assertRaises(AssertionError):
+            evaluate("case(github.event_name == 'push', 'a')", context, [])
+        with self.assertRaises(AssertionError):
+            evaluate("case(inputs.mutation, 'a', 'b')", context, [])
 
     def test_compares_strings_without_case(self):
         for ref in ("refs/heads/main", "refs/heads/Main", "refs/heads/MAIN"):
