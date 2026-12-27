@@ -170,3 +170,55 @@ it('selects the named batches only, and refuses an unknown name', function (): v
     expect($batches->select([$first->name]))->toBe([$first])
         ->and(static fn (): array => $batches->select(['no-such-batch']))->toThrow(InvalidArgumentException::class, 'No mutation batch has the name no-such-batch.');
 });
+
+/**
+ * Run scripts/check-mutation.sh on the CPUs of the list, with one batch of route cache mode 0 and
+ * a stub of the HTTP settings check. Without the other HTTP bench settings, the script stops at
+ * the first step that needs them.
+ *
+ * @return array{string, int} The output and the exit code.
+ */
+function runOneModeMutation(string $cpuList, string $processes): array
+{
+    $root = mutationFixture([
+        'scripts/check-mutation.sh' => (string) file_get_contents(MUTATION_ROOT . '/scripts/check-mutation.sh'),
+        'scripts/mutation-batches.php' => (string) file_get_contents(MUTATION_ROOT . '/scripts/mutation-batches.php'),
+        'scripts/check-http.sh' => '',
+        'src/OAuth/A.php' => '<?php',
+        Batches::MANIFEST => json_encode([
+            'domains' => ['oauth' => ['src/OAuth/']],
+            'batches' => [['name' => 'one', 'domain' => 'oauth', 'mode' => 0, 'min' => 50.0, 'files' => ['src/OAuth/A.php']]],
+        ], JSON_THROW_ON_ERROR),
+    ]);
+    chmod("$root/scripts/check-http.sh", 0700);
+    symlink((string) realpath(MUTATION_ROOT . '/vendor'), "$root/vendor");
+
+    try {
+        $command =['taskset', '--cpu-list', $cpuList, 'bash', 'scripts/check-mutation.sh'];
+        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, [
+            'PATH' => (string) getenv('PATH'),
+            'HTTP_TEST_PEST_PHP' => PHP_BINARY,
+            'HTTP_TEST_PROCESSES' => $processes,
+        ]);
+        assert(is_resource($process));
+        $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+
+        return [(string) $output, proc_close($process)];
+    } finally {
+        unlink("$root/vendor");
+        removeMutationFixture($root);
+    }
+}
+
+it('gives the 4 CPUs of a CI runner to the batch of one route cache mode', function (): void {
+    [$output, $status] = runOneModeMutation('0-3', '4');
+
+    // The script passes the CPU check, then stops at the first setting of the bench.
+    expect($output)->toContain('HTTP_TEST_WORK: unbound variable')
+        ->and($status)->toBe(1);
+});
+
+it('refuses more CPUs for each route cache mode than the process can use', function (): void {
+    expect(runOneModeMutation('0-2', '4'))->toBe(['The mutation batches need 4 CPUs for each route cache mode.' . PHP_EOL, 2])
+        ->and(runOneModeMutation('0-3', '0'))->toBe(['Set HTTP_TEST_PROCESSES to a positive number of CPUs for each route cache mode.' . PHP_EOL, 2]);
+});

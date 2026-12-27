@@ -109,8 +109,8 @@ if len(http_steps) != 1 or any(re.search(rf"{re.escape(runner)} [01]\s*$", step.
 data_loss_steps = [step for step in steps if step.get("run", "").strip() == data_loss]
 if len(data_loss_steps) != 1 or steps.index(data_loss_steps[0]) < steps.index(http_steps[-1]):
     raise SystemExit("Expected the check of the replacement with lost module data after the HTTP checks.")
-if http_steps[0]["env"].get("HTTP_TEST_PROCESSES") not in {"1", "2"}:
-    raise SystemExit("Expected an explicit number of Pest workers for each HTTP mode, in the 4 CPUs of the runner.")
+if http_steps[0]["env"].get("HTTP_TEST_PROCESSES") != "2":
+    raise SystemExit("Expected 2 Pest workers for each HTTP mode, so that the two modes use the 4 CPUs of the runner.")
 # Each HTTP worker creates its own database, as in the Composer job.
 grants = [step for step in steps if "GRANT ALL ON `bsfm\\_%`.* TO 'bookstack_ci'@'%';" in step.get("run", "")]
 if len(grants) != 1 or steps.index(grants[0]) > steps.index(http_steps[0]):

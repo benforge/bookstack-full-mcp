@@ -24,11 +24,40 @@ commands = "\n".join(step.get("run", "") for step in steps)
 if "git archive HEAD" not in commands or "composer check" not in commands:
     raise SystemExit("Expected the full harness in a disposable copy.")
 full_check = next(step for step in steps if "composer check" in step.get("run", ""))
-# tests/Integration/ci-triggers.py checks the batches that scripts/ci-mutation.sh runs for each event.
-if full_check["run"].strip().splitlines()[-2:] != ["composer check -v", "scripts/ci-mutation.sh"]:
-    raise SystemExit("Expected composer check, then the mutation batches of the run, in the disposable copy.")
-if "mutation" in commands.replace("scripts/ci-mutation.sh", ""):
-    raise SystemExit("Expected scripts/ci-mutation.sh to start each mutation batch.")
+if full_check["run"].strip().splitlines()[-1] != "composer check -v":
+    raise SystemExit("Expected composer check as the last command of the disposable copy.")
+if "mutation" in commands or "MUTATION_BATCHES" in job.get("env", {}):
+    raise SystemExit("Expected the harness jobs to run no mutation batch.")
+
+# tests/Integration/ci-triggers.py checks the batches and the jobs of each event.
+plan = workflow["jobs"]["batches"]
+plan_step = next(step for step in plan["steps"] if step.get("id") == "plan")
+if plan["outputs"] != {"batches": "${{ steps.plan.outputs.batches }}"} or plan_step["run"].strip() != "scripts/ci-mutation.sh":
+    raise SystemExit("Expected one job that checks the mutation manifest and gives the batches of the run.")
+mutation = workflow["jobs"]["mutation"]
+mutation_strategy = mutation["strategy"]
+if mutation["needs"] != "batches" or mutation_strategy["fail-fast"] != "false" or mutation_strategy["matrix"] != {
+        "batch": "${{ fromJSON(needs.batches.outputs.batches) }}", "resolution": ["locked", "lowest", "latest"]}:
+    raise SystemExit("Expected one mutation job for each batch of the run and each resolution, after the manifest check.")
+mutation_steps = mutation["steps"]
+mutation_commands = "\n".join(step.get("run", "") for step in mutation_steps)
+mutation_run = next(step for step in mutation_steps if "composer mutation" in step.get("run", ""))
+if mutation_run["run"].strip().splitlines()[-1] != 'composer mutation -v -- "$MUTATION_BATCH"' \
+        or mutation_run["env"].get("MUTATION_BATCH") != "${{ matrix.batch }}" or "composer check" in mutation_commands:
+    raise SystemExit("Expected each mutation job to run its batch only, in a disposable copy.")
+if mutation_run["env"].get("HTTP_TEST_PROCESSES") != "4":
+    raise SystemExit("Expected each mutation job to give the 4 CPUs of the runner to its batch.")
+# The mutation jobs install the harness and the host as the harness jobs do.
+for name in ("Install the locked BookStack host", "Allow the test account to create worker databases",
+             "Restore the Composer cache of package archives", "Check the Composer cache of package archives",
+             "Check that the repository lock file did not change"):
+    if [step for step in steps if step.get("name") == name] != [step for step in mutation_steps if step.get("name") == name]:
+        raise SystemExit(f"Expected the same step in the harness and mutation jobs: {name}")
+if {key: value for key, value in full_check["env"].items() if key != "HTTP_TEST_PROCESSES"} \
+        != {key: value for key, value in mutation_run["env"].items() if key not in ("HTTP_TEST_PROCESSES", "MUTATION_BATCH")}:
+    raise SystemExit("Expected the mutation jobs to use the host and database settings of the harness jobs.")
+if mutation.get("services") != job.get("services") or any("actions/cache/save@" in step.get("uses", "") for step in mutation_steps):
+    raise SystemExit("Expected the MySQL service of the harness jobs, and no cache save, in the mutation jobs.")
 inputs = workflow["on"]["workflow_dispatch"]["inputs"]
 expected_inputs = {
     "mutation": {"type": "string", "required": "false", "default": ""},
@@ -38,11 +67,13 @@ for name, expected in expected_inputs.items():
     if {key: value for key, value in inputs.get(name, {}).items() if key != "description"} != expected:
         raise SystemExit(f"Expected the manual input {name}: {expected}")
 for page in ("https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onworkflow_dispatchinputs",
+             "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstrategymax-parallel",
+             "https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations",
              "https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability"):
     if page not in workflow_path.read_text(encoding="utf-8"):
         raise SystemExit(f"Expected the workflow to cite {page}")
-if {"MUTATION_BATCHES", "COVERAGE_REFERENCE"} - job.get("env", {}).keys():
-    raise SystemExit("Expected the batches and the coverage mode of the run in the job environment.")
+if "COVERAGE_REFERENCE" not in job.get("env", {}) or "MUTATION_BATCHES" not in plan.get("env", {}):
+    raise SystemExit("Expected the coverage mode of the run in the harness jobs, and its batches in the manifest check.")
 http_env = full_check.get("env", {})
 http_variables = {"HTTP_TEST_BOOKSTACK", "HTTP_TEST_WORK", "DB_HOST", "DB_PORT",
                   "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD"}
@@ -95,8 +126,8 @@ http_runner = (root / "scripts/run-parallel.sh").read_text(encoding="utf-8")
 for command in ("for mode in 0 1;", 'run-installed.sh "$mode"', "--parallel", "--processes="):
     if command not in http_runner:
         raise SystemExit(f"HTTP harness does not run {command}.")
-if http_env.get("HTTP_TEST_PROCESSES") not in {"1", "2"}:
-    raise SystemExit("Expected an explicit budget for each HTTP mode in CI.")
+if http_env.get("HTTP_TEST_PROCESSES") != "2":
+    raise SystemExit("Expected 2 Pest workers for each HTTP mode, so that the two modes use the 4 CPUs of the runner.")
 setup_php = next(step for step in steps if step.get("uses", "").startswith("shivammathur/setup-php@"))
 if setup_php["with"].get("coverage") != "pcov":
     raise SystemExit("Expected PCOV in each Composer matrix job.")
