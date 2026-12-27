@@ -35,6 +35,7 @@ Add a production dependency only after the maintainers approve it.
 You can use AI tools for a contribution. You must understand and test your change. The same review applies.
 
 Write commit messages in the [Conventional Commits](https://www.conventionalcommits.org/) format.
+See [the commit check](scripts/check-commits.py) for the required Git identity and the terms that CI rejects in commit messages.
 The code in `src/` must run on the oldest PHP version that the release notes list. PHPStan and Rector check this target.
 
 In the pull request, give the full SHA of the commit, each command that you ran, and its result.
