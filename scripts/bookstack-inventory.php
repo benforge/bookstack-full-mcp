@@ -48,12 +48,13 @@ function inventoryRoutes(): array
     return $routes;
 }
 
-if (! chdir($argv[1])) {
+$root = realpath($argv[1] ?? '');
+if (! isset($argv[1]) || $root === false || ! chdir($root)) {
     throw new RuntimeException('Cannot open BookStack.');
 }
 
-require 'vendor/autoload.php';
-$app = require 'bootstrap/app.php';
+require $root . '/vendor/autoload.php';
+$app = require $root . '/bootstrap/app.php';
 if (! $app instanceof Application) {
     throw new RuntimeException('Cannot load BookStack.');
 }
