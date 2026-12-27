@@ -1,6 +1,7 @@
 """Check the BookStack API baseline and drift report without a live host."""
 
 import json
+import os
 import runpy
 import subprocess
 import tempfile
@@ -19,6 +20,20 @@ class BookStackWatch(TestCase):
         tags = ["v27.01", "v26.12.1", "v26.12.10", "v27.02-beta", "release", "v26.12.2", "v26.09"]
         self.assertEqual(select(tags, "v26.12.1"), ["v26.12.2", "v26.12.10", "v27.01"])
         self.assertEqual(select(tags, "v27.01"), [])
+
+    def test_manual_tag(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output, summary = Path(folder, "output"), Path(folder, "summary")
+            for tag in ("v27.01-rc1", "v26.09.3\nextra", "../main", "v26.09.3"):
+                env = dict(os.environ, GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary), TAG=tag)
+                result = subprocess.run(["python3", WATCH, "tags"], env=env, text=True, capture_output=True)
+                if tag == "v26.09.3":
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(output.read_text().strip(), 'tags=["v26.09.3"]')
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Invalid stable tag", result.stderr)
+                    self.assertFalse(output.exists())
 
     def test_pinned_inventory(self):
         data = json.loads(BASELINE.read_text())

@@ -449,12 +449,17 @@ class Audit(TestCase):
 class Schedule(TestCase):
     def test_watch_runs_weekly_and_manually_only(self):
         workflow = workflows()["bookstack-watch.yml"]
-        self.assertEqual(workflow["on"], {"schedule": [{"cron": WATCH_CRON}], "workflow_dispatch": ""})
+        self.assertEqual(set(workflow["on"]), {"schedule", "workflow_dispatch"})
+        tag = workflow["on"]["workflow_dispatch"]["inputs"]["tag"]
+        self.assertEqual(tag["type"], "string")
+        self.assertEqual(tag["required"], "false")
+        step = next(s for s in workflow["jobs"]["discover"]["steps"] if s.get("id") == "list")
+        self.assertEqual(step["env"]["TAG"], "${{ inputs.tag }}")
+        self.assertEqual(step["run"], "python3 scripts/bookstack-watch.py tags")
         self.assertEqual(checks(Event("schedule", cron=WATCH_CRON)), WATCH)
         self.assertEqual(checks(Event("schedule", cron=WATCH_CRON, tags=())), WATCH_PLAN)
         self.assertEqual(checks(Event("schedule", cron=WATCH_CRON, tags=("v27.01", "v27.02"))),
                          WATCH | {"Compare BookStack v27.02"})
-
 
     def test_runs_the_composer_and_host_matrices_and_all_the_mutation_batches_each_night(self):
         self.assertEqual(checks(Event("schedule", cron=NIGHTLY)), COMPOSER | HOST | PLAN | mutation_checks(BATCHES))
