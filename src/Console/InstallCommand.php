@@ -50,6 +50,13 @@ final class InstallCommand extends Command
 
         $this->report('encryption key', $data->createOnce(DataFolder::ENCRYPTION_KEY, Key::createNewRandomKey()->saveToAsciiSafeString()));
 
+        $this->installTables();
+
+        return self::SUCCESS;
+    }
+
+    private function installTables(): void
+    {
         foreach (Schema::install() as $item => $created) {
             $this->report($item, $created);
         }
@@ -59,8 +66,6 @@ final class InstallCommand extends Command
         if ($revoked > 0) {
             $this->line(sprintf('revoked %d refresh tokens of an earlier version and their access tokens; their clients must ask for consent again', $revoked));
         }
-
-        return self::SUCCESS;
     }
 
     private function report(string $item, bool $created): void
