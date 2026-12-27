@@ -15,19 +15,20 @@
 harness_lock_wait=${BSFM_HARNESS_LOCK_WAIT:-420}
 harness_lock_script=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/harness-lock.sh
 
-# Print the lock path. Return 1 outside a Git repository and 2 when Git fails.
+# Print the Git common folder. Return 1 outside a Git repository and 2 when Git fails.
 # Git adds "(or any ..." to "not a git repository" only when its search finds no repository.
 # A GIT_DIR or a .git file that names a missing folder is a Git error.
-harness_lock_path() {
-    local common status=0
-    common=$(LC_ALL=C git -C "${harness_lock_script%/*}" rev-parse --path-format=absolute --git-common-dir 2>&1) \
-        || status=$?
+# Keep the diagnostics of Git, for example its traces, out of the path.
+harness_lock_common_dir() {
+    local common error status=0
+    { error=$(LC_ALL=C git -C "${harness_lock_script%/*}" rev-parse --path-format=absolute --git-common-dir \
+        2>&1 >&3 3>&-); } 3>&1 || status=$?
     if (( status == 0 )); then
-        printf '%s/harness.lock\n' "$common"
-    elif (( status == 128 )) && [[ $common == *'fatal: not a git repository (or any '* ]]; then
+        return 0
+    elif (( status == 128 )) && [[ $error == *'fatal: not a git repository (or any '* ]]; then
         return 1
     else
-        printf 'Cannot find the harness lock: %s\n' "$common" >&2
+        printf 'Cannot find the harness lock: %s\n' "$error" >&2
         return 2
     fi
 }
@@ -54,7 +55,10 @@ harness_lock_held() {
 harness_lock_run() {
     local lock=$1 fd status=0
     shift
-    exec {fd}>> "$lock"
+    if ! exec {fd}>> "$lock"; then
+        printf 'Cannot open the harness lock %s.\n' "$lock" >&2
+        return 2
+    fi
     flock -w "$harness_lock_wait" -E 75 "$fd" || status=$?
     if (( status == 75 )); then
         printf 'The harness lock %s stayed busy for %s s. Run the command again.\n' "$lock" "$harness_lock_wait" >&2
@@ -73,7 +77,7 @@ harness_lock_check() {
         echo 'Set BSFM_HARNESS_LOCK_WAIT to a whole number of seconds.' >&2
         return 2
     fi
-    harness_lock=$(harness_lock_path) || status=$?
+    harness_lock=$(harness_lock_common_dir)/harness.lock || status=$?
     if (( status == 1 )); then
         [[ -n ${BSFM_HARNESS_UNLOCKED:-} ]] || echo 'Not in a Git repository: run without the harness lock.' >&2
         export BSFM_HARNESS_UNLOCKED=1
