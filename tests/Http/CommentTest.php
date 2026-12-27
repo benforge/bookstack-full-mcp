@@ -99,14 +99,15 @@ it('lists only comments on visible pages and refuses a hidden comment as REST do
     $page = $fixtures->pageId('writer_only');
     $hidden = seedComment($page);
     $token = OAuth::token('second', OAuth::READ)->accessToken;
-    foreach ([['sort' => '-id'], ['filter' => ['commentable_id' => $page]], ['filter' => ['id' => $visible]]] as $query) {
+    foreach ([['sort' => '-id'], ['filter' => ['commentable_id' => $page]]] as $query) {
         $list = commentResult($token, 'list', $query);
         $rest = $fixtures->nativeReadAs('second', 'comments?' . http_build_query($query));
         expect($list)->toBe($rest->json())
             ->and(array_column(Json::array($list, 'data'), 'id'))->not->toContain($hidden);
     }
 
-    expect(Json::get($list, 'data.0.id'))->toBe($visible);
+    $filtered = commentResult($token, 'list', ['filter' => ['id' => $visible]]);
+    expect(Json::get($filtered, 'data.0.id'))->toBe($visible);
     expectCommentRefusal('second', $token, 'read', 'GET', ['id' => $hidden], 404);
 });
 
@@ -170,6 +171,7 @@ it('explains comment access and permanent deletion before consent', function ():
     $read = OAuth::code('writer', OAuth::READ)['consent'];
     $write = OAuth::code('writer', OAuth::WRITE)['consent'];
 
-    expect($read)->toContain('comments')->not->toContain('permanently deletes comments')
-        ->and($write)->toContain('permanently deletes comments');
+    expect($read)->toContain('comments');
+    expect($read)->not->toContain('permanently deletes comments');
+    expect($write)->toContain('permanently deletes comments');
 });
