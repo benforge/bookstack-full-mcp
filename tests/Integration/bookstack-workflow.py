@@ -244,7 +244,7 @@ if sorted(line.split(maxsplit=1)[0] for line in instances) != ["0"] * workers + 
 FAKE_BUILD = """<?php
 [, , $output] = $argv;
 mkdir($output, 0755, true);
-$zip = 'bookstack-full-mcp-v0.0.0-fixture.zip';
+$zip = 'bookstack-full-mcp-v0.0.0.zip';
 file_put_contents("$output/$zip", "FIXTURE-ZIP-BYTES\\n");
 $sha256 = hash_file('sha256', "$output/$zip");
 $sums = getenv('STUB_TAMPER') === '1' ? str_repeat('0', 64) : $sha256;

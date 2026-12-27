@@ -21,6 +21,7 @@ jobs:
     name: Find a previous successful zizmor run
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    # The lookup took 9 s in run 52164467657. Allow time for checkout and the API request.
     timeout-minutes: 2
     permissions:
       contents: read
@@ -43,6 +44,7 @@ jobs:
     if: ${{ !cancelled() && needs.previous.outputs.reuse != 'true' }}
     name: Security audit of the workflows and the Dependabot configuration
     runs-on: ubuntu-24.04
+    # The audit took 13 s in run 52121515176. Allow time for installation and online checks.
     timeout-minutes: 10
     permissions:
       contents: read
