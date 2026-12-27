@@ -10,6 +10,7 @@ log="$scratch/log"
 declare -a stray=()
 cleanup() {
     local pid
+    [[ ! -e $scratch/HEAD ]] || mv "$scratch/HEAD" "$repo/.git/HEAD"
     [[ ! -s $log.service ]] || stray+=("$(< "$log.service")")
     for pid in "${stray[@]}"; do
         kill "$pid" 2>/dev/null || true
@@ -180,6 +181,12 @@ broken "$tree/scripts/harness-lock.sh" scripts/fake.sh 0
 broken "$tree/scripts/fake-heavy.sh" 0
 broken composer --working-dir="$tree" check
 mv "$scratch/metadata" "$repo/.git/worktrees/tree"
+# A repository without .git/HEAD: Git finds no repository, but the .git folder is there.
+mv "$repo/.git/HEAD" "$scratch/HEAD"
+broken scripts/harness-lock.sh scripts/fake.sh 0
+broken scripts/fake-heavy.sh 0
+broken scripts/check-http.sh
+mv "$scratch/HEAD" "$repo/.git/HEAD"
 kill "${stray[-1]}"
 wait "${stray[-1]}" || true
 grep -Fq 'BSFM_HARNESS_LOCK_WAIT:-420' scripts/harness-lock.sh || fail 'The default wait is not 420 s.'
