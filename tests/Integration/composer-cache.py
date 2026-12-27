@@ -1046,6 +1046,16 @@ class Documentation(TestCase):
                 with self.subTest(line=line, where=where):
                     self.assertIn(line, save_rule_problems(changed))
 
+    def test_refuses_the_save_rule_after_a_title_that_ends_the_composer_cache_section(self):
+        guide = GUIDE.read_text(encoding="utf-8")
+        stores = "Only a run on `main` stores the Composer cache."
+        keeps = "A run on `main` keeps the Composer cache."
+        for title, line in (("## Cache notes", stores), ("## Cache notes", keeps), ("Cache notes\n---", stores)):
+            changed = guide.replace(f"\n{FIRST_RUN}\n", f"\n{title}\n\n{line}\n\n{FIRST_RUN}\n", 1)
+            with self.subTest(title=title, line=line):
+                self.assertNotEqual(changed, guide)
+                self.assertIn(line, save_rule_problems(changed))
+
     def test_describes_the_rule_of_the_restored_files(self):
         for sentence in (
                 "Just after the restore, `scripts/check-composer-cache.sh --list` writes the path and the SHA-256 "
