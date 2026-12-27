@@ -217,7 +217,7 @@ it('removes from the counts of the revoke command an authorization whose rows th
     $account = (string) Fixtures::get()->userId('reader');
     expect(httpPurgeArtisan('bookstack-full-mcp:revoke', $account)[0])->toBe(0);
     $tokens = OAuth::issue('reader', OAuth::READ);
-    $authorization = Database::rows('full_mcp_refresh_tokens', ['fingerprint' => hash('sha256', $tokens->refreshToken)])[0]['authorization_id'] ?? null;
+    $authorization = Json::string(Database::rows('full_mcp_refresh_tokens', ['fingerprint' => hash('sha256', $tokens->refreshToken)])[0] ?? [], 'authorization_id');
     foreach (['access' => $tokens->accessToken, 'refresh' => $tokens->refreshToken] as $kind => $token) {
         Script::run('grant-state.php', [Fixtures::get()->instancePath(), 'expire', $kind, $token]);
     }
@@ -225,9 +225,9 @@ it('removes from the counts of the revoke command an authorization whose rows th
     [$purge] = httpPurgeArtisan('bookstack-full-mcp:purge');
     [$status, $output] = httpPurgeArtisan('bookstack-full-mcp:revoke', $account);
 
-    expect($authorization)->toBeString()
+    expect($authorization)->not->toBe('')
         ->and($purge)->toBe(0)
-        ->and(Database::rows('full_mcp_authorizations', ['id' => (string) $authorization]))->toBe([])
+        ->and(Database::rows('full_mcp_authorizations', ['id' => $authorization]))->toBe([])
         ->and($status)->toBe(0)
         ->and($output)->toContain('Revoked 0 authorization(s) and 0 unused authorization code(s).');
 });

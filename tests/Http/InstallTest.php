@@ -112,9 +112,9 @@ it('refuses to install with a plain HTTP APP_URL outside loopback, and creates n
 
     expect($status)->not->toBe(0)
         ->and($output)->toContain('APP_URL must use HTTPS')
-        ->not->toContain('created')
         ->and($folder)->toBeFalse()
         ->and($tables)->toBe([]);
+    expect($output)->not->toContain('created');
 })->with([
     'public host' => 'http://bookstack.example.test',
     'other loopback address' => 'http://127.0.0.2:8080',
@@ -127,8 +127,8 @@ it('installs as before with an HTTPS APP_URL or a plain HTTP loopback APP_URL', 
     expect($status)->toBe(0)
         ->and($output)->toContain('kept settings')
         ->toContain('kept encryption key')
-        ->toContain('kept table full_mcp_authorizations')
-        ->not->toContain('APP_URL');
+        ->toContain('kept table full_mcp_authorizations');
+    expect($output)->not->toContain('APP_URL');
 })->with([
     'HTTPS' => 'https://bookstack.example.test',
     'HTTPS in capitals' => 'HTTPS://BOOKSTACK.EXAMPLE.TEST/wiki',
