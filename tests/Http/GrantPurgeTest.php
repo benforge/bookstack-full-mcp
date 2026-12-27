@@ -90,7 +90,7 @@ function httpPurgeInsertGrants(string $authorization, string $expiresAt): array
  *
  * @param array<string, int|string> $grant
  *
- * @return string the fingerprint of the refresh token, also the start of the fingerprint of its access token
+ * @return string the fingerprint of the refresh token. The fingerprint of its access token is the SHA-256 hash of this value.
  */
 function httpPurgeInsertTokens(string $authorization, array $grant): string
 {
