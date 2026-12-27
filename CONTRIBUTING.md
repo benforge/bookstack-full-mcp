@@ -202,7 +202,9 @@ For example, this command runs the `oauth-schema` batch on the branch `BRANCH`, 
 gh workflow run composer.yml --ref BRANCH -f mutation=oauth-schema -f coverage=enforce
 ```
 
-The [workflow files](.github/workflows) give the measurement or estimate for each job’s `timeout-minutes` limit.
+The [Composer](.github/workflows/composer.yml), [BookStack host](.github/workflows/bookstack.yml),
+[MCP conformance](.github/workflows/conformance.yml) and [zizmor](.github/workflows/zizmor.yml) workflows
+give the measurement or estimate for each job’s `timeout-minutes` limit.
 The mutation job limit includes setup time. The batch limit applies only to the batch.
 
 ### Checks with a host or a test environment
