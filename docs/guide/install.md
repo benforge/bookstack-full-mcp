@@ -194,7 +194,7 @@ Revoked 1 authorization(s) and 2 unused authorization code(s).
 The BookStack log records two types of warning:
 
 - An administrator revokes an account's grants. The warning records the account ID and both counts. If the command specifies a client, it also records the client ID.
-- A client presents a replaced refresh token that the module still keeps. See [Delete expired data](#delete-expired-data). The warning records the account ID, client ID, and authorization count for the revoked authorization.
+- The module revokes an active authorization because its client presents again a replaced refresh token. See [Delete expired data](#delete-expired-data). The warning records the account ID, client ID, and authorization count for the revoked authorization.
 
 For client IDs that are URLs, the warnings record only the origin and path. For other IDs, they record the full ID.
 The warnings omit tokens and their fingerprints.
@@ -210,7 +210,9 @@ php artisan bookstack-full-mcp:purge
 
 The command deletes the codes and the tokens whose expiry date has passed, and the authorizations that have no refresh token left.
 It keeps the codes and the tokens that have not expired, also the used and revoked ones.
-Thus, when a client presents again a replaced refresh token that has not expired, the module still revokes the authorization and writes the warning.
+Thus, when a client presents again a replaced refresh token that has not expired, the module still detects the replay and refuses the token.
+If the authorization is active, the module revokes it and writes the warning.
+If the authorization is already revoked, for example after an earlier replay, the module writes no new warning.
 A refresh token expires 30 days after the module issues it.
 After the command deletes an expired refresh token, the module only refuses this token. It does not revoke the authorization and it writes no warning.
 The command gives the number of rows that it deleted from each table. For example:
