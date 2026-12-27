@@ -63,7 +63,7 @@
             "name": "oauth-client-resolver",
             "domain": "oauth",
             "mode": 1,
-            "min": 61.01,
+            "min": 87.50,
             "files": ["src/OAuth/ClientResolver.php"]
         },
         {
