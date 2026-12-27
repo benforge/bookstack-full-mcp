@@ -130,6 +130,34 @@ function httpDeletionLogSize(): int
     return is_file(httpDeletionLogPath()) ? (int) filesize(httpDeletionLogPath()) : 0;
 }
 
+/**
+ * Makes the BookStack log unable to write: a folder takes the place of the
+ * log file. Puts the log file back after the action.
+ *
+ * @template T
+ * @param Closure(): T $action
+ * @return T
+ */
+function httpDeletionWithUnwritableLog(Closure $action): mixed
+{
+    $path = httpDeletionLogPath();
+    $saved = $path . '.saved';
+    $hadLog = is_file($path);
+    if ($hadLog) {
+        expect(rename($path, $saved))->toBeTrue();
+    }
+    expect(mkdir($path))->toBeTrue();
+
+    try {
+        return $action();
+    } finally {
+        rmdir($path);
+        if ($hadLog) {
+            rename($saved, $path);
+        }
+    }
+}
+
 it('deletes the codes, the tokens and the authorizations of a deleted account, and keeps those of the other accounts', function (): void {
     $userId = httpDeletionNewAccount();
     httpDeletionGrants($userId);
@@ -171,4 +199,19 @@ it('deletes the account when the module cannot delete its grants, and logs the f
         expect(str_contains($log, $secret))->toBeFalse()
             ->and(str_contains($log, hash('sha256', $secret)))->toBeFalse();
     }
+});
+
+it('deletes the account and answers 204 when the module cannot delete its grants and the log cannot write', function (): void {
+    $userId = httpDeletionNewAccount();
+    $secrets = httpDeletionGrants($userId);
+    $before = httpDeletionRows($userId, true);
+
+    $deletion = httpDeletionWithUnwritableLog(static fn () => httpDeletionWithBlockedAccessToken(
+        hash('sha256', $secrets[1]),
+        static fn () => Fixtures::get()->nativeApi('DELETE', 'users/' . $userId),
+    ));
+
+    expect($deletion->status)->toBe(204)
+        ->and(Fixtures::get()->nativeApi('GET', 'users/' . $userId)->status)->toBe(404)
+        ->and(httpDeletionRows($userId, true))->toBe($before);
 });
