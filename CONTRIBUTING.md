@@ -165,7 +165,10 @@ composer mutation -- oauth-schema rights-routing
 
 `HTTP_TEST_PROCESSES` gives the number of CPUs for each route cache mode.
 The batches of the two modes run at the same time.
-A batch stops after 21 minutes with 1 CPU per mode, and after 7 minutes with 2 CPUs or more.
+The time limit for each batch is 1.5 times the longest measured duration, rounded up to the next minute.
+
+- **1 CPU per mode**. The limit is 27 minutes. [Run 52093105817](https://github.com/benforge/bookstack-full-mcp/actions/runs/52093105817) took 1067 seconds for `oauth-authorize`.
+- **2 or more CPUs per mode**. The limit is 10 minutes. With 2 CPUs per mode, [run 52125489409](https://github.com/benforge/bookstack-full-mcp/actions/runs/52125489409) took 363 seconds for `oauth-grant-store` and 330 seconds for `oauth-authorize`.
 
 ### Harness in CI
 

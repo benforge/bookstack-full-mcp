@@ -223,14 +223,18 @@ def run_http_step(step: dict, fail_mode: str) -> tuple[subprocess.CompletedProce
         return result, instances.read_text(encoding="utf-8").splitlines() if instances.is_file() else []
 
 
+def both_modes_started(output: str) -> bool:
+    return "ran alone" not in output and all(f"stub Pest route_cache={mode} " in output for mode in "01")
+
+
 http_step = http_steps[0]
 for mode in ("0", "1"):
     failed, _ = run_http_step(http_step, mode)
-    if failed.returncode == 0 or "ran alone" in failed.stderr:
-        raise SystemExit(f"A failed HTTP mode {mode} must fail the step, after both modes started:\n{failed.stderr}")
+    if failed.returncode == 0 or not both_modes_started(failed.stdout):
+        raise SystemExit(f"A failed HTTP mode {mode} must fail the step, after both modes started:\n{failed.stdout}\n{failed.stderr}")
 passed, instances = run_http_step(http_step, "")
 workers = int(http_step["env"]["HTTP_TEST_PROCESSES"])
-if passed.returncode != 0 or any(f"stub Pest route_cache={mode} " not in passed.stdout for mode in "01"):
+if passed.returncode != 0 or not both_modes_started(passed.stdout):
     raise SystemExit(f"Expected both HTTP modes to pass at the same time:\n{passed.stdout}\n{passed.stderr}")
 if sorted(line.split(maxsplit=1)[0] for line in instances) != ["0"] * workers + ["1"] * workers \
         or len({line.split(maxsplit=1)[1] for line in instances}) != 2 * workers:
