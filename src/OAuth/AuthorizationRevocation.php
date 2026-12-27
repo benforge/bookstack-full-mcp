@@ -54,6 +54,21 @@ final class AuthorizationRevocation
         });
     }
 
+    /**
+     * Deletes the codes, the authorizations and the tokens of a deleted
+     * account. The deletes lock the rows in the order of forAccount(): a
+     * running exchange or rotation ends first, and the next deletes see its
+     * rows.
+     */
+    public static function deleteAccount(int $userId): void
+    {
+        DB::transaction(static function () use ($userId): void {
+            foreach ([Schema::AUTH_CODES, Schema::AUTHORIZATIONS, Schema::REFRESH_TOKENS, Schema::ACCESS_TOKENS] as $table) {
+                DB::table($table)->where('user_id', $userId)->delete();
+            }
+        });
+    }
+
     private static function revokeUnusedCodes(int $userId, ?string $clientId): int
     {
         $ids = DB::table(Schema::AUTH_CODES)

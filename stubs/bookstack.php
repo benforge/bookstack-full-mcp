@@ -162,9 +162,17 @@ namespace BookStack\Api {
     }
 }
 
+namespace BookStack\Activity {
+    class ActivityType
+    {
+        const USER_DELETE = 'user_delete';
+    }
+}
+
 namespace BookStack\Theming {
     class ThemeEvents
     {
+        const ACTIVITY_LOGGED = 'activity_logged';
         const APP_BOOT = 'app_boot';
         const ROUTES_REGISTER_WEB_AUTH = 'routes_register_web_auth';
         const PAGE_CONTENT_PRE_STORE = 'page_content_pre_store';
