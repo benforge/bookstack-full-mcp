@@ -21,7 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
  * request reads no client metadata. It reads, checks and increments the
  * count under a lock of the BookStack cache for the address, so the requests
  * that several PHP workers serve at the same time count exactly. When the
- * lock does not come within about 1 s, the answer is also HTTP 429.
+ * lock does not come within about 1 s, or when the cache does not write the
+ * count, the answer is also HTTP 429, with Retry-After 1.
  */
 final class OAuthRateLimit
 {
@@ -69,21 +70,27 @@ final class OAuthRateLimit
 
     /**
      * Counts the request in the window of 60 s that the first request of the
-     * address starts. Runs under the lock of the address. The count and the
-     * end of the window expire together at the end of the window.
+     * address starts. Runs under the lock of the address. One cache entry
+     * keeps the count and the end of the window, so one write keeps both or
+     * none. The entry expires at the end of the window.
+     *
+     * @return int 0 when the request may pass, else the seconds before the next request may pass
      */
     private static function count(string $key): int
     {
         $now = Carbon::now()->getTimestamp();
-        $resetsAt = Cache::integer($key . ':resets', $now + 60);
-        $hits = Cache::integer($key, 0);
+        /** @var array{int, int} $window only this method writes the entry */
+        $window = Cache::get($key, [0, $now + 60]);
+        [$hits, $resetsAt] = $window;
 
         if ($hits >= 30) {
             return $resetsAt - $now;
         }
 
-        Cache::putMany([$key => $hits + 1, $key . ':resets' => $resetsAt], $resetsAt - $now);
+        // The file store reports a failed write with an error, other stores
+        // with false. Both refuse the request, and the error goes to the log.
+        $written = rescue(static fn (): bool => Cache::put($key, [$hits + 1, $resetsAt], $resetsAt - $now), false);
 
-        return 0;
+        return $written ? 0 : 1;
     }
 }

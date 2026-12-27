@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use BookStackFullMcp\Http\OAuthRateLimit;
 use Illuminate\Cache\ArrayStore;
-use Illuminate\Cache\Events\WritingManyKeys;
+use Illuminate\Cache\Events\WritingKey;
 use Illuminate\Cache\Repository;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Foundation\Application;
@@ -114,7 +114,7 @@ it('counts each client address on its own', function (): void {
 it('keeps the count under a lock of the address that expires after 10 s', function (): void {
     $cache = rateLimitCache();
     $expiresAt = null;
-    $cache['events']->listen(WritingManyKeys::class, static function () use ($cache, &$expiresAt): void {
+    $cache['events']->listen(WritingKey::class, static function () use ($cache, &$expiresAt): void {
         $lock = $cache['store']->locks[rateLimitLockName('192.0.2.10')] ?? [];
         $expiresAt = ($lock['expiresAt'] ?? null) instanceof Carbon ? $lock['expiresAt']->getTimestamp() : null;
     });
