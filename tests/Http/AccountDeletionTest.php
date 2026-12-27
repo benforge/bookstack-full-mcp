@@ -92,6 +92,32 @@ function httpDeletionRows(int $userId, bool $ofAccount): array
     return $rows;
 }
 
+/**
+ * Blocks the deletion of one access token row using only schema privileges:
+ * a copy of the row in another table refers to it with a foreign key.
+ *
+ * @template T
+ * @param Closure(): T $action
+ * @return T
+ */
+function httpDeletionWithBlockedAccessToken(string $fingerprint, Closure $action): mixed
+{
+    $prefix = Fixtures::get()->database()['prefix'];
+    $table = $prefix . 'full_mcp_access_tokens';
+    $blocker = $prefix . 'refuse_access_token_delete';
+    $pdo = Database::pdo();
+
+    $pdo->exec("CREATE TABLE `$blocker` LIKE `$table`");
+    try {
+        $pdo->prepare("INSERT INTO `$blocker` SELECT * FROM `$table` WHERE fingerprint = ?")->execute([$fingerprint]);
+        $pdo->exec("ALTER TABLE `$blocker` ADD CONSTRAINT `{$blocker}_fk` FOREIGN KEY (fingerprint) REFERENCES `$table` (fingerprint)");
+
+        return $action();
+    } finally {
+        $pdo->exec("DROP TABLE `$blocker`");
+    }
+}
+
 function httpDeletionLogPath(): string
 {
     return Fixtures::get()->instancePath() . '/storage/logs/laravel.log';
@@ -128,7 +154,7 @@ it('deletes the account when the module cannot delete its grants, and logs the f
     $before = httpDeletionRows($userId, true);
     $logStart = httpDeletionLogSize();
 
-    $deletion = Database::withBlockedAccessTokenDeletion(
+    $deletion = httpDeletionWithBlockedAccessToken(
         hash('sha256', $secrets[1]),
         static fn () => Fixtures::get()->nativeApi('DELETE', 'users/' . $userId),
     );
