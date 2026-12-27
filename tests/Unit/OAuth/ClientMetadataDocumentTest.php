@@ -39,6 +39,26 @@ it('gives the origin and the path of a client identifier for the log', function 
     'no host' => ['https:///client.json', null],
 ]);
 
+it('keeps at most 2048 characters of a client identifier for the log', function (string $text, string $logged): void {
+    expect(ClientMetadataDocument::bounded($text))->toBe($logged);
+})->with([
+    'empty' => ['', ''],
+    '2048 characters' => [str_repeat('a', 2048), str_repeat('a', 2048)],
+    '2049 characters' => [str_repeat('a', 2048) . 'b', str_repeat('a', 2048)],
+    'multibyte characters' => [str_repeat('é', 2050), str_repeat('é', 2048)],
+]);
+
+it('bounds each client identifier that goes to the log', function (): void {
+    $path = 'https://client.example.test/' . str_repeat('p', 2100);
+    $other = str_repeat('c', 2100);
+
+    expect(ClientMetadataDocument::originAndPath($path . '?token=secret'))->toBe(substr($path, 0, 2048))
+        ->and(ClientMetadataDocument::logIdentifier($path))->toBe(substr($path, 0, 2048))
+        ->and(ClientMetadataDocument::logIdentifier($other))->toBe(str_repeat('c', 2048))
+        ->and(ClientMetadataDocument::logIdentifier('unknown-client'))->toBe('unknown-client')
+        ->and(ClientMetadataDocument::logIdentifier(null))->toBeNull();
+});
+
 it('accepts an HTTPS client identifier with a path from an allowed origin', function (string $clientId, bool $accepted): void {
     expect(ClientMetadataDocument::acceptsUrl($clientId, ['https://client.example.test', 'https://other.example.test:8443']))->toBe($accepted);
 })->with([

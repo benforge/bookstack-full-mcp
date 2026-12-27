@@ -1047,6 +1047,19 @@ it('logs only the origin and path of the CIMD client revoked by the administrato
     expectOAuthRevocationWarning($logStart, 'OAuth authorizations revoked by administrator.', $account, $fixtures->cimdClientId('with-query.json'), 1, 0, $tokens);
 });
 
+it('logs at most 2048 characters of a longer client option, and revokes only the exact client', function (): void {
+    $account = Fixtures::get()->userId('second');
+    $option = 'https://client.example.test/' . str_repeat('a', 2100);
+    $prefix = substr($option, 0, 2048);
+    $authorization = bin2hex(random_bytes(16));
+    Database::insert('full_mcp_authorizations', ['id' => $authorization, 'user_id' => $account, 'client_id' => $prefix]);
+
+    $logStart = strlen(httpOAuthLog());
+    expect(httpAdminRevoke((string) $account, '--client=' . $option)[0])->toBe(0);
+    expectOAuthRevocationWarning($logStart, 'OAuth authorizations revoked by administrator.', $account, $prefix, 0, 0);
+    expect(Database::rows('full_mcp_authorizations', ['id' => $authorization, 'client_id' => $prefix, 'revoked' => 0]))->toHaveCount(1);
+});
+
 it('logs a replay revocation without token data', function (bool $useCimd): void {
     $fixtures = Fixtures::get();
     $client = $useCimd ? httpQueryClient() : $fixtures->preregisteredClient();
