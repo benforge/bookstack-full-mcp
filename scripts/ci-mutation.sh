@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
-# Run the mutation batches of a CI run after composer check.
+# Give the mutation batches of a CI run to the matrix of the mutation jobs.
 #
 # MUTATION_BATCHES is all for all the batches, batch names separated by
-# spaces for these batches only, or empty for no batch.
+# spaces for these batches only, or empty for no batch. The script first
+# refuses a manifest that leaves out a PHP file of a domain, and an unknown
+# batch name. Then it writes the JSON list of the batch names to the batches
+# output of the step.
 set -euo pipefail
 
-read -ra batches <<<"${MUTATION_BATCHES:-}"
-case "${batches[*]}" in
-    '') echo 'This run has no mutation batch.' ;;
-    all) composer mutation -v ;;
-    *) composer mutation -v -- "${batches[@]}" ;;
-esac
+read -ra names <<<"${MUTATION_BATCHES:-}"
+if [[ ${#names[@]} -eq 0 ]]; then
+    batches='[]'
+else
+    if [[ ${names[*]} == all ]]; then
+        names=()
+    fi
+    plan=$(php scripts/mutation-batches.php "${names[@]}")
+    batches=$(cut -f1 <<<"$plan" | php -r 'echo json_encode(file("php://stdin", FILE_IGNORE_NEW_LINES), JSON_THROW_ON_ERROR);')
+fi
+echo "Mutation batches of the run: $batches"
+echo "batches=$batches" >> "$GITHUB_OUTPUT"

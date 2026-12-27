@@ -198,13 +198,15 @@ jobs:
 
       # Both route cache modes run at the same time, as in the coverage check of the Composer job.
       # Each Pest worker has its own BookStack instance, database and loopback ports. A failure of
-      # one mode makes the step fail.
+      # one mode makes the step fail. Two workers for each mode use the 4 CPUs of a standard Linux
+      # runner of a public repository, section Standard GitHub-hosted runners for public repositories of
+      # https://docs.github.com/en/actions/reference/runners/github-hosted-runners
       - name: HTTP checks of the installed module with and without the route cache
         working-directory: bookstack-full-mcp
         env:
           HTTP_TEST_BOOKSTACK: ${{ github.workspace }}/bookstack
           HTTP_TEST_PEST_PHP: php8.5
-          HTTP_TEST_PROCESSES: '1'
+          HTTP_TEST_PROCESSES: '2'
           HTTP_TEST_WORK: ${{ runner.temp }}
           HTTP_TEST_MODULE_ZIP: ${{ runner.temp }}/release/${{ steps.build.outputs.zip }}
           HTTP_TEST_MODULE_ZIP_SHA256: ${{ steps.build.outputs.sha256 }}
