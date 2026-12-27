@@ -61,7 +61,9 @@ Read the Last restore log attachment of the Restore procedure page in the Operat
 ```
 
 - The page shows the file or the link in its attachments. To read an attachment, you need permission to view its page. To attach, change, or delete an attachment, you need permission to view and edit the page. Your role also needs the matching permission for attachments.
-- The client can send and read files of up to 1,048,576 bytes. BookStack can also have a lower upload limit. For a larger file, open the page in BookStack and attach or download the file there.
+- The client can send a file of up to 1,048,576 bytes that is also within the upload limit of BookStack. Your BookStack administrator sets this limit, and it can be lower. BookStack applies the same limit when you attach a file in the page.
+- For a file above 1,048,576 bytes that is within the BookStack limit, open the page in BookStack and attach the file there. For a file above the BookStack limit, make the file smaller.
+- The client can read files of up to 1,048,576 bytes. For a larger attached file, open the page in BookStack and download the file there.
 - BookStack refuses links that are not safe to open, for example a link that runs a script.
 - To move an attachment to another page, you also need permission to view and edit that page.
 
