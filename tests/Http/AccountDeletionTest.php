@@ -1,0 +1,148 @@
+<?php
+
+declare(strict_types=1);
+
+use BookStackFullMcp\Tests\Http\Support\Database;
+use BookStackFullMcp\Tests\Http\Support\Fixtures;
+use BookStackFullMcp\Tests\Http\Support\Json;
+use BookStackFullMcp\Tests\Http\Support\Mcp;
+use BookStackFullMcp\Tests\Http\Support\OAuth;
+use Illuminate\Database\QueryException;
+
+/*
+ * When an administrator deletes a BookStack account, BookStack deletes its
+ * native API tokens. The module then deletes the codes, the tokens and the
+ * authorizations of the account. A failure of this step does not stop the
+ * deletion of the account.
+ */
+
+const DELETION_TABLES = ['full_mcp_auth_codes', 'full_mcp_access_tokens', 'full_mcp_refresh_tokens', 'full_mcp_authorizations'];
+
+const DELETION_FAILURE = 'OAuth grants of a deleted BookStack account were not deleted.';
+
+/**
+ * Creates a BookStack account with API access through the REST API of BookStack.
+ */
+function httpDeletionNewAccount(): int
+{
+    $response = Fixtures::get()->nativeApi('POST', 'users', [
+        'name' => 'HTTP Deleted ' . bin2hex(random_bytes(4)),
+        'email' => 'http-deleted-' . bin2hex(random_bytes(6)) . '@example.test',
+        'password' => bin2hex(random_bytes(12)),
+        'roles' => [Fixtures::get()->roleId('reader')],
+        'send_invite' => false,
+    ]);
+    expect($response->status)->toBe(200);
+
+    return Json::int($response->json(), 'id');
+}
+
+/**
+ * Gives the account an unused and a used code, an active pair of tokens and
+ * a replaced pair of tokens, in one authorization.
+ *
+ * @return list<string> the codes and the tokens, which the log must not contain
+ */
+function httpDeletionGrants(int $userId): array
+{
+    $grant = [
+        'user_id' => $userId,
+        'client_id' => Fixtures::get()->preregisteredClient()->id,
+        'scopes' => json_encode([OAuth::READ], JSON_THROW_ON_ERROR),
+        'resource' => Fixtures::get()->resource(),
+        'expires_at' => '2099-01-01 00:00:00',
+    ];
+    $authorization = bin2hex(random_bytes(16));
+    Database::insert('full_mcp_authorizations', ['id' => $authorization, 'user_id' => $userId, 'client_id' => $grant['client_id']]);
+
+    $secrets = [];
+    foreach ([0, 1] as $revoked) {
+        $code = 'deletion-' . bin2hex(random_bytes(12));
+        $access = bin2hex(random_bytes(32));
+        $refresh = bin2hex(random_bytes(32));
+        Database::insert('full_mcp_auth_codes', ['id' => $code, 'revoked' => $revoked] + $grant);
+        Database::insert('full_mcp_access_tokens', ['fingerprint' => hash('sha256', $access), 'revoked' => $revoked] + $grant);
+        Database::insert('full_mcp_refresh_tokens', [
+            'fingerprint' => hash('sha256', $refresh),
+            'access_token_fingerprint' => hash('sha256', $access),
+            'authorization_id' => $authorization,
+            'revoked' => $revoked,
+        ] + $grant);
+        array_push($secrets, $code, $access, $refresh);
+    }
+
+    return $secrets;
+}
+
+/**
+ * The rows of the module tables for one account, or for all other accounts.
+ *
+ * @return array<string, list<array<string, mixed>>>
+ */
+function httpDeletionRows(int $userId, bool $ofAccount): array
+{
+    $rows = [];
+    foreach (DELETION_TABLES as $table) {
+        $rows[$table] = array_values(array_filter(
+            Database::rows($table),
+            static fn (array $row): bool => (Json::int($row, 'user_id') === $userId) === $ofAccount,
+        ));
+    }
+
+    return $rows;
+}
+
+function httpDeletionLogPath(): string
+{
+    return Fixtures::get()->instancePath() . '/storage/logs/laravel.log';
+}
+
+function httpDeletionLogSize(): int
+{
+    clearstatcache(true, httpDeletionLogPath());
+
+    return is_file(httpDeletionLogPath()) ? (int) filesize(httpDeletionLogPath()) : 0;
+}
+
+it('deletes the codes, the tokens and the authorizations of a deleted account, and keeps those of the other accounts', function (): void {
+    $userId = httpDeletionNewAccount();
+    httpDeletionGrants($userId);
+    $other = OAuth::issue('reader', OAuth::READ);
+    $others = httpDeletionRows($userId, false);
+    foreach (httpDeletionRows($userId, true) as $table => $rows) {
+        expect($rows)->not->toBe([], $table);
+    }
+
+    $deletion = Fixtures::get()->nativeApi('DELETE', 'users/' . $userId);
+
+    expect($deletion->status)->toBe(204)
+        ->and(Fixtures::get()->nativeApi('GET', 'users/' . $userId)->status)->toBe(404)
+        ->and(httpDeletionRows($userId, true))->toBe(array_fill_keys(DELETION_TABLES, []))
+        ->and(httpDeletionRows($userId, false))->toBe($others)
+        ->and(Mcp::initialize($other->accessToken, Mcp::CURRENT)->status)->toBe(200);
+});
+
+it('deletes the account when the module cannot delete its grants, and logs the failure without a code, a token or a fingerprint', function (): void {
+    $userId = httpDeletionNewAccount();
+    $secrets = httpDeletionGrants($userId);
+    $before = httpDeletionRows($userId, true);
+    $logStart = httpDeletionLogSize();
+
+    $deletion = Database::withBlockedAccessTokenDeletion(
+        hash('sha256', $secrets[1]),
+        static fn () => Fixtures::get()->nativeApi('DELETE', 'users/' . $userId),
+    );
+
+    $log = (string) file_get_contents(httpDeletionLogPath(), offset: $logStart);
+    $marker = 'production.ERROR: ' . DELETION_FAILURE . ' ';
+    $lines = array_values(array_filter(explode("\n", $log), static fn (string $line): bool => str_contains($line, $marker)));
+    expect($deletion->status)->toBe(204)
+        ->and(Fixtures::get()->nativeApi('GET', 'users/' . $userId)->status)->toBe(404)
+        ->and($lines)->toHaveCount(1)
+        ->and(json_decode(trim(explode($marker, $lines[0] ?? '', 2)[1] ?? ''), true))->toBe(['user_id' => $userId, 'exception' => QueryException::class])
+        ->and(httpDeletionRows($userId, true))->toBe($before);
+    foreach ($secrets as $secret) {
+        expect(str_contains($log, $secret))->toBeFalse()
+            ->and(str_contains($log, hash('sha256', $secret)))->toBeFalse();
+    }
+});

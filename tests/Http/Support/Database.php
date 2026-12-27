@@ -179,6 +179,33 @@ final class Database
     }
 
     /**
+     * Blocks the deletion of one access token row using only schema
+     * privileges: a copy of the row in another table refers to it with a
+     * foreign key.
+     *
+     * @template T
+     * @param Closure(): T $action
+     * @return T
+     */
+    public static function withBlockedAccessTokenDeletion(string $fingerprint, Closure $action): mixed
+    {
+        $prefix = Fixtures::get()->database()['prefix'];
+        $table = $prefix . 'full_mcp_access_tokens';
+        $blocker = $prefix . 'refuse_access_token_delete';
+        $pdo = self::pdo();
+
+        $pdo->exec("CREATE TABLE `$blocker` LIKE `$table`");
+        try {
+            $pdo->prepare("INSERT INTO `$blocker` SELECT * FROM `$table` WHERE fingerprint = ?")->execute([$fingerprint]);
+            $pdo->exec("ALTER TABLE `$blocker` ADD CONSTRAINT `{$blocker}_fk` FOREIGN KEY (fingerprint) REFERENCES `$table` (fingerprint)");
+
+            return $action();
+        } finally {
+            $pdo->exec("DROP TABLE `$blocker`");
+        }
+    }
+
+    /**
      * Every value of every row of the table, as one string.
      */
     public static function dump(string $table): string
