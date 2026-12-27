@@ -26,9 +26,17 @@ final readonly class PageSource
             throw new DomainException('The page source is unavailable.');
         }
 
-        $usesMarkdown = $markdown !== '' || ($html === '' && ($page['editor'] ?? null) === 'markdown');
+        $source = self::markdownSource($markdown, $html, ($page['editor'] ?? null) === 'markdown');
 
-        return new self($page['revision_count'], $html, $usesMarkdown ? $markdown : null);
+        return new self($page['revision_count'], $html, $source);
+    }
+
+    private static function markdownSource(string $markdown, string $html, bool $markdownEditor): ?string
+    {
+        // BookStack can keep the Markdown editor when a writer saves only HTML.
+        $usesMarkdown = $markdown !== '' || ($html === '' && $markdownEditor);
+
+        return $usesMarkdown ? $markdown : null;
     }
 
     public function checkRevision(mixed $expected): void
