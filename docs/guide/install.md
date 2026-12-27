@@ -199,6 +199,21 @@ The BookStack log records two types of warning:
 For client IDs that are URLs, the warnings record only the origin and path. For other IDs, they record the full ID.
 The warnings omit tokens and their fingerprints.
 
+## Remove the access of a person
+
+Use this section when you remove a person from your identity provider only.
+BookStack updates the roles of an LDAP, OIDC, or SAML account only when the person signs in. See [BookStack group sync](https://www.bookstackapp.com/docs/admin/oidc-auth/#group-sync).
+An MCP client does not sign in again: the module renews its tokens.
+Thus, the MCP access of the person stays until you do one of these actions in BookStack:
+
+- **Delete the account.** The module deletes all the authorizations, codes, and tokens of the account. The other accounts keep theirs.
+  If the module cannot delete them, BookStack deletes the account all the same, and the module writes this error in the BookStack log, with the account ID: `OAuth grants of a deleted BookStack account were not deleted.`
+  The module refuses all MCP requests and token renewals of a deleted account.
+- **Remove from the account each role that gives the Access system API permission.** The module refuses the MCP requests and the token renewals of the account.
+  The authorizations stay. They work again if the account gets this permission again.
+- **[Revoke the authorizations](#revoke-authorizations) of the account.** The account keeps its roles.
+  To connect again, a client needs a new consent, and thus a sign-in to BookStack.
+
 ## Delete expired data
 
 The module keeps the authorization codes and the tokens after they expire.
