@@ -132,13 +132,14 @@ jobs:
         run: composer install --no-interaction --no-progress
 
       # The last setup makes the matrix version the default php. php8.5 stays available.
+      # The coverage harness of the PHP 8.5 locked job needs PCOV, see the worker check below.
       - name: Set up PHP ${{ matrix.php }} for BookStack
         if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ matrix.php }}
           extensions: curl, dom, fileinfo, gd, mbstring, pdo_mysql, simplexml, xml, zip
-          coverage: none
+          coverage: ${{ case(matrix.php == '8.5' && matrix.resolution == 'locked', 'pcov', 'none') }}
           tools: composer:2.11.4
 
       - name: Fetch BookStack v26.12.1
@@ -277,6 +278,39 @@ jobs:
           DB_USERNAME: bookstack_ci
           DB_PASSWORD: ci-db-fixture
         run: tests/Http/bin/run-installed.sh 0 -- tests/Http/bin/data-loss-mutation.sh
+
+      # The checks with a host or a test environment, CONTRIBUTING.md. Each runs in one job only, because it
+      # took more than 3 minutes on the server. The worker check runs the full coverage harness on PHP 8.5 with
+      # PCOV: 359 s. The runner check installs instances on the PHP of the job: 202 s.
+      - name: Check the isolation and cleanup of the HTTP workers in a full coverage run
+        if: matrix.php == '8.5' && matrix.resolution == 'locked' && env.CACHE_ONLY != 'true'
+        working-directory: bookstack-full-mcp
+        env:
+          HTTP_TEST_BOOKSTACK: ${{ github.workspace }}/bookstack
+          HTTP_TEST_WORK: ${{ runner.temp }}
+          TMPDIR: ${{ runner.temp }}
+          HTTP_TEST_PROCESSES: '2'
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.mysql.ports['3306'] }}
+          DB_DATABASE: bookstack_ci
+          DB_USERNAME: bookstack_ci
+          DB_PASSWORD: ci-db-fixture
+        run: bash tests/Integration/parallel-http.sh success
+
+      - name: Check that the installed runner stops and removes only its own run
+        if: matrix.php == '8.4' && matrix.resolution == 'locked' && env.CACHE_ONLY != 'true'
+        working-directory: bookstack-full-mcp
+        env:
+          HTTP_TEST_BOOKSTACK: ${{ github.workspace }}/bookstack
+          HTTP_TEST_PEST_PHP: php8.5
+          HTTP_TEST_WORK: ${{ runner.temp }}
+          TMPDIR: ${{ runner.temp }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.mysql.ports['3306'] }}
+          DB_DATABASE: bookstack_ci
+          DB_USERNAME: bookstack_ci
+          DB_PASSWORD: ci-db-fixture
+        run: bash tests/Integration/run-installed.sh
 
       - name: Check the host and repository lock files
         if: ${{ always() && env.CACHE_ONLY != 'true' }}
