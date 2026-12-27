@@ -43,29 +43,21 @@ final class LogLines
      */
     public static function when(string $path, int $offset, callable $condition): array
     {
-        $deadline = self::now() + self::WAIT_NANOSECONDS;
+        $deadline = hrtime(true) + self::WAIT_NANOSECONDS;
         $lines = [];
 
-        while (self::now() < $deadline) {
+        while (hrtime(true) < $deadline) {
             $lines = self::after($path, $offset);
             if ($condition($lines)) {
                 return $lines;
             }
 
-            $left = $deadline - self::now();
+            $left = $deadline - hrtime(true);
             if ($left > 0) {
                 usleep(min(self::POLL_MICROSECONDS, (int) ceil($left / 1_000)));
             }
         }
 
         return $lines;
-    }
-
-    private static function now(): int|float
-    {
-        $time = hrtime(true);
-        assert(is_int($time) || is_float($time));
-
-        return $time;
     }
 }
