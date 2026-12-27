@@ -5,9 +5,11 @@ set -euo pipefail
 
 scratch=$(mktemp -d "${TMPDIR:?Set TMPDIR to a private directory on disk}/harness-lock.XXXXXX")
 scratch=$(cd "$scratch" && pwd -P)
+log="$scratch/log"
 declare -a stray=()
 cleanup() {
     local pid
+    [[ ! -s $log.service ]] || stray+=("$(< "$log.service")")
     for pid in "${stray[@]}"; do
         kill "$pid" 2>/dev/null || true
     done
@@ -24,7 +26,6 @@ git init -q "$repo"
 mkdir "$repo/scripts"
 cp composer.json "$repo/"
 cp scripts/harness-lock.sh "${heavy[@]}" "$repo/scripts/"
-log="$scratch/log"
 export FAKE_LOG="$log"
 
 # A heavy check stand-in. Usage: fake <exit code> [service] [command...]
@@ -100,9 +101,7 @@ expect 'Lock of an ancestor flock -o, heavy check script' 0 busy \
     flock -w 420 -E 75 -o "$lock" scripts/fake-heavy.sh 0
 
 expect 'Service in the background' 0 busy scripts/harness-lock.sh scripts/fake.sh 0 service
-service=$(< "$log.service")
-stray+=("$service")
-kill -0 "$service" || fail 'The background service stopped with the command.'
+kill -0 "$(< "$log.service")" || fail 'The background service stopped with the command.'
 
 # Hold the lock in another process, then check that each heavy command stops before any check.
 bash -c 'exec 9>> "$1" && flock 9 && exec sleep 60' holder "$lock" &
@@ -115,6 +114,7 @@ flock -n "$lock" true && fail 'The other process did not take the lock.'
 for command in "scripts/harness-lock.sh scripts/fake.sh 0" "scripts/fake-heavy.sh 0" \
     "$tree/scripts/fake-heavy.sh 0" "${heavy[@]}" "composer check" "composer coverage" "composer mutation"; do
     status=0
+    : > "$log"
     (cd "$repo" && read -ra words <<<"$command" && "${words[@]}") > "$scratch/output" 2>&1 < /dev/null || status=$?
     [[ $status -eq 75 ]] || fail "$command with a busy lock: exit $status, expected 75."
     grep -Fq "The harness lock $lock stayed busy for 1 s." "$scratch/output" || fail "$command: no lock path."
