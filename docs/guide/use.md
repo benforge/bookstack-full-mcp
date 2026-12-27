@@ -95,6 +95,37 @@ Read the Last restore log attachment of the Restore procedure page in the Operat
 
 See [BookStack attachments](https://www.bookstackapp.com/docs/user/attachments/).
 
+## Use images and drawings
+
+You can list the images on pages you can see and ask your client to show one.
+
+```text
+List the images from the Restore procedure page. Show me the network diagram and its details.
+```
+
+You can also give your client the image URL from BookStack.
+
+```text
+Add network.png to the gallery for the Restore procedure page as a draw.io drawing.
+```
+
+Use a PNG file with the drawing data for draw.io. For other images, use JPEG, PNG, APNG, GIF, WebP, or AVIF.
+Adding an image to the gallery leaves the page text unchanged.
+
+```text
+Rename the network diagram to Recovery network. Replace its file with recovery.png.
+```
+
+Keep the same file extension when you replace the file. The image name can have up to 180 characters.
+Your client can send or read an image of up to 1,048,576 bytes. BookStack can set a lower upload limit.
+
+```text
+Delete the Recovery network image from the gallery.
+```
+
+You need permission to edit the page and to add, change, or delete images for each action.
+**BookStack permanently deletes the image and its thumbnails.** Pages that use the image can show a broken link.
+
 ## Export
 
 ```text
