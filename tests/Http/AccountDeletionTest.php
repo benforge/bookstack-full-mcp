@@ -123,11 +123,41 @@ function httpDeletionLogPath(): string
     return Fixtures::get()->instancePath() . '/storage/logs/laravel.log';
 }
 
-function httpDeletionLogSize(): int
+/**
+ * The output of the PHP server of the instance, which also gets the PHP error log.
+ */
+function httpDeletionServerLogPath(): string
 {
-    clearstatcache(true, httpDeletionLogPath());
+    return Fixtures::get()->runPath() . '/bookstack.log';
+}
 
-    return is_file(httpDeletionLogPath()) ? (int) filesize(httpDeletionLogPath()) : 0;
+function httpDeletionLogSize(string $path): int
+{
+    clearstatcache(true, $path);
+
+    return is_file($path) ? (int) filesize($path) : 0;
+}
+
+/**
+ * The context of each failure entry of a log, after a byte offset.
+ *
+ * @param list<string> $secrets the codes and the tokens, which the log must not contain
+ * @return list<mixed>
+ */
+function httpDeletionFailures(string $path, int $offset, string $marker, array $secrets): array
+{
+    $log = (string) file_get_contents($path, offset: $offset);
+    foreach ($secrets as $secret) {
+        expect(str_contains($log, $secret))->toBeFalse()
+            ->and(str_contains($log, hash('sha256', $secret)))->toBeFalse();
+    }
+
+    $lines = array_filter(explode("\n", $log), static fn (string $line): bool => str_contains($line, $marker));
+
+    return array_values(array_map(
+        static fn (string $line): mixed => json_decode(trim(explode($marker, $line, 2)[1]), true),
+        $lines,
+    ));
 }
 
 /**
@@ -180,31 +210,27 @@ it('deletes the account when the module cannot delete its grants, and logs the f
     $userId = httpDeletionNewAccount();
     $secrets = httpDeletionGrants($userId);
     $before = httpDeletionRows($userId, true);
-    $logStart = httpDeletionLogSize();
+    $logStart = httpDeletionLogSize(httpDeletionLogPath());
+    $serverLogStart = httpDeletionLogSize(httpDeletionServerLogPath());
 
     $deletion = httpDeletionWithBlockedAccessToken(
         hash('sha256', $secrets[1]),
         static fn () => Fixtures::get()->nativeApi('DELETE', 'users/' . $userId),
     );
 
-    $log = (string) file_get_contents(httpDeletionLogPath(), offset: $logStart);
-    $marker = 'production.ERROR: ' . DELETION_FAILURE . ' ';
-    $lines = array_values(array_filter(explode("\n", $log), static fn (string $line): bool => str_contains($line, $marker)));
     expect($deletion->status)->toBe(204)
         ->and(Fixtures::get()->nativeApi('GET', 'users/' . $userId)->status)->toBe(404)
-        ->and($lines)->toHaveCount(1)
-        ->and(json_decode(trim(explode($marker, $lines[0] ?? '', 2)[1] ?? ''), true))->toBe(['user_id' => $userId, 'exception' => QueryException::class])
+        ->and(httpDeletionFailures(httpDeletionLogPath(), $logStart, 'production.ERROR: ' . DELETION_FAILURE . ' ', $secrets))
+        ->toBe([['user_id' => $userId, 'exception' => QueryException::class]])
+        ->and(httpDeletionFailures(httpDeletionServerLogPath(), $serverLogStart, DELETION_FAILURE . ' ', $secrets))->toBe([])
         ->and(httpDeletionRows($userId, true))->toBe($before);
-    foreach ($secrets as $secret) {
-        expect(str_contains($log, $secret))->toBeFalse()
-            ->and(str_contains($log, hash('sha256', $secret)))->toBeFalse();
-    }
 });
 
-it('deletes the account and answers 204 when the module cannot delete its grants and the log cannot write', function (): void {
+it('deletes the account, answers 204 and writes the failure in the PHP error log when the module cannot delete its grants and the BookStack log cannot write', function (): void {
     $userId = httpDeletionNewAccount();
     $secrets = httpDeletionGrants($userId);
     $before = httpDeletionRows($userId, true);
+    $serverLogStart = httpDeletionLogSize(httpDeletionServerLogPath());
 
     $deletion = httpDeletionWithUnwritableLog(static fn () => httpDeletionWithBlockedAccessToken(
         hash('sha256', $secrets[1]),
@@ -213,5 +239,7 @@ it('deletes the account and answers 204 when the module cannot delete its grants
 
     expect($deletion->status)->toBe(204)
         ->and(Fixtures::get()->nativeApi('GET', 'users/' . $userId)->status)->toBe(404)
-        ->and(httpDeletionRows($userId, true))->toBe($before);
+        ->and(httpDeletionRows($userId, true))->toBe($before)
+        ->and(httpDeletionFailures(httpDeletionServerLogPath(), $serverLogStart, DELETION_FAILURE . ' ', $secrets))
+        ->toBe([['user_id' => $userId, 'exception' => QueryException::class]]);
 });
