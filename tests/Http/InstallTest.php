@@ -7,6 +7,7 @@ use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\Installation;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
+use Illuminate\Filesystem\Filesystem;
 
 const HTTP_MODULE_TABLES = ['full_mcp_access_tokens', 'full_mcp_auth_codes', 'full_mcp_authorizations', 'full_mcp_refresh_tokens'];
 
@@ -55,3 +56,83 @@ it('keeps the lock file of the host and installs only the packages that the host
         ->and(array_intersect(array_keys($moduleVendor), array_keys($hostVendor)))->toBe([]);
     expect(array_keys($moduleVendor))->not->toContain('pestphp/pest', 'phpstan/phpstan', 'rector/rector');
 });
+
+/**
+ * Runs the install step with another APP_URL. The environment of the process
+ * comes before the .env file of BookStack.
+ *
+ * @param array<string, string> $environment
+ *
+ * @return array{int, string} the exit code and the output
+ */
+function httpInstallWith(string $appUrl, array $environment = []): array
+{
+    $variables = '';
+    foreach (['APP_URL' => $appUrl] + $environment as $name => $value) {
+        $variables .= $name . '=' . escapeshellarg($value) . ' ';
+    }
+
+    exec('cd ' . escapeshellarg(Fixtures::get()->instancePath()) . ' && ' . $variables . 'php artisan bookstack-full-mcp:install 2>&1', $lines, $status);
+
+    return [$status, implode("\n", $lines)];
+}
+
+/**
+ * The tables whose name starts with the prefix.
+ *
+ * @return list<string>
+ */
+function httpTablesWithPrefix(string $prefix): array
+{
+    $statement = Database::pdo()->prepare('SELECT table_name FROM information_schema.tables WHERE table_schema = ? AND table_name LIKE ?');
+    $statement->execute([Fixtures::get()->database()['name'], str_replace('_', '\\_', $prefix) . '%']);
+
+    return array_values(array_filter($statement->fetchAll(PDO::FETCH_COLUMN), is_string(...)));
+}
+
+it('refuses to install with a plain HTTP APP_URL outside loopback, and creates nothing', function (string $appUrl): void {
+    $data = Installation::get()->dataPath();
+    $aside = $data . '.aside';
+    $prefix = 'bsfm_refused_' . bin2hex(random_bytes(3)) . '_';
+    rename($data, $aside);
+
+    try {
+        [$status, $output] = httpInstallWith($appUrl, ['DB_TABLE_PREFIX' => $prefix]);
+        $folder = file_exists($data);
+        $tables = httpTablesWithPrefix($prefix);
+    } finally {
+        // The step must create nothing. Remove what a defect creates, so
+        // that the next tests keep the data and the tables of the instance.
+        (new Filesystem())->deleteDirectory($data);
+        rename($aside, $data);
+        foreach (httpTablesWithPrefix($prefix) as $table) {
+            Database::pdo()->exec('DROP TABLE `' . $table . '`');
+        }
+    }
+
+    expect($status)->not->toBe(0)
+        ->and($output)->toContain('APP_URL must use HTTPS')
+        ->not->toContain('created')
+        ->and($folder)->toBeFalse()
+        ->and($tables)->toBe([]);
+})->with([
+    'public host' => 'http://bookstack.example.test',
+    'other loopback address' => 'http://127.0.0.2:8080',
+    'host that starts with localhost' => 'http://localhost.example.test',
+]);
+
+it('installs as before with an HTTPS APP_URL or a plain HTTP loopback APP_URL', function (string $appUrl): void {
+    [$status, $output] = httpInstallWith($appUrl);
+
+    expect($status)->toBe(0)
+        ->and($output)->toContain('kept settings')
+        ->toContain('kept encryption key')
+        ->toContain('kept table full_mcp_authorizations')
+        ->not->toContain('APP_URL');
+})->with([
+    'HTTPS' => 'https://bookstack.example.test',
+    'HTTPS in capitals' => 'HTTPS://BOOKSTACK.EXAMPLE.TEST/wiki',
+    'localhost' => 'http://localhost',
+    '127.0.0.1' => 'http://127.0.0.1:8080',
+    '::1' => 'http://[::1]:8080/wiki',
+]);
