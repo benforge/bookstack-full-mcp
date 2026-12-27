@@ -92,9 +92,13 @@ jobs:
           fi
           cp composer.lock "$RUNNER_TEMP/host-installed.lock"
 
+      - name: Audit the resolved host dependencies
+        if: matrix.resolution == 'latest'
+        working-directory: bookstack
+        run: composer audit --locked --no-dev --no-interaction
+
       # The repository is public, so an artifact of the run is public too. Each
       # job builds the release ZIP on the matrix PHP and keeps it on its runner.
-      # docs/release-zip.md tells how the team keeps a release candidate.
       - name: Build, measure and check the release ZIP
         id: build
         working-directory: bookstack-full-mcp
