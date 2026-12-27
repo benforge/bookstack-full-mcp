@@ -31,7 +31,7 @@ it('rejects a consent text that gives an action an item type that its catalog to
 
     expect($naming)->not->toBeEmpty('An error must name ' . implode(' and ', $named) . '.');
 })->with([
-    'move given to tags, an item type of another scope' => [Scopes::WRITE, 'move pages and chapters', 'move pages, chapters, and tags', 'move', 'tags'],
+    'move given to tags, an item type of another scope' => [Scopes::WRITE, 'move pages, chapters, and attachments', 'move pages, chapters, attachments, and tags', 'move', 'tags'],
     'export given to users, an item type outside the catalog' => [Scopes::READ, 'export pages, chapters, and books', 'export pages, chapters, books, and users', 'users'],
     'export given to attachments, an item type of the same scope' => [Scopes::READ, 'export pages, chapters, and books', 'export pages, chapters, books, and attachments', 'export', 'attachments'],
     'export given to shelves, an item type of the same scope' => [Scopes::READ, 'export pages, chapters, and books', 'export pages, chapters, books, and shelves', 'export', 'shelves'],
@@ -88,8 +88,9 @@ it('tells on the consent page what happens to the content of each deletion tool 
     expect($fate)->toHaveCount(1, "The description of {$entry->operation->toolName} must give one destination of its scope, or say permanently.");
 
     // The sentences of the consent text that give the fate of a deleted item of this type.
+    $split = preg_split('/(?<=\.) /', Scopes::DESCRIPTIONS[$entry->scope]);
     $sentences = array_filter(
-        preg_split('/(?<=\.) /', Scopes::DESCRIPTIONS[$entry->scope]) ?: [],
+        is_array($split) ? $split : [],
         static fn (string $sentence): bool => preg_match('/\bdeleted\b.*\b' . preg_quote($item, '/') . '\b/i', $sentence) === 1
             && array_filter($fates, static fn (string $one): bool => str_contains(strtolower($sentence), $one)) !== [],
     );

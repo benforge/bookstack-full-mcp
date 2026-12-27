@@ -124,9 +124,21 @@ function expectAttachmentError(array $result, string $text): void
 function httpTemporaryCopies(string $bytes): array
 {
     $hash = hash('sha256', $bytes);
-    $files = glob(sys_get_temp_dir() . '/php*') ?: [];
+    $files = glob(sys_get_temp_dir() . '/php*');
 
-    return array_values(array_filter($files, static fn (string $file): bool => is_file($file) && hash_file('sha256', $file) === $hash));
+    return array_values(array_filter(is_array($files) ? $files : [], static fn (string $file): bool => is_file($file) && hash_file('sha256', $file) === $hash));
+}
+
+/**
+ * The SHA-256 of the file in the content field of an attachment read.
+ *
+ * @param array<array-key, mixed> $read
+ */
+function httpAttachmentHash(array $read): string
+{
+    $bytes = base64_decode(Json::string($read, 'content'), true);
+
+    return is_string($bytes) ? hash('sha256', $bytes) : 'not base64';
 }
 
 /**
@@ -208,7 +220,7 @@ it('uploads, reads, replaces and deletes a file attachment with the same bytes a
     foreach ($ids as $id) {
         $reads = httpAttachmentReads($token, $id);
         expect($reads['mcp'])->toBe($reads['rest'])
-            ->and(hash('sha256', base64_decode(Json::string($reads['mcp'], 'content'), true) ?: ''))->toBe(hash('sha256', $bytes));
+            ->and(httpAttachmentHash($reads['mcp']))->toBe(hash('sha256', $bytes));
     }
 
     $replacement = random_bytes(5000);
@@ -224,8 +236,7 @@ it('uploads, reads, replaces and deletes a file attachment with the same bytes a
         ->and(httpTemporaryCopies($replacement))->toBe([]);
 
     foreach ($ids as $id) {
-        $content = Json::string(httpAttachmentReads($token, $id)['mcp'], 'content');
-        expect(hash('sha256', base64_decode($content, true) ?: ''))->toBe(hash('sha256', $replacement));
+        expect(httpAttachmentHash(httpAttachmentReads($token, $id)['mcp']))->toBe(hash('sha256', $replacement));
     }
 
     $stored = Json::string(httpAttachmentRows($page)[0], 'path');
@@ -333,7 +344,7 @@ it('reads a file of exactly the limit and refuses a larger stored file with its 
     file_put_contents($stored, $limit);
     $read = httpAttachmentReads($token, $id);
     expect($read['mcp'])->toBe($read['rest'])
-        ->and(hash('sha256', base64_decode(Json::string($read['mcp'], 'content'), true) ?: ''))->toBe(hash('sha256', $limit));
+        ->and(httpAttachmentHash($read['mcp']))->toBe(hash('sha256', $limit));
 
     file_put_contents($stored, $limit . 'x');
     expectAttachmentError(httpAttachmentCall($token, 'bookstack_attachments_read', ['id' => $id]), 'The file has 1048577 bytes. The limit is 1048576 bytes.');
