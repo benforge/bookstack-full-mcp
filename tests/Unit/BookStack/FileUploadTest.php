@@ -26,40 +26,35 @@ it('refuses a client file argument without a string name and content', function 
 
 it('gives the call a private temporary file with the bytes and the name, then deletes it', function (): void {
     $bytes = random_bytes(2048);
-    $seen = [];
+    $seen = null;
 
     $result = FileUpload::withTemporaryFiles(
         ['file' => new FileUpload('notes.txt', FileBytes::fromBase64(base64_encode($bytes)))],
-        static function (array $files) use (&$seen): string {
-            $file = $files['file'];
-            expect($file)->toBeInstanceOf(UploadedFile::class);
-            $path = $file->getPathname();
-            $seen = [
-                'path' => $path,
-                'bytes' => file_get_contents($path),
-                'mode' => fileperms($path) & 0777,
-                'name' => $file->getClientOriginalName(),
-                'extension' => $file->getClientOriginalExtension(),
-                'valid' => $file->isValid(),
-            ];
+        static function (array $files) use (&$seen, $bytes): string {
+            $seen = $files['file'];
+            $path = $seen->getPathname();
+            expect(file_get_contents($path))->toBe($bytes)
+                ->and(fileperms($path) & 0777)->toBe(0600)
+                ->and($seen->getClientOriginalName())->toBe('notes.txt')
+                ->and($seen->getClientOriginalExtension())->toBe('txt')
+                ->and($seen->isValid())->toBeTrue();
 
             return 'done';
         },
     );
 
     expect($result)->toBe('done')
-        ->and($seen['bytes'])->toBe($bytes)
-        ->and($seen['mode'])->toBe(0600)
-        ->and($seen['name'])->toBe('notes.txt')
-        ->and($seen['extension'])->toBe('txt')
-        ->and($seen['valid'])->toBeTrue()
-        ->and(file_exists($seen['path']))->toBeFalse();
+        ->and($seen)->toBeInstanceOf(UploadedFile::class)
+        ->and(file_exists($seen instanceof UploadedFile ? $seen->getPathname() : ''))->toBeFalse();
 });
 
 it('deletes the temporary files when the call fails', function (): void {
     $paths = [];
     $call = static function (array $files) use (&$paths): never {
-        $paths = array_map(static fn (UploadedFile $file): string => $file->getPathname(), $files);
+        foreach ($files as $key => $file) {
+            $paths[$key] = $file instanceof UploadedFile ? $file->getPathname() : '';
+        }
+
         expect(array_map(file_exists(...), $paths))->toBe(['first' => true, 'second' => true]);
 
         throw new RuntimeException('BookStack refused the file.');

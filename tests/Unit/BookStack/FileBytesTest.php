@@ -11,11 +11,15 @@ it('keeps the byte limit of the text exports', function (): void {
         ->and(FileBytes::MAX_BYTES)->toBe(1048576);
 });
 
-it('decodes standard base64 with padding to the same bytes', function (int $length): void {
-    $bytes = $length === 0 ? '' : random_bytes($length);
-
+it('decodes standard base64 with padding to the same bytes', function (string $bytes): void {
     expect(FileBytes::fromBase64(base64_encode($bytes))->bytes)->toBe($bytes);
-})->with([0, 1, 2, 3, 1000]);
+})->with([
+    'no byte' => [''],
+    'one byte' => ["\xff"],
+    'two bytes' => ["\x00\xfe"],
+    'three bytes' => ['abc'],
+    'random bytes' => [random_bytes(1000)],
+]);
 
 it('refuses a client file that is not standard base64 with padding', function (string $base64): void {
     expect(fn (): FileBytes => FileBytes::fromBase64($base64))
