@@ -42,7 +42,8 @@ In the pull request, give the full SHA of the commit, each command that you ran,
 
 ## Checks
 
-`composer check` runs the commands in the `check` script in `composer.json`.
+`composer check` runs the commands in the `check-steps` script in `composer.json`.
+`composer check`, `composer coverage`, `composer mutation` and `scripts/check-http.sh` take the repository lock `harness.lock` in the Git common folder themselves: one of these commands runs at a time in all the worktrees, and a command waits at most 7 minutes, then stops with exit code 75.
 Pest runs the unit tests, the PHP and security presets, and the module architecture tests.
 PHPStan uses Larastan and a Testbench application with the BookStack user model from the stubs.
 Rector checks the PHP target and the selected Laravel rules.
@@ -199,7 +200,7 @@ The `timeout-minutes` value of each job is at least 1.5 times the measured durat
 ### Checks with a host or a test environment
 
 - `tests/Integration/architecture-harness.sh` and `tests/Integration/http-harness.sh` need a disposable copy with Composer dependencies and a private `TMPDIR`.
-- `composer check` runs the guard probes in `tests/Integration/marker-harness.sh`, `tests/Integration/source-bounds.sh`, `tests/Integration/coverage-harness.sh` and `tests/Integration/check-policy.sh`.
+- `composer check` runs the guard probes in `tests/Integration/marker-harness.sh`, `tests/Integration/source-bounds.sh`, `tests/Integration/coverage-harness.sh`, `tests/Integration/check-policy.sh` and `tests/Integration/harness-lock.sh`.
 - `tests/Integration/script-analysis.sh` checks the analysis scope in a disposable copy with Composer dependencies and a private `TMPDIR`.
 - `tests/Integration/php-harness.sh` needs a disposable copy with Composer dependencies and a private `TMPDIR`.
 - Run `tests/Integration/parallel-http.sh success` and `tests/Integration/parallel-http.sh failure` on the HTTP test bench to check worker isolation and cleanup.

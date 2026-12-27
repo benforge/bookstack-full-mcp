@@ -105,7 +105,7 @@ with tempfile.TemporaryDirectory() as work:
     print("Incompatible fixture: Composer rejected PHP >=99 with exit code 2 and no lock file.")
 
 manifest = json.loads((root / "composer.json").read_text(encoding="utf-8"))
-check = manifest["scripts"]["check"]
+check = manifest["scripts"]["check-steps"]
 if "@markers" not in check:
     raise SystemExit("Expected composer check to reject suppression markers.")
 if "@check-standalone" not in check:
@@ -117,9 +117,9 @@ standalone_checks = {
     "testbench-vendor.py",
 }
 environment_checks = {
-    "architecture-harness.sh", "check-policy.sh", "coverage-harness.sh", "http-harness.sh", "marker-harness.sh",
-    "parallel-http.sh", "php-harness.sh", "provision-worktree.sh", "release-provenance.py", "run-installed.sh",
-    "script-analysis.sh", "source-bounds.sh",
+    "architecture-harness.sh", "check-policy.sh", "coverage-harness.sh", "harness-lock.sh", "http-harness.sh",
+    "marker-harness.sh", "parallel-http.sh", "php-harness.sh", "provision-worktree.sh", "release-provenance.py",
+    "run-installed.sh", "script-analysis.sh", "source-bounds.sh",
 }
 integration_files = {path.name for path in (root / "tests/Integration").iterdir() if path.is_file()}
 if standalone_checks & environment_checks or standalone_checks | environment_checks != integration_files:
