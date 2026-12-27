@@ -43,3 +43,107 @@ it('returns only headings and reads a section by block or title', function (stri
             ->and($read->body)->not->toContain('Before', 'After');
     }
 })->with(['html', 'markdown']);
+
+/** @return array<string, array<string, string>> */
+function httpPageEdits(): array
+{
+    return [
+        'append' => [],
+        'replace_section' => ['section' => 'Setup'],
+        'replace_text' => ['find' => 'Old text'],
+    ];
+}
+
+it('changes only the requested part and records the change in BookStack', function (string $format): void {
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $field = $format === 'markdown' ? 'markdown' : 'raw_html';
+    foreach (httpPageEdits() as $action => $fields) {
+        $page = httpSectionPage($format);
+        $id = Json::int($page, 'id');
+        $source = Json::string($page, $field);
+        $response = Mcp::callTool($token, 'bookstack_pages_' . $action, $fields + [
+            'id' => $id, 'revision_count' => 1, 'changelog' => 'Change setup', 'content' => 'New text',
+        ]);
+        expect(Json::int(Mcp::result($response), 'structuredContent.revision_count'))->toBe(2)
+            ->and($response->body)->not->toContain('Before', 'After');
+        $after = Fixtures::get()->nativeReadAs('writer', 'pages/' . $id)->json();
+        $revision = Database::rows('page_revisions', ['page_id' => $id, 'revision_number' => 2]);
+        expect(Json::get($after, 'editor'))->toBe(Json::get($page, 'editor'))
+            ->and(Json::get($revision, '0.changelog'))->toBe('Change setup')
+            ->and(Json::string($after, $field))->toContain('{{@999999}}', 'New text');
+        expectPageEdit($action, $source, Json::string($after, $field), $format);
+    }
+})->with(['html', 'markdown']);
+
+function expectPageEdit(string $action, string $before, string $after, string $format): void
+{
+    if ($action === 'append') {
+        expect($after)->toStartWith($before);
+    } elseif ($action === 'replace_text') {
+        expect($after)->toBe(str_replace('Old text', 'New text', $before));
+    } else {
+        $start = $format === 'html' ? '</h2>' : '## **Setup**';
+        $end = $format === 'html' ? '<h2' : '## End';
+        expect($after)->toStartWith(explode($start, $before)[0] . $start)
+            ->toEndWith(substr($before, (int) strrpos($before, $end)))
+            ->not->toContain('Old text', 'More');
+    }
+}
+
+it('refuses stale edits and non-unique text without a revision', function (): void {
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $page = httpSectionPage('markdown');
+    $id = Json::int($page, 'id');
+    $fixtures = Fixtures::get();
+    $fixtures->nativeAs('second', 'PUT', 'pages/' . $id, ['markdown' => "## Setup\n\nOld text twice twice"]);
+    $args = ['id' => $id, 'changelog' => 'Refused', 'content' => 'New text'];
+    foreach (httpPageEdits() as $action => $fields) {
+        $reply = Mcp::result(Mcp::callTool($token, 'bookstack_pages_' . $action, $args + $fields + ['revision_count' => 1]));
+        expect(Json::get($reply, 'isError'))->toBeTrue()
+            ->and(Json::string($reply, 'content.0.text'))->toContain('revision');
+    }
+
+    foreach (['missing', 'twice', ''] as $find) {
+        $reply = Mcp::result(Mcp::callTool($token, 'bookstack_pages_replace_text', $args + ['revision_count' => 2, 'find' => $find]));
+        expect(Json::get($reply, 'isError'))->toBeTrue();
+    }
+
+    $after = $fixtures->nativeReadAs('writer', 'pages/' . $id)->json();
+    expect(Json::int($after, 'revision_count'))->toBe(2)
+        ->and(Json::string($after, 'markdown'))->toBe("## Setup\n\nOld text twice twice");
+});
+
+it('requires write consent and page update rights for every partial edit', function (string $account, string $scope): void {
+    $token = OAuth::token($account, $scope)->accessToken;
+    $page = httpSectionPage('html');
+    $id = Json::int($page, 'id');
+    foreach (httpPageEdits() as $action => $fields) {
+        $response = Mcp::callTool($token, 'bookstack_pages_' . $action, $fields + [
+            'id' => $id, 'revision_count' => 1, 'changelog' => 'Refused', 'content' => 'New text',
+        ]);
+        if ($scope === OAuth::READ) {
+            expect($response->status)->toBe(403);
+        } else {
+            expect(Json::string(Mcp::result($response), 'content.0.text'))->toContain('HTTP 403');
+        }
+    }
+
+    $after = Fixtures::get()->nativeReadAs('writer', 'pages/' . $id)->json();
+    expect(Json::int($after, 'revision_count'))->toBe(1)
+        ->and(Json::get($after, 'raw_html'))->toBe(Json::get($page, 'raw_html'));
+})->with([['reader', OAuth::WRITE], ['writer', OAuth::READ]]);
+
+it('checks the revision again between the first read and the native update', function (): void {
+    $fixtures = Fixtures::get();
+    $created = $fixtures->nativeApi('POST', 'pages', [
+        'book_id' => $fixtures->bookId(), 'name' => 'Concurrent edit', 'markdown' => 'bsfm-http-concurrent-edit',
+    ]);
+    $id = Json::int($created->json(), 'id');
+    $reply = Mcp::result(Mcp::callTool(OAuth::token('writer', OAuth::WRITE)->accessToken, 'bookstack_pages_append', [
+        'id' => $id, 'revision_count' => 1, 'changelog' => 'Refused', 'content' => 'New text',
+    ]));
+
+    expect(Json::get($reply, 'isError'))->toBeTrue()
+        ->and(Json::string($reply, 'content.0.text'))->toContain('revision')
+        ->and(Database::rows('entity_page_data', ['page_id' => $id])[0]['markdown'])->toBe('bsfm-http-concurrent-edit');
+});
