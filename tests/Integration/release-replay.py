@@ -130,6 +130,14 @@ class ReleaseReplay(TestCase):
         (self.checkout / "scripts/check-module-zip.php").write_text("<?php\n")
         self.assert_refused(*self.replay(self.checkout))
 
+    def test_refuses_a_checkout_whose_state_git_cannot_read(self):
+        (self.checkout / "scripts/check-module-zip.php").write_text("<?php\n")
+        index = self.checkout / ".git/index"
+        index.write_bytes(index.read_bytes()[:20])
+        result, calls = self.replay(self.checkout)
+        self.assert_refused(result, calls)
+        self.assertNotIn("Replay passed", result.stdout)
+
     def test_refuses_a_manifest_of_another_git_sha(self):
         self.write_candidate(b"fixture ZIP bytes", "1" * 40)
         self.assert_refused(*self.replay(self.checkout))
