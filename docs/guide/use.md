@@ -95,6 +95,25 @@ Read the Last restore log attachment of the Restore procedure page in the Operat
 
 See [BookStack attachments](https://www.bookstackapp.com/docs/user/attachments/).
 
+## Add images
+
+```text
+Use the file team-logo.png as the cover image of the Operations book.
+```
+
+```text
+Remove the cover image of the Team guides shelf.
+```
+
+```text
+Add the diagram restore-flow.png to the Restore procedure page in the Operations book, after the first paragraph.
+```
+
+- The book or shelf shows the file as its cover image. You need permission to edit the book or shelf. The file must be a JPEG, PNG, GIF, WebP, or AVIF image.
+- Cover images have the same size limits as [attached files](#attach-files-and-links). BookStack refuses a larger file and keeps the current cover.
+- The client puts the image in the page content. BookStack saves it in the image gallery of the page. Your role needs permission to create images.
+- Without permission to create images, BookStack saves the page without the image and gives no error. BookStack also removes an image above its upload limit from the page. After the change, open the page and check the image.
+
 ## Export
 
 ```text
