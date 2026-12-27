@@ -42,11 +42,17 @@ FORK_DOCUMENTS = (
 )
 FORK_SETTING = "**Require approval for all external contributors**"
 INTERNAL_DATA = re.compile(r"paperclip|dev factory|codefactory|dropbox|/home/", re.I)
-INDEPENDENCE_NOTICE = (
+AFFILIATION = (
     "BookStack Full MCP is an independent, unofficial project. It is not affiliated with the "
     "[BookStack project](https://codeberg.org/bookstack/bookstack). "
-    "For help with this module, open an issue in this repository, not in the BookStack project."
 )
+README_NOTICE = AFFILIATION + (
+    "For help with this module, [report a problem](docs/guide/index.md#report-a-problem) "
+    "to this project, not to the BookStack project."
+)
+GUIDE_NOTICE = AFFILIATION + "For help with this module, see [Report a problem](#report-a-problem)."
+# A mention of the BookStack project that is not the text of its link: the instruction not to report to it.
+NOT_TO_BOOKSTACK = re.compile(r"(?<!\[)BookStack project(?!\])")
 
 
 def text(path):
@@ -223,7 +229,7 @@ class BugForm(TestCase):
 class PublicDocuments(TestCase):
     def test_readme_states_that_the_project_is_independent_before_quick_start(self):
         introduction = text(ROOT / "README.md").split("\n## Quick start\n", 1)[0]
-        self.assertEqual(introduction.strip().split("\n\n")[2:], [INDEPENDENCE_NOTICE])
+        self.assertEqual(introduction.strip().split("\n\n")[2:], [README_NOTICE])
 
     def test_readme_explains_how_the_project_is_made_before_the_license(self):
         readme = sections(text(ROOT / "README.md"))
@@ -242,11 +248,22 @@ class PublicDocuments(TestCase):
 
     def test_guide_states_that_the_project_is_independent_before_the_page_list(self):
         introduction = text(ROOT / "docs/guide/index.md").split("\n1. ", 1)[0]
-        self.assertEqual(introduction.strip().split("\n\n")[2:], [INDEPENDENCE_NOTICE])
+        self.assertEqual(introduction.strip().split("\n\n")[2:], [GUIDE_NOTICE])
 
     def test_guide_reports_module_problems_to_this_project(self):
         guide = sections(text(ROOT / "docs/guide/index.md"))
         self.assertIn("Do not report problems with this module to the BookStack project.", guide["Report a problem"])
+
+    def test_readme_and_guide_give_each_notice_once_and_one_report_procedure(self):
+        guide = text(ROOT / "docs/guide/index.md")
+        for name in ("README.md", "docs/guide/index.md"):
+            page = text(ROOT / name)
+            with self.subTest(file=name):
+                self.assertEqual(len(re.findall(r"(?i)\bindependent\b", page)), 1)
+                self.assertEqual(len(NOT_TO_BOOKSTACK.findall(page)), 1)
+        self.assertNotRegex(text(ROOT / "README.md"), r"(?i)open an issue|/issues\b")
+        self.assertEqual(len(re.findall(r"(?i)open an issue", guide)), 1)
+        self.assertIn("Open an issue", sections(guide)["Report a problem"])
 
     def files(self):
         names = ("README.md", "CONTRIBUTING.md", "CHANGELOG.md", "SECURITY.md")

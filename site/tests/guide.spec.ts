@@ -41,16 +41,25 @@ for (const url of pages) {
     })
 }
 
-test('shows the independence notice and keeps the four guide pages in the sidebar', async ({ page }) => {
+test('shows the independence notice once and keeps the four guide pages in the sidebar', async ({ page }) => {
     await open(page, route('docs/guide/index.md'))
     const notice = page.locator('.vp-doc').getByText(
         'BookStack Full MCP is an independent, unofficial project. It is not affiliated with the BookStack project. '
-        + 'For help with this module, open an issue in this repository, not in the BookStack project.',
+        + 'For help with this module, see Report a problem.',
         { exact: true },
     )
     await expect(notice).toBeVisible()
     await expect(notice.getByRole('link', { name: 'BookStack project' }))
         .toHaveAttribute('href', 'https://codeberg.org/bookstack/bookstack')
+    await expect(notice.getByRole('link', { name: 'Report a problem' })).toHaveAttribute('href', '#report-a-problem')
+    await expect(page.locator('h2#report-a-problem')).toHaveText(/^Report a problem/)
+    // The whole page, footer included, states the independence once and gives the instruction not to report
+    // to the BookStack project once, in the "Report a problem" section.
+    const body = await page.locator('body').innerText()
+    expect(body.match(/\bindependent\b/gi)).toHaveLength(1)
+    const instructions = page.locator('.vp-doc p').filter({ hasText: /to the BookStack project|in the BookStack project/ })
+    await expect(instructions).toHaveText(['Do not report problems with this module to the BookStack project.'])
+    await expect(instructions.locator('xpath=preceding-sibling::h2[1]')).toHaveId('report-a-problem')
     await expect(page.locator('.VPSidebar .items a')).toHaveText([
         'Install the module', 'Connect a client', 'Use BookStack from your client', 'Troubleshoot',
     ])
