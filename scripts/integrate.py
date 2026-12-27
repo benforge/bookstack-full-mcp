@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass
 from http.client import HTTPException
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 TOKEN = os.environ.pop("GH_TOKEN", "")
@@ -43,8 +43,10 @@ def arguments():
     parser.add_argument("branch")
     parser.add_argument("sha", type=str.lower)
     parser.add_argument("--repo", metavar="OWNER/NAME")
-    parser.add_argument("--replace", metavar="OLD", type=str.lower)
-    parser.add_argument("--timeout", type=int, default=420, metavar="S")
+    parser.add_argument("--replace", metavar="OLD", type=str.lower,
+                        help="Allow check or ci to replace the exact remote SHA.")
+    parser.add_argument("--timeout", type=int, default=420, metavar="S",
+                        help="Limit the wait to S seconds (default 420).")
     args = parser.parse_args()
     if args.timeout < 0 or (args.replace is not None and args.command not in ("check", "ci")):
         parser.error("Invalid timeout or replacement option.")
@@ -92,14 +94,14 @@ class Api:
         request = Request(self.url + path, headers={"Accept": "application/vnd.github+json"})
         if TOKEN:
             request.add_unredirected_header("Authorization", "Bearer " + TOKEN)
-        with self.opener.open(request, timeout=30) as response:
+        with self.opener.open(request) as response:
             return json.load(response), 'rel="next"' in response.headers.get("Link", "")
 
     def items(self, path, key=None, **params):
         page = 1
         while True:
-            query = "&".join(f"{k}={v}" for k, v in params.items())
-            data, more = self.get(f"{path}?per_page=100&page={page}&{query}")
+            query = urlencode(dict(params, per_page=100, page=page))
+            data, more = self.get(f"{path}?{query}")
             yield from data[key] if key else data
             if not more:
                 return
@@ -206,6 +208,8 @@ def inspect(args, api, origin):
         if head and not ancestor(head, sha) and not args.replace:
             raise Stop(f"The SHA does not contain remote {branch} at {head}.")
     audit = bool(git("diff", "--name-only", head or base, sha, "--", *WATCHED))
+    if head == sha and args.command in ("ci", "land"):
+        audit = audit_marker(api, args).exists()
     return Candidate(base, head, tree, audit)
 
 
@@ -249,7 +253,9 @@ def previous_audit(api, origin, sha):
         try:
             origin.ensure_commit(commit)
             previous = git("rev-parse", commit + ":.github")
-        except Stop:
+        except Stop as error:
+            if error.code == 75:
+                raise
             continue
         if previous == tree:
             return (f"- [zizmor.yml]({run_info['html_url']}) success (run {run_info['id']}) "
@@ -262,7 +268,10 @@ def proof(api, origin, sha, audit, wait):
     if audit:
         required.add((AUDIT, None))
     while True:
-        jobs = latest_jobs(api, sha, required)
+        jobs = latest_jobs(api, sha, required | {(AUDIT, None)})
+        # A separate checkout can see the audit job without the local push record.
+        if not wait and (AUDIT, None) in jobs:
+            required.add((AUDIT, None))
         pending = []
         failures = []
         for key in required:
@@ -278,7 +287,7 @@ def proof(api, origin, sha, audit, wait):
         if not wait:
             raise Stop("Pending checks: " + ", ".join(sorted(pending)))
         time.sleep(5)
-    lines = [job_line(job) for job in jobs.values()]
+    lines = [job_line(job) for key, job in jobs.items() if key in required]
     if not audit:
         lines.append(previous_audit(api, origin, sha))
     return "\n".join(lines)
@@ -312,11 +321,13 @@ def audit_marker(api, args):
 
 
 def timeout(*args):
-    raise Stop("CI timeout. Repeat the command to resume.", 75)
+    raise Stop("Integration timeout. Repeat the command to resume.", 75)
 
 
 def main():
     args = arguments()
+    signal.signal(signal.SIGALRM, timeout)
+    signal.setitimer(signal.ITIMER_REAL, args.timeout or 420)
     os.environ.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
     origin = Origin()
     api = Api(args.repo or repo_name(origin.url))
@@ -327,22 +338,18 @@ def main():
     if args.command == "check":
         return report
 
-    marker = audit_marker(api, args)
     wait = args.command == "ci"
     if wait and candidate.head != args.sha:
+        marker = audit_marker(api, args)
         if candidate.audit:
             marker.parent.mkdir(exist_ok=True)
             marker.touch()
         else:
             marker.unlink(missing_ok=True)
         origin.push(args.branch, args.sha, args.replace)
-    audit = candidate.audit or marker.exists()
-    signal.signal(signal.SIGALRM, timeout)
-    signal.setitimer(signal.ITIMER_REAL, args.timeout or 0.001)
-    try:
-        evidence = proof(api, origin, args.sha, audit, wait)
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
+    if not args.timeout:
+        timeout()
+    evidence = proof(api, origin, args.sha, candidate.audit, wait)
     if wait:
         if origin.heads(args.branch).get(args.branch) != args.sha:
             raise Stop(f"Remote {args.branch} changed during CI.")
