@@ -107,6 +107,13 @@ function phpCalls(NodeFinder $finder, array $nodes, string $path): iterable
         }
 
         $name = $call->name->toLowerString();
+        if (str_starts_with($path, 'tests/') || isMutationConfig($path)) {
+            $filters = ['coveredonly', 'ignore', 'except', 'mutator', 'mutators', 'class', 'mutationid', 'ignoreminscoreonzeromutations'];
+            if (in_array($name, $filters, true) || ($name === 'min' && count($call->args) > 1)) {
+                yield "$path:{$call->name->getStartLine()} mutation scope ($call->name)";
+            }
+        }
+
         $label = callMarker($name, $path);
         if ($label !== null) {
             yield "$path:{$call->getStartLine()} $label ($name)";
@@ -237,6 +244,17 @@ function configurationMarkers(string $source, string $path): iterable
         foreach (phpunitExclusions($document) as $exclusion) {
             yield "$path: targeted PHPUnit exclusion ({$exclusion->getName()})";
         }
+
+        if ($path === 'phpunit.mutation.xml') {
+            foreach ($document->xpath('//exclude | //source/include/*') ?: [] as $node) {
+                if ($node->getName() === 'directory' && trim((string) $node, './ ') === 'src' && count($node->attributes() ?? []) === 0) {
+                    continue;
+                }
+
+                $line = dom_import_simplexml($node)->getLineNo();
+                yield "$path:$line mutation scope ({$node->getName()})";
+            }
+        }
     }
 }
 
@@ -262,6 +280,28 @@ function failureOverrides(string $source, string $path): iterable
     }
 }
 
+function isMutationConfig(string $path): bool
+{
+    return preg_match('~(?:^|/)\.?(?:phpunit\.mutation|pest|mutate|mutation)(?:[.-][^/]*)?$~i', $path) === 1;
+}
+
+/** @return iterable<string> */
+function mutationMarkers(string $source, string $path): iterable
+{
+    // The plugin also accepts the singular mutator and the short id option.
+    $pattern = '-{2}(?:covered-only|ignore-min-score-on-zero-mutations|ignore|except|mutators?|class|mutation-id|id)(?![\w-])';
+    if (isMutationConfig($path)) {
+        $pattern .= '|(?<![\w-])(?:pest[_-]mutate[_-])?(?:covered[_-]?only|paths[_-]to[_-]ignore|ignore|except|excluded[_-]mutators|mutators?|class(?:es)?|mutation[_-]?id|ignore[_-]?min[_-]?score[_-]?on[_-]?zero[_-]?mutations)(?=["\x27]|\s*[:=>])';
+    }
+
+    foreach (explode("\n", $source) as $index => $line) {
+        preg_match_all("~$pattern~i", $line, $matches);
+        foreach ($matches[0] as $option) {
+            yield "$path:" . ($index + 1) . " mutation scope ($option)";
+        }
+    }
+}
+
 /** @return iterable<string> */
 function fileMarkers(string $root, string $path): iterable
 {
@@ -273,11 +313,12 @@ function fileMarkers(string $root, string $path): iterable
         yield "$path: analysis baseline";
     }
 
-    if (preg_match('~\.(?:php|sh|neon|ya?ml|xml|json|py)(?:\.dist)?$~', $path) !== 1) {
+    if (! str_starts_with($path, 'scripts/') && preg_match('~\.(?:php|sh|bash|neon|ya?ml|xml|json|py|js)(?:\.dist)?$~', $path) !== 1) {
         return;
     }
 
     $source = policySource("$root/$path");
+    yield from mutationMarkers($source, $path);
     yield from failureOverrides($source, $path);
     if (preg_match('~\.(?:json|py)$~', $path) === 1) {
         return;
