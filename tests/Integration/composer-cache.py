@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import tempfile
 import zipfile
+from collections import Counter
 from pathlib import Path
 from unittest import TestCase, main
 from unittest.mock import patch
@@ -1029,11 +1030,7 @@ class Documentation(TestCase):
                 self.assertNotIn(sentence, cache)
 
     def test_tells_the_save_rule_only_in_the_composer_cache_section_with_a_link_from_the_summary(self):
-        guide = GUIDE.read_text(encoding="utf-8")
-        _, section, _ = cache_section(guide)
-        self.assertIn("Only a run on `refs/heads/main` that is not a `pull_request` saves this folder with "
-                      "`actions/cache/save`.", section)
-        self.assertEqual(save_rule_problems(guide), [])
+        self.assertEqual(save_rule_problems(GUIDE.read_text(encoding="utf-8")), [])
         self.assertIn(" ".join(RULE.split()) + " The section [Composer cache](#composer-cache) gives the full rule "
                       "of the cache.", self.text)
 
@@ -1152,16 +1149,16 @@ class Documentation(TestCase):
                 self.assertNotIn(sentence, self.text)
 
 
-def cache_section(guide):
-    """Gives the guide before the section Composer cache, the section, and the guide after it."""
-    before, section = guide.split("\n### Composer cache\n", 1)
-    section, after = section.split("\n### ", 1)
-    return before, section, after
-
-
-# The closed list of the lines out of the section Composer cache that name main or the default branch. They are
-# the lines of the procedure for the first run.
+# The closed list of the lines of the guide that name main or the default branch, in their order. The first five are
+# in the section Composer cache, and the save rule is the first of them. The last five are in the procedure for the
+# first run.
 MAIN_LINES = (
+    "- Only a run on `refs/heads/main` that is not a `pull_request` saves this folder with `actions/cache/save`.",
+    "  Thus `github.ref == 'refs/heads/main'` is also true for a branch `Main` or `MAIN`.",
+    "  A Bash step compares `GITHUB_REF` with `refs/heads/main`, with case, and the save runs only when they are "
+    "equal.",
+    "  It searches the current branch first, and then the default branch, `main`.",
+    "  The save comes after the check, so each restored file passed the check in an earlier run on `main`.",
     "On the first `push` run on `main` after the integration, go to a clean clone of the GitHub repository, at the "
     "integrated commit.",
     'run=$(gh run list --workflow bookstack.yml --branch main --event push --commit "$sha" \\',
@@ -1172,16 +1169,20 @@ MAIN_LINES = (
 
 
 def save_rule_problems(guide):
-    """Gives the lines out of the section Composer cache that name main or the default branch, out of MAIN_LINES,
-    and the lines of MAIN_LINES that are missing.
+    """Gives the lines of the guide that name main or the default branch and are not in MAIN_LINES, the lines of
+    MAIN_LINES that are missing, and a problem if the lines are in another order.
 
-    A test that searches for words cannot find each paraphrase of the save rule, so the set of these lines must be
+    A test that searches for words cannot find each paraphrase of the save rule, and each split of the guide into
+    sections misses a type of title. Thus the lines of the full guide that name main or the default branch must be
     exactly MAIN_LINES. A paraphrase that names neither main nor the default branch is not found."""
-    before, _, after = cache_section(guide)
     ref = re.compile(r"\bmain\b|\bdefault branch\b", re.IGNORECASE)
-    lines = [line for line in (before + "\n" + after).splitlines() if ref.search(line)]
-    return ([line for line in lines if line not in MAIN_LINES]
-            + [f"Missing line: {line}" for line in MAIN_LINES if line not in lines])
+    lines = [line for line in guide.splitlines() if ref.search(line)]
+    found, expected = Counter(lines), Counter(MAIN_LINES)
+    problems = (list((found - expected).elements())
+                + [f"Missing line: {line}" for line in (expected - found).elements()])
+    if not problems and lines != list(MAIN_LINES):
+        problems.append("The lines that name main are not in the order of MAIN_LINES.")
+    return problems
 
 
 def first_run_section():
