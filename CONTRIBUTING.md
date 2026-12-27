@@ -95,10 +95,12 @@ Pull requests and pushes to `main` or a candidate branch start the Composer, Boo
 Their 12 jobs are the required status checks of `main`.
 These events also start the optional `zizmor` workflow if a file in `.github/workflows/**` or `.github/dependabot.yml` changes.
 It audits the workflows and the Dependabot configuration. A finding or a file that does not parse makes it fail.
+They also start the optional Documentation site workflow if a file in `site/**`, `docs/guide/**` or `.github/workflows/site.yml` changes.
+It runs the commands of the [documentation site](#documentation-site) and `npm audit`. The failure of one command makes it fail.
 
 On a push to `main`, each workflow first looks for a successful push or pull request run of that workflow on the same commit.
 If the lookup fails or finds no match, the workflow runs its full checks.
-If it finds a match, the workflow skips the checks. The `zizmor` workflow stops there.
+If it finds a match, the workflow skips the checks. The `zizmor` and Documentation site workflows stop there.
 Each required job looks up its Composer cache key. If the key is missing, the job installs dependencies and builds the module.
 It checks the package archives before it saves the cache.
 
@@ -210,14 +212,17 @@ The mutation job limit includes setup time. The batch limit applies only to the 
 
 ### Checks with a host or a test environment
 
-- `tests/Integration/architecture-harness.sh` and `tests/Integration/http-harness.sh` need a disposable copy with Composer dependencies and a private `TMPDIR`.
-- `composer check` runs the guard probes in `tests/Integration/marker-harness.sh`, `tests/Integration/source-bounds.sh`, `tests/Integration/coverage-harness.sh`, `tests/Integration/check-policy.sh` and `tests/Integration/harness-lock.sh`.
-- `tests/Integration/script-analysis.sh` checks the analysis scope in a disposable copy with Composer dependencies and a private `TMPDIR`.
-- `tests/Integration/php-harness.sh` needs a disposable copy with Composer dependencies and a private `TMPDIR`.
-- Run `tests/Integration/parallel-http.sh success` and `tests/Integration/parallel-http.sh failure` on the HTTP test bench to check worker isolation and cleanup.
-- `tests/Integration/run-installed.sh` needs the BookStack folder and the test database of the [HTTP checks](#http-checks-of-the-installed-module). Its header lists its settings.
-- `tests/Integration/release-provenance.py` needs the BookStack folder of the HTTP checks in `HTTP_TEST_BOOKSTACK`. Its header lists its settings.
-- `tests/Integration/provision-worktree.sh` runs `composer install` in a Git worktree without a `vendor` folder. Run it from the root of such a worktree.
+`composer check` runs the guard probes in `tests/Integration/marker-harness.sh`, `tests/Integration/source-bounds.sh`, `tests/Integration/coverage-harness.sh`, `tests/Integration/check-policy.sh` and `tests/Integration/harness-lock.sh`.
+Each item of this list gives the CI job that runs its checks. A failure of one of these checks makes the job fail.
+On a push to `main` of a commit with a successful run, the job skips them, as its other checks.
+
+- `tests/Integration/architecture-harness.sh` and `tests/Integration/http-harness.sh` need a disposable copy with Composer dependencies and a private `TMPDIR`. Each Composer harness job runs them in its copy.
+- `tests/Integration/script-analysis.sh` checks the analysis scope in a disposable copy with Composer dependencies and a private `TMPDIR`. Each Composer harness job runs it in its copy.
+- `tests/Integration/php-harness.sh` needs a disposable copy with Composer dependencies and a private `TMPDIR`. Each Composer harness job runs it in its copy.
+- Run `tests/Integration/parallel-http.sh success` and `tests/Integration/parallel-http.sh failure` on the HTTP test bench to check worker isolation and cleanup. The success case needs PCOV. The `BookStack host (PHP 8.5, locked)` job runs it. The `Composer harness (PHP 8.5, latest)` job runs the failure case.
+- `tests/Integration/run-installed.sh` needs the BookStack folder and the test database of the [HTTP checks](#http-checks-of-the-installed-module). Its header lists its settings. The `BookStack host (PHP 8.4, locked)` job runs it.
+- `tests/Integration/release-provenance.py` needs the BookStack folder of the HTTP checks in `HTTP_TEST_BOOKSTACK`. Its header lists its settings. The `Composer harness (PHP 8.5, locked)` job runs it.
+- `tests/Integration/provision-worktree.sh` runs `composer install` in a Git worktree without a `vendor` folder. Run it from the root of such a worktree. The `Composer harness (PHP 8.5, locked)` job runs it in a new worktree of its checkout.
 
 ## Report a bug
 
