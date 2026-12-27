@@ -147,7 +147,7 @@ it('deletes the expired codes and tokens, gives the count of each table, and kee
     $after = httpPurgeRowCounts();
     expect($status)->toBe(0);
     foreach (PURGE_TABLES as $table) {
-        expect($output)->toContain(sprintf('deleted %d rows from table %s', $before[$table] - $after[$table], $table));
+        expect($output)->toContain(sprintf('deleted %d row(s) from table %s', $before[$table] - $after[$table], $table));
     }
 
     expect($before['full_mcp_auth_codes'] - $after['full_mcp_auth_codes'])->toBeGreaterThanOrEqual(2)
@@ -186,7 +186,7 @@ it('deletes more expired rows than one batch of the purge', function (): void {
 
     expect($status)->toBe(0)
         ->and($deleted)->toBeGreaterThanOrEqual(1001)
-        ->and($output)->toContain(sprintf('deleted %d rows from table full_mcp_auth_codes', $deleted))
+        ->and($output)->toContain(sprintf('deleted %d row(s) from table full_mcp_auth_codes', $deleted))
         ->and(array_filter(Database::rows('full_mcp_auth_codes'), static fn (array $row): bool => str_starts_with(Json::string($row, 'id'), 'purge-batch-')))->toBe([]);
 });
 

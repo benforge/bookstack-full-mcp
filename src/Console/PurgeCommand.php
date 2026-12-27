@@ -20,7 +20,7 @@ final class PurgeCommand extends Command
     public function handle(): int
     {
         foreach (ExpiredGrants::purge() as $table => $count) {
-            $this->line(sprintf('deleted %d rows from table %s', $count, $table));
+            $this->line(sprintf('deleted %d row(s) from table %s', $count, $table));
         }
 
         return self::SUCCESS;
