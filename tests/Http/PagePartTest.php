@@ -90,28 +90,26 @@ function expectPageEdit(string $action, string $before, string $after, string $f
     }
 }
 
-/** @return array<array-key, mixed> */
-function httpHtmlPageWithMarkdownEditor(): array
-{
-    $fixtures = Fixtures::get();
+it('edits HTML without Markdown source under the default Markdown editor', function (string $action): void {
     $previous = Database::rows('settings', ['setting_key' => 'app-editor'])[0]['value'] ?? null;
     Database::setting('app-editor', 'markdown');
 
     try {
+        $fixtures = Fixtures::get();
         $created = $fixtures->nativeAs('writer', 'POST', 'pages', [
             'book_id' => $fixtures->bookId(), 'name' => 'HTML only',
             'html' => '<h2>Setup</h2><p>Old text</p><h2>End</h2><p>After</p>',
         ]);
-        $id = Json::int($created->json(), 'id');
-        return $fixtures->nativeReadAs('writer', 'pages/' . $id)->json();
+        checkHtmlPageEdit($action, Json::int($created->json(), 'id'));
     } finally {
         Database::setting('app-editor', is_string($previous) ? $previous : null);
     }
-}
+})->with(array_keys(httpPageEdits()));
 
-it('edits HTML without Markdown source under the default Markdown editor', function (string $action): void {
-    $page = httpHtmlPageWithMarkdownEditor();
-    $id = Json::int($page, 'id');
+function checkHtmlPageEdit(string $action, int $id): void
+{
+    $fixtures = Fixtures::get();
+    $page = $fixtures->nativeReadAs('writer', 'pages/' . $id)->json();
     $revision = Json::int($page, 'revision_count');
     $html = Json::string($page, 'raw_html');
     expect(Json::get($page, 'editor'))->toBe('markdown')
@@ -122,7 +120,7 @@ it('edits HTML without Markdown source under the default Markdown editor', funct
     $response = Mcp::callTool($token, 'bookstack_pages_' . $action, httpPageEdits()[$action] + [
         'id' => $id, 'revision_count' => $revision, 'changelog' => 'Edit HTML', 'content' => 'New text',
     ]);
-    $after = Fixtures::get()->nativeReadAs('writer', 'pages/' . $id)->json();
+    $after = $fixtures->nativeReadAs('writer', 'pages/' . $id)->json();
     $changed = Json::string($after, 'raw_html');
     if ($action === 'append') {
         expect($changed)->toStartWith($html . '<p')->toEndWith('>New text</p>');
@@ -134,7 +132,7 @@ it('edits HTML without Markdown source under the default Markdown editor', funct
         ->and(Json::get($after, 'markdown'))->toBe('')
         ->and(Json::int($after, 'revision_count'))->toBe($revision + 1)
         ->and(Json::int(Mcp::result($response), 'structuredContent.revision_count'))->toBe($revision + 1);
-})->with(array_keys(httpPageEdits()));
+}
 
 it('refuses stale edits without a revision', function (): void {
     $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
