@@ -262,7 +262,7 @@ it('sets the batch timeout for the number of CPUs per mode', function (string $p
 
     try {
         prepareBatchTimeoutProbe($root);
-        $process = proc_open(['bash', 'scripts/check-mutation.sh'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $root, [
+        $process = proc_open(['bash', 'scripts/check-mutation.sh'], [1 => ['pipe', 'w']], $pipes, $root, [
             'PATH' => "$root:" . (string) getenv('PATH'),
             'HTTP_TEST_WORK' => $root,
             'HTTP_TEST_BOOKSTACK' => $root,
