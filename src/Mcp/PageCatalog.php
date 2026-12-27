@@ -71,7 +71,7 @@ final class PageCatalog
         return [
             'revision_count' => $schema->integer()->description('Use the revision_count from the last read or outline. Read again on conflict.')->required(),
             'changelog' => $schema->string()->min(1)->max(180)->description('A summary for the page history.')->required(),
-            'content' => $schema->string()->min(1)->description('The new text. Use Markdown on Markdown pages and plain text on visual editor pages.')->required(),
+            'content' => $schema->string()->min(1)->description('The new text. Use Markdown if the page has Markdown source or is empty with the Markdown editor. Otherwise, use plain text, even for HTML-only pages with the Markdown editor.')->required(),
         ];
     }
 }

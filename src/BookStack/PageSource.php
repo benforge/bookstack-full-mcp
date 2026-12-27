@@ -26,7 +26,7 @@ final readonly class PageSource
             throw new DomainException('The page source is unavailable.');
         }
 
-        $usesMarkdown = $markdown !== '' || ($page['editor'] ?? null) === 'markdown';
+        $usesMarkdown = $markdown !== '' || ($html === '' && ($page['editor'] ?? null) === 'markdown');
 
         return new self($page['revision_count'], $html, $usesMarkdown ? $markdown : null);
     }
