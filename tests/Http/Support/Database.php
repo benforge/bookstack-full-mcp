@@ -126,27 +126,6 @@ final class Database
         self::pdo()->prepare("INSERT INTO `$table` (`$columns`) VALUES ($values)")->execute(array_values($row));
     }
 
-    public static function waitForAuthorizationLock(string $id): void
-    {
-        $database = Fixtures::get()->database();
-        $table = $database['prefix'] . 'full_mcp_authorizations';
-        $deadline = microtime(true) + 10;
-
-        do {
-            // MySQL shows connections of the same account without the PROCESS privilege.
-            $processes = self::pdo()->query('SHOW FULL PROCESSLIST');
-            foreach ($processes === false ? [] : $processes->fetchAll(PDO::FETCH_ASSOC) as $process) {
-                if (self::isAuthorizationLockQuery($process, $database['name'], $table, $id)) {
-                    return;
-                }
-            }
-
-            usleep(20_000);
-        } while (microtime(true) < $deadline);
-
-        throw new RuntimeException('The revocation command did not wait for the second authorization lock.');
-    }
-
     /**
      * Releases the lock of lock(), if any. The next reads see the latest
      * committed rows.
@@ -235,20 +214,8 @@ final class Database
         self::pdo()->exec(sprintf('INSERT INTO `%2$s%1$s` SELECT * FROM `%2$s%3$s`', $to, $prefix, $from));
     }
 
-    private static function isAuthorizationLockQuery(mixed $process, string $schema, string $table, string $id): bool
-    {
-        if (!is_array($process) || $process['db'] !== $schema) {
-            return false;
-        }
-
-        $sql = $process['Info'];
-        $seconds = $process['Time'];
-
-        return is_int($seconds) && $seconds >= 1 && is_string($sql)
-            && str_contains($sql, "`$table`") && str_contains($sql, $id) && str_ends_with($sql, 'for update');
-    }
-
-    private static function pdo(): PDO
+    /** The shared connection also holds the fixture transaction. */
+    public static function pdo(): PDO
     {
         if (self::$pdo instanceof PDO) {
             return self::$pdo;

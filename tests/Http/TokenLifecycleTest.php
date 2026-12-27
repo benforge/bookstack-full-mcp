@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\Http\Support\AuthorizationLock;
 use BookStackFullMcp\Tests\Http\Support\Client;
 use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
@@ -864,7 +865,7 @@ function rotateDuringAccountRevocation(string $id, string $refreshFingerprint, a
 
     try {
         $revocation = $command->start(['php', 'artisan', 'bookstack-full-mcp:revoke', (string) $grant['user_id']]);
-        Database::waitForAuthorizationLock($id);
+        AuthorizationLock::wait($id);
         // Insert before the second authorization's first refresh entry in the index.
         insertAccountRevocationPair($id, $refreshFingerprint, $grant);
     } finally {
