@@ -42,7 +42,8 @@ In the pull request, give the full SHA of the commit, each command that you ran,
 
 ## Checks
 
-`composer check` runs the commands in the `check` script in `composer.json`.
+`composer check` runs the commands in the `check-steps` script in `composer.json`.
+`composer check`, `composer coverage`, `composer mutation` and `scripts/check-http.sh` take the repository lock `harness.lock` in the Git common folder themselves: one of these commands runs at a time in all the worktrees, and a command waits at most 7 minutes, then stops with exit code 75.
 Pest runs the unit tests, the PHP and security presets, and the module architecture tests.
 PHPStan uses Larastan and a Testbench application with the BookStack user model from the stubs.
 Rector checks the PHP target and the selected Laravel rules.
@@ -128,7 +129,8 @@ Then open `http://localhost:4173/bookstack-full-mcp/`.
 
 The checks in `tests/Http` install the module in a disposable BookStack instance and call it over HTTP.
 The full harness runs them with and without the route cache.
-It combines the lines covered by the unit tests, Pest and the BookStack processes in both modes, and shows the covered and executable lines of this union.
+The coverage check runs the Pest `Unit` suite in `tests/Unit`, then the `Http` suite in both modes.
+It combines the lines that the `Unit` suite covers with the lines that the BookStack processes run during the `Http` suite, and shows the covered and executable lines of this union.
 The check fails if a report is missing.
 Set `COVERAGE_REFERENCE` to `enforce` to make it also fail below the [coverage reference](scripts/check-line-coverage.php). The default value is `measure`.
 Enable PCOV on the PHP executables that run Pest and BookStack.
@@ -198,7 +200,7 @@ The `timeout-minutes` value of each job is at least 1.5 times the measured durat
 ### Checks with a host or a test environment
 
 - `tests/Integration/architecture-harness.sh` and `tests/Integration/http-harness.sh` need a disposable copy with Composer dependencies and a private `TMPDIR`.
-- `composer check` runs the guard probes in `tests/Integration/marker-harness.sh`, `tests/Integration/source-bounds.sh`, `tests/Integration/coverage-harness.sh` and `tests/Integration/check-policy.sh`.
+- `composer check` runs the guard probes in `tests/Integration/marker-harness.sh`, `tests/Integration/source-bounds.sh`, `tests/Integration/coverage-harness.sh`, `tests/Integration/check-policy.sh` and `tests/Integration/harness-lock.sh`.
 - `tests/Integration/script-analysis.sh` checks the analysis scope in a disposable copy with Composer dependencies and a private `TMPDIR`.
 - `tests/Integration/php-harness.sh` needs a disposable copy with Composer dependencies and a private `TMPDIR`.
 - Run `tests/Integration/parallel-http.sh success` and `tests/Integration/parallel-http.sh failure` on the HTTP test bench to check worker isolation and cleanup.

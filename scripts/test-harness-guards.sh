@@ -5,6 +5,6 @@ set -euo pipefail
 work=$(mktemp -d "$HTTP_TEST_WORK/harness-guards.XXXXXX")
 trap 'find "$work" -depth -delete' EXIT
 export TMPDIR="$work"
-for check in marker-harness source-bounds coverage-harness check-policy; do
+for check in marker-harness source-bounds coverage-harness check-policy harness-lock; do
     bash "tests/Integration/$check.sh"
 done

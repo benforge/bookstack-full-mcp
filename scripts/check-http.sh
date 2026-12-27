@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Check the disposable host and database settings before Composer runs the harness.
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/harness-lock.sh" "$@"
 
 php scripts/check-policy.php
 
