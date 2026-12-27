@@ -57,9 +57,11 @@ test('shows the independence notice once and keeps the four guide pages in the s
     // to the BookStack project once, in the "Report a problem" section.
     const body = await page.locator('body').innerText()
     expect(body.match(/\bindependent\b/gi)).toHaveLength(1)
-    const instructions = page.locator('.vp-doc p').filter({ hasText: /to the BookStack project|in the BookStack project/ })
-    await expect(instructions).toHaveText(['Do not report problems with this module to the BookStack project.'])
-    await expect(instructions.locator('xpath=preceding-sibling::h2[1]')).toHaveId('report-a-problem')
+    const content = await page.locator('.vp-doc').innerText()
+    expect(content.match(/\b(?:to|in) the BookStack project\b/g)).toHaveLength(1)
+    const instruction = page.locator('.vp-doc p')
+        .filter({ hasText: 'Do not report problems with this module to the BookStack project.' })
+    await expect(instruction.locator('xpath=preceding-sibling::h2[1]')).toHaveId('report-a-problem')
     await expect(page.locator('.VPSidebar .items a')).toHaveText([
         'Install the module', 'Connect a client', 'Use BookStack from your client', 'Troubleshoot',
     ])
