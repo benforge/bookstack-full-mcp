@@ -215,7 +215,7 @@ class Integration(TestCase):
         self.jobs.append(job(AUDIT, 14, "failure"))
         self.assertIn(AUDIT, self.invoke("ci", status=1))
         self.jobs[-1] = job(AUDIT, 15)
-        self.invoke("ci")
+        self.assertIn("zizmor runs", self.invoke("ci"))
 
     def test_11_uses_latest_run_of_required_app(self):
         self.jobs.extend([job(number=10, result="failure"), dict(job(number=20, result="failure"), app={"id": 9})])
@@ -328,6 +328,21 @@ class Integration(TestCase):
         self.routes["/repos/a/b/rules/branches/trunk"] = move
         self.invoke("land", status=2)
         self.assertEqual(self.base, self.head())
+
+    def test_24_limits_repository_lookup(self):
+        def delayed():
+            time.sleep(4)
+            return {"default_branch": "trunk"}
+
+        self.routes["/repos/a/b"] = delayed
+        self.invoke("check", "--timeout", "1", status=75)
+
+    def test_25_land_rejects_failed_audit_from_another_checkout(self):
+        self.push(self.sha)
+        self.jobs.append(job(AUDIT, 14, "failure"))
+        self.assertIn(AUDIT, self.invoke("land", status=1))
+        self.assertEqual(self.base, self.head("trunk"))
+        self.assertEqual(self.sha, self.head())
 
 
 if __name__ == "__main__":
