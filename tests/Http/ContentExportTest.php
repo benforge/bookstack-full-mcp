@@ -411,7 +411,7 @@ it('links to PDF exports of a page and a book above the byte limit', function ()
     try {
         // BookStack removes a base64 image above its upload limit from the page,
         // so the page has two images below this limit and a PDF above the module limit.
-        $images = array_map(static fn (): string => largeExportImage(), range(1, 2));
+        $images = [largeExportImage(), largeExportImage()];
         $page = $fixtures->nativeApi('POST', 'pages', [
             'book_id' => $bookId,
             'name' => 'Large PDF export page',
