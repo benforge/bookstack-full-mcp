@@ -714,6 +714,29 @@ it('sends a visitor of a public BookStack to the sign-in, refuses the decision o
     });
 });
 
+it('counts the visitor of a public BookStack in the request limit before the sign-in redirect, and answers 429 to the 31st request without a redirect or a metadata read', function (): void {
+    httpWithPublicAccess(function (): void {
+        $login = Fixtures::get()->baseUrl() . '/login';
+        $url = httpAuthorizationRequest()['url'];
+        $transfers = httpCimdTransferCount('client.json');
+        $browser = Browser::anonymous();
+        $redirects = [];
+
+        for ($request = 1; $request <= 30; ++$request) {
+            $visit = $browser->get($url);
+            $redirects[] = [$visit->status, $visit->header('Location')];
+        }
+
+        $limited = $browser->get($url);
+
+        expect($redirects)->toBe(array_fill(0, 30, [302, $login]))
+            ->and($limited->status)->toBe(429)
+            ->and($limited->header('Retry-After'))->toMatch('/^[1-9][0-9]*$/')
+            ->and($limited->header('Location'))->toBeNull()
+            ->and(httpCimdTransferCount('client.json'))->toBe($transfers);
+    });
+});
+
 it('describes on the consent page each scope that the client asks for, and only these', function (string $scope): void {
     $page = Browser::signedIn('writer')->get(httpAuthorizationRequest($scope)['url']);
     $asked = explode(' ', $scope);
