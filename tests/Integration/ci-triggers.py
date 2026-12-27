@@ -622,13 +622,13 @@ def job_outputs(job, env, event, workflow_name):
 
 
 def cache_steps(workflow, key, event, hit):
-    """Gives the steps after a successful lookup, with the latest matrix resolution."""
+    """Gives the steps after a successful lookup, with the latest matrix resolution and PHP 8.5."""
     job = workflow["jobs"][key]
     env = running_jobs(workflow, event)[key]["env"]
     context = {**context_of(event, workflow), **{f"env.{name}": val for name, val in env.items()},
                "env.CACHE_ONLY": env.get("CACHE_ONLY", ""),
                "steps.composer-restore.outputs.cache-hit": hit, "steps.main-ref.outputs.exact": "true",
-               "matrix.resolution": "latest"}
+               "matrix.resolution": "latest", "matrix.php": "8.5"}
     return [step for step in job["steps"] if evaluate(step.get("if", "success()"), context, [])]
 
 
