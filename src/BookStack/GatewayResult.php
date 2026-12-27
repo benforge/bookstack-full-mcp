@@ -10,15 +10,19 @@ namespace BookStackFullMcp\BookStack;
 final readonly class GatewayResult
 {
     /**
-     * @param array<array-key, mixed>|string $data decoded JSON, or the raw body
+     * @param array<array-key, mixed>|string|ImageContent $data decoded JSON, or the raw body
      */
     public function __construct(
         public int $status,
-        public array|string $data,
+        public array|string|ImageContent $data,
     ) {}
 
     public function message(): string
     {
+        if ($this->data instanceof ImageContent) {
+            return '';
+        }
+
         if (is_string($this->data)) {
             return substr($this->data, 0, 200);
         }

@@ -9,6 +9,7 @@ use BookStackFullMcp\BookStack\FileTransferFailed;
 use BookStackFullMcp\BookStack\FileUpload;
 use BookStackFullMcp\BookStack\GatewayResult;
 use BookStackFullMcp\BookStack\Identity;
+use BookStackFullMcp\BookStack\ImageContent;
 use BookStackFullMcp\Tools\ToolRegistry;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -151,6 +152,10 @@ final class CatalogTool extends Tool
 
     private static function formatPayload(GatewayResult $result): Response|ResponseFactory
     {
+        if ($result->data instanceof ImageContent) {
+            return Response::image($result->data->file->bytes, $result->data->mimeType);
+        }
+
         if (is_array($result->data) && $result->data !== []) {
             /** @var array<string, mixed> $data */
             $data = $result->data;

@@ -68,6 +68,15 @@ namespace BookStack\Uploads {
     use BookStack\App\Model;
     use Illuminate\Database\Eloquent\Builder;
 
+    class Image extends Model
+    {
+        /** @return Builder<Image> */
+        public static function visible(): Builder
+        {
+            return self::query();
+        }
+    }
+
     class Attachment extends Model
     {
         /** @return Builder<Attachment> */

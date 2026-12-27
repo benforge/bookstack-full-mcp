@@ -96,7 +96,7 @@ final readonly class RoutingGateway implements BookStackGateway
         try {
             $guard->setUser($identity->user);
             $response = $internalRouter->dispatch($inner);
-            $body = $response->getStatusCode() === 200 ? $this->boundedBody($response, $operation) : null;
+            $body = $response->getStatusCode() === 200 ? $this->boundedBody($response, $operation, $inner) : null;
 
             if ($body !== null) {
                 return new GatewayResult(200, $body);
@@ -109,12 +109,12 @@ final readonly class RoutingGateway implements BookStackGateway
     }
 
     /**
-     * The body of a text export or of a file attachment, read within the
+     * The body of a text export, image or attachment, read within the
      * byte limit, as the account of the call. Null for any other response.
      *
-     * @return array<array-key, mixed>|string|null
+     * @return array<array-key, mixed>|string|ImageContent|null
      */
-    private function boundedBody(Response $response, Operation $operation): array|string|null
+    private function boundedBody(Response $response, Operation $operation, Request $request): array|string|ImageContent|null
     {
         if ($operation->export?->format->isFile() === false) {
             return ExportTransfer::read($response);
@@ -122,6 +122,14 @@ final readonly class RoutingGateway implements BookStackGateway
 
         if ($response instanceof StreamedResponse && $operation->path === AttachmentContent::PATH) {
             return AttachmentContent::read($this->app, $response);
+        }
+
+        if ($response instanceof StreamedResponse && in_array($operation->path, [ImageContent::BY_ID, ImageContent::BY_URL], true)) {
+            if ($operation->path === ImageContent::BY_URL && !ImageContent::visible($request->string('url')->toString())) {
+                throw new FileTransferFailed('BookStack returned HTTP 404: The requested resource could not be found.');
+            }
+
+            return ImageContent::read($response);
         }
 
         return null;

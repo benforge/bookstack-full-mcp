@@ -10,12 +10,13 @@ use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\Multipart;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 
-function galleryPng(int $width = 2): string
-{
-    ob_start();
-    imagepng(imagecreatetruecolor($width, 2));
+// Two black PNG images, 2 by 2 and 5 by 2 pixels.
+const GALLERY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAC0lEQVQImWNgQAYAAA4AAbGa6gYAAAAASUVORK5CYII=';
+const GALLERY_REPLACEMENT = 'iVBORw0KGgoAAAANSUhEUgAAAAUAAAACCAIAAAAfCIEKAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAC0lEQVQImWNgwA8AACAAASxQOtYAAAAASUVORK5CYII=';
 
-    return (string) ob_get_clean();
+function galleryPng(): string
+{
+    return base64_decode(GALLERY_PNG, true);
 }
 
 /** @return array{name: string, content_base64: string} */
@@ -25,11 +26,23 @@ function galleryFile(string $bytes): array
 }
 
 /** @param array<string, int|string> $fields */
-function galleryUpload(array $fields, string $bytes, string $account = 'writer'): HttpResponse
+function galleryUpload(
+    array $fields,
+    string $bytes,
+    string $account = 'writer',
+    string $filename = 'plan.png',
+): HttpResponse
 {
     $host = Fixtures::get();
 
-    return Multipart::send($host->baseUrl() . '/api/image-gallery', $host->nativeHeaders($account), $fields, 'plan.png', $bytes, 'image');
+    return Multipart::send(
+        $host->baseUrl() . '/api/image-gallery',
+        $host->nativeHeaders($account),
+        $fields,
+        $filename,
+        $bytes,
+        'image',
+    );
 }
 
 /**
@@ -44,7 +57,10 @@ function galleryCall(string $token, string $action, array $arguments): array
 /** @return array<array-key, mixed> */
 function galleryStored(string $type = 'gallery'): array
 {
-    $response = galleryUpload(['type' => $type, 'uploaded_to' => Fixtures::get()->pageId('shared')], galleryPng());
+    $response = galleryUpload([
+        'type' => $type,
+        'uploaded_to' => Fixtures::get()->pageId('shared'),
+    ], galleryPng());
     expect($response->status)->toBe(200, $response->body);
 
     return $response->json();
@@ -89,14 +105,19 @@ it('matches the REST image cycle and replaces the file without changing the imag
     $id = Json::int($image, 'id');
     $path = "image-gallery/$id";
     $query = ['filter' => ['id' => $id]];
+    $list = galleryCall($token, 'list', $query);
+    $read = galleryCall($token, 'read', ['id' => $id]);
+    $listing = 'image-gallery?' . http_build_query($query);
     expect(array_intersect_key($image, $fields))->toEqual($fields)
-        ->and(Json::get(galleryCall($token, 'list', $query), 'structuredContent'))->toBe($host->nativeReadAs('writer', 'image-gallery?' . http_build_query($query))->json())
-        ->and(Json::get(galleryCall($token, 'read', ['id' => $id]), 'structuredContent'))->toBe($host->nativeReadAs('writer', $path)->json());
+        ->and(Json::get($list, 'structuredContent'))
+        ->toBe($host->nativeReadAs('writer', $listing)->json())
+        ->and(Json::get($read, 'structuredContent'))
+        ->toBe($host->nativeReadAs('writer', $path)->json());
 
     $rename = galleryCall($token, 'update', ['id' => $id, 'name' => 'Ground floor']);
     expect(Json::get($rename, 'structuredContent.name'))->toBe('Ground floor')
         ->and(Json::get($rename, 'structuredContent'))->toEqual($host->nativeReadAs('writer', $path)->json());
-    $bytes = galleryPng(5);
+    $bytes = base64_decode(GALLERY_REPLACEMENT, true);
     $replace = galleryCall($token, 'update', ['id' => $id, 'image' => galleryFile($bytes)]);
     expect(Json::get($replace, 'structuredContent.id'))->toBe($id);
     expectGalleryBytes($token, $image, $bytes);
@@ -121,20 +142,31 @@ function galleryError(HttpResponse $rest): string
 {
     $body = $rest->json();
 
-    return sprintf('BookStack returned HTTP %d: %s', $rest->status, Json::get($body, 'error.message') ?? Json::get($body, 'message'));
+    return sprintf('BookStack returned HTTP %d: %s', $rest->status, Json::string($body, 'error.message'));
 }
 
 it('refuses a foreign image URL like REST', function (): void {
     $input = ['url' => 'https://other.example.test/uploads/images/gallery/plan.png'];
     $rest = Fixtures::get()->nativeReadAs('writer', 'image-gallery/url/data?' . http_build_query($input));
     expect($rest->status)->toBe(404);
-    expectGalleryError(galleryCall(OAuth::token('writer', OAuth::READ)->accessToken, 'read_data_for_url', $input), galleryError($rest));
+    $token = OAuth::token('writer', OAuth::READ)->accessToken;
+    expectGalleryError(
+        galleryCall($token, 'read_data_for_url', $input),
+        galleryError($rest),
+    );
 });
 
 it('keeps both image reads private when the page is hidden', function (): void {
     $host = Fixtures::get();
-    $page = $host->nativeApi('POST', 'pages', ['book_id' => $host->hiddenParentId('book'), 'name' => 'Private diagram', 'html' => '<p>Private</p>']);
-    $image = galleryUpload(['type' => 'gallery', 'uploaded_to' => Json::int($page->json(), 'id')], galleryPng(), 'admin')->json();
+    $page = $host->nativeApi('POST', 'pages', [
+        'book_id' => $host->hiddenParentId('book'),
+        'name' => 'Private diagram',
+        'html' => '<p>Private</p>',
+    ]);
+    $image = galleryUpload([
+        'type' => 'gallery',
+        'uploaded_to' => Json::int($page->json(), 'id'),
+    ], galleryPng(), 'admin')->json();
     $rest = $host->nativeReadAs('writer', 'image-gallery/' . Json::int($image, 'id') . '/data');
     expect($rest->status)->toBe(404);
     $token = OAuth::token('writer', OAuth::READ)->accessToken;
@@ -152,16 +184,26 @@ it('reads exactly one MiB and refuses larger stored images on both routes', func
     expectGalleryBytes($token, $image, $bytes);
     file_put_contents($file, $bytes . 'x');
     foreach (galleryReads($image) as [$action, $input]) {
-        expectGalleryError(galleryCall($token, $action, $input), 'The file has 1048577 bytes. The limit is 1048576 bytes.');
+        expectGalleryError(
+            galleryCall($token, $action, $input),
+            'The file has 1048577 bytes. The limit is 1048576 bytes.',
+        );
     }
 });
 
 it('matches REST upload refusals without creating an image', function (string $account, string $type, bool $valid, int $status): void {
-    $fields = ['type' => $type, 'uploaded_to' => Fixtures::get()->pageId('shared'), 'name' => bin2hex(random_bytes(6))];
+    $fields = [
+        'type' => $type,
+        'uploaded_to' => Fixtures::get()->pageId('shared'),
+        'name' => bin2hex(random_bytes(6)),
+    ];
     $bytes = $valid ? galleryPng() : 'plain text';
     $rest = galleryUpload($fields, $bytes, $account);
     expect($rest->status)->toBe($status);
-    $result = galleryCall(OAuth::token($account, OAuth::WRITE)->accessToken, 'create', $fields + ['image' => galleryFile($bytes)]);
+    $token = OAuth::token($account, OAuth::WRITE)->accessToken;
+    $result = galleryCall($token, 'create', $fields + [
+        'image' => galleryFile($bytes),
+    ]);
     expectGalleryError($result, galleryError($rest));
     expect(Database::rows('images', $fields))->toBe([]);
 })->with([
@@ -190,9 +232,9 @@ it('refuses all three image writes with a read token', function (): void {
 
 it('preserves the native GIF media type on both reads', function (): void {
     $host = Fixtures::get();
-    $bytes = (string) base64_decode('R0lGODdhAgACAIAAAAAAAAAAACwAAAAAAgACAAACAoRRADs=', true);
+    $bytes = base64_decode('R0lGODdhAgACAIAAAAAAAAAAACwAAAAAAgACAAACAoRRADs=', true);
     $fields = ['type' => 'gallery', 'uploaded_to' => $host->pageId('shared')];
-    $rest = Multipart::send($host->baseUrl() . '/api/image-gallery', $host->nativeHeaders('writer'), $fields, 'icon.gif', $bytes, 'image');
+    $rest = galleryUpload($fields, $bytes, filename: 'icon.gif');
     expect($rest->status)->toBe(200);
     expectGalleryBytes(OAuth::token('writer', OAuth::READ)->accessToken, $rest->json(), $bytes);
 });

@@ -32,6 +32,7 @@ final class Catalog
             ...OrganizationCatalog::entries('shelves', 'shelf'),
             ...AttachmentCatalog::entries(),
             ...CommentCatalog::entries(),
+            ...ImageCatalog::entries(),
             self::searchEntry(),
             self::searchEntry('book'),
             self::searchEntry('chapter'),

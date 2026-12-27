@@ -13,7 +13,7 @@ use Illuminate\JsonSchema\Types\Type;
 /** Builds the five standard tools for a BookStack resource. */
 final readonly class CrudCatalog
 {
-    public function __construct(private string $path, private string $entity) {}
+    public function __construct(private string $path, private string $entity, private ?string $route = null) {}
 
     public function listing(string $items, string $filterExample): CatalogEntry
     {
@@ -109,6 +109,6 @@ final readonly class CrudCatalog
 
     private function operation(string $action, string $method, bool $withId = false): Operation
     {
-        return new Operation('bookstack_' . $this->path . '_' . $action, $method, $this->path . ($withId ? '/{id}' : ''));
+        return new Operation('bookstack_' . $this->path . '_' . $action, $method, ($this->route ?? $this->path) . ($withId ? '/{id}' : ''));
     }
 }
