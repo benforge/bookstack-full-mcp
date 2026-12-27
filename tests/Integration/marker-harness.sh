@@ -85,6 +85,28 @@ probe .github/workflows/sample.yml $'jobs:\n  example:\n    steps:\n      - run:
 probe tests/run.sh $'php vendor/bin/pest -c phpunit.http.xml --do-not-fail-on\x2dnotice' \
     $'tests/run.sh: test failure override (--do-not-fail-on\x2dnotice)'
 
+# Build the flags here because the marker check reads this script too.
+for option in covered-only ignore except mutators class mutation-id ignore-min-score-on-zero-mutations mutator id; do
+    probe scripts/sample.sh $'#!/bin/sh\n'"vendor/bin/pest --mutate --$option" \
+        "scripts/sample.sh:2 mutation scope (--$option)"
+done
+probe .github/workflows/sample.yaml $'jobs:\n  example:\n    steps:\n      - run: pest --mutate --'ignore=src \
+    '.github/workflows/sample.yaml:4 mutation scope (--'ignore')'
+probe composer.json $'{\n"scripts":{"mutation":"pest --mutate --''except=Example"}}' \
+    'composer.json:2 mutation scope (--'except')'
+probe scripts/run $'#!/bin/bash\npest --mutate --'class=Example 'scripts/run:2 mutation scope (--'class')'
+for setting in coveredOnly ignore except mutator class mutationId ignoreMinScoreOnZeroMutations; do
+    probe tests/Pest.php $'<?php\npest()->mutation()\n    ->'"$setting();" "tests/Pest.php:3 mutation scope ($setting)"
+done
+probe tests/Pest.php $'<?php\npest()->mutation()->min(80, true);' 'tests/Pest.php:2 mutation scope (min)'
+probe pest.mutate.php $'<?php\nreturn ["excluded_mutators" => ["Example"]];' 'pest.mutate.php:2 mutation scope (excluded_mutators)'
+probe phpunit.mutation.xml $'<phpunit><source>\n<exclude><directory>src</directory></exclude></source></phpunit>' \
+    'phpunit.mutation.xml:2 mutation scope (exclude)'
+probe phpunit.mutation.xml $'<phpunit><source><include>\n<directory>src/OAuth</directory></include></source></phpunit>' \
+    'phpunit.mutation.xml:2 mutation scope (directory)'
+probe phpunit.mutation.xml $'<phpunit><php>\n<env name="PEST_MUTATE_COVERED_ONLY" value="1"/></php></phpunit>' \
+    'phpunit.mutation.xml:2 mutation scope (PEST_MUTATE_COVERED_ONLY)'
+witness scripts/sample.sh 'npm ci --ignore-scripts' ''
 cp "$work/phpinsights.php" "$work/config"
 for key in exclude remove; do
     sed "/^return \[/a\    '$key' => ['sample']," "$work/config" > "$work/phpinsights.php"
