@@ -1,0 +1,85 @@
+name: Documentation site
+
+on:
+  pull_request:
+    paths:
+      - 'site/**'
+      - 'docs/guide/**'
+      - '.github/workflows/site.yml'
+  push:
+    branches:
+      - main
+      # The branches of the candidates for main.
+      - 'DEV-*'
+    paths:
+      - 'site/**'
+      - 'docs/guide/**'
+      - '.github/workflows/site.yml'
+
+permissions: {}
+
+jobs:
+  previous:
+    name: Find a previous successful documentation site run
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    # The zizmor lookup took 9 s in run 52164467657. Allow time for checkout and the API request.
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      reuse: ${{ steps.lookup.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Look for a successful run on this commit
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-previous-success.sh
+
+  site:
+    needs: previous
+    if: ${{ !cancelled() && needs.previous.outputs.reuse != 'true' }}
+    name: Build and test the documentation site
+    runs-on: ubuntu-24.04
+    # On the server, npm ci took 2 s, npm audit 1 s, the build 2 s, the Chromium download 16 s and npm test 22 s.
+    # Allow time for the download of the packages and of the system libraries of the browser.
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+
+      - name: Install the locked dependencies of the site
+        run: npm ci
+
+      # When npm audit finds a vulnerability, its exit code depends on the audit-level config, which the site does
+      # not set. Sections Exit Code and audit-level of https://docs.npmjs.com/cli/v11/commands/npm-audit
+      # On the server, a lock with one high severity advisory made npm audit exit with code 1.
+      - name: Audit the dependencies of the site
+        run: npm audit
+
+      - name: Build the site
+        run: npm run build
+
+      # --with-deps also installs the system libraries of the browser, section Install system dependencies of
+      # https://playwright.dev/docs/browsers#install-system-dependencies
+      - name: Install Chromium and its system libraries
+        run: npx playwright install --with-deps chromium
+
+      - name: Test the site in the browser
+        run: npm test
