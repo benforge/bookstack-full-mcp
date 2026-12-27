@@ -635,7 +635,36 @@ class CommitPolicy(TestCase):
                 if term.startswith("Co-"):
                     message = f"fix: handle input\n\n{term}: Example <test@example.org>"
                 head = self.commit(message)
-                self.rejected(self.push(before, head), head, term)
+                self.rejected(self.push(before, head, MAIN), head, term)
+
+    def test_rejects_agent_names_across_line_breaks(self):
+        for role, name in itertools.product(("Dev", "Auditeur"), ("Claude", "Codex")):
+            with self.subTest(role=role, name=name):
+                before = self.git("rev-parse", "HEAD")
+                head = self.commit(f"fix: handle input\n\nChecked by {role}\n{name}.")
+                self.rejected(self.push(before, head, MAIN), head, f"{role} {name}")
+
+    def test_underscores_separate_terms(self):
+        for term in ("DEV-83", "paperclip", "CTO", "Dev Claude"):
+            for value in (f"{term}_finish", f"start_{term}"):
+                with self.subTest(value=value):
+                    before = self.git("rev-parse", "HEAD")
+                    head = self.commit(f"fix: use {value}")
+                    self.rejected(self.push(before, head, MAIN), head, term)
+
+    def test_rejects_coauthors_anywhere_without_logging_their_details(self):
+        key = "cO-AuThOrEd-BY"
+        line = f"{key}: Example <test@example.org>"
+        for message in (line, f"{key}: Dev Claude <paperclip@example.org>", f"fix: handle input\n\n{line}\nMore text."):
+            with self.subTest(message=message):
+                before = self.git("rev-parse", "HEAD")
+                head = self.commit(message)
+                result = self.push(before, head, MAIN)
+                self.rejected(result, head, key)
+                self.assertNotIn("Example", result.stdout + result.stderr)
+                self.assertNotIn("test@example.org", result.stdout + result.stderr)
+                self.assertNotIn("Dev Claude", result.stdout + result.stderr)
+                self.assertNotIn("paperclip", result.stdout + result.stderr)
 
     def test_checks_both_identity_fields_for_each_role(self):
         for role in ("author", "committer"):
@@ -643,14 +672,15 @@ class CommitPolicy(TestCase):
                 with self.subTest(role=role, field=field):
                     before = self.git("rev-parse", "HEAD")
                     head = self.commit("fix: handle input", **{f"GIT_{role.upper()}_{field}": value})
-                    self.rejected(self.push(before, head), head, role)
+                    self.rejected(self.push(before, head, MAIN), head, role)
 
-    def test_checks_the_whole_new_branch_and_only_the_requested_range(self):
+    def test_checks_the_whole_branch_but_limits_main_and_pull_requests_to_their_range(self):
         bad = self.commit("fix: DEV-4")
         head = self.commit("fix: handle input")
         self.commit("fix: DEV-5")
         self.rejected(self.push("0" * 40, head), bad, "DEV-4")
-        result = self.push(bad, head)
+        self.rejected(self.push(bad, head), bad, "DEV-4")
+        result = self.push(bad, head, MAIN)
         self.assertEqual(result.returncode, 0, result.stderr)
         for base in (self.base, bad):
             result = self.check_event("pull_request", pull_request={"base": {"sha": base}, "head": {"sha": head}})
@@ -658,6 +688,16 @@ class CommitPolicy(TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
             else:
                 self.rejected(result, bad, "DEV-4")
+
+    def test_accepts_a_force_push_when_the_clone_lacks_the_replaced_commit(self):
+        bad = self.git("commit-tree", "HEAD^{tree}", "-p", self.base, "-m", "fix: DEV-4")
+        head = self.commit("fix: handle input")
+        self.git("clone", "-q", "--no-local", ".", "checkout")
+        self.repo = self.repo / "checkout"
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.git("rev-parse", "--verify", "--quiet", bad + "^{commit}")
+        result = self.push(bad, head)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_excludes_main_history_on_candidates_but_checks_a_push_to_main(self):
         before = self.commit("test: start the branch")
@@ -670,8 +710,8 @@ class CommitPolicy(TestCase):
         result = self.push(before, self.git("rev-parse", "HEAD"))
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_missing_history_fails_the_check(self):
-        result = self.push("a" * 40, self.base)
+    def test_missing_history_on_main_fails_the_check(self):
+        result = self.push("a" * 40, self.base, MAIN)
         self.assertIn("a" * 40, result.stderr)
         self.assertNotEqual(result.returncode, 0)
 
