@@ -20,6 +20,14 @@ final class CatalogFields
         ];
     }
 
+    public static function file(JsonSchema $schema, string $description): Type
+    {
+        return $schema->object([
+            'name' => $schema->string()->description('The file name with its extension, for example report.pdf.')->required(),
+            'content_base64' => $schema->string()->description('The file content in standard base64 with padding, without line breaks. The decoded file can have up to 1048576 bytes.')->required(),
+        ])->withoutAdditionalProperties()->description($description);
+    }
+
     public static function tags(JsonSchema $schema): Type
     {
         return $schema->array()->items($schema->object([

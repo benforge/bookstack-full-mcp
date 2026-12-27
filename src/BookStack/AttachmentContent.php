@@ -16,6 +16,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 final readonly class AttachmentContent
 {
+    /** The native read route of an attachment. */
+    public const string PATH = 'attachments/{id}';
+
     /**
      * Reads the stream of the current internal request, as the account of
      * the request. The native read found the attachment, so the same query

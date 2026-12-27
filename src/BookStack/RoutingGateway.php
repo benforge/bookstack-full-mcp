@@ -19,7 +19,9 @@ use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Facade;
 use InvalidArgumentException;
 use LogicException;
+use Illuminate\Http\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Sends a catalog operation to the native BookStack API route, in the same
@@ -35,6 +37,9 @@ use Symfony\Component\HttpFoundation\Response;
  * - the container gets back its request and route after the call;
  * - the "api" guard gets back its previous user, and the default guard comes
  *   back. No guard is created again, so no request rebinding callback is added.
+ *
+ * A file argument goes to the route in a multipart request, as a REST client
+ * sends it, from a temporary file that is deleted after the call.
  */
 final readonly class RoutingGateway implements BookStackGateway
 {
@@ -43,9 +48,20 @@ final readonly class RoutingGateway implements BookStackGateway
     public function send(Operation $operation, array $arguments): GatewayResult
     {
         $identity = $this->app->make(Identity::class);
-        $inner = $this->internalRequest($operation, $arguments);
+        $uploads = [];
 
-        return $this->dispatch($inner, $operation, $identity, $this->routingContext());
+        foreach ($arguments as $name => $value) {
+            if ($value instanceof FileUpload) {
+                $uploads[$name] = $value;
+            }
+        }
+
+        return FileUpload::withTemporaryFiles($uploads, fn (array $files): GatewayResult => $this->dispatch(
+            $this->internalRequest($operation, array_diff_key($arguments, $uploads), $files),
+            $operation,
+            $identity,
+            $this->routingContext(),
+        ));
     }
 
     private function routingContext(): BookStackRoutingContext
@@ -80,15 +96,35 @@ final readonly class RoutingGateway implements BookStackGateway
         try {
             $guard->setUser($identity->user);
             $response = $internalRouter->dispatch($inner);
+            $body = $response->getStatusCode() === 200 ? $this->boundedBody($response, $operation) : null;
 
-            if ($operation->export?->format->isFile() === false && $response->getStatusCode() === 200) {
-                return new GatewayResult(200, ExportTransfer::read($response));
+            if ($body !== null) {
+                return new GatewayResult(200, $body);
             }
         } finally {
             $this->restoreContext($context, $guard, $defaultGuard, $previousUser, $previousRoute);
         }
 
         return self::result($response);
+    }
+
+    /**
+     * The body of a text export or of a file attachment, read within the
+     * byte limit, as the account of the call. Null for any other response.
+     *
+     * @return array<array-key, mixed>|string|null
+     */
+    private function boundedBody(Response $response, Operation $operation): array|string|null
+    {
+        if ($operation->export?->format->isFile() === false) {
+            return ExportTransfer::read($response);
+        }
+
+        if ($response instanceof StreamedResponse && $operation->path === AttachmentContent::PATH) {
+            return AttachmentContent::read($this->app, $response);
+        }
+
+        return null;
     }
 
     private function restoreContext(
@@ -123,29 +159,36 @@ final readonly class RoutingGateway implements BookStackGateway
 
     /**
      * @param array<string, mixed> $arguments
+     * @param array<string, UploadedFile> $files
      */
-    private function internalRequest(Operation $operation, array $arguments): Request
+    private function internalRequest(Operation $operation, array $arguments, array $files): Request
     {
         $path = self::bindRouteArguments($operation, $arguments);
 
         $outer = $this->resolveHostBinding('request');
         $remoteAddress = $outer instanceof Request ? $outer->server('REMOTE_ADDR', '127.0.0.1') : '127.0.0.1';
         $read = $operation->method === 'GET';
+        $multipart = $files !== [];
+        $form = [];
 
-        // Native REST query values arrive as strings.
+        // Native REST query values and form fields arrive as strings.
         $query = $read && $arguments !== [] ? '?' . http_build_query($arguments) : '';
+        if ($multipart) {
+            parse_str(http_build_query($arguments), $form);
+        }
+
         $request = Request::create(
             '/api/' . $path . $query,
             $operation->method,
+            $form,
             [],
-            [],
-            [],
+            $files,
             [
                 'HTTP_ACCEPT' => 'application/json',
-                'CONTENT_TYPE' => 'application/json',
+                'CONTENT_TYPE' => $multipart ? 'multipart/form-data' : 'application/json',
                 'REMOTE_ADDR' => is_string($remoteAddress) ? $remoteAddress : '127.0.0.1',
             ],
-            $read ? null : json_encode($arguments, JSON_THROW_ON_ERROR),
+            $read || $multipart ? null : json_encode($arguments, JSON_THROW_ON_ERROR),
         );
 
         // The global middleware of BookStack trims the query and the JSON body of each REST request.
