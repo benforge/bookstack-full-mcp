@@ -78,15 +78,15 @@ it('changes only the requested part and records the change in BookStack', functi
 function expectPageEdit(string $action, string $before, string $after, string $format): void
 {
     if ($action === 'append') {
-        expect($after)->toStartWith($before);
+        expect(str_starts_with($after, $before))->toBeTrue();
     } elseif ($action === 'replace_text') {
         expect($after)->toBe(str_replace('Old text', 'New text', $before));
     } else {
         $start = $format === 'html' ? '</h2>' : '## **Setup**';
         $end = $format === 'html' ? '<h2' : '## End';
-        expect($after)->toStartWith(explode($start, $before)[0] . $start)
-            ->toEndWith(substr($before, (int) strrpos($before, $end)))
-            ->not->toContain('Old text', 'More');
+        expect(str_starts_with($after, explode($start, $before)[0] . $start))->toBeTrue()
+            ->and(str_ends_with($after, substr($before, (int) strrpos($before, $end))))->toBeTrue();
+        expect($after)->not->toContain('Old text', 'More');
     }
 }
 
@@ -102,7 +102,6 @@ it('refuses stale edits without a revision', function (): void {
         expect(Json::get($reply, 'isError'))->toBeTrue()
             ->and(Json::string($reply, 'content.0.text'))->toContain('revision');
     }
-
 
     $after = $fixtures->nativeReadAs('writer', 'pages/' . $id)->json();
     expect(Json::int($after, 'revision_count'))->toBe(2)
@@ -166,4 +165,23 @@ it('rejects ambiguous headings and missing or repeated text on the original page
     $change = Mcp::result(Mcp::callTool($token, 'bookstack_pages_replace_section', $args + ['section' => $block]));
     expect(Json::int($change, 'structuredContent.revision_count'))->toBe(2)
         ->and(Database::rows('entity_page_data', ['page_id' => $id])[0]['markdown'])->toBe(substr($source, 0, -6) . 'New text');
+});
+
+it('keeps a table and fenced code around a multiline Markdown heading', function (): void {
+    $fixtures = Fixtures::get();
+    $prefix = "| Name | Value |\n| --- | --- |\n| A | B |\n\nFirst\nsteps\n-----";
+    $suffix = "## End\n~~~\n## Example\n~~~";
+    $page = $fixtures->nativeApi('POST', 'pages', [
+        'book_id' => $fixtures->bookId(), 'name' => 'Table and code', 'markdown' => $prefix . "\n\nOld\n\n" . $suffix,
+    ])->json();
+    $id = Json::int($page, 'id');
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $outline = Mcp::result(Mcp::callTool($token, 'bookstack_pages_outline', ['id' => $id]));
+    $block = Json::string($outline, 'structuredContent.headings.0.id');
+    $result = Mcp::result(Mcp::callTool($token, 'bookstack_pages_replace_section', [
+        'id' => $id, 'section' => $block, 'revision_count' => 1, 'content' => 'New', 'changelog' => 'Change the steps',
+    ]));
+
+    expect(Json::int($result, 'structuredContent.revision_count'))->toBe(2)
+        ->and(Database::rows('entity_page_data', ['page_id' => $id])[0]['markdown'])->toBe($prefix . "\n\nNew\n\n" . $suffix);
 });

@@ -30,12 +30,18 @@ Theme::listen(ThemeEvents::PAGE_CONTENT_PRE_STORE, static function (string $html
 
 // Advance the revision on the second internal read of the marked test page.
 Event::listen(RouteMatched::class, static function (RouteMatched $event): void {
-    static $reads = 0;
+    static $seen = false;
     $request = $event->request;
-    if ($request->isMethod('GET') && $request->is('api/pages/*') && ++$reads === 2) {
+    if (! $request->isMethod('GET') || ! $request->is('api/pages/*')) {
+        return;
+    }
+
+    if ($seen === true) {
         DB::table('entity_page_data')
             ->where('page_id', $request->segment(3))
             ->where('markdown', 'bsfm-http-concurrent-edit')
             ->increment('revision_count');
     }
+
+    $seen = true;
 });
