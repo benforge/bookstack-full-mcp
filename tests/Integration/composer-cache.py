@@ -615,12 +615,26 @@ def corrupted(path):
     return bytes(data)
 
 
+def repository(folder):
+    """Makes a Git repository that holds a copy of the check and of composer.json, and gives the copy of the check.
+    The check reads the files of the repository of its copy, so the tests do not need a checkout of the project."""
+    script = folder / "scripts/check-composer-cache.sh"
+    script.parent.mkdir(parents=True)
+    shutil.copy2(CHECK_SCRIPT, script)
+    shutil.copy(ROOT / "composer.json", folder / "composer.json")
+    subprocess.run(["git", "init", "-q", str(folder)], check=True)
+    subprocess.run(["git", "-C", str(folder), "add", "."], check=True)
+    return script
+
+
 class ContentCheck(TestCase):
-    """Runs scripts/check-composer-cache.sh with a stub composer on a fixture runner."""
+    """Runs a copy of scripts/check-composer-cache.sh in a Git repository, with a stub composer on a fixture runner."""
 
     def setUp(self):
         self.addCleanup(self.cleanup)
-        self.work = Path(tempfile.mkdtemp())
+        self.work = Path(tempfile.mkdtemp()).resolve()
+        self.repository = self.work / "repository"
+        self.script = repository(self.repository)
         self.workspace = self.work / "workspace"
         self.runner_temp = self.work / "runner-temp"
         self.home = self.work / "home/.composer"
@@ -667,7 +681,7 @@ class ContentCheck(TestCase):
             "STUB_HOME": str(home or self.home),
             "STUB_FILES": str(files or folder),
         }
-        return subprocess.run([str(CHECK_SCRIPT), *options, folder], cwd=ROOT, env=env,
+        return subprocess.run([str(self.script), *options, folder], cwd=ROOT, env=env,
                               capture_output=True, text=True, check=False)
 
     def run_list(self, **arguments):
@@ -790,8 +804,22 @@ class ContentCheck(TestCase):
         self.assertRefused("is a module ZIP")
 
     def test_refuses_a_file_of_the_repository(self):
-        self.archive("vendor/package", content=(ROOT / "composer.json").read_bytes())
-        self.assertRefused("is a file of the repository")
+        self.archive("vendor/package", content=(self.repository / "composer.json").read_bytes())
+        self.assertRefused(f"vendor/package/{ARCHIVE_NAME} is a file of the repository")
+
+    def test_refuses_the_cache_when_git_cannot_list_the_files_of_the_repository(self):
+        # git ls-files fails on an index that is not an index.
+        (self.repository / ".git/index").write_bytes(b"not an index")
+        for label, change in (("valid cache", lambda: None),
+                              ("archive that is not a ZIP", lambda: self.archive("vendor/package", content=b"not a zip"))):
+            with self.subTest(cache=label):
+                change()
+                result = self.run_check()
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                refusals = [line for line in result.stderr.splitlines() if line.startswith("Refused Composer cache:")]
+                self.assertEqual(refusals, [f"Refused Composer cache: git could not list the files of "
+                                            f"{self.repository}."], result.stderr)
+                self.assertEqual(result.stdout, "")
 
     def test_refuses_any_other_file(self):
         for package, name, content in (
@@ -845,6 +873,7 @@ class RealInstall(TestCase):
         self.work = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.work)
         self.cache = self.work / "home/.cache/composer"
+        self.check = repository(self.work / "repository")
 
     def job(self, name, require):
         """Gives the environment of a new job, with its own workspace and runner temp folder, and its project."""
@@ -868,7 +897,7 @@ class RealInstall(TestCase):
                               check=True, capture_output=True, text=True).stdout.strip()
 
     def script(self, env, *arguments):
-        return subprocess.run([str(CHECK_SCRIPT), *arguments, self.files(env)], cwd=ROOT, env=env,
+        return subprocess.run([str(self.check), *arguments, self.files(env)], cwd=ROOT, env=env,
                               capture_output=True, text=True, check=False)
 
     def install(self, env, project):
