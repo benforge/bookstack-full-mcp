@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run the unit suite and both installed HTTP suites, then check their line union.
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/harness-lock.sh" "$@"
 
 scripts/check-http.sh
 export BSFM_COVERAGE_PHP

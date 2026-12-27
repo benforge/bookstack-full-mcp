@@ -6,7 +6,7 @@ trap 'find "$work" -depth -delete' EXIT
 mkdir "$work/scripts"
 ln -s "$PWD/vendor" "$work/vendor"
 cp composer.json phpstan.neon phpinsights.php phpunit.xml phpunit.http.xml phpunit.mutation.xml "$work"
-cp scripts/{check-source-bounds.php,check-line-coverage.php,check-markers.php,check-http.sh,check-policy.php} "$work/scripts/"
+cp scripts/{check-source-bounds.php,check-line-coverage.php,check-markers.php,check-http.sh,check-policy.php,harness-lock.sh} "$work/scripts/"
 failures=0
 
 witness() {
@@ -29,6 +29,7 @@ witness scripts/check-line-coverage.php 's/REFERENCE_COVERED_LINES = [0-9]*/REFE
 witness composer.json '/"@insights",/d' 'Missing required composer check step: @insights'
 witness composer.json '/"@markers",/d' 'Missing required composer check step: @markers'
 witness composer.json '/"@check-standalone",/d' 'Missing required composer check step: @check-standalone'
+witness composer.json 's/scripts\/harness-lock.sh //' 'Required composer check command changed: @check'
 witness composer.json 's/phpinsights analyse module src tests scripts --no-interaction/true/' 'Required composer check command changed: @insights'
 witness composer.json '/"@php scripts\/link-testbench-vendor.php",/d' 'Required composer check command changed: @analyse'
 for config in phpunit.xml phpunit.http.xml phpunit.mutation.xml; do
