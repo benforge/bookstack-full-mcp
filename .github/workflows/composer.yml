@@ -9,7 +9,21 @@ on:
       - 'DEV-*'
   schedule:
     - cron: '23 2 * * *'
+  # The inputs of a manual run, section on.workflow_dispatch.inputs of
+  # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onworkflow_dispatchinputs
+  # A choice input is a string, and its default must be one of its options.
   workflow_dispatch:
+    inputs:
+      mutation:
+        description: Mutation batches after composer check (all, or batch names separated by spaces)
+        type: string
+        required: false
+        default: ''
+      coverage:
+        description: Fail when the line coverage is below the reference (enforce)
+        type: choice
+        options: [measure, enforce]
+        default: measure
 
 permissions:
   contents: read
@@ -22,9 +36,18 @@ jobs:
       matrix:
         resolution: [locked, lowest, latest]
     runs-on: ubuntu-24.04
-    # The mutation batches take most of the job with 1 CPU per route cache mode.
-    timeout-minutes: 75
+    # timeout-minutes can use the github and inputs contexts, but not env, section Context
+    # availability of https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability
+    # case() gives the value of the first true predicate, section case of
+    # https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#case
+    # Each limit is at least 1.5 times the measured job: 8 minutes without mutation batch, and
+    # 8 + 58 minutes with all the batches at 1 CPU per route cache mode.
+    timeout-minutes: ${{ case(github.event_name == 'schedule', 100, github.event_name == 'workflow_dispatch' && inputs.mutation != '', 100, 15) }}
     env:
+      # scripts/ci-mutation.sh runs all the batches each night, and the batches of the input in a
+      # manual run. A push or a pull request runs no batch.
+      MUTATION_BATCHES: ${{ case(github.event_name == 'schedule', 'all', github.event_name == 'workflow_dispatch', inputs.mutation, '') }}
+      COVERAGE_REFERENCE: ${{ case(github.event_name == 'workflow_dispatch', inputs.coverage, 'measure') }}
       # A fixed folder out of the Composer home. setup-php writes auth.json with the token in the
       # Composer home, functions set_composer_auth_helper and update_auth_json of
       # https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/src/scripts/tools/add_tools.sh
@@ -140,6 +163,7 @@ jobs:
           export PATH="$RUNNER_TEMP/standalone-checks/bin:$PATH"
           scripts/ci-composer.sh harness
           composer check -v
+          scripts/ci-mutation.sh
 
       - name: Check that the repository lock file did not change
         if: ${{ always() }}

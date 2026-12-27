@@ -15,7 +15,8 @@ jobs:
   host:
     name: BookStack host (PHP ${{ matrix.php }}, ${{ matrix.resolution }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # At least 1.5 times the measured job: 12 minutes and 53 seconds with the HTTP modes one after the other.
+    timeout-minutes: 20
     env:
       # A fixed folder out of the Composer home. setup-php writes auth.json with the token in the
       # Composer home, functions set_composer_auth_helper and update_auth_json of
@@ -184,26 +185,26 @@ jobs:
           test "$status" = 200
           cat "$RUNNER_TEMP/bookstack-status.json"
 
-      - name: HTTP checks of the installed module without the route cache
-        working-directory: bookstack-full-mcp
+      - name: Allow the test account to create worker databases
         env:
-          HTTP_TEST_BOOKSTACK: ${{ github.workspace }}/bookstack
-          HTTP_TEST_PEST_PHP: php8.5
-          HTTP_TEST_WORK: ${{ runner.temp }}
-          HTTP_TEST_MODULE_ZIP: ${{ runner.temp }}/release/${{ steps.build.outputs.zip }}
-          HTTP_TEST_MODULE_ZIP_SHA256: ${{ steps.build.outputs.sha256 }}
-          DB_HOST: 127.0.0.1
-          DB_PORT: ${{ job.services.mysql.ports['3306'] }}
-          DB_DATABASE: bookstack_ci
-          DB_USERNAME: bookstack_ci
-          DB_PASSWORD: ci-db-fixture
-        run: tests/Http/bin/run-installed.sh 0
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          docker exec -i "$MYSQL_CONTAINER" sh -eu -c '
+            export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+            exec mysql --user=root
+          ' <<'SQL'
+          GRANT ALL ON `bsfm\_%`.* TO 'bookstack_ci'@'%';
+          SQL
 
-      - name: HTTP checks of the installed module with the route cache
+      # Both route cache modes run at the same time, as in the coverage check of the Composer job.
+      # Each Pest worker has its own BookStack instance, database and loopback ports. A failure of
+      # one mode makes the step fail.
+      - name: HTTP checks of the installed module with and without the route cache
         working-directory: bookstack-full-mcp
         env:
           HTTP_TEST_BOOKSTACK: ${{ github.workspace }}/bookstack
           HTTP_TEST_PEST_PHP: php8.5
+          HTTP_TEST_PROCESSES: '1'
           HTTP_TEST_WORK: ${{ runner.temp }}
           HTTP_TEST_MODULE_ZIP: ${{ runner.temp }}/release/${{ steps.build.outputs.zip }}
           HTTP_TEST_MODULE_ZIP_SHA256: ${{ steps.build.outputs.sha256 }}
@@ -212,7 +213,9 @@ jobs:
           DB_DATABASE: bookstack_ci
           DB_USERNAME: bookstack_ci
           DB_PASSWORD: ci-db-fixture
-        run: tests/Http/bin/run-installed.sh 1
+        run: |
+          reports=$(mktemp -d "$RUNNER_TEMP/bsfm-http.XXXXXX")
+          scripts/run-parallel.sh "$reports" "$HTTP_TEST_PEST_PHP" "$HTTP_TEST_PROCESSES"
 
       - name: Replacement check of the installed module with lost module data
         working-directory: bookstack-full-mcp
