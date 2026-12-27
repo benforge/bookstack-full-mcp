@@ -945,7 +945,6 @@ it('stops only the selected account authorizations from the admin command', func
     $rows = Database::rows('full_mcp_authorizations', ['user_id' => $userId, 'revoked' => 0]);
     $selected = $filter ? array_filter($rows, static fn (array $row): bool => $row['client_id'] === $native->id) : $rows;
     $args = $filter ? ['http-owner@example.test', '--client=' . $native->id] : [(string) $userId];
-
     $logStart = strlen(httpOAuthLog());
     [$status, $output] = httpAdminRevoke(...$args);
 
