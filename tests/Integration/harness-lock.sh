@@ -114,6 +114,14 @@ stops 2 "Cannot open the harness lock $lock." scripts/harness-lock.sh scripts/fa
 stops 2 "Cannot open the harness lock $lock." scripts/fake-heavy.sh 0
 rmdir "$lock"
 
+# A wait for the lock above 7 minutes stops the command before any check.
+expect 'Free lock, wait of 420 s' 0 busy env BSFM_HARNESS_LOCK_WAIT=420 scripts/harness-lock.sh scripts/fake.sh 0
+for wait in 421 0421 99999999999999999999; do
+    stops 2 'at most 420 s' env BSFM_HARNESS_LOCK_WAIT="$wait" scripts/harness-lock.sh scripts/fake.sh 0
+done
+stops 2 'at most 420 s' env BSFM_HARNESS_LOCK_WAIT=421 scripts/fake-heavy.sh 0
+stops 2 'at most 420 s' env BSFM_HARNESS_LOCK_WAIT=421 composer check
+
 expect 'Lock of an ancestor wrapper' 0 'busy busy' \
     scripts/harness-lock.sh scripts/fake.sh 0 scripts/harness-lock.sh scripts/fake.sh 0
 expect 'Lock of an ancestor wrapper, heavy check script' 0 'busy busy' \
