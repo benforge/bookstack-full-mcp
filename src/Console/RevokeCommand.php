@@ -6,6 +6,7 @@ namespace BookStackFullMcp\Console;
 
 use BookStack\Users\Models\User;
 use BookStackFullMcp\OAuth\AuthorizationRevocation;
+use BookStackFullMcp\OAuth\ClientMetadataDocument;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -13,7 +14,7 @@ final class RevokeCommand extends Command
 {
     protected $signature = 'bookstack-full-mcp:revoke {account : BookStack email or user ID} {--client= : Exact OAuth client ID}';
 
-    protected $description = 'Revoke MCP authorizations for a BookStack account.';
+    protected $description = 'Revoke MCP authorizations and unused codes for a BookStack account.';
 
     public function handle(): int
     {
@@ -33,14 +34,15 @@ final class RevokeCommand extends Command
         }
 
         $client = is_string($option) ? $option : null;
-        $count = AuthorizationRevocation::forAccount($user->id, $client);
+        $counts = AuthorizationRevocation::forAccount($user->id, $client);
 
         Log::warning('OAuth authorizations revoked by administrator.', [
             'user_id' => $user->id,
-            'client_id' => $client,
-            'count' => $count,
+            'client_id' => ClientMetadataDocument::logIdentifier($client),
+            'count' => $counts->authorizations,
+            'code_count' => $counts->codes,
         ]);
-        $this->info(sprintf('Revoked %d authorization(s).', $count));
+        $this->info(sprintf('Revoked %d authorization(s) and %d unused authorization code(s).', $counts->authorizations, $counts->codes));
 
         return self::SUCCESS;
     }

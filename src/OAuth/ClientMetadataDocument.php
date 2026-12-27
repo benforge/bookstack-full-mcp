@@ -34,6 +34,11 @@ final class ClientMetadataDocument
         return $parts['scheme'] . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '') . ($parts['path'] ?? '');
     }
 
+    public static function logIdentifier(?string $clientId): ?string
+    {
+        return $clientId === null ? null : (self::originAndPath($clientId) ?? $clientId);
+    }
+
     /**
      * @param list<string> $allowedOrigins
      */

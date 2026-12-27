@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\OAuth;
 
+use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 
@@ -26,9 +27,13 @@ final class AuthorizationRevocation
         });
     }
 
-    public static function forAccount(int $userId, ?string $clientId): int
+    public static function forAccount(int $userId, ?string $clientId): AccountRevocationCounts
     {
-        return DB::transaction(static function () use ($userId, $clientId): int {
+        return DB::transaction(static function () use ($userId, $clientId): AccountRevocationCounts {
+            // Exchange locks the code first. Read the authorizations after
+            // this wait so the list includes a just-completed exchange.
+            $codeCount = self::revokeUnusedCodes($userId, $clientId);
+
             // Compare client IDs exactly. The database collation can ignore case.
             $authorizations = DB::table(Schema::AUTHORIZATIONS)
                 ->where('user_id', $userId)->where('revoked', false)->orderBy('id')->get(['id', 'client_id']);
@@ -45,8 +50,22 @@ final class AuthorizationRevocation
                 $count += self::revokeLocked($id);
             }
 
-            return $count;
+            return new AccountRevocationCounts($count, $codeCount);
         });
+    }
+
+    private static function revokeUnusedCodes(int $userId, ?string $clientId): int
+    {
+        $ids = DB::table(Schema::AUTH_CODES)
+            ->where('user_id', $userId)
+            ->where('revoked', false)
+            ->where('expires_at', '>', new DateTimeImmutable())
+            ->lockForUpdate()
+            ->get(['id', 'client_id'])
+            ->filter(static fn (stdClass $row): bool => $clientId === null || $row->client_id === $clientId)
+            ->pluck('id');
+
+        return DB::table(Schema::AUTH_CODES)->whereIn('id', $ids)->update(['revoked' => true]);
     }
 
     private static function revokeTokenGrant(stdClass $row, string $table, string $fingerprint): void

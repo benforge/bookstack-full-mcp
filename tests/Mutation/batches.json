@@ -66,7 +66,7 @@
             "domain": "oauth",
             "mode": 0,
             "min": 98.18,
-            "files": ["src/OAuth/AuthorizationRevocation.php"]
+            "files": ["src/OAuth/AccountRevocationCounts.php", "src/OAuth/AuthorizationRevocation.php"]
         },
         {
             "name": "oauth-client-resolver",

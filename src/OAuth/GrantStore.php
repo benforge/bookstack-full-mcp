@@ -154,7 +154,7 @@ final readonly class GrantStore
             if ($count > 0) {
                 DB::afterCommit(static fn () => Log::warning('OAuth authorization revoked after refresh token replay.', [
                     'user_id' => self::userId($row),
-                    'client_id' => self::text($row, 'client_id'),
+                    'client_id' => ClientMetadataDocument::logIdentifier(self::text($row, 'client_id')),
                     'count' => $count,
                 ]));
             }
