@@ -9,6 +9,7 @@
 # counts the CPUs that taskset allows, because it does not accept --processes
 # for a mutant.
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/harness-lock.sh" "$@"
 
 export BSFM_COVERAGE_PHP
 BSFM_COVERAGE_PHP=$(command -v php)

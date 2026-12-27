@@ -237,6 +237,7 @@ def running_jobs(workflow, event):
             outputs = job_outputs(job, env, event, workflow.get("name"))
             jobs[key] = {"checks": check_names(key, job, context), "env": env, "timeout": timeout,
                          "max-parallel": int(job.get("strategy", {}).get("max-parallel", 0)), "outputs": outputs}
+        context[f"needs.{key}.result"] = "success" if ran[key] else "skipped"
         context.update({f"needs.{key}.outputs.{name}": value for name, value in outputs.items()})
     return jobs
 
@@ -319,10 +320,19 @@ class CacheOnlyPush(TestCase):
                         "conformance.yml": ["Install the development tools", "Fetch BookStack v26.12.1",
                                             "Install and check the locked host dependencies"],
                     }[filename],
+                    "Build the module for the Composer cache",
                     "Check the Composer cache of package archives",
                     "Compare the ref with main, with case",
                     "Save the Composer cache from main",
                 ])
+                build = after_lookup[-4]
+                host = "$RUNNER_TEMP/bookstack" if filename == "composer.yml" else "$GITHUB_WORKSPACE/bookstack"
+                directory = "." if filename == "composer.yml" else "bookstack-full-mcp"
+                resolution = "${{ matrix.resolution }}" if filename == "bookstack.yml" else "locked"
+                self.assertEqual(build.get("working-directory", "."), directory)
+                self.assertEqual(build["env"]["COMPOSER_RESOLUTION"], resolution)
+                self.assertEqual(build["run"].strip(),
+                                 f'php scripts/build-module.php "{host}" "$RUNNER_TEMP/cache-module" "$COMPOSER_RESOLUTION"')
                 self.assertEqual(after_lookup[-3]["run"].strip(),
                                  'scripts/check-composer-cache.sh "$COMPOSER_CACHE_FILES"')
 
@@ -335,7 +345,7 @@ class CacheOnlyPush(TestCase):
 
 class PreviousRunApi(TestCase):
     sha = "a" * 40
-    success = {"id": 6, "head_sha": sha, "conclusion": "success"}
+    success = {"event": "push", "id": 6, "head_sha": sha, "conclusion": "success"}
 
     def query(self, status, payload):
         requests = []
@@ -378,8 +388,12 @@ class PreviousRunApi(TestCase):
                 server.shutdown()
                 thread.join()
 
-    def test_accepts_a_success_for_the_same_sha(self):
-        self.assertEqual(self.query(200, {"workflow_runs": [self.success]})[0], "reuse=true\n")
+    def test_reuses_only_push_and_pull_request_successes_for_the_same_sha(self):
+        for event, expected in (("push", "true"), ("pull_request", "true"),
+                                ("workflow_dispatch", "false"), ("schedule", "false")):
+            with self.subTest(event=event):
+                run = {**self.success, "event": event}
+                self.assertEqual(self.query(200, {"workflow_runs": [run]})[0], f"reuse={expected}\n")
 
     def test_rejects_an_empty_result(self):
         self.assertEqual(self.query(200, {"workflow_runs": []})[0], "reuse=false\n")
@@ -783,12 +797,12 @@ def plan_step(env, root=ROOT):
         return result, output.read_text(encoding="utf-8")
 
 
-# Measured durations of each kind of job, in minutes. The Composer job takes up to 9 minutes and
+# Reference durations in minutes. See the workflow files for sources. The Composer job takes up to 9 minutes and
 # 20 seconds without batch and with 1 Pest worker for each HTTP mode. The host job takes up to
 # 12 minutes and 53 seconds with the two HTTP modes one after the other.
-# A mutation job takes at most the 8 minutes of a Composer job until its first batch, then its batch:
-# the longest batch, oauth-authorize, takes 1067 seconds with 1 CPU. The steps of the manifest check
-# take up to 11 seconds in a Composer job: set up, checkout and setup-php.
+# The mutation estimate uses the 8 minutes of a Composer job until its first batch, then its batch:
+# the longest batch, oauth-authorize, takes 1067 seconds with 1 CPU. The manifest estimate uses
+# 11 seconds for setup, checkout and setup-php in a Composer job.
 COMPOSER_MINUTES = 9 + 20 / 60
 MUTATION_MINUTES = 8 + 1067 / 60
 PLAN_MINUTES = 11 / 60
@@ -804,6 +818,21 @@ ACCOUNT_JOBS = 20
 
 class ComposerMutation(TestCase):
     """The mutation batches run in their own jobs, each night and on request only."""
+
+    def test_mysql_uses_only_direct_dependencies_for_each_mutation_run(self):
+        workflow = workflows()["composer.yml"]
+        job = workflow["jobs"]["mutation"]
+        needs = job["needs"]
+        needs = [needs] if isinstance(needs, str) else needs
+        image = job["services"]["mysql"]["image"]
+        for event in (Event("schedule", cron=NIGHTLY),
+                      Event("workflow_dispatch", CANDIDATE, inputs={"mutation": "all"})):
+            with self.subTest(event=event):
+                jobs = running_jobs(workflow, event)
+                self.assertIn("mutation", jobs)
+                context = {f"needs.{key}.outputs.{name}": jobs.get(key, {}).get("outputs", {}).get(name)
+                           for key in needs for name in workflow["jobs"][key].get("outputs", {})}
+                self.assertTrue(evaluate(image, context, []).startswith("mysql:"))
 
     def test_runs_no_mutation_job_for_a_push_a_pull_request_or_a_manual_run_without_batches(self):
         for event in NO_BATCH_EVENTS:
@@ -895,7 +924,7 @@ class ComposerCoverage(TestCase):
 
 
 class TimeLimits(TestCase):
-    """Each time limit is at least 1.5 times the measured duration of its kind of job."""
+    """Each time limit is at least 1.5 times the reference duration for that job."""
 
     def test_gives_the_composer_job_a_limit(self):
         for event in (*NO_BATCH_EVENTS, Event("schedule", cron=NIGHTLY)):
