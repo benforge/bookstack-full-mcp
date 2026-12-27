@@ -18,7 +18,8 @@ checkout=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 kept=$(cd "$kept" && pwd -P)
 fail() { echo "Refused: $*" >&2; exit 1; }
 [ "$(git -C "$checkout" rev-parse HEAD)" = "$git_sha" ] || fail "the checkout is not at $git_sha."
-[ -z "$(git -C "$checkout" status --porcelain)" ] || fail "the checkout has changes."
+changes=$(git -C "$checkout" status --porcelain) || fail "Git cannot read the state of the checkout."
+[ -z "$changes" ] || fail "the checkout has changes."
 
 cd "$kept"
 sha256sum -c SHA256SUMS
