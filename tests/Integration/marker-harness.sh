@@ -106,6 +106,10 @@ probe phpunit.mutation.xml $'<phpunit><source><include>\n<directory>src/OAuth</d
     'phpunit.mutation.xml:2 mutation scope (directory)'
 probe phpunit.mutation.xml $'<phpunit><php>\n<env name="PEST_MUTATE_COVERED_ONLY" value="1"/></php></phpunit>' \
     'phpunit.mutation.xml:2 mutation scope (PEST_MUTATE_COVERED_ONLY)'
+probe tests/Pest.php $'<?php\nmutates(Example::class);' 'tests/Pest.php:2 mutation scope (mutates)'
+probe tests/Pest.php $'<?php\npest()->mutate()->path("src/OAuth");' 'tests/Pest.php:2 mutation scope (path)'
+probe scripts/setup.php $'<?php\npest()->mutate()->ignore("src");' 'scripts/setup.php:2 mutation scope (ignore)'
+witness tests/Collection.php '<?php return $collection->except("example");' '' || failures=1
 witness scripts/sample.sh 'npm ci --ignore-scripts' ''
 cp "$work/phpinsights.php" "$work/config"
 for key in exclude remove; do
