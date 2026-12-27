@@ -77,9 +77,11 @@ $organizationPermissions = [
     'bookshelf-create-all', 'bookshelf-update-all', 'bookshelf-delete-all',
 ];
 
+$attachmentPermissions = ['attachment-create-all', 'attachment-update-all', 'attachment-delete-all'];
+
 $roles = [];
 foreach ([
-    'writer' => ['HTTP Writer', [...$contentPermissions, ...$chapterPermissions, ...$organizationPermissions, 'content-export']],
+    'writer' => ['HTTP Writer', [...$contentPermissions, ...$chapterPermissions, ...$organizationPermissions, ...$attachmentPermissions, 'content-export']],
     'second' => ['HTTP Second', [...$contentPermissions, 'content-export']],
     'revocable' => ['HTTP Revocable', $contentPermissions],
     // Sees the content but cannot create, update or delete a page.

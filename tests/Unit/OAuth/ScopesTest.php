@@ -32,7 +32,8 @@ it('rejects a consent text that gives an action an item type that its catalog to
     expect($naming)->not->toBeEmpty('An error must name ' . implode(' and ', $named) . '.');
 })->with([
     'move given to tags, an item type of another scope' => [Scopes::WRITE, 'move pages and chapters', 'move pages, chapters, and tags', 'move', 'tags'],
-    'export given to attachments, an item type outside the catalog' => [Scopes::READ, 'export pages, chapters, and books', 'export pages, chapters, books, and attachments', 'attachments'],
+    'export given to users, an item type outside the catalog' => [Scopes::READ, 'export pages, chapters, and books', 'export pages, chapters, books, and users', 'users'],
+    'export given to attachments, an item type of the same scope' => [Scopes::READ, 'export pages, chapters, and books', 'export pages, chapters, books, and attachments', 'export', 'attachments'],
     'export given to shelves, an item type of the same scope' => [Scopes::READ, 'export pages, chapters, and books', 'export pages, chapters, books, and shelves', 'export', 'shelves'],
 ]);
 
@@ -54,15 +55,49 @@ it('reaches every tool of the catalog from the action that starts its title', fu
     expect($reached)->not->toBeEmpty("The scope reach must include {$entry->operation->toolName}.");
 })->with(static fn (): array => array_column(array_map(static fn (CatalogEntry $entry): array => [$entry->operation->toolName, $entry], Catalog::entries()), 1, 0));
 
-it('sends the content of each deletion tool of the catalog to a destination of its scope', function (): void {
-    $deletions = array_filter(Catalog::entries(), static fn (CatalogEntry $entry): bool => $entry->operation->method === 'DELETE');
-    expect($deletions)->not->toBeEmpty('The catalog must have deletion tools.');
+/**
+ * The deletion tools of the catalog by tool name.
+ *
+ * @return array<string, CatalogEntry>
+ */
+function catalogDeletions(): array
+{
+    $deletions = [];
 
-    foreach ($deletions as $entry) {
-        $named = array_filter(
-            ScopeReach::destinations($entry->scope),
-            static fn (string $destination): bool => str_contains(strtolower($entry->description), 'to the ' . $destination),
-        );
-        expect($named)->not->toBeEmpty("The scope reach must include the destination of {$entry->operation->toolName}.");
+    foreach (Catalog::entries() as $entry) {
+        if ($entry->operation->method === 'DELETE') {
+            $deletions[$entry->operation->toolName] = $entry;
+        }
     }
+
+    return $deletions;
+}
+
+it('has deletion tools that send the content to a destination and deletion tools that delete it permanently', function (): void {
+    $permanent = array_filter(catalogDeletions(), static fn (CatalogEntry $entry): bool => str_contains($entry->description, 'permanently'));
+
+    expect(array_keys($permanent))->toBe(['bookstack_attachments_delete'])
+        ->and(count(catalogDeletions()))->toBeGreaterThan(count($permanent));
 });
+
+it('tells on the consent page what happens to the content of each deletion tool of the catalog', function (CatalogEntry $entry): void {
+    // The item of "Delete a page" is "page".
+    $item = strtolower((string) preg_replace('/^.* /', '', $entry->title));
+    $fates = [...ScopeReach::destinations($entry->scope), 'permanently'];
+    $fate = array_values(array_filter($fates, static fn (string $fate): bool => str_contains(strtolower($entry->description), $fate === 'permanently' ? $fate : 'to the ' . $fate)));
+    expect($fate)->toHaveCount(1, "The description of {$entry->operation->toolName} must give one destination of its scope, or say permanently.");
+
+    // The sentences of the consent text that give the fate of a deleted item of this type.
+    $sentences = array_filter(
+        preg_split('/(?<=\.) /', Scopes::DESCRIPTIONS[$entry->scope]) ?: [],
+        static fn (string $sentence): bool => preg_match('/\bdeleted\b.*\b' . preg_quote($item, '/') . '\b/i', $sentence) === 1
+            && array_filter($fates, static fn (string $one): bool => str_contains(strtolower($sentence), $one)) !== [],
+    );
+    expect($sentences)->not->toBeEmpty("The {$entry->scope} description must tell what happens to a deleted {$item}.");
+
+    foreach ($sentences as $sentence) {
+        foreach ($fates as $one) {
+            expect(str_contains(strtolower($sentence), $one))->toBe($one === $fate[0], "The {$entry->scope} description gives the wrong fate to a deleted {$item}: {$sentence}");
+        }
+    }
+})->with(static fn (): array => catalogDeletions());

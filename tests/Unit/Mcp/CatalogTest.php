@@ -7,7 +7,7 @@ use BookStackFullMcp\Mcp\CatalogEntry;
 use BookStackFullMcp\OAuth\Scopes;
 use BookStackFullMcp\Tests\ExpectedCatalog;
 
-it('maps the page, chapter and book cycles and exports, the shelf cycle and search tools to their native routes', function (): void {
+it('maps the page, chapter and book cycles and exports, the shelf and attachment cycles and search tools to their native routes', function (): void {
     $entries = array_map(static fn (CatalogEntry $entry): array => [
         'tool' => $entry->operation->toolName,
         'route' => $entry->operation->method . ' ' . $entry->operation->path,
@@ -19,7 +19,7 @@ it('maps the page, chapter and book cycles and exports, the shelf cycle and sear
     expect($entries)->toBe(ExpectedCatalog::ENTRIES);
 });
 
-it('has 40 unique milestone routes including all 11 page and search routes from 0.1', function (): void {
+it('has 45 unique milestone routes including all 11 page and search routes from 0.1', function (): void {
     $routes = array_map(
         static fn (CatalogEntry $entry): string => $entry->operation->method . ' ' . $entry->operation->path,
         Catalog::entries(),
@@ -31,10 +31,10 @@ it('has 40 unique milestone routes including all 11 page and search routes from 
         'GET pages/{id}/export/plaintext', 'GET pages/{id}/export/zip',
     ];
 
-    expect(array_unique($routes))->toHaveCount(40)
-        ->and($routes)->toHaveCount(40)
+    expect(array_unique($routes))->toHaveCount(45)
+        ->and($routes)->toHaveCount(45)
         ->and(array_diff($original, $routes))->toBe([])
-        ->and(array_diff($routes, $original))->toHaveCount(29);
+        ->and(array_diff($routes, $original))->toHaveCount(34);
 });
 
 it('finds the search/book/{id} operation', function (): void {

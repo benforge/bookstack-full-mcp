@@ -137,6 +137,45 @@ final class Fixtures
      */
     public function nativeAs(string $account, string $method, string $path, array $payload = []): HttpResponse
     {
+        $url = $this->baseUrl() . '/api/' . $path;
+        $headers = $this->nativeHeaders($account);
+
+        return $payload === [] ? Http::send($method, $url, $headers) : Http::json($method, $url, $payload, $headers);
+    }
+
+    /**
+     * Sends a multipart form with one file to the native BookStack REST API,
+     * with the native token of a test account, as a REST client uploads a file.
+     *
+     * @param array<string, int|string> $fields
+     */
+    public function nativeUploadAs(string $account, string $path, array $fields, string $fileName, string $bytes): HttpResponse
+    {
+        $boundary = 'bsfm-' . bin2hex(random_bytes(12));
+        $body = '';
+
+        foreach ($fields as $name => $value) {
+            $body .= sprintf("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n", $boundary, $name, $value);
+        }
+
+        $body .= sprintf(
+            "--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"%s\"\r\nContent-Type: application/octet-stream\r\n\r\n%s\r\n--%s--\r\n",
+            $boundary,
+            $fileName,
+            $bytes,
+            $boundary,
+        );
+
+        return Http::send('POST', $this->baseUrl() . '/api/' . $path, $this->nativeHeaders($account) + [
+            'Content-Type' => 'multipart/form-data; boundary=' . $boundary,
+        ], $body);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function nativeHeaders(string $account): array
+    {
         $contents = file_get_contents($this->runPath() . '/' . $account . '-token.json');
         $token = is_string($contents) ? json_decode($contents, true, flags: JSON_THROW_ON_ERROR) : null;
 
@@ -144,10 +183,7 @@ final class Fixtures
             throw new RuntimeException('Run tests/Http/bin/setup.sh to seed the native test tokens.');
         }
 
-        $url = $this->baseUrl() . '/api/' . $path;
-        $headers = ['Authorization' => Json::string($token, 'token'), 'Accept' => 'application/json'];
-
-        return $payload === [] ? Http::send($method, $url, $headers) : Http::json($method, $url, $payload, $headers);
+        return ['Authorization' => Json::string($token, 'token'), 'Accept' => 'application/json'];
     }
 
     public function email(string $user): string

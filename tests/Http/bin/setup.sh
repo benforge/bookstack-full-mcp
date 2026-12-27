@@ -155,6 +155,8 @@ slow_port=$(bound_port "$run/cimd-slow.log" "$(cat "$run/cimd-slow.pid")")
 # Every client of the checks calls the API from 127.0.0.1. BookStack counts
 # these calls in one bucket, so the instance allows many more than the default.
 # The recycle bin keeps the deleted pages for one day, longer than one run.
+# BookStack accepts uploads of up to 1 MB (1,024,000 bytes), below the
+# 1,048,576-byte limit of the module, so the checks reach both limits.
 cat > "$instance/.env" <<EOF
 APP_ENV=production
 APP_DEBUG=false
@@ -171,6 +173,7 @@ CACHE_DRIVER=file
 SESSION_DRIVER=file
 API_REQUESTS_PER_MIN=100000
 RECYCLE_BIN_LIFETIME=1
+FILE_UPLOAD_SIZE_LIMIT=1
 EOF
 
 mkdir -p "$instance/themes/bsfm-http-tests"
