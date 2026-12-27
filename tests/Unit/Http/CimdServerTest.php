@@ -15,7 +15,7 @@ use PHPUnit\Framework\ExpectationFailedException;
 /**
  * A transfer log with one line for each given transfer.
  *
- * @param list<array<string, mixed>> $transfers
+ * @param list<array{path: string, complete: bool}> $transfers
  */
 function cimdTransferLog(array $transfers): string
 {
@@ -27,7 +27,7 @@ function cimdTransferLog(array $transfers): string
 }
 
 /**
- * @param array<string, mixed> $transfer
+ * @param array{path: string, complete: bool} $transfer
  */
 function cimdTransferLine(array $transfer): string
 {

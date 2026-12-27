@@ -5,6 +5,7 @@ declare(strict_types=1);
 use BookStackFullMcp\OAuth\Scopes;
 use BookStackFullMcp\Tests\Http\Support\Browser;
 use BookStackFullMcp\Tests\Http\Support\CimdCache;
+use BookStackFullMcp\Tests\Http\Support\CimdServer;
 use BookStackFullMcp\Tests\Http\Support\Client;
 use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
@@ -12,6 +13,7 @@ use BookStackFullMcp\Tests\Http\Support\Http;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
 use BookStackFullMcp\Tests\Http\Support\Html;
 use BookStackFullMcp\Tests\Http\Support\Json;
+use BookStackFullMcp\Tests\Http\Support\LogLines;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 
 /**
@@ -185,62 +187,51 @@ function httpBookStackLog(): string
 }
 
 /**
- * The lines that a log file got since the start of the current test. The
- * instance keeps its logs between tests, so an earlier line must not count.
+ * The size of a log file at the start of the current test. The instance keeps
+ * its logs between tests, so an earlier line must not count.
  *
  * @param array<string, int>|null $start The sizes of the log files at the start of the test.
- *
- * @return list<string>
  */
-function httpLinesOfTest(string $path, ?array $start = null): array
+function httpLogStart(string $path, ?array $start = null): int
 {
     /** @var array<string, int> $sizes */
     static $sizes = [];
     if ($start !== null) {
         $sizes = $start;
-
-        return [];
     }
 
-    clearstatcache(true, $path);
-    $content = is_file($path) ? file_get_contents($path, offset: $sizes[$path] ?? 0) : '';
+    return $sizes[$path] ?? 0;
+}
 
-    $lines = preg_split('/\R/', (string) $content, flags: PREG_SPLIT_NO_EMPTY);
-
-    return $lines === false ? [] : $lines;
+/**
+ * The lines that a log file got since the start of the current test.
+ *
+ * @return list<string>
+ */
+function httpLinesOfTest(string $path): array
+{
+    return LogLines::after($path, httpLogStart($path));
 }
 
 beforeEach(function (): void {
     $sizes = [];
-    foreach ([httpBookStackLog(), Fixtures::get()->runPath() . '/cimd-transfers.jsonl'] as $path) {
+    foreach ([httpBookStackLog(), CimdServer::log()] as $path) {
         clearstatcache(true, $path);
         $sizes[$path] = is_file($path) ? (int) filesize($path) : 0;
     }
 
-    httpLinesOfTest('', $sizes);
+    httpLogStart('', $sizes);
 });
 
 /**
- * The last log line of the HTTPS metadata server of the checks for a document.
+ * The last log line of the HTTPS metadata server of the checks for a document
+ * in the current test. Waits for the line.
  *
  * @return array<mixed>
  */
 function httpLastCimdTransferLine(string $document): array
 {
-    $found = null;
-
-    foreach (httpLinesOfTest(Fixtures::get()->runPath() . '/cimd-transfers.jsonl') as $line) {
-        $transfer = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
-
-        if (is_array($transfer) && ($transfer['path'] ?? null) === '/' . $document) {
-            $found = $transfer;
-        }
-    }
-
-    expect($found)->not->toBeNull('The metadata server has no transfer of ' . $document);
-    assert(is_array($found));
-
-    return $found;
+    return CimdServer::lastTransfer(CimdServer::log(), httpLogStart(CimdServer::log()), $document);
 }
 
 /**
@@ -437,7 +428,7 @@ it('refuses client metadata within 6 s when the TCP connection and the TLS hands
 it('refuses incomplete client metadata, logs a stable reason and keeps nothing in the cache', function (string $document, string $reason): void {
     expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId($document)]));
 
-    expect(httpCimdTransferCount($document))->toBeGreaterThan(0)
+    expect(CimdServer::readsAtLeast($document, 1))->toBeGreaterThan(0)
         ->and(httpLastRefusal($document))->toContain('"reason":"Invalid client metadata: ' . $reason . '."')
         ->and(CimdCache::files(Fixtures::get()->cimdClientId($document)))->toBe([]);
 })->with([
@@ -480,23 +471,12 @@ it('refuses client metadata with a Content-Encoding header, keeps nothing in the
     'an empty Content-Encoding header' => ['empty-coding.json', ''],
 ]);
 
-/**
- * The number of transfers of a document by the HTTPS metadata server of the checks.
- */
-function httpCimdTransferCount(string $document): int
-{
-    $file = Fixtures::get()->runPath() . '/cimd-transfers.jsonl';
-    $log = is_file($file) ? (string) file_get_contents($file) : '';
-
-    return substr_count($log, '"path":"/' . $document . '"');
-}
-
 it('does not follow a redirect of the client metadata URL', function (): void {
-    $targets = httpCimdTransferCount('redirect-target.json');
+    $targets = CimdServer::reads('redirect-target.json');
 
     expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('redirect.json')]));
-    expect(httpCimdTransferCount('redirect.json'))->toBeGreaterThan(0)
-        ->and(httpCimdTransferCount('redirect-target.json'))->toBe($targets);
+    expect(CimdServer::readsAtLeast('redirect.json', 1))->toBeGreaterThan(0)
+        ->and(CimdServer::reads('redirect-target.json'))->toBe($targets);
 });
 
 /**
@@ -687,13 +667,13 @@ it('sends a visitor of a public BookStack to the sign-in, refuses the decision o
     httpWithPublicAccess(function (): void {
         $login = Fixtures::get()->baseUrl() . '/login';
         $url = httpAuthorizationRequest(OAuth::WRITE)['url'];
-        $transfers = httpCimdTransferCount('client.json');
+        $transfers = CimdServer::reads('client.json');
         $browser = Browser::anonymous();
 
         $visit = $browser->get($url);
         expect($visit->status)->toBe(302)
             ->and($visit->header('Location'))->toBe($login)
-            ->and(httpCimdTransferCount('client.json'))->toBe($transfers);
+            ->and(CimdServer::reads('client.json'))->toBe($transfers);
 
         $token = Html::csrfToken($browser->get($login)->body);
         $decision = httpVisitorDecision($browser, $token);
@@ -710,7 +690,7 @@ it('sends a visitor of a public BookStack to the sign-in, refuses the decision o
             ->and($page->status)->toBe(200)
             ->and($page->body)->toContain('signed in to BookStack as ' . htmlspecialchars(httpAccountName('writer')) . '.')
             ->and(Html::decisionForm($page->body, 'approve'))->not->toBeNull()
-            ->and(httpCimdTransferCount('client.json'))->toBeGreaterThan($transfers);
+            ->and(CimdServer::readsAtLeast('client.json', $transfers + 1))->toBeGreaterThan($transfers);
     });
 });
 
@@ -718,7 +698,7 @@ it('counts the visitor of a public BookStack in the request limit before the sig
     httpWithPublicAccess(function (): void {
         $login = Fixtures::get()->baseUrl() . '/login';
         $url = httpAuthorizationRequest()['url'];
-        $transfers = httpCimdTransferCount('client.json');
+        $transfers = CimdServer::reads('client.json');
         $browser = Browser::anonymous();
         $redirects = [];
 
@@ -733,7 +713,7 @@ it('counts the visitor of a public BookStack in the request limit before the sig
             ->and($limited->status)->toBe(429)
             ->and($limited->header('Retry-After'))->toMatch('/^[1-9][0-9]*$/')
             ->and($limited->header('Location'))->toBeNull()
-            ->and(httpCimdTransferCount('client.json'))->toBe($transfers);
+            ->and(CimdServer::reads('client.json'))->toBe($transfers);
     });
 });
 

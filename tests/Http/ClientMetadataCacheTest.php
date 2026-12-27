@@ -27,7 +27,7 @@ it('reads a validated client metadata document once for several requests', funct
     $statuses = array_map(static fn (): int => httpMetadataAuthorization('cached.json')->status, range(1, 3));
 
     expect($statuses)->toBe([200, 200, 200])
-        ->and(CimdServer::reads('cached.json') - $before)->toBe(1);
+        ->and(CimdServer::readsAtLeast('cached.json', $before + 1) - $before)->toBe(1);
 });
 
 /**
@@ -76,7 +76,7 @@ it('reads the client metadata document again when its cache entry expires', func
     CimdCache::expire($clientId);
 
     expect(httpMetadataAuthorization('cached.json')->status)->toBe(200)
-        ->and(CimdServer::reads('cached.json') - $before)->toBe(2)
+        ->and(CimdServer::readsAtLeast('cached.json', $before + 2) - $before)->toBe(2)
         ->and(CimdCache::secondsLeft($clientId))->toBeGreaterThan(290);
 });
 
@@ -86,6 +86,6 @@ it('reads a refused client metadata document again at each request', function ()
     httpMetadataAuthorization('mismatch.json');
     httpMetadataAuthorization('mismatch.json');
 
-    expect(CimdServer::reads('mismatch.json') - $before)->toBe(2)
+    expect(CimdServer::readsAtLeast('mismatch.json', $before + 2) - $before)->toBe(2)
         ->and(CimdCache::files(Fixtures::get()->cimdClientId('mismatch.json')))->toBe([]);
 });
