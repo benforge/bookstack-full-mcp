@@ -14,3 +14,11 @@ it('keeps API syntax out of the user guide', function (string $page, string $mar
     'search tag' => '/\[[^\]\n]+=[^\]\n]+\](?!\()/',
     'search operator' => '/(?:^|\s)[+-]"[^"\n]+"/m',
 ]);
+
+it('shows how to work with comments and warns about permanent deletion', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    expect($guide)->toMatch('/^## .*comment/im')
+        ->toMatch('/reply to .*comment/i')
+        ->toMatch('/archive .*comment/i')
+        ->toMatch('/permanently deletes comments/i');
+});

@@ -40,9 +40,12 @@ The output folder holds three files:
 
 | File | Content |
 | --- | --- |
-| `bookstack-full-mcp-<version>-<Git SHA>.zip` | The release ZIP. |
+| `bookstack-full-mcp-<version>.zip`, for example `bookstack-full-mcp-v0.3.0.zip` | The release ZIP. |
 | `SHA256SUMS` | The SHA-256 of the ZIP, for `sha256sum -c SHA256SUMS`. |
-| `release.json` | The module version, the Git SHA, the BookStack version, the ZIP name, size and SHA-256, the number of files, the uncompressed size and the limit. |
+| `release.json` | The module version, the full Git SHA, the BookStack version, the ZIP name, size and SHA-256, the number of files, the uncompressed size and the limit. |
+
+The ZIP name has no Git SHA: `release.json` gives it.
+The ZIP of the v0.2.0 release has the earlier name, `bookstack-full-mcp-v0.2.0-<Git SHA>.zip`.
 
 The repository is public.
 GitHub lets each account with read access download the artifacts of its runs.

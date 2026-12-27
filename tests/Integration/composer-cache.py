@@ -778,7 +778,7 @@ class ContentCheck(TestCase):
     def test_applies_the_other_rules_to_the_restored_files(self):
         cases = (
             ("vendor/package", ARCHIVE_NAME, b"PK\x03\x04fixture", "is not a valid ZIP archive"),
-            ("release", "bookstack-full-mcp-v0.2.0-fixture.zip", b"PK\x03\x04fixture", "is a module ZIP"),
+            ("release", "bookstack-full-mcp-v0.2.0.zip", b"PK\x03\x04fixture", "is a module ZIP"),
             ("vendor/package", "autoload.php", b"<?php", "is not a package archive of Composer"),
             ("vendor/package", "auth.json", b"{}", "is a Composer configuration file"),
         )
@@ -851,7 +851,7 @@ class ContentCheck(TestCase):
         self.assertRefused("vendor/package/auth.json is a Composer configuration file")
 
     def test_refuses_a_module_zip(self):
-        self.archive("release", "bookstack-full-mcp-v0.2.0-fixture.zip")
+        self.archive("release", "bookstack-full-mcp-v0.2.0.zip")
         self.assertRefused("is a module ZIP")
 
     def test_refuses_a_file_of_the_repository(self):

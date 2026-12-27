@@ -18,7 +18,7 @@ declare(strict_types=1);
  *    host and output folders).
  * 5. Writes these files to the output folder, and release.json to the
  *    standard output:
- *    - bookstack-full-mcp-<version>-<Git SHA>.zip, the release ZIP;
+ *    - bookstack-full-mcp-<version>.zip, the release ZIP;
  *    - SHA256SUMS, for "sha256sum -c SHA256SUMS";
  *    - release.json: module version, Git SHA, BookStack version, ZIP name,
  *      bytes and SHA-256, uncompressed bytes and limit.
@@ -94,7 +94,7 @@ run(['tar', '-xf', $output . '/source.tar', '-C', $source]);
 
 $module = json_decode((string) file_get_contents($source . '/module/bookstack-module.json'), true, flags: JSON_THROW_ON_ERROR);
 $version = is_array($module) && is_string($module['version'] ?? null) ? $module['version'] : fail('The module has no version.');
-$zipName = sprintf('bookstack-full-mcp-%s-%s.zip', $version, $sha);
+$zipName = sprintf('bookstack-full-mcp-%s.zip', $version);
 $zipFile = $output . '/' . $zipName;
 
 run([PHP_BINARY, $source . '/scripts/build-module.php', $host, $build, $resolution]);

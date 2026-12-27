@@ -36,7 +36,7 @@ if plan["outputs"] != {"batches": "${{ steps.plan.outputs.batches }}"} or plan_s
     raise SystemExit("Expected one job that checks the mutation manifest and gives the batches of the run.")
 mutation = workflow["jobs"]["mutation"]
 mutation_strategy = mutation["strategy"]
-if mutation["needs"] != "batches" or mutation_strategy["fail-fast"] != "false" or mutation_strategy["matrix"] != {
+if set(mutation["needs"]) != {"previous", "batches"} or mutation_strategy["fail-fast"] != "false" or mutation_strategy["matrix"] != {
         "batch": "${{ fromJSON(needs.batches.outputs.batches) }}", "resolution": ["locked", "lowest", "latest"]}:
     raise SystemExit("Expected one mutation job for each batch of the run and each resolution, after the manifest check.")
 mutation_steps = mutation["steps"]
@@ -105,7 +105,7 @@ with tempfile.TemporaryDirectory() as work:
     print("Incompatible fixture: Composer rejected PHP >=99 with exit code 2 and no lock file.")
 
 manifest = json.loads((root / "composer.json").read_text(encoding="utf-8"))
-check = manifest["scripts"]["check"]
+check = manifest["scripts"]["check-steps"]
 if "@markers" not in check:
     raise SystemExit("Expected composer check to reject suppression markers.")
 if "@check-standalone" not in check:
@@ -117,9 +117,9 @@ standalone_checks = {
     "testbench-vendor.py",
 }
 environment_checks = {
-    "architecture-harness.sh", "check-policy.sh", "coverage-harness.sh", "http-harness.sh", "marker-harness.sh",
-    "parallel-http.sh", "php-harness.sh", "provision-worktree.sh", "release-provenance.py", "run-installed.sh",
-    "script-analysis.sh", "source-bounds.sh",
+    "architecture-harness.sh", "check-policy.sh", "coverage-harness.sh", "harness-lock.sh", "http-harness.sh",
+    "marker-harness.sh", "parallel-http.sh", "php-harness.sh", "provision-worktree.sh", "release-provenance.py",
+    "run-installed.sh", "script-analysis.sh", "source-bounds.sh",
 }
 integration_files = {path.name for path in (root / "tests/Integration").iterdir() if path.is_file()}
 if standalone_checks & environment_checks or standalone_checks | environment_checks != integration_files:

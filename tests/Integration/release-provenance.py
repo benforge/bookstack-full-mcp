@@ -4,6 +4,8 @@ A fictitious marker file, ignored through .git/info/exclude, is put in two
 folders that the build copies into the ZIP. Git shows a clean working tree.
 The build must keep the marker out of the ZIP, and the files of src/, module/
 and LICENSE in the ZIP must be the files of the commit, byte for byte.
+The ZIP must have the name bookstack-full-mcp-<version>.zip, and SHA256SUMS
+and release.json must give this name and the SHA-256 of the ZIP.
 
 The check runs in a new clone on a branch, then in a detached worktree of this
 clone. The repository of this check stays as it is.
@@ -16,6 +18,7 @@ Usage: python3 -I tests/Integration/release-provenance.py
 """
 
 from pathlib import Path
+import hashlib
 import json
 import os
 import shutil
@@ -52,6 +55,25 @@ def expected_files(checkout: Path, sha: str) -> dict[str, bytes]:
     return files
 
 
+def check_release_files(name: str, checkout: Path, output: Path, release: dict) -> list[str]:
+    """The ZIP is bookstack-full-mcp-<version>.zip, and SHA256SUMS and release.json give its name and SHA-256."""
+    module = json.loads((checkout / "module/bookstack-module.json").read_text(encoding="utf-8"))
+    zip_name = f"bookstack-full-mcp-{module['version']}.zip"
+    files = sorted(path.name for path in output.iterdir())
+    if files != sorted(["SHA256SUMS", "release.json", zip_name]):
+        return [f"{name}: the output folder holds {files}, expected {zip_name}, SHA256SUMS and release.json."]
+
+    errors = []
+    sha256 = hashlib.sha256((output / zip_name).read_bytes()).hexdigest()
+    if (release["zip"], release["zip_sha256"]) != (zip_name, sha256):
+        errors.append(f"{name}: release.json names {release['zip']} with SHA-256 {release['zip_sha256']}, "
+                      f"expected {zip_name} with SHA-256 {sha256}.")
+    sums = (output / "SHA256SUMS").read_text(encoding="utf-8")
+    if sums != f"{sha256}  {zip_name}\n":
+        errors.append(f"{name}: SHA256SUMS is {sums!r}, expected the SHA-256 and the name of {zip_name}.")
+    return errors
+
+
 def check_build(name: str, checkout: Path, host: str, work: Path) -> list[str]:
     errors = []
     sha = git("rev-parse", "HEAD", cwd=checkout).strip()
@@ -73,6 +95,10 @@ def check_build(name: str, checkout: Path, host: str, work: Path) -> list[str]:
     release = json.loads((output / "release.json").read_text(encoding="utf-8"))
     if release["git_sha"] != sha:
         errors.append(f"{name}: release.json names {release['git_sha']}, the checkout is at {sha}.")
+
+    found = check_release_files(name, checkout, output, release)
+    if found:
+        return errors + found
 
     with zipfile.ZipFile(output / release["zip"]) as archive:
         entries = {
