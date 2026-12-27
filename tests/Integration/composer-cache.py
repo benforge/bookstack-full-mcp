@@ -1030,19 +1030,21 @@ class Documentation(TestCase):
 
     def test_tells_the_save_rule_only_in_the_composer_cache_section_with_a_link_from_the_summary(self):
         guide = GUIDE.read_text(encoding="utf-8")
-        before, section = guide.split("\n### Composer cache\n", 1)
-        section, after = section.split("\n### ", 1)
+        _, section, _ = cache_section(guide)
         self.assertIn("Only a run on `refs/heads/main` that is not a `pull_request` saves this folder with "
                       "`actions/cache/save`.", section)
-        # The guide has one sentence on each line. Out of the section, no line names main, with or without
-        # refs/heads/, together with a verb that saves or writes the cache.
-        ref = re.compile(r"\bmain\b", re.IGNORECASE)
-        save = re.compile(r"\b(?:sav(?:e|es|ed|ing)|writ(?:e|es|ten|ing)|wrote)\b", re.IGNORECASE)
-        for line in (before + "\n" + after).splitlines():
-            with self.subTest(line=line):
-                self.assertFalse(ref.search(line) and save.search(line), line)
+        self.assertEqual(save_rule_problems(guide), [])
         self.assertIn(" ".join(RULE.split()) + " The section [Composer cache](#composer-cache) gives the full rule "
                       "of the cache.", self.text)
+
+    def test_refuses_the_save_rule_out_of_the_composer_cache_section(self):
+        guide = GUIDE.read_text(encoding="utf-8")
+        title, rest = guide.split("\n", 1)
+        for ref, verb in itertools.product(("`main`", "`refs/heads/main`"), ("saves", "stores")):
+            line = f"Only a run on {ref} {verb} the Composer cache."
+            for where, changed in (("before", f"{title}\n{line}\n{rest}"), ("after", f"{guide}{line}\n")):
+                with self.subTest(line=line, where=where):
+                    self.assertIn(line, save_rule_problems(changed))
 
     def test_describes_the_rule_of_the_restored_files(self):
         for sentence in (
@@ -1138,6 +1140,23 @@ class Documentation(TestCase):
                          "- The key holds", "- A job that fails does not save."):
             with self.subTest(sentence=sentence):
                 self.assertNotIn(sentence, self.text)
+
+
+def cache_section(guide):
+    """Gives the guide before the section Composer cache, the section, and the guide after it."""
+    before, section = guide.split("\n### Composer cache\n", 1)
+    section, after = section.split("\n### ", 1)
+    return before, section, after
+
+
+def save_rule_problems(guide):
+    """Gives the lines out of the section Composer cache that tell the save rule of the cache."""
+    before, _, after = cache_section(guide)
+    # The guide has one sentence on each line. Out of the section, no line names main, with or without
+    # refs/heads/, together with a verb that saves or writes the cache.
+    ref = re.compile(r"\bmain\b", re.IGNORECASE)
+    save = re.compile(r"\b(?:sav(?:e|es|ed|ing)|writ(?:e|es|ten|ing)|wrote)\b", re.IGNORECASE)
+    return [line for line in (before + "\n" + after).splitlines() if ref.search(line) and save.search(line)]
 
 
 def first_run_section():
