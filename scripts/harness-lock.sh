@@ -16,13 +16,15 @@ harness_lock_wait=${BSFM_HARNESS_LOCK_WAIT:-420}
 harness_lock_script=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/harness-lock.sh
 
 # Print the lock path. Return 1 outside a Git repository and 2 when Git fails.
+# Git adds "(or any ..." to "not a git repository" only when its search finds no repository.
+# A GIT_DIR or a .git file that names a missing folder is a Git error.
 harness_lock_path() {
     local common status=0
     common=$(LC_ALL=C git -C "${harness_lock_script%/*}" rev-parse --path-format=absolute --git-common-dir 2>&1) \
         || status=$?
     if (( status == 0 )); then
         printf '%s/harness.lock\n' "$common"
-    elif (( status == 128 )) && [[ $common == *'not a git repository'* ]]; then
+    elif (( status == 128 )) && [[ $common == *'fatal: not a git repository (or any '* ]]; then
         return 1
     else
         printf 'Cannot find the harness lock: %s\n' "$common" >&2
