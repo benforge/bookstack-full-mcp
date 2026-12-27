@@ -42,7 +42,15 @@ final class CimdCache
      */
     public static function secondsLeft(string $clientId): int
     {
-        return (int) substr(self::file($clientId), 0, 10) - time();
+        return self::expiresAt($clientId) - time();
+    }
+
+    /**
+     * The Unix time at which the cached document of a client expires.
+     */
+    public static function expiresAt(string $clientId): int
+    {
+        return (int) substr(self::file($clientId), 0, 10);
     }
 
     /**
