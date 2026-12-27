@@ -142,6 +142,7 @@ The module accepts 30 OAuth requests per minute from each client address.
 This limit applies to the authorization, consent, token, and revocation requests together.
 Above it, the module answers HTTP 429 with a `Retry-After` header.
 The module counts the requests in the BookStack cache, with a lock for each address, so the count stays exact when several PHP workers serve requests at the same time.
+When the BookStack cache cannot save the count, the module also answers HTTP 429 and writes the error to the BookStack log.
 
 If BookStack runs behind a reverse proxy, add the address of the proxy to the BookStack `.env` file:
 
