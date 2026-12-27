@@ -90,7 +90,7 @@ function expectPageEdit(string $action, string $before, string $after, string $f
     }
 }
 
-it('refuses stale edits and non-unique text without a revision', function (): void {
+it('refuses stale edits without a revision', function (): void {
     $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
     $page = httpSectionPage('markdown');
     $id = Json::int($page, 'id');
@@ -103,10 +103,6 @@ it('refuses stale edits and non-unique text without a revision', function (): vo
             ->and(Json::string($reply, 'content.0.text'))->toContain('revision');
     }
 
-    foreach (['missing', 'twice', ''] as $find) {
-        $reply = Mcp::result(Mcp::callTool($token, 'bookstack_pages_replace_text', $args + ['revision_count' => 2, 'find' => $find]));
-        expect(Json::get($reply, 'isError'))->toBeTrue();
-    }
 
     $after = $fixtures->nativeReadAs('writer', 'pages/' . $id)->json();
     expect(Json::int($after, 'revision_count'))->toBe(2)
@@ -146,4 +142,28 @@ it('checks the revision again between the first read and the native update', fun
     expect(Json::get($reply, 'isError'))->toBeTrue()
         ->and(Json::string($reply, 'content.0.text'))->toContain('revision')
         ->and(Database::rows('entity_page_data', ['page_id' => $id])[0]['markdown'])->toBe('bsfm-http-concurrent-edit');
+});
+
+it('rejects ambiguous headings and missing or repeated text on the original page', function (): void {
+    $fixtures = Fixtures::get();
+    $source = "## Run\n\nRepeat\n\n~~~\n## Example\n~~~\n\n## Run\n\nRepeat";
+    $page = $fixtures->nativeApi('POST', 'pages', [
+        'book_id' => $fixtures->bookId(), 'name' => 'Repeated titles', 'markdown' => $source,
+    ])->json();
+    $id = Json::int($page, 'id');
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $args = ['id' => $id, 'revision_count' => 1, 'content' => 'New text', 'changelog' => 'Change one part'];
+    foreach (['missing', 'Repeat', ''] as $find) {
+        $reply = Mcp::result(Mcp::callTool($token, 'bookstack_pages_replace_text', $args + ['find' => $find]));
+        expect(Json::get($reply, 'isError'))->toBeTrue();
+    }
+    $reply = Mcp::result(Mcp::callTool($token, 'bookstack_pages_replace_section', $args + ['section' => 'Run']));
+    expect(Json::get($reply, 'isError'))->toBeTrue()
+        ->and(Database::rows('entity_page_data', ['page_id' => $id])[0]['revision_count'])->toBe(1);
+
+    $outline = Mcp::result(Mcp::callTool($token, 'bookstack_pages_outline', ['id' => $id]));
+    $block = Json::string($outline, 'structuredContent.headings.1.id');
+    $change = Mcp::result(Mcp::callTool($token, 'bookstack_pages_replace_section', $args + ['section' => $block]));
+    expect(Json::int($change, 'structuredContent.revision_count'))->toBe(2)
+        ->and(Database::rows('entity_page_data', ['page_id' => $id])[0]['markdown'])->toBe(substr($source, 0, -6) . 'New text');
 });
