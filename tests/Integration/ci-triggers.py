@@ -32,6 +32,9 @@ DOCUMENTATION_CHANGE = ("README.md",)
 # The changes outside the paths that the audit watches.
 UNWATCHED_CHANGES = (SOURCE_CHANGE, DOCUMENTATION_CHANGE)
 NIGHTLY = "23 2 * * *"
+WATCH_CRON = "17 5 * * 2"
+WATCH_PLAN = {"Find stable BookStack tags"}
+WATCH = WATCH_PLAN | {"Compare BookStack v27.01"}
 WEEKLY = "41 3 * * 1"
 
 COMPOSER = {f"Composer harness (PHP 8.5, {resolution})" for resolution in ("locked", "lowest", "latest")}
@@ -103,6 +106,7 @@ class Event:
     cron: str = ""
     inputs: dict = field(default_factory=dict)
     successful_workflows: tuple = ()
+    tags: tuple = ("v27.01",)
 
 
 def load(path):
@@ -431,7 +435,8 @@ class RequiredWorkflowEvents(TestCase):
     def test_runs_on_its_schedules_only(self):
         schedules = {name: [entry["cron"] for entry in workflow["on"].get("schedule", [])]
                      for name, workflow in workflows().items()}
-        self.assertEqual({name: crons for name, crons in schedules.items() if crons}, SCHEDULES)
+        self.assertEqual({name: crons for name, crons in schedules.items() if crons},
+                         {**SCHEDULES, "bookstack-watch.yml": [WATCH_CRON]})
 
 
 class Audit(TestCase):
@@ -442,6 +447,15 @@ class Audit(TestCase):
 
 
 class Schedule(TestCase):
+    def test_watch_runs_weekly_and_manually_only(self):
+        workflow = workflows()["bookstack-watch.yml"]
+        self.assertEqual(workflow["on"], {"schedule": [{"cron": WATCH_CRON}], "workflow_dispatch": ""})
+        self.assertEqual(checks(Event("schedule", cron=WATCH_CRON)), WATCH)
+        self.assertEqual(checks(Event("schedule", cron=WATCH_CRON, tags=())), WATCH_PLAN)
+        self.assertEqual(checks(Event("schedule", cron=WATCH_CRON, tags=("v27.01", "v27.02"))),
+                         WATCH | {"Compare BookStack v27.02"})
+
+
     def test_runs_the_composer_and_host_matrices_and_all_the_mutation_batches_each_night(self):
         self.assertEqual(checks(Event("schedule", cron=NIGHTLY)), COMPOSER | HOST | PLAN | mutation_checks(BATCHES))
 
@@ -456,7 +470,7 @@ class ManualRun(TestCase):
     def test_runs_the_pinned_suite_on_any_branch(self):
         for ref in (MAIN, CANDIDATE):
             with self.subTest(ref=ref):
-                self.assertEqual(checks(Event("workflow_dispatch", ref)), REQUIRED)
+                self.assertEqual(checks(Event("workflow_dispatch", ref)), REQUIRED | WATCH)
 
     def test_selects_the_latest_suite_on_main_only(self):
         conformance = workflows()["conformance.yml"]
@@ -509,7 +523,9 @@ def job_outputs(job, env, event, workflow_name):
         if not match:
             raise AssertionError(f"The model knows job outputs from one step output only: {value}")
         step = next(step for step in job["steps"] if step.get("id") == match[1].split(".")[1])
-        if step["run"].strip() == "bash scripts/ci-previous-success.sh":
+        if step["run"].strip() == "python3 scripts/bookstack-watch.py tags":
+            outputs[name] = json.dumps(event.tags)
+        elif step["run"].strip() == "bash scripts/ci-previous-success.sh":
             outputs[name] = "true" if workflow_name in event.successful_workflows and event.ref == MAIN else "false"
         else:
             outputs[name] = step_outputs(job, value, event, {k: v for k, v in env.items() if isinstance(v, str)})[match[1]]
@@ -775,10 +791,11 @@ class RequiredChecks(TestCase):
         self.assertEqual(len(REQUIRED), 12)
         # The context of the nightly run gives the matrix of all the mutation batches.
         nightly = running_jobs(workflows()["composer.yml"], Event("schedule", cron=NIGHTLY))
-        context = {"needs.batches.outputs.batches": nightly["batches"]["outputs"]["batches"]}
+        context = {"needs.discover.outputs.tags": json.dumps(["v27.01"]),
+                   "needs.batches.outputs.batches": nightly["batches"]["outputs"]["batches"]}
         names = [name for workflow in workflows().values() for key, job in workflow["jobs"].items()
                  if key != "previous" for name in check_names(key, job, context)]
-        self.assertEqual(sorted(set(names) - LATEST), sorted(REQUIRED | ZIZMOR | PLAN | mutation_checks(BATCHES)))
+        self.assertEqual(sorted(set(names) - LATEST), sorted(REQUIRED | WATCH | ZIZMOR | PLAN | mutation_checks(BATCHES)))
         self.assertEqual(len(names), len(set(names)))
 
 

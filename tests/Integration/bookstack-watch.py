@@ -1,6 +1,7 @@
 """Check the BookStack API baseline and drift report without a live host."""
 
 import json
+import runpy
 import subprocess
 import tempfile
 from pathlib import Path
@@ -13,6 +14,12 @@ FILES = ["app/Api/ApiTokenGuard.php", "app/Http/Middleware/ApiAuthenticate.php",
 
 
 class BookStackWatch(TestCase):
+    def test_all_new_stable_tags_in_version_order(self):
+        select = runpy.run_path(str(WATCH))["newer_tags"]
+        tags = ["v27.01", "v26.12.1", "v26.12.10", "v27.02-beta", "release", "v26.12.2", "v26.09"]
+        self.assertEqual(select(tags, "v26.12.1"), ["v26.12.2", "v26.12.10", "v27.01"])
+        self.assertEqual(select(tags, "v27.01"), [])
+
     def test_pinned_inventory(self):
         data = json.loads(BASELINE.read_text())
         self.assertEqual(data["version"], "v26.12.1")
