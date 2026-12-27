@@ -73,6 +73,7 @@ declare -A tracked=()
 while read -r _ blob _; do
     tracked[$blob]=1
 done < <(git -C "$repository" ls-files --stage)
+wait "$!" || fail "git could not list the files of $repository."
 
 mapfile -d '' entries < <(find "$folder" -mindepth 1 -printf '%P\0')
 wait "$!" || fail "find could not list $folder."
