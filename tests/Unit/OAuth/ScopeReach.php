@@ -16,8 +16,6 @@ final class ScopeReach
     /**
      * The words that the first sentence of a consent text may use besides the
      * actions and item types of the catalog and the word "and".
-     *
-     * @var list<string>
      */
     public const array LINKING_WORDS = ['content', 'with', 'your', 'bookstack', 'account'];
 
@@ -70,45 +68,22 @@ final class ScopeReach
     }
 
     /**
-     * The tool families that the first sentence of a text gives to each action
-     * of the scope. A run of actions takes the run of families that follows it,
-     * for example "list and read pages and books". The word "and" joins the
-     * words of a run. Any other word ends the run. A word that names an action
-     * and a family, for example "search", gives that family to that action.
-     * The families that follow no action are under the empty key.
-     *
-     * @return array<string, list<string>>
-     */
-    public static function familiesByActionIn(string $scope, string $text): array
-    {
-        $actions = self::actions($scope);
-        $families = self::families($scope);
-        preg_match_all('/[a-z]+/', strtolower(explode('. ', $text, 2)[0]), $words);
-        $marks = array_map(static fn (string $word): string => self::mark($word, $actions, $families), $words[0]);
-        preg_match_all('/((?:a:[a-z]+ )*)((?:f:[a-z]+ )+)/', implode('', $marks), $runs, PREG_SET_ORDER);
-
-        $stated = [];
-
-        foreach ($runs as [, $runActions, $runFamilies]) {
-            foreach ($runActions === '' ? [''] : self::marked($runActions) as $action) {
-                $stated[$action] = [...$stated[$action] ?? [], ...self::marked($runFamilies)];
-            }
-        }
-
-        return array_map(self::unique(...), $stated);
-    }
-
-    /**
-     * The differences between the families that the first sentence of a text
-     * gives to each action of the scope and the families of the catalog tools.
+     * The errors of the first sentence of a text that describes a scope: each
+     * word that is not a catalog action, a catalog family, "and" or a linking
+     * word, and each difference between the families that the sentence gives
+     * to an action and the families of the catalog tools of the scope.
      *
      * @return list<string>
      */
     public static function errors(string $scope, string $text): array
     {
         $catalog = self::familiesByAction($scope);
-        $stated = self::familiesByActionIn($scope, $text);
-        $errors = [];
+        $stated = self::familiesByActionIn($text);
+        [$actions, $families] = self::catalogWords();
+        $errors = array_map(
+            static fn (string $word): string => "The {$scope} description uses {$word}, which is not a catalog action, a catalog item type, or a linking word.",
+            self::unique(array_diff(self::words($text), $actions, $families, self::LINKING_WORDS, ['and'])),
+        );
 
         foreach (array_keys($stated + $catalog) as $action) {
             foreach (array_diff($stated[$action] ?? [], $catalog[$action] ?? []) as $family) {
@@ -146,6 +121,34 @@ final class ScopeReach
     }
 
     /**
+     * The tool families that the first sentence of a text gives to each
+     * action. Actions and families are those of every scope of the catalog. A
+     * run of actions takes the run of families that follows it, for example
+     * "list and read pages and books". The word "and" joins the words of a
+     * run. Any other word ends the run. A word that names an action and a
+     * family, for example "search", gives that family to that action. The
+     * families that follow no action are under the empty key.
+     *
+     * @return array<string, list<string>>
+     */
+    private static function familiesByActionIn(string $text): array
+    {
+        [$actions, $families] = self::catalogWords();
+        $marks = array_map(static fn (string $word): string => self::mark($word, $actions, $families), self::words($text));
+        preg_match_all('/((?:a:[a-z]+ )*)((?:f:[a-z]+ )+)/', implode('', $marks), $runs, PREG_SET_ORDER);
+
+        $stated = [];
+
+        foreach ($runs as [, $runActions, $runFamilies]) {
+            foreach ($runActions === '' ? [''] : self::marked($runActions) as $action) {
+                $stated[$action] = [...$stated[$action] ?? [], ...self::marked($runFamilies)];
+            }
+        }
+
+        return array_map(self::unique(...), $stated);
+    }
+
+    /**
      * The mark of a word in a sentence: "a:" before an action, "f:" before a
      * family, nothing for "and", and "|" for any other word.
      *
@@ -171,6 +174,33 @@ final class ScopeReach
         return $words[1];
     }
 
+    /**
+     * The actions and the tool families of every scope of the catalog.
+     *
+     * @return array{list<string>, list<string>}
+     */
+    private static function catalogWords(): array
+    {
+        $scopes = self::unique(array_map(static fn (CatalogEntry $entry): string => $entry->scope, Catalog::entries()));
+
+        return [
+            self::unique(array_merge(...array_map(self::actions(...), $scopes))),
+            self::unique(array_merge(...array_map(self::families(...), $scopes))),
+        ];
+    }
+
+    /**
+     * The words of the first sentence of a text, in lower case.
+     *
+     * @return list<string>
+     */
+    private static function words(string $text): array
+    {
+        preg_match_all('/[a-z]+/', strtolower(explode('. ', $text, 2)[0]), $words);
+
+        return $words[0];
+    }
+
     /** @return list<CatalogEntry> */
     private static function entries(string $scope): array
     {
@@ -178,7 +208,7 @@ final class ScopeReach
     }
 
     /**
-     * @param list<string> $words
+     * @param array<string> $words
      *
      * @return list<string>
      */
