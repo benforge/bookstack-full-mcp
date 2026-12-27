@@ -17,5 +17,5 @@ it('keeps API syntax out of the user guide', function (string $page, string $mar
 
 it('shows how to read and change part of a page and handle a conflict', function (): void {
     $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
-    expect(strtolower($guide))->toContain('outline', 'section', 'append', 'replace', 'exactly once', 'read the page again');
+    expect(strtolower($guide))->toContain('outline', 'inside another block', 'section', 'append', 'replace', 'exactly once', 'read the page again', 'markdown source', 'plain text');
 });
