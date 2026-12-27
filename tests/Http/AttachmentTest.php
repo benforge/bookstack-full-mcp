@@ -7,6 +7,7 @@ use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
 use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
+use BookStackFullMcp\Tests\Http\Support\Multipart;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 
 /*
@@ -157,29 +158,80 @@ function httpAttachmentReads(string $token, int $id): array
     ];
 }
 
+/**
+ * Uploads a file as the writer through REST, in a multipart form.
+ *
+ * @param array<string, int|string> $fields
+ */
+function httpAttachmentUpload(string $path, array $fields, string $fileName, string $bytes): HttpResponse
+{
+    $fixtures = Fixtures::get();
+
+    return Multipart::send($fixtures->baseUrl() . '/api/' . $path, $fixtures->nativeHeaders('writer'), $fields, $fileName, $bytes);
+}
+
+/**
+ * The stored file of the attachment of a page, in the storage of the instance.
+ */
+function httpAttachmentStoredFile(int $page): string
+{
+    $path = Json::string(httpAttachmentRows($page)[0], 'path');
+
+    return Fixtures::get()->instancePath() . '/storage/uploads/files/' . substr($path, strlen('uploads/files/'));
+}
+
+/**
+ * Creates a link attachment through MCP and its twin through REST, and
+ * compares the results.
+ *
+ * @param array<string, int|string> $input
+ *
+ * @return array{mcp: int, rest: int}
+ */
+function httpLinkTwins(string $token, array $input): array
+{
+    $mcp = httpAttachmentData(httpAttachmentCall($token, 'bookstack_attachments_create', $input));
+    $rest = Fixtures::get()->nativeAs('writer', 'POST', 'attachments', $input);
+    expect($rest->status)->toBe(200)
+        ->and(httpAttachmentFields($mcp))->toBe(httpAttachmentFields($rest->json()))
+        ->and($mcp['external'] ?? null)->toBeTrue()
+        ->and($mcp['created_by'] ?? null)->toBe(Fixtures::get()->userId('writer'));
+
+    return ['mcp' => Json::int($mcp, 'id'), 'rest' => Json::int($rest->json(), 'id')];
+}
+
+/**
+ * Deletes both twins, through MCP and through REST.
+ *
+ * @param array{mcp: int, rest: int} $ids
+ */
+function expectAttachmentTwinsDeleted(string $token, array $ids, int $page): void
+{
+    $fixtures = Fixtures::get();
+    $deleted = httpAttachmentCall($token, 'bookstack_attachments_delete', ['id' => $ids['mcp']]);
+    $restDelete = $fixtures->nativeAs('writer', 'DELETE', 'attachments/' . $ids['rest']);
+
+    expect(Json::get($deleted, 'isError'))->toBeFalse()
+        ->and(Json::get($deleted, 'content.0.text'))->toBe('Done.')
+        ->and($restDelete->status)->toBe(204)
+        ->and($fixtures->nativeReadAs('writer', 'attachments/' . $ids['mcp'])->status)->toBe(404)
+        ->and(httpAttachmentRows($page))->toBe([]);
+}
+
 it('creates, reads, lists, updates and deletes a link attachment as REST does', function (): void {
     $fixtures = Fixtures::get();
     $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
     $suffix = bin2hex(random_bytes(4));
     $page = httpAttachmentPage('Link attachments ' . $suffix);
     $input = ['uploaded_to' => $page, 'name' => 'Runbook ' . $suffix, 'link' => 'https://example.test/runbook?id=' . $suffix];
-
-    $mcp = httpAttachmentData(httpAttachmentCall($token, 'bookstack_attachments_create', $input));
-    $rest = $fixtures->nativeAs('writer', 'POST', 'attachments', $input);
-    expect($rest->status)->toBe(200)
-        ->and(httpAttachmentFields($mcp))->toBe(httpAttachmentFields($rest->json()))
-        ->and($mcp['external'] ?? null)->toBeTrue()
-        ->and($mcp['created_by'] ?? null)->toBe($fixtures->userId('writer'));
-    $ids = ['mcp' => Json::int($mcp, 'id'), 'rest' => Json::int($rest->json(), 'id')];
+    $ids = httpLinkTwins($token, $input);
 
     $reads = httpAttachmentReads($token, $ids['mcp']);
-    expect($reads['mcp'])->toBe($reads['rest'])
-        ->and($reads['mcp']['content'] ?? null)->toBe($input['link']);
-
     $query = ['filter' => ['uploaded_to' => $page], 'sort' => 'id'];
     $list = httpAttachmentData(httpAttachmentCall($token, 'bookstack_attachments_list', $query));
-    $restList = $fixtures->nativeReadAs('writer', 'attachments?' . http_build_query($query));
-    expect($list)->toBe($restList->json())
+    expect($reads['mcp'])->toBe($reads['rest'])
+        ->and($reads['mcp']['content'] ?? null)->toBe($input['link'])
+        ->and($list)->toBe($fixtures->nativeReadAs('writer', 'attachments?' . http_build_query($query))->json())
         ->and(array_column(Json::array($list, 'data'), 'id'))->toBe(array_values($ids));
 
     $change = ['name' => 'Renamed runbook ' . $suffix, 'link' => 'https://example.test/renamed?id=' . $suffix];
@@ -189,33 +241,33 @@ it('creates, reads, lists, updates and deletes a link attachment as REST does', 
         ->and(httpAttachmentFields($updated))->toBe(httpAttachmentFields($restUpdate->json()))
         ->and(httpAttachmentReads($token, $ids['mcp'])['mcp']['content'] ?? null)->toBe($change['link']);
 
-    $deleted = httpAttachmentCall($token, 'bookstack_attachments_delete', ['id' => $ids['mcp']]);
-    $restDelete = $fixtures->nativeAs('writer', 'DELETE', 'attachments/' . $ids['rest']);
-    expect(Json::get($deleted, 'isError'))->toBeFalse()
-        ->and(Json::get($deleted, 'content.0.text'))->toBe('Done.')
-        ->and($restDelete->status)->toBe(204)
-        ->and($fixtures->nativeReadAs('writer', 'attachments/' . $ids['mcp'])->status)->toBe(404)
-        ->and(httpAttachmentRows($page))->toBe([]);
+    expectAttachmentTwinsDeleted($token, $ids, $page);
 });
 
-it('uploads, reads, replaces and deletes a file attachment with the same bytes as REST', function (): void {
-    $fixtures = Fixtures::get();
-    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
-    $suffix = bin2hex(random_bytes(4));
-    $page = httpAttachmentPage('File attachments ' . $suffix);
-    $bytes = random_bytes(3000) . $suffix;
-    $fields = ['uploaded_to' => $page, 'name' => 'Backup notes ' . $suffix];
-
-    $mcp = httpAttachmentData(httpAttachmentCall($token, 'bookstack_attachments_create', $fields + [
-        'file' => ['name' => 'notes.txt', 'content_base64' => base64_encode($bytes)],
-    ]));
-    $rest = $fixtures->nativeUploadAs('writer', 'attachments', $fields, 'notes.txt', $bytes);
+/**
+ * Sends a file through MCP and its twin through REST, compares the results,
+ * and reads back the same bytes from both.
+ *
+ * @param array{mcp: int, rest: int}|null $ids the twins to update, or null to create them
+ * @param array<string, int|string> $fields
+ *
+ * @return array{mcp: int, rest: int}
+ */
+function httpFileTwins(string $token, ?array $ids, array $fields, string $fileName, string $bytes): array
+{
+    $file = ['name' => $fileName, 'content_base64' => base64_encode($bytes)];
+    $mcp = httpAttachmentData($ids === null
+        ? httpAttachmentCall($token, 'bookstack_attachments_create', $fields + ['file' => $file])
+        : httpAttachmentCall($token, 'bookstack_attachments_update', ['id' => $ids['mcp']] + $fields + ['file' => $file]));
+    $rest = $ids === null
+        ? httpAttachmentUpload('attachments', $fields, $fileName, $bytes)
+        : httpAttachmentUpload('attachments/' . $ids['rest'], ['_method' => 'PUT'] + $fields, $fileName, $bytes);
     expect($rest->status)->toBe(200, $rest->body)
         ->and(httpAttachmentFields($mcp))->toBe(httpAttachmentFields($rest->json()))
         ->and($mcp['external'] ?? null)->toBeFalse()
-        ->and($mcp['extension'] ?? null)->toBe('txt')
+        ->and($mcp['extension'] ?? null)->toBe(pathinfo($fileName, PATHINFO_EXTENSION))
         ->and(httpTemporaryCopies($bytes))->toBe([]);
-    $ids = ['mcp' => Json::int($mcp, 'id'), 'rest' => Json::int($rest->json(), 'id')];
+    $ids ??= ['mcp' => Json::int($mcp, 'id'), 'rest' => Json::int($rest->json(), 'id')];
 
     foreach ($ids as $id) {
         $reads = httpAttachmentReads($token, $id);
@@ -223,105 +275,119 @@ it('uploads, reads, replaces and deletes a file attachment with the same bytes a
             ->and(httpAttachmentHash($reads['mcp']))->toBe(hash('sha256', $bytes));
     }
 
-    $replacement = random_bytes(5000);
-    $updated = httpAttachmentData(httpAttachmentCall($token, 'bookstack_attachments_update', [
-        'id' => $ids['mcp'],
-        'name' => 'Replaced notes ' . $suffix,
-        'file' => ['name' => 'notes.csv', 'content_base64' => base64_encode($replacement)],
-    ]));
-    $restUpdate = $fixtures->nativeUploadAs('writer', 'attachments/' . $ids['rest'], ['_method' => 'PUT', 'name' => 'Replaced notes ' . $suffix], 'notes.csv', $replacement);
-    expect($restUpdate->status)->toBe(200, $restUpdate->body)
-        ->and(httpAttachmentFields($updated))->toBe(httpAttachmentFields($restUpdate->json()))
-        ->and($updated['extension'] ?? null)->toBe('csv')
-        ->and(httpTemporaryCopies($replacement))->toBe([]);
+    return $ids;
+}
 
-    foreach ($ids as $id) {
-        expect(httpAttachmentHash(httpAttachmentReads($token, $id)['mcp']))->toBe(hash('sha256', $replacement));
-    }
-
-    $stored = Json::string(httpAttachmentRows($page)[0], 'path');
-    $deleted = httpAttachmentCall($token, 'bookstack_attachments_delete', ['id' => $ids['mcp']]);
-    expect(Json::get($deleted, 'content.0.text'))->toBe('Done.')
-        ->and($fixtures->nativeAs('writer', 'DELETE', 'attachments/' . $ids['rest'])->status)->toBe(204)
-        ->and(httpAttachmentRows($page))->toBe([])
-        ->and(file_exists($fixtures->instancePath() . '/storage/uploads/files/' . substr($stored, strlen('uploads/files/'))))->toBeFalse();
-});
-
-it('moves an attachment to another page only with the rights on both pages, as REST does', function (): void {
-    $fixtures = Fixtures::get();
+it('uploads, reads, replaces and deletes a file attachment with the same bytes as REST', function (): void {
     $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
     $suffix = bin2hex(random_bytes(4));
-    $pages = [
-        'source' => httpAttachmentPage('Move source ' . $suffix),
-        'destination' => httpAttachmentPage('Move destination ' . $suffix),
-        'hidden' => httpAttachmentPage('Move hidden ' . $suffix, true),
-        'view only' => httpAttachmentPage('Move view only ' . $suffix),
-        'locked source' => httpAttachmentPage('Move locked source ' . $suffix),
-    ];
-    $create = static function (int $page, string $name) use ($fixtures): int {
-        $response = $fixtures->nativeApi('POST', 'attachments', ['uploaded_to' => $page, 'name' => $name, 'link' => 'https://example.test/' . $name]);
-        expect($response->status)->toBe(200);
+    $page = httpAttachmentPage('File attachments ' . $suffix);
 
-        return Json::int($response->json(), 'id');
-    };
-    $twins = static fn (int $page, string $name): array => ['mcp' => $create($page, 'mcp-' . $name), 'rest' => $create($page, 'rest-' . $name)];
-    $attachments = ['allowed' => $twins($pages['source'], 'allowed-' . $suffix), 'refused' => $twins($pages['source'], 'refused-' . $suffix)];
-    $locked = $twins($pages['locked source'], 'locked-' . $suffix);
+    $ids = httpFileTwins($token, null, ['uploaded_to' => $page, 'name' => 'Backup notes ' . $suffix], 'notes.txt', random_bytes(3000) . $suffix);
+    httpFileTwins($token, $ids, ['name' => 'Replaced notes ' . $suffix], 'notes.csv', random_bytes(5000));
+
+    $stored = httpAttachmentStoredFile($page);
+    expectAttachmentTwinsDeleted($token, $ids, $page);
+    expect(file_exists($stored))->toBeFalse();
+});
+
+/**
+ * Creates two link attachments as the admin, for the MCP and REST moves.
+ *
+ * @return array{mcp: int, rest: int}
+ */
+function httpMoveTwins(int $page, string $name): array
+{
+    $ids = [];
+
+    foreach (['mcp', 'rest'] as $twin) {
+        $response = Fixtures::get()->nativeApi('POST', 'attachments', ['uploaded_to' => $page, 'name' => $twin . '-' . $name, 'link' => 'https://example.test/' . $name]);
+        expect($response->status)->toBe(200);
+        $ids[$twin] = Json::int($response->json(), 'id');
+    }
+
+    return $ids;
+}
+
+/**
+ * Moves both twins and checks that BookStack refuses both moves, and that
+ * both attachments stay unchanged.
+ *
+ * @param array{mcp: int, rest: int} $twin
+ */
+function expectRefusedMove(string $token, array $twin, int $destination, int $status, string $case): void
+{
+    $rows = static fn (): array => [Database::rows('attachments', ['id' => $twin['mcp']]), Database::rows('attachments', ['id' => $twin['rest']])];
+    $before = $rows();
+    $change = ['uploaded_to' => $destination, 'name' => 'Moved ' . $case];
+    $mcp = httpAttachmentCall($token, 'bookstack_attachments_update', ['id' => $twin['mcp']] + $change);
+    $rest = Fixtures::get()->nativeAs('writer', 'PUT', 'attachments/' . $twin['rest'], $change);
+
+    expect($rest->status)->toBe($status, $case);
+    expectAttachmentError($mcp, httpAttachmentRefusal($rest));
+    expect($rows())->toBe($before, $case);
+}
+
+it('moves an attachment to another page only with the rights on both pages, as REST does', function (): void {
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $suffix = bin2hex(random_bytes(4));
+    $pages = [];
+    foreach (['source', 'destination', 'view only', 'locked source'] as $name) {
+        $pages[$name] = httpAttachmentPage('Move ' . $name . ' ' . $suffix);
+    }
+
+    $pages['hidden'] = httpAttachmentPage('Move hidden ' . $suffix, true);
+    $allowed = httpMoveTwins($pages['source'], 'allowed-' . $suffix);
+    $refused = httpMoveTwins($pages['source'], 'refused-' . $suffix);
+    $locked = httpMoveTwins($pages['locked source'], 'locked-' . $suffix);
     httpAttachmentViewOnly($pages['view only']);
     httpAttachmentViewOnly($pages['locked source']);
 
-    $moved = httpAttachmentData(httpAttachmentCall($token, 'bookstack_attachments_update', ['id' => $attachments['allowed']['mcp'], 'uploaded_to' => $pages['destination']]));
-    $restMove = $fixtures->nativeAs('writer', 'PUT', 'attachments/' . $attachments['allowed']['rest'], ['uploaded_to' => $pages['destination']]);
+    $moved = httpAttachmentData(httpAttachmentCall($token, 'bookstack_attachments_update', ['id' => $allowed['mcp'], 'uploaded_to' => $pages['destination']]));
+    $restMove = Fixtures::get()->nativeAs('writer', 'PUT', 'attachments/' . $allowed['rest'], ['uploaded_to' => $pages['destination']]);
     expect($restMove->status)->toBe(200)
         ->and($moved['uploaded_to'] ?? null)->toBe($pages['destination'])
         ->and(httpAttachmentFields($moved))->toBe(array_merge(httpAttachmentFields($restMove->json()), ['name' => 'mcp-allowed-' . $suffix]));
 
-    $cases = [
-        'to a page that the account does not see' => [$attachments['refused'], $pages['hidden'], 404],
-        'to a page that the account cannot update' => [$attachments['refused'], $pages['view only'], 403],
-        'from a page that the account cannot update' => [$locked, $pages['destination'], 403],
-    ];
-
-    foreach ($cases as $case => [$twin, $destination, $status]) {
-        $before = [Database::rows('attachments', ['id' => $twin['mcp']]), Database::rows('attachments', ['id' => $twin['rest']])];
-        $mcp = httpAttachmentCall($token, 'bookstack_attachments_update', ['id' => $twin['mcp'], 'uploaded_to' => $destination, 'name' => 'Moved ' . $suffix]);
-        $rest = $fixtures->nativeAs('writer', 'PUT', 'attachments/' . $twin['rest'], ['uploaded_to' => $destination, 'name' => 'Moved ' . $suffix]);
-
-        expect($rest->status)->toBe($status, $case);
-        expectAttachmentError($mcp, httpAttachmentRefusal($rest));
-        expect([Database::rows('attachments', ['id' => $twin['mcp']]), Database::rows('attachments', ['id' => $twin['rest']])])->toBe($before, $case);
-    }
+    expectRefusedMove($token, $refused, $pages['hidden'], 404, 'to a page that the account does not see');
+    expectRefusedMove($token, $refused, $pages['view only'], 403, 'to a page that the account cannot update');
+    expectRefusedMove($token, $locked, $pages['destination'], 403, 'from a page that the account cannot update');
 });
 
+/**
+ * Sends a file above the upload limit of BookStack, within the module limit,
+ * through MCP and through REST.
+ *
+ * @param array<string, int|string> $base
+ */
+function expectUploadLimitRefusal(string $token, array $base): void
+{
+    $bytes = random_bytes(HTTP_UPLOAD_LIMIT + 1000);
+    $mcp = httpAttachmentCall($token, 'bookstack_attachments_create', $base + ['file' => ['name' => 'upload.bin', 'content_base64' => base64_encode($bytes)]]);
+    $rest = httpAttachmentUpload('attachments', $base, 'upload.bin', $bytes);
+
+    expect($rest->status)->toBe(422, $rest->body)
+        ->and(httpTemporaryCopies($bytes))->toBe([]);
+    expectAttachmentError($mcp, httpAttachmentRefusal($rest));
+}
+
 it('refuses invalid base64, a file above a limit, and an unsafe link without creating anything', function (): void {
-    $fixtures = Fixtures::get();
     $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
     $suffix = bin2hex(random_bytes(4));
     $page = httpAttachmentPage('Refused attachments ' . $suffix);
     $base = ['uploaded_to' => $page, 'name' => 'Refused ' . $suffix];
+    $file = static fn (string $base64): array => $base + ['file' => ['name' => 'a.bin', 'content_base64' => $base64]];
 
+    expectAttachmentError(httpAttachmentCall($token, 'bookstack_attachments_create', $file("QUJD\nQUJD")), 'The file content is not valid base64.');
     expectAttachmentError(
-        httpAttachmentCall($token, 'bookstack_attachments_create', $base + ['file' => ['name' => 'a.txt', 'content_base64' => "QUJD\nQUJD"]]),
-        'The file content is not valid base64.',
-    );
-
-    $tooLarge = random_bytes(HTTP_ATTACHMENT_LIMIT + 1);
-    expectAttachmentError(
-        httpAttachmentCall($token, 'bookstack_attachments_create', $base + ['file' => ['name' => 'large.bin', 'content_base64' => base64_encode($tooLarge)]]),
+        httpAttachmentCall($token, 'bookstack_attachments_create', $file(base64_encode(random_bytes(HTTP_ATTACHMENT_LIMIT + 1)))),
         'The file has 1048577 bytes. The limit is 1048576 bytes.',
     );
-
-    // Within the module limit, above the upload limit of BookStack.
-    $aboveUpload = random_bytes(HTTP_UPLOAD_LIMIT + 1000);
-    $mcp = httpAttachmentCall($token, 'bookstack_attachments_create', $base + ['file' => ['name' => 'upload.bin', 'content_base64' => base64_encode($aboveUpload)]]);
-    $rest = $fixtures->nativeUploadAs('writer', 'attachments', $base, 'upload.bin', $aboveUpload);
-    expect($rest->status)->toBe(422, $rest->body)
-        ->and(httpTemporaryCopies($aboveUpload))->toBe([]);
-    expectAttachmentError($mcp, httpAttachmentRefusal($rest));
+    expectUploadLimitRefusal($token, $base);
 
     foreach (['javascript:alert(1)', 'data:text/html,<script>alert(1)</script>'] as $link) {
         $mcp = httpAttachmentCall($token, 'bookstack_attachments_create', $base + ['link' => $link]);
-        $rest = $fixtures->nativeAs('writer', 'POST', 'attachments', $base + ['link' => $link]);
+        $rest = Fixtures::get()->nativeAs('writer', 'POST', 'attachments', $base + ['link' => $link]);
         expect($rest->status)->toBe(422, $link);
         expectAttachmentError($mcp, httpAttachmentRefusal($rest));
     }
@@ -334,11 +400,11 @@ it('reads a file of exactly the limit and refuses a larger stored file with its 
     $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
     $suffix = bin2hex(random_bytes(4));
     $page = httpAttachmentPage('Large attachment ' . $suffix);
-    $created = $fixtures->nativeUploadAs('writer', 'attachments', ['uploaded_to' => $page, 'name' => 'Large ' . $suffix], 'large.bin', 'small');
+    $created = httpAttachmentUpload('attachments', ['uploaded_to' => $page, 'name' => 'Large ' . $suffix], 'large.bin', 'small');
     expect($created->status)->toBe(200);
     $id = Json::int($created->json(), 'id');
     // BookStack refuses an upload above 1,024,000 bytes, so the check writes the stored file itself.
-    $stored = $fixtures->instancePath() . '/storage/uploads/files/' . substr(Json::string(httpAttachmentRows($page)[0], 'path'), strlen('uploads/files/'));
+    $stored = httpAttachmentStoredFile($page);
 
     $limit = random_bytes(HTTP_ATTACHMENT_LIMIT);
     file_put_contents($stored, $limit);

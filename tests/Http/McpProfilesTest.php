@@ -211,6 +211,8 @@ it('publishes the same closed schemas in each profile', function (string $profil
     expectProfileNameAndDescriptionLimits($schemas);
 
     expectProfileCollectionSchemas($schemas);
+
+    expectProfileAttachmentSchemas($schemas);
 })->with('profiles');
 
 it('matches a filtered page list with sort, count and offset for both accounts', function (string $profile): void {
@@ -335,6 +337,16 @@ function expectProfileCollectionSchemas(array $schemas): void
         expect(Json::get($schemas['bookstack_shelves_' . $action] ?? [], 'properties.books.items.type'))->toBe('integer');
     }
 
+    foreach (['bookstack_pages_list', 'bookstack_chapters_list', 'bookstack_books_list', 'bookstack_shelves_list', 'bookstack_attachments_list'] as $tool) {
+        $filter = Json::array($schemas[$tool] ?? [], 'properties.filter');
+        expect($filter['minProperties'] ?? null)->toBe(1)
+            ->and(Json::get($filter, 'additionalProperties.type'))->toBe(['string', 'number', 'boolean']);
+    }
+}
+
+/** @param array<string, array<array-key, mixed>> $schemas */
+function expectProfileAttachmentSchemas(array $schemas): void
+{
     foreach (['create' => null, 'update' => 1] as $action => $minimum) {
         $properties = Json::array($schemas['bookstack_attachments_' . $action] ?? [], 'properties');
         $file = Json::array($properties, 'file');
@@ -344,12 +356,6 @@ function expectProfileCollectionSchemas(array $schemas): void
             ->and($file['additionalProperties'] ?? null)->toBeFalse()
             ->and($file['required'] ?? null)->toBe(['name', 'content_base64'])
             ->and([Json::get($file, 'properties.name.type'), Json::get($file, 'properties.content_base64.type')])->toBe(['string', 'string']);
-    }
-
-    foreach (['bookstack_pages_list', 'bookstack_chapters_list', 'bookstack_books_list', 'bookstack_shelves_list', 'bookstack_attachments_list'] as $tool) {
-        $filter = Json::array($schemas[$tool] ?? [], 'properties.filter');
-        expect($filter['minProperties'] ?? null)->toBe(1)
-            ->and(Json::get($filter, 'additionalProperties.type'))->toBe(['string', 'number', 'boolean']);
     }
 }
 

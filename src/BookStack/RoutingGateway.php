@@ -168,15 +168,10 @@ final readonly class RoutingGateway implements BookStackGateway
         $outer = $this->resolveHostBinding('request');
         $remoteAddress = $outer instanceof Request ? $outer->server('REMOTE_ADDR', '127.0.0.1') : '127.0.0.1';
         $read = $operation->method === 'GET';
-        $multipart = $files !== [];
-        $form = [];
 
-        // Native REST query values and form fields arrive as strings.
+        // Native REST query values arrive as strings.
         $query = $read && $arguments !== [] ? '?' . http_build_query($arguments) : '';
-        if ($multipart) {
-            parse_str(http_build_query($arguments), $form);
-        }
-
+        [$form, $type, $content] = self::body($read, $arguments, $files);
         $request = Request::create(
             '/api/' . $path . $query,
             $operation->method,
@@ -185,16 +180,38 @@ final readonly class RoutingGateway implements BookStackGateway
             $files,
             [
                 'HTTP_ACCEPT' => 'application/json',
-                'CONTENT_TYPE' => $multipart ? 'multipart/form-data' : 'application/json',
+                'CONTENT_TYPE' => $type,
                 'REMOTE_ADDR' => is_string($remoteAddress) ? $remoteAddress : '127.0.0.1',
             ],
-            $read || $multipart ? null : json_encode($arguments, JSON_THROW_ON_ERROR),
+            $content,
         );
 
         // The global middleware of BookStack trims the query and the JSON body of each REST request.
         (new TrimStrings())->handle($request, static fn (): null => null);
 
         return $request;
+    }
+
+    /**
+     * The form fields, the content type and the content of a request: a
+     * multipart form with the files, as a REST client sends a file, or a JSON
+     * body for a write without a file.
+     *
+     * @param array<string, mixed> $arguments
+     * @param array<string, UploadedFile> $files
+     *
+     * @return array{array<array-key, mixed>, string, string|null}
+     */
+    private static function body(bool $read, array $arguments, array $files): array
+    {
+        if ($files === []) {
+            return [[], 'application/json', $read ? null : json_encode($arguments, JSON_THROW_ON_ERROR)];
+        }
+
+        // Native REST form fields arrive as strings.
+        parse_str(http_build_query($arguments), $form);
+
+        return [$form, 'multipart/form-data', null];
     }
 
     /** @param array<string, mixed> $arguments */
