@@ -3,7 +3,8 @@
 # Run from the root of the repository with a private TMPDIR. Needs Git, flock and Composer.
 set -euo pipefail
 
-scratch=$(mktemp -d "${TMPDIR:?Set TMPDIR to a private directory on disk}/harness-lock.XXXXXX")
+# The name has a space, as the paths of some worktrees do.
+scratch=$(mktemp -d "${TMPDIR:?Set TMPDIR to a private directory on disk}/harness lock.XXXXXX")
 scratch=$(cd "$scratch" && pwd -P)
 log="$scratch/log"
 declare -a stray=()
