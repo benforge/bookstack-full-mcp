@@ -120,9 +120,9 @@ The save step has no status check function, so it runs only if all the steps bef
 ### Check the first run after a change of the workflow
 
 On the first `push` run on `main` after the integration, go to a clean clone of the GitHub repository, at the integrated commit.
-Run the block after the end of the run.
+Run `scripts/check-first-run.sh` after the end of the run.
 The check is valid only if GitHub did not delete the caches of the run, section [Usage limits and eviction policy](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#usage-limits-and-eviction-policy) of the Dependency caching reference.
-The block below needs a [GitHub CLI](https://cli.github.com/) session with read access to the logs and the caches of the GitHub Actions runs of the repository.
+The script needs a [GitHub CLI](https://cli.github.com/) session with read access to the logs and the caches of the GitHub Actions runs of the repository.
 The REST API reference gives this access for [the run logs](https://docs.github.com/en/rest/actions/workflow-runs#download-workflow-run-logs) and [the caches](https://docs.github.com/en/rest/actions/cache#list-github-actions-caches-for-a-repository).
 Check the session:
 
@@ -133,62 +133,25 @@ gh auth status --hostname github.com
 The command gives the active account of `github.com`.
 It exits with 1 when this account has an authentication problem, in the manual page [gh auth status](https://cli.github.com/manual/gh_auth_status).
 
-Then run this block in Bash, with the GitHub CLI, OpenSSL and `sha256sum`:
+Then run the script from the root of the clone, in Bash, with the GitHub CLI, OpenSSL and `sha256sum`:
 
 ```sh
-sha=$(git rev-parse HEAD)
-run=$(gh run list --workflow bookstack.yml --branch main --event push --commit "$sha" \
-    --json databaseId --jq '.[0].databaseId')
-gh run view "$run" --json databaseId,attempt --jq '"Run \(.databaseId), attempt \(.attempt)"'
-gh run view "$run" --json conclusion --jq .conclusion
-gh run view "$run" --json jobs --jq '.jobs[] | [.name, .conclusion] | @tsv'
-gh api "repos/{owner}/{repo}/actions/runs/$run/artifacts" --jq .total_count
-log=$(gh run view "$run" --log)
-grep -E 'Module ZIP: |zip_sha256' <<< "$log"
-caches=$(gh api --paginate "repos/{owner}/{repo}/actions/caches" --jq '.actions_caches[] | [.ref, .key] | @tsv')
-template=$(sed -n 's/^ *key: \(.*hashFiles.*\)$/\1/p' .github/workflows/bookstack.yml)
-lock=$(openssl dgst -sha256 -binary composer.lock | sha256sum | cut -d ' ' -f 1)
-failed=0
-for php in 8.3 8.4 8.5; do
-    for resolution in locked latest; do
-        job="BookStack host (PHP $php, $resolution)"
-        key=${template//'${{ runner.os }}'/Linux}
-        key=${key//'${{ matrix.php }}'/$php}
-        key=${key//'${{ matrix.resolution }}'/$resolution}
-        key=${key//"\${{ hashFiles('bookstack-full-mcp/composer.lock') }}"/$lock}
-        echo "$job: expected key $key"
-        lines=$(awk -F '\t' -v job="$job" '$1 == job' <<< "$log")
-        saved=$(sed -n 's/.*Cache saved with key: //p' <<< "$lines")
-        restored=$(sed -n 's/.*Cache restored from key: //p' <<< "$lines")
-        if [[ -n "$saved" && "$saved" != "$key" ]]; then
-            echo "FAIL $job: the saved key '$saved' is not the expected key $key." >&2
-            failed=1
-        elif [[ -z "$saved" && "$restored" != "$key" ]]; then
-            echo "FAIL $job: no saved key, and the restored key '$restored' is not the expected key $key." >&2
-            failed=1
-        fi
-        if ! grep -qxF "refs/heads/main"$'\t'"$key" <<< "$caches"; then
-            echo "FAIL $job: refs/heads/main has no cache with the expected key $key." >&2
-            failed=1
-        fi
-    done
-done
-[[ $failed -eq 0 ]] && echo "The six keys are the expected keys."
+scripts/check-first-run.sh
 ```
 
 - The first line gives the ID and the attempt of the run.
 - The second line is `success`, and the six `BookStack host` jobs passed.
-- The `total_count` value is 0: the run keeps no artifact.
+- The artifact count is 0: the run keeps no artifact.
 - In each job, compare the SHA-256 of the `Module ZIP:` line with the `zip_sha256` value of the `release.json` of the same job.
-- The block ends with `The six keys are the expected keys.` and gives no `FAIL` line.
+- The script ends with `The six keys are the expected keys.` and gives no `FAIL` line.
 
-The exit code of the block covers only the keys.
+The exit code of the script covers only the keys.
 After the end of the run, check the conclusion, the jobs, the artifacts and the ZIPs by hand, with the lines above.
 
-For each of the six `BookStack host` jobs, the block computes the primary key that the checkout gives:
+For each of the six `BookStack host` jobs, the script computes the primary key that the checkout gives:
 the key of the restore step in `.github/workflows/bookstack.yml`, with the runner OS `Linux`, the PHP version and the resolution of the job, and the hash of `composer.lock`.
 This key holds the prefix and the BookStack commit of the workflow.
-The block accepts this key for a job if one of these two conditions is true:
+The script accepts this key for a job if one of these two conditions is true:
 
 - The save step of the job saved the key.
   The log of the job has the line `Cache saved with key:` with this key.
@@ -199,10 +162,11 @@ The block accepts this key for a job if one of these two conditions is true:
   [`actions/cache/restore`](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/src/restoreImpl.ts#L80-L84) logs this line with the key of the restored cache.
 
 In the two cases, the caches of the ref `refs/heads/main` must have the key.
-A `Cache saved with key:` line with another key makes the block fail.
-Without a `Cache saved with key:` line, a `Cache restored from key:` line with another key makes the block fail.
+A `Cache saved with key:` line with another key makes the script fail.
+Without a `Cache saved with key:` line, a `Cache restored from key:` line with another key makes the script fail.
 A `FAIL` line gives the job and the expected key.
 `gh` replaces `{owner}` and `{repo}` with the repository of the current folder, in the manual page [gh api](https://cli.github.com/manual/gh_api).
+The script runs `gh` from the root of its checkout.
 
 `hashFiles` gives one SHA-256 hash for the set of files that its pattern finds, section [hashFiles](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#hashfiles) of the expressions reference.
 This section tells that `hashFiles` calculates the SHA-256 of each file, and then the final SHA-256 from these hashes.
@@ -214,54 +178,21 @@ Thus, for the one file `composer.lock`, the hash is the SHA-256 of the binary SH
 
 Put the ZIP, `SHA256SUMS` and `release.json` in a folder outside the checkout.
 Make a clean checkout at the `git_sha` in the manifest.
-Set the four parameters in the block, then run it in Bash.
-
-- `checkout` is the folder of the clean checkout.
-- `kept` is the folder of the three files.
-- `git_sha` and `zip_sha256` are the expected values from the build.
+Run the replay script of this checkout in Bash:
 
 ```sh
-(
-set -euo pipefail
-checkout=CHECKOUT_FOLDER
-kept=ZIP_FOLDER
-git_sha=EXPECTED_GIT_SHA
-zip_sha256=EXPECTED_ZIP_SHA256
-
-checkout=$(cd "$checkout" && pwd -P)
-kept=$(cd "$kept" && pwd -P)
-fail() { echo "Refused: $*" >&2; exit 1; }
-[ "$(git -C "$checkout" rev-parse HEAD)" = "$git_sha" ] || fail "the checkout is not at $git_sha."
-[ -z "$(git -C "$checkout" status --porcelain)" ] || fail "the checkout has changes."
-
-cd "$kept"
-sha256sum -c SHA256SUMS
-[ "$(wc -l < SHA256SUMS)" -eq 1 ] || fail "SHA256SUMS must list one file."
-read -r sum name < SHA256SUMS
-[ "$sum" = "$zip_sha256" ] || fail "the ZIP does not match the expected SHA-256 $zip_sha256."
-[ "$name" = "${name##*/}" ] || fail "the ZIP must be in the folder of SHA256SUMS."
-zip=$kept/$name
-manifest=$(php -r '$r = json_decode(file_get_contents("release.json"), true, 512, JSON_THROW_ON_ERROR);
-    echo $r["git_sha"], " ", $r["zip"], " ", $r["zip_sha256"];')
-[ "$manifest" = "$git_sha $name $sum" ] || fail "release.json does not match: $manifest."
-cat release.json
-php "$checkout/scripts/check-module-zip.php" "$zip"
-
-suite=(env "HTTP_TEST_MODULE_ZIP=$zip" "HTTP_TEST_MODULE_ZIP_SHA256=$sum"
-    "$checkout/tests/Http/bin/run-installed.sh")
-"${suite[@]}" 0
-"${suite[@]}" 1
-"${suite[@]}" 0 -- tests/Http/bin/data-loss-mutation.sh
-sha256sum -c SHA256SUMS
-echo "Replay passed on $zip ($sum)."
-)
+CHECKOUT_FOLDER/scripts/replay-release-zip.sh ZIP_FOLDER EXPECTED_GIT_SHA EXPECTED_ZIP_SHA256
 ```
 
-The block runs in a subshell, so a refusal does not close your shell.
-It refuses another Git SHA, a checkout with changes and another ZIP before the suites.
+- `CHECKOUT_FOLDER` is the folder of the clean checkout.
+- `ZIP_FOLDER` is the folder of the three files.
+- `EXPECTED_GIT_SHA` and `EXPECTED_ZIP_SHA256` are the expected values from the build.
+
+The script refuses another Git SHA, a checkout with changes and another ZIP before the suites.
 It runs the suites of the checkout on the absolute path of the ZIP.
 `tests/Http/bin/setup.sh` refuses the ZIP if its SHA-256 is not the SHA-256 of the checked manifest.
 The two `sha256sum -c SHA256SUMS` checks run in the folder of the ZIP, before and after the suites.
 The runner needs the environment of `tests/Http/bin/setup.sh`: the BookStack host and a test schema.
+`tests/Integration/release-replay.py` checks the script.
 
 Run the checks again after each build.
