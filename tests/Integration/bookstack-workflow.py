@@ -231,8 +231,8 @@ passed, instances = run_http_step(http_step, "")
 workers = int(http_step["env"]["HTTP_TEST_PROCESSES"])
 if passed.returncode != 0 or any(f"stub Pest route_cache={mode} " not in passed.stdout for mode in "01"):
     raise SystemExit(f"Expected both HTTP modes to pass at the same time:\n{passed.stdout}\n{passed.stderr}")
-if sorted(line.split()[0] for line in instances) != ["0"] * workers + ["1"] * workers \
-        or len({line.split()[1] for line in instances}) != 2 * workers:
+if sorted(line.split(maxsplit=1)[0] for line in instances) != ["0"] * workers + ["1"] * workers \
+        or len({line.split(maxsplit=1)[1] for line in instances}) != 2 * workers:
     raise SystemExit(f"Expected one BookStack instance for each worker of each mode: {instances}")
 
 # A build-release.php that writes a fixture ZIP, as the real script writes its files.
