@@ -19,8 +19,15 @@ final class ScopeReach
      */
     public const array LINKING_WORDS = ['content', 'with', 'your', 'bookstack', 'account'];
 
+    public static function family(CatalogEntry $entry): string
+    {
+        $route = explode('/', $entry->operation->path)[0];
+
+        return $route === 'image-gallery' ? 'images' : $route;
+    }
+
     /**
-     * The tool families of the scope: the first segment of each BookStack
+     * The tool families of the scope: the user names for each BookStack
      * route, for example "pages", "search" or "tags".
      *
      * @return list<string>
@@ -52,7 +59,7 @@ final class ScopeReach
         $reach = [];
 
         foreach (self::entries($scope) as $entry) {
-            $family = explode('/', $entry->operation->path)[0];
+            $family = self::family($entry);
             $actions = [strtolower(explode(' ', $entry->title)[0])];
 
             if (preg_match('/\bmove\b/i', $entry->description) === 1) {

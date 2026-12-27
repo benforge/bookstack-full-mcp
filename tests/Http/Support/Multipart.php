@@ -13,7 +13,7 @@ final class Multipart
      * @param array<string, string> $headers
      * @param array<string, int|string> $fields
      */
-    public static function send(string $url, array $headers, array $fields, string $fileName, string $bytes): HttpResponse
+    public static function send(string $url, array $headers, array $fields, string $fileName, string $bytes, string $field = 'file'): HttpResponse
     {
         $boundary = 'bsfm-' . bin2hex(random_bytes(12));
         $body = '';
@@ -23,8 +23,9 @@ final class Multipart
         }
 
         $body .= sprintf(
-            "--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"%s\"\r\nContent-Type: application/octet-stream\r\n\r\n%s\r\n--%s--\r\n",
+            "--%s\r\nContent-Disposition: form-data; name=\"%s\"; filename=\"%s\"\r\nContent-Type: application/octet-stream\r\n\r\n%s\r\n--%s--\r\n",
             $boundary,
+            $field,
             $fileName,
             $bytes,
             $boundary,

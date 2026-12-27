@@ -9,7 +9,7 @@ use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 
-it('matches the 50 catalog method and path pairs to the pinned BookStack REST routes', function (): void {
+it('matches the 57 catalog method and path pairs to the pinned BookStack REST routes', function (): void {
     // The host workflow installs the pinned BookStack source before this check.
     $source = file_get_contents(Fixtures::get()->instancePath() . '/routes/api.php');
     expect($source)->toBeString();
@@ -22,7 +22,7 @@ it('matches the 50 catalog method and path pairs to the pinned BookStack REST ro
     );
 
     expect(array_diff($catalog, $native))->toBe([])
-        ->and(array_unique($catalog))->toHaveCount(50);
+        ->and(array_unique($catalog))->toHaveCount(57);
 });
 
 /**

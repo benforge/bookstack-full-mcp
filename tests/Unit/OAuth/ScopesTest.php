@@ -48,7 +48,7 @@ it('reaches every tool of the catalog from the action that starts its title', fu
     $reached = array_filter(
         ScopeReach::familiesByAction($entry->scope),
         static fn (array $families, string $action): bool => preg_match('/^' . preg_quote($action, '/') . '\b/i', $entry->title) === 1
-            && array_filter($families, static fn (string $family): bool => str_starts_with($entry->operation->path . '/', $family . '/')) !== [],
+            && array_filter($families, static fn (string $family): bool => ScopeReach::family($entry) === $family) !== [],
         ARRAY_FILTER_USE_BOTH,
     );
 
@@ -76,7 +76,7 @@ function catalogDeletions(): array
 it('has deletion tools that send the content to a destination and deletion tools that delete it permanently', function (): void {
     $permanent = array_filter(catalogDeletions(), static fn (CatalogEntry $entry): bool => str_contains($entry->description, 'permanently'));
 
-    expect(array_keys($permanent))->toBe(['bookstack_attachments_delete', 'bookstack_comments_delete'])
+    expect(array_keys($permanent))->toBe(['bookstack_attachments_delete', 'bookstack_comments_delete', 'bookstack_images_delete'])
         ->and(count(catalogDeletions()))->toBeGreaterThan(count($permanent));
 });
 
