@@ -186,6 +186,12 @@ jobs:
           cd "$work"
           scripts/ci-composer.sh harness
 
+      - name: Build the module for the Composer cache
+        if: env.CACHE_ONLY == 'true' && steps.composer-restore.outputs.cache-hit != 'true'
+        env:
+          COMPOSER_RESOLUTION: locked
+        run: php scripts/build-module.php "$RUNNER_TEMP/bookstack" "$RUNNER_TEMP/cache-module" "$COMPOSER_RESOLUTION"
+
       - &grant
         name: Allow the test account to create worker databases
         if: env.CACHE_ONLY != 'true'

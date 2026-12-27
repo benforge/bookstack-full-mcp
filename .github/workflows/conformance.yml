@@ -215,6 +215,13 @@ jobs:
           composer check-platform-reqs --no-dev
           git diff --exit-code -- composer.lock
 
+      - name: Build the module for the Composer cache
+        if: env.CACHE_ONLY == 'true' && steps.composer-restore.outputs.cache-hit != 'true'
+        working-directory: bookstack-full-mcp
+        env:
+          COMPOSER_RESOLUTION: locked
+        run: php scripts/build-module.php "$GITHUB_WORKSPACE/bookstack" "$RUNNER_TEMP/cache-module" "$COMPOSER_RESOLUTION"
+
       - name: MCP conformance of the installed module
         if: env.CACHE_ONLY != 'true'
         working-directory: bookstack-full-mcp

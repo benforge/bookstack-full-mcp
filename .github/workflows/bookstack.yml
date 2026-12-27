@@ -161,6 +161,13 @@ jobs:
           fi
           cp composer.lock "$RUNNER_TEMP/host-installed.lock"
 
+      - name: Build the module for the Composer cache
+        if: env.CACHE_ONLY == 'true' && steps.composer-restore.outputs.cache-hit != 'true'
+        working-directory: bookstack-full-mcp
+        env:
+          COMPOSER_RESOLUTION: ${{ matrix.resolution }}
+        run: php scripts/build-module.php "$GITHUB_WORKSPACE/bookstack" "$RUNNER_TEMP/cache-module" "$COMPOSER_RESOLUTION"
+
       - name: Audit the resolved host dependencies
         if: matrix.resolution == 'latest' && env.CACHE_ONLY != 'true'
         working-directory: bookstack
