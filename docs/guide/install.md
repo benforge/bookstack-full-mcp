@@ -145,6 +145,15 @@ The module counts the requests in the BookStack cache, with a lock for each addr
 When the BookStack cache cannot save the count, the module always answers HTTP 429.
 If the cache reports this failure with an error, as the default file cache does, the module also writes the error to the BookStack log.
 
+All accounts that connect from the same address share these 30 requests per minute. For example:
+
+- the users of a network that connects to BookStack through one NAT address;
+- the users of a hosted client that connect from the same server of its provider;
+- all users behind a reverse proxy that is not in the `APP_PROXIES` line below.
+
+When these accounts send more than 30 OAuth requests in one minute together, each client that sends a request above the limit receives HTTP 429 with a `Retry-After` header.
+You cannot change this limit.
+
 If BookStack runs behind a reverse proxy, add the address of the proxy to the BookStack `.env` file:
 
 ```text

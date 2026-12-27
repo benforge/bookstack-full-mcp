@@ -426,9 +426,10 @@ it('refuses client metadata within 6 s when the TCP connection and the TLS hands
 });
 
 it('refuses incomplete client metadata, logs a stable reason and keeps nothing in the cache', function (string $document, string $reason): void {
+    $before = CimdServer::reads($document);
     expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId($document)]));
 
-    expect(CimdServer::readsAtLeast($document, 1))->toBeGreaterThan(0)
+    expect(CimdServer::readsAtLeast($document, $before + 1))->toBeGreaterThan($before)
         ->and(httpLastRefusal($document))->toContain('"reason":"Invalid client metadata: ' . $reason . '."')
         ->and(CimdCache::files(Fixtures::get()->cimdClientId($document)))->toBe([]);
 })->with([
@@ -472,10 +473,11 @@ it('refuses client metadata with a Content-Encoding header, keeps nothing in the
 ]);
 
 it('does not follow a redirect of the client metadata URL', function (): void {
+    $before = CimdServer::reads('redirect.json');
     $targets = CimdServer::reads('redirect-target.json');
 
     expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId('redirect.json')]));
-    expect(CimdServer::readsAtLeast('redirect.json', 1))->toBeGreaterThan(0)
+    expect(CimdServer::readsAtLeast('redirect.json', $before + 1))->toBeGreaterThan($before)
         ->and(CimdServer::reads('redirect-target.json'))->toBe($targets);
 });
 

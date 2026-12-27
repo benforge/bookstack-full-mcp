@@ -13,7 +13,7 @@ final class LogLines
      * The HTTPS metadata server waits up to 2 s for the client to close the
      * connection before it writes its log line. 1 s more is a margin.
      */
-    private const float WAIT_SECONDS = 3.0;
+    private const int WAIT_NANOSECONDS = 3_000_000_000;
 
     private const int POLL_MICROSECONDS = 50_000;
 
@@ -43,17 +43,21 @@ final class LogLines
      */
     public static function when(string $path, int $offset, callable $condition): array
     {
-        $deadline = microtime(true) + self::WAIT_SECONDS;
+        $deadline = hrtime(true) + self::WAIT_NANOSECONDS;
+        $lines = [];
 
-        for (;;) {
+        while (hrtime(true) < $deadline) {
             $lines = self::after($path, $offset);
-            $left = $deadline - microtime(true);
-
-            if ($condition($lines) || $left <= 0) {
+            if ($condition($lines)) {
                 return $lines;
             }
 
-            usleep(min(self::POLL_MICROSECONDS, (int) ceil($left * 1_000_000)));
+            $left = $deadline - hrtime(true);
+            if ($left > 0) {
+                usleep(min(self::POLL_MICROSECONDS, (int) ceil($left / 1_000)));
+            }
         }
+
+        return $lines;
     }
 }
