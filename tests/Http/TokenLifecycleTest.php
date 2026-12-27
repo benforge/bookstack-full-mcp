@@ -13,6 +13,7 @@ use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 use BookStackFullMcp\Tests\Http\Support\Script;
 use BookStackFullMcp\Tests\Http\Support\TokenSet;
+use Illuminate\Contracts\Process\InvokedProcess;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\Factory;
 use Illuminate\Process\PendingProcess;
@@ -803,10 +804,140 @@ it('rolls back the authorization and tokens when an access token update fails', 
     expectUsableAuthorization($tokens);
 });
 
+it('refuses unexchanged codes for all clients of a revoked account', function (): void {
+    $fixtures = Fixtures::get();
+    $account = $fixtures->userId('owner');
+    $native = $fixtures->preregisteredClient();
+    $web = $fixtures->webClient();
+    $expired = OAuth::code('owner', OAuth::READ, $native);
+    httpGrantState('expire-codes', (string) $account);
+    $expiredRows = Database::rows('full_mcp_auth_codes', ['user_id' => $account, 'revoked' => 0]);
+    $first = OAuth::code('owner', OAuth::READ, $native);
+    $second = OAuth::code('owner', OAuth::READ, $web);
+
+    expect(httpAdminRevoke((string) $account)[0])->toBe(0);
+    $before = httpIssuedGrants($account);
+    expectCodeRefused(OAuth::exchange($first['code'], $first['verifier'], [], $native));
+    expectCodeRefused(OAuth::exchange($second['code'], $second['verifier'], [], $web));
+    expectCodeRefused(OAuth::exchange($expired['code'], $expired['verifier'], [], $native));
+
+    expect(httpIssuedGrants($account))->toBe($before)
+        ->and(Database::rows('full_mcp_auth_codes', ['user_id' => $account, 'revoked' => 0]))->toBe($expiredRows);
+});
+
+it('refuses only the unexchanged code for the exact client and account selected', function (): void {
+    $fixtures = Fixtures::get();
+    $native = $fixtures->preregisteredClient();
+    $web = $fixtures->webClient();
+    $target = OAuth::code('owner', OAuth::READ, $native);
+    $otherClient = OAuth::code('owner', OAuth::READ, $web);
+    $otherAccount = OAuth::code('second', OAuth::READ, $native);
+
+    expect(httpAdminRevoke((string) $fixtures->userId('owner'), '--client=' . $native->id)[0])->toBe(0);
+    expectCodeRefused(OAuth::exchange($target['code'], $target['verifier'], [], $native));
+    expect(OAuth::exchange($otherClient['code'], $otherClient['verifier'], [], $web)->status)->toBe(200)
+        ->and(OAuth::exchange($otherAccount['code'], $otherAccount['verifier'], [], $native)->status)->toBe(200);
+});
+
+it('reports the authorization and unused code counts in the command and its warning', function (): void {
+    $account = (string) Fixtures::get()->userId('owner');
+    expect(httpAdminRevoke($account)[0])->toBe(0);
+    httpGrantState('expire-codes', $account);
+    $client = Fixtures::get()->preregisteredClient();
+    $tokens = OAuth::issue('owner', OAuth::READ, $client);
+    OAuth::code('owner', OAuth::READ, $client);
+    OAuth::code('owner', OAuth::READ, $client);
+
+    $logStart = strlen(httpOAuthLog());
+    [$status, $output] = httpAdminRevoke($account, '--client=' . $client->id);
+
+    expect($status)->toBe(0)->and($output)->toBe('Revoked 1 authorization(s) and 2 unused authorization code(s).');
+    expectOAuthRevocationWarning($logStart, 'OAuth authorizations revoked by administrator.', (int) $account, $client->id, 1, 2, $tokens);
+    expect(httpAdminRevoke($account, '--client=' . $client->id)[1])->toBe('Revoked 0 authorization(s) and 0 unused authorization code(s).');
+});
+
+it('leaves no usable grant when code exchange races account revocation', function (bool $exchangeFirst): void {
+    $fixtures = Fixtures::get();
+    $account = $fixtures->userId('owner');
+    $client = $fixtures->preregisteredClient();
+    $codeIds = static fn (): array => array_map(
+        static fn (array $row): string => Json::string($row, 'id'),
+        Database::rows('full_mcp_auth_codes', ['user_id' => $account]),
+    );
+    $before = $codeIds();
+    $code = OAuth::code('owner', OAuth::READ, $client);
+    $new = array_values(array_diff($codeIds(), $before));
+    $id = $new[0];
+
+    [$exchange, $revocation] = raceCodeExchangeAndAccountRevocation($account, $id, $client, $code, $exchangeFirst);
+    expect($revocation->exitCode())->toBe(0);
+    if ($exchangeFirst) {
+        expect($exchange->status)->toBe(200);
+        $tokens = TokenSet::from($exchange->json());
+        expectRevokedAuthorizationRows(httpAuthorizationOf($tokens), $tokens);
+        expectRevokedAuthorization($tokens, $client);
+    } else {
+        expectCodeRefused($exchange);
+    }
+})->with(['exchange first' => true, 'revocation first' => false]);
+
+/**
+ * @param array{code: string, verifier: string, consent: ?string} $code
+ *
+ * @return array{HttpResponse, ProcessResult}
+ */
+function raceCodeExchangeAndAccountRevocation(int $account, string $id, Client $client, array $code, bool $exchangeFirst): array
+{
+    $command = (new PendingProcess(new Factory()))->path(Fixtures::get()->instancePath())->timeout(20);
+    $start = static fn (): InvokedProcess => $command->start(['php', 'artisan', 'bookstack-full-mcp:revoke', (string) $account, '--client=' . $client->id]);
+    $request = ['POST', OAuth::endpoint('token_endpoint'), ['Accept' => 'application/json'], OAuth::exchangeFields($code['code'], $code['verifier'], [], $client)];
+
+    Database::lock('full_mcp_auth_codes', ['id' => $id]);
+    try {
+        if (!$exchangeFirst) {
+            $revocation = $start();
+            AuthorizationLock::waitForCodes(1, $revocation);
+        }
+
+        [$exchange] = Http::parallel([$request], 0, static function () use ($exchangeFirst, $start, &$revocation): void {
+            if ($exchangeFirst) {
+                AuthorizationLock::waitForCodes(1);
+                $revocation = $start();
+            }
+
+            AuthorizationLock::waitForCodes(2, $revocation);
+            Database::unlock();
+        });
+    } finally {
+        Database::unlock();
+        $result = isset($revocation) ? $revocation->wait() : null;
+    }
+
+    return [$exchange, $result ?? throw new LogicException('The revocation command did not start.')];
+}
+
+/** @return array<string, list<array<string, mixed>>> */
+function httpIssuedGrants(int $account): array
+{
+    $rows = [];
+    foreach (['authorizations', 'access_tokens', 'refresh_tokens'] as $table) {
+        $rows[$table] = Database::rows('full_mcp_' . $table, ['user_id' => $account]);
+    }
+
+    return $rows;
+}
+
+function expectCodeRefused(HttpResponse $response): void
+{
+    expect($response->status)->toBe(400)
+        ->and(Json::get($response->json(), 'error'))->toBe('invalid_grant');
+}
+
 it('stops only the selected account authorizations from the admin command', function (bool $filter): void {
     $fixtures = Fixtures::get();
     $native = $fixtures->preregisteredClient();
     $variant = $fixtures->webClient();
+    httpGrantState('expire-codes', (string) $fixtures->userId('owner'));
     $target = OAuth::issue('owner', OAuth::READ, $native);
     $otherClient = OAuth::issue('owner', OAuth::READ, $variant);
     $otherUser = OAuth::issue('second', OAuth::READ, $native);
@@ -818,7 +949,7 @@ it('stops only the selected account authorizations from the admin command', func
     $logStart = strlen(httpOAuthLog());
     [$status, $output] = httpAdminRevoke(...$args);
 
-    expect($status)->toBe(0)->and($output)->toContain('Revoked ' . count($selected) . ' authorization(s).');
+    expect($status)->toBe(0)->and($output)->toContain('Revoked ' . count($selected) . ' authorization(s) and 0 unused authorization code(s).');
     expectRevokedAuthorizationRows(httpAuthorizationOf($target), $target);
     expectRevokedAuthorization($target, $native);
     expectUsableAuthorization($otherUser, $native);
@@ -831,7 +962,7 @@ it('stops only the selected account authorizations from the admin command', func
     }
 
     $client = $filter ? $native->id : null;
-    expectOAuthRevocationWarning($logStart, 'OAuth authorizations revoked by administrator.', $userId, $client, count($selected), $target);
+    expectOAuthRevocationWarning($logStart, 'OAuth authorizations revoked by administrator.', $userId, $client, count($selected), 0, $target);
 })->with(['selected client' => true, 'all clients' => false]);
 
 it('revokes both account authorizations after a concurrent rotation inserts tokens', function (): void {
@@ -853,7 +984,7 @@ it('revokes both account authorizations after a concurrent rotation inserts toke
     $result = rotateDuringAccountRevocation($second, $rotationRefresh, $grant);
 
     expect($result->exitCode())->toBe(0)
-        ->and($result->output())->toContain('Revoked 2 authorization(s).');
+        ->and($result->output())->toContain('Revoked 2 authorization(s) and 0 unused authorization code(s).');
     expectRevokedAuthorizationRows($first);
     expectRevokedAuthorizationRows($second);
     expect(Database::rows('full_mcp_refresh_tokens', ['fingerprint' => $rotationRefresh, 'revoked' => 1]))->toHaveCount(1)
@@ -907,23 +1038,42 @@ it('requires a value when the admin command receives a client option', function 
     expectUsableAuthorization($tokens);
 })->with(['--client', '--client=']);
 
-it('logs a replay revocation without token data', function (): void {
-    $old = OAuth::issue('second', OAuth::READ);
-    $active = httpRotate($old);
+it('logs only the origin and path of the CIMD client revoked by the administrator', function (): void {
+    $fixtures = Fixtures::get();
+    $account = $fixtures->userId('second');
+    $client = httpQueryClient();
+    $tokens = OAuth::issue('second', OAuth::READ, $client);
 
     $logStart = strlen(httpOAuthLog());
-    expect(OAuth::refresh($old->refreshToken)->status)->toBe(400)
-        ->and(OAuth::refresh($old->refreshToken)->status)->toBe(400);
+    expect(httpAdminRevoke((string) $account, '--client=' . $client->id)[0])->toBe(0);
+    expectOAuthRevocationWarning($logStart, 'OAuth authorizations revoked by administrator.', $account, $fixtures->cimdClientId('with-query.json'), 1, 0, $tokens);
+});
+
+it('logs a replay revocation without token data', function (bool $useCimd): void {
+    $fixtures = Fixtures::get();
+    $client = $useCimd ? httpQueryClient() : $fixtures->preregisteredClient();
+    $old = OAuth::issue('second', OAuth::READ, $client);
+    $active = httpRotate($old, $client);
+
+    $logStart = strlen(httpOAuthLog());
+    expect(OAuth::refresh($old->refreshToken, ['client_id' => $client->id])->status)->toBe(400)
+        ->and(OAuth::refresh($old->refreshToken, ['client_id' => $client->id])->status)->toBe(400);
     expectOAuthRevocationWarning(
         $logStart,
         'OAuth authorization revoked after refresh token replay.',
-        Fixtures::get()->userId('second'),
-        Fixtures::get()->cimdClient()->id,
+        $fixtures->userId('second'),
+        $useCimd ? $fixtures->cimdClientId('with-query.json') : $client->id,
         1,
+        null,
         $old,
         $active,
     );
-});
+})->with(['CIMD client' => true, 'preregistered client' => false]);
+
+function httpQueryClient(): Client
+{
+    return new Client(Fixtures::get()->cimdClientId('with-query.json?label=fixture-value'), 'https://client.example.test/callback');
+}
 
 /** @return array{int, string} */
 function httpAdminRevoke(string ...$arguments): array
@@ -936,18 +1086,26 @@ function httpAdminRevoke(string ...$arguments): array
     return [$status, implode("\n", $lines)];
 }
 
-function expectOAuthRevocationWarning(int $logStart, string $message, int $userId, ?string $client, int $count, TokenSet ...$pairs): void
+function expectOAuthRevocationWarning(int $logStart, string $message, int $userId, ?string $client, int $count, ?int $codeCount, TokenSet ...$pairs): void
 {
     $log = substr(httpOAuthLog(), $logStart);
-    $context = json_encode(['user_id' => $userId, 'client_id' => $client, 'count' => $count], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
-    $warning = "production.WARNING: $message $context";
-    $matching = array_filter(explode("\n", $log), static fn (string $line): bool => str_contains($line, $warning));
+    $context = ['user_id' => $userId, 'client_id' => $client, 'count' => $count];
+    if ($codeCount !== null) {
+        $context['code_count'] = $codeCount;
+    }
 
+    $warning = "production.WARNING: $message ";
+    $matching = array_values(array_filter(explode("\n", $log), static fn (string $line): bool => str_contains($line, $warning)));
     expect($matching)->toHaveCount(1);
-    $entries = implode("\n", $matching);
+    $entry = $matching[0];
+    $actual = explode($warning, $entry, 2)[1] ?? '';
+    $logged = json_decode(trim($actual), true, flags: JSON_THROW_ON_ERROR);
+    expect(is_array($logged) ? Json::get($logged, 'client_id') : null)->toBe($client)
+        ->and($logged)->toBe($context);
+
     foreach ($pairs as $tokens) {
         foreach ([$tokens->accessToken, $tokens->refreshToken] as $token) {
-            expect(str_contains($entries, $token) || str_contains($entries, hash('sha256', $token)))->toBeFalse();
+            expect(str_contains($entry, $token) || str_contains($entry, hash('sha256', $token)))->toBeFalse();
         }
     }
 }

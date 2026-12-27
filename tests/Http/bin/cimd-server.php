@@ -6,6 +6,7 @@ declare(strict_types=1);
  * Serves the Client ID Metadata Documents of the HTTP checks over HTTPS.
  *
  * /client.json          A valid public client.
+ * /with-query.json      A valid public client whose ID includes a query.
  * /mismatch.json        A document whose client_id is not its own URL.
  * /confidential.json    A client that asks for a secret-based authentication method.
  * /plain-http.json      A client that registers a plain HTTP redirect URI outside
@@ -216,6 +217,10 @@ $encode = static fn (array $document): string => json_encode($document, JSON_UNE
 /** @var array<string, array{body: callable(): iterable<string>, declared: bool, coding?: string, headersAfter?: int, drippingHeaders?: int, chunked?: bool, lastChunk?: bool, missing?: int}> $documents */
 $documents = [
     '/client.json' => ['body' => static fn (): array => [$encode($valid)], 'declared' => true],
+    '/with-query.json' => ['body' => static fn (): array => [$encode([
+        'client_id' => $origin . '/with-query.json?label=fixture-value',
+        'redirect_uris' => ['https://client.example.test/callback'],
+    ] + $valid)], 'declared' => true],
     '/mismatch.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/client.json'] + $valid)], 'declared' => true],
     '/confidential.json' => ['body' => static fn (): array => [$encode([
         'client_id' => $origin . '/confidential.json',
