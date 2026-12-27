@@ -161,8 +161,10 @@ busy composer mutation
 
 # Usage: broken <command...>
 # Run the command from the main worktree, then check that it stopped on the Git error before any check.
+# The text of Git after "fatal: " changes between Git versions, so the check does not read it.
 broken() {
-    stops 2 'fatal: not a git repository: ' "$@"
+    stops 2 'Cannot find the harness lock: fatal: ' "$@"
+    grep -q '^Cannot find the harness lock: fatal: ' "$scratch/output" || fail "$*: no line with the Git error."
     ! grep -Fq 'Not in a Git repository' "$scratch/output" || fail "$*: the Git error shows as no repository."
 }
 
