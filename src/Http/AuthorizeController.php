@@ -18,9 +18,10 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Consent in the BookStack session. The routes are in the "web" and "auth"
- * groups of BookStack, so the native login and CSRF protection apply. Each
- * request asks for consent, and the page lists every scope, so the write
- * scope always gets its own decision.
+ * groups of BookStack, so the native login and CSRF protection apply. A
+ * visitor without an account goes to the sign-in first, also with public
+ * access. Each request asks for consent. The page describes each scope that
+ * the client asks for, and one decision approves or denies all of them.
  */
 final class AuthorizeController
 {

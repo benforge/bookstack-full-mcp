@@ -5,13 +5,15 @@
 ### Sign-in and permissions
 
 - Add BookStack OAuth sign-in. Each MCP call uses the BookStack account that signs in, with the permissions of that account.
-- Accept clients from their client metadata document and public clients that the module settings list. Ask for read and write consent separately.
+- Accept clients from their client metadata document and public clients that the module settings list.
+- Send a visitor without a signed-in account to the BookStack sign-in before the consent page, also when BookStack has public access. After the sign-in, the visitor goes back to the same request.
+- Show on the consent page what each scope that the client asks for lets it do. One decision approves or denies all the scopes of the request.
 - Accept only HTTPS redirect URIs. Accept plain HTTP redirect URIs on a loopback host only for the clients listed in `native_client_ids`. Only their port can change. Refuse redirect URIs with a control character.
 - Revoke an authorization when its client presents a replaced refresh token again. The client must ask for consent again.
 
 ### Content
 
-- Add tools to list, read, create, update, and delete pages, chapters, books, and shelves. A deleted page, chapter, or book goes to the BookStack recycle bin.
+- Add tools to list, read, create, update, and delete pages, chapters, books, and shelves. A deleted page, chapter, book, or shelf goes to the BookStack recycle bin. A deleted chapter takes its pages with it, and a deleted book takes its chapters and pages with it. A deleted shelf goes alone, and its books stay available.
 - Move a page into another book or chapter, and move a chapter with its pages into another book.
 - Set the tags of pages, chapters, books, and shelves. Set the ordered books of a shelf.
 - Search all the content, or the content of one book or chapter. List the tag names and the values of one tag name.
