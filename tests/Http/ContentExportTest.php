@@ -409,12 +409,17 @@ it('links to PDF exports of a page and a book above the byte limit', function ()
     $bookId = Json::int($book->json(), 'id');
 
     try {
+        // BookStack removes a base64 image above its upload limit from the page,
+        // so the page has two images below this limit and a PDF above the module limit.
+        $images = array_map(static fn (): string => largeExportImage(), range(1, 2));
         $page = $fixtures->nativeApi('POST', 'pages', [
             'book_id' => $bookId,
             'name' => 'Large PDF export page',
-            'html' => '<img alt="Sample pixels" src="data:image/png;base64,' . base64_encode(largeExportImage()) . '">',
+            'html' => implode('', array_map(static fn (string $image): string => '<img alt="Sample pixels" src="data:image/png;base64,' . base64_encode($image) . '">', $images)),
         ]);
-        expect($page->status)->toBe(200);
+        expect($page->status)->toBe(200)
+            ->and(array_map(strlen(...), $images))->each->toBeLessThanOrEqual(1000000)
+            ->and(substr_count(Json::string($page->json(), 'html'), '/uploads/images/gallery/'))->toBe(2);
         $bookPath = $fixtures->baseUrl() . '/books/' . Json::string($book->json(), 'slug');
         $pagePath = $bookPath . '/page/' . Json::string($page->json(), 'slug');
         expectLargePdfLink('pages', Json::int($page->json(), 'id'), $pagePath);
@@ -436,10 +441,14 @@ function expectLargePdfLink(string $resource, int $id, string $path): void
         ->and(Json::string($result, 'result.content.0.text'))->toEndWith("\n" . $path . '/export/pdf');
 }
 
-/** A PNG of random RGB pixels. The image data stays large after compression. */
+/**
+ * A PNG of random RGB pixels. The image data stays large after compression,
+ * but stays below the 1,000,000 bytes that BookStack keeps in a page with
+ * FILE_UPLOAD_SIZE_LIMIT=1.
+ */
 function largeExportImage(): string
 {
-    $size = 650;
+    $size = 570;
     $rows = array_map(static fn (): string => "\0" . random_bytes($size * 3), range(1, $size));
     $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
 
