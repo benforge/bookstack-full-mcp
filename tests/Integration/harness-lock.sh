@@ -153,10 +153,12 @@ missing=(env GIT_DIR="$scratch/missing")
 broken "${missing[@]}" scripts/harness-lock.sh scripts/fake.sh 0
 broken "${missing[@]}" scripts/fake-heavy.sh 0
 broken "${missing[@]}" scripts/check-http.sh
-broken "${missing[@]}" composer check
+# Composer clears GIT_DIR, so composer check takes the lock of the repository of its scripts.
+busy "${missing[@]}" composer check
 mv "$repo/.git/worktrees/tree" "$scratch/metadata"
 broken "$tree/scripts/harness-lock.sh" scripts/fake.sh 0
 broken "$tree/scripts/fake-heavy.sh" 0
+broken composer --working-dir="$tree" check
 mv "$scratch/metadata" "$repo/.git/worktrees/tree"
 kill "${stray[-1]}"
 wait "${stray[-1]}" || true
