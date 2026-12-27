@@ -306,9 +306,10 @@ jobs:
 
   mutation:
     name: Mutation batch ${{ matrix.batch }} (PHP 8.5, ${{ matrix.resolution }})
-    needs: batches
-    # An input with spaces only gives no batch.
-    if: needs.batches.outputs.batches != '[]'
+    # The shared MySQL image reads the output of previous. That job skips nightly and manual runs.
+    needs: [previous, batches]
+    # Require a successful manifest check and a nonempty list even when previous skips.
+    if: ${{ !cancelled() && needs.batches.result == 'success' && needs.batches.outputs.batches != '[]' }}
     # strategy can use the github, needs, vars and inputs contexts, and timeout-minutes can also use
     # strategy and matrix, section Context availability of
     # https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability
