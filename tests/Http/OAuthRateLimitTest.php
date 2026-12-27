@@ -119,14 +119,17 @@ it('answers 429 with Retry-After to the 31st authorization request of one addres
 });
 
 /**
- * Opens the consent page of the CIMD test client, then empties the BookStack
- * cache, so that the client document is not in the cache when the decision
- * comes. This also resets the request count of the address.
+ * Start with an empty cache so each consent page reads the document.
+ * Wait for its log line before counting reads for the decision.
+ * Clear the cache again to remove the document and reset the request count.
  */
 function httpOAuthPendingDecision(): Form
 {
+    CimdCache::clear();
+    $before = CimdServer::reads('client.json');
     $page = Browser::signedIn('writer')->get(OAuth::authorizationUrl(['code_challenge' => OAuth::pkce()['challenge']]));
     $form = Html::decisionForm($page->body, 'approve') ?? throw new RuntimeException(sprintf('No consent form (HTTP %d).', $page->status));
+    expect(CimdServer::readsAtLeast('client.json', $before + 1) - $before)->toBe(1);
     CimdCache::clear();
 
     return $form;
