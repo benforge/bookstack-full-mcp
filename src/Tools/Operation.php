@@ -14,5 +14,6 @@ final readonly class Operation
         public string $method,
         public string $path,
         public ?Export $export = null,
+        public ?PageAction $pageAction = null,
     ) {}
 }

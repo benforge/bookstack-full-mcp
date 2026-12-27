@@ -8,6 +8,7 @@ use BookStackFullMcp\BookStack\ExportTransferFailed;
 use BookStackFullMcp\BookStack\GatewayResult;
 use BookStackFullMcp\BookStack\Identity;
 use BookStackFullMcp\Tools\ToolRegistry;
+use DomainException;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
@@ -111,7 +112,7 @@ final class CatalogTool extends Tool
     {
         try {
             $result = $this->registry->call($this->name(), $request->all());
-        } catch (ExportTransferFailed $exception) {
+        } catch (DomainException|ExportTransferFailed $exception) {
             return Response::error($exception->getMessage());
         }
 
