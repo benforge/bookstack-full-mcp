@@ -82,9 +82,14 @@ function rateLimitStatuses(int $requests, string $address = '192.0.2.10'): array
     return array_map(static fn (): int => rateLimitRequest($address)[0], range(1, $requests));
 }
 
+function rateLimitKey(string $address = '192.0.2.10'): string
+{
+    return 'bookstack-full-mcp:oauth-limit:' . hash('sha256', $address);
+}
+
 function rateLimitLockName(string $address): string
 {
-    return 'bookstack-full-mcp:oauth-limit:' . hash('sha256', $address) . ':lock';
+    return rateLimitKey($address) . ':lock';
 }
 
 it('lets 30 requests of one address through, then answers 429 with the seconds left of the minute', function (): void {
@@ -132,4 +137,30 @@ it('answers 429 with Retry-After 1 when the lock of the address stays taken for 
     expect(rateLimitRequest())->toBe([429, 1])
         ->and(microtime(true) - $started)->toBeGreaterThan(0.95)->toBeLessThan(1.6)
         ->and(rateLimitRequest('192.0.2.20'))->toBe([200, null]);
+});
+
+it('opens a new window of 60 s when the count of the address outlives the end of its window', function (int $hits, int $resetsIn): void {
+    $now = Carbon::now()->getTimestamp();
+    Cache::put(rateLimitKey(), [$hits, $now + $resetsIn], 3600);
+    $seconds = null;
+    rateLimitCache()['events']->listen(WritingKey::class, static function (WritingKey $event) use (&$seconds): void {
+        $seconds = $event->seconds;
+    });
+
+    expect(rateLimitRequest())->toBe([200, null])
+        ->and(Cache::get(rateLimitKey()))->toBe([1, $now + 60])
+        ->and($seconds)->toBe(60);
+})->with([
+    '30 requests, window ends now' => [30, 0],
+    '30 requests, window ended 5 s ago' => [30, -5],
+    '29 requests, window ends now' => [29, 0],
+    '29 requests, window ended 5 s ago' => [29, -5],
+]);
+
+it('answers 429 with Retry-After 1 to a request in the last second of a window with 30 requests', function (): void {
+    $now = Carbon::now()->getTimestamp();
+    Cache::put(rateLimitKey(), [30, $now + 1], 3600);
+
+    expect(rateLimitRequest())->toBe([429, 1])
+        ->and(Cache::get(rateLimitKey()))->toBe([30, $now + 1]);
 });

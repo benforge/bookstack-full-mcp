@@ -11,9 +11,10 @@ use RuntimeException;
 use SplFileInfo;
 
 /**
- * The BookStack file cache of the test instance, and its entries that hold a
- * client metadata document. The file store writes the expiry time as 10
- * digits, then the serialized value. The document holds its own client_id.
+ * The BookStack file cache of the test instance: its entries that hold a
+ * client metadata document, and the entries of the OAuth request counts. The
+ * file store writes the expiry time as 10 digits, then the serialized value.
+ * The document holds its own client_id.
  */
 final class CimdCache
 {
@@ -82,6 +83,40 @@ final class CimdCache
                 unlink($file->getPathname());
             }
         }
+    }
+
+    /**
+     * Writes an entry as the file store of Laravel does.
+     */
+    public static function put(string $key, mixed $value, int $expiresAt): void
+    {
+        $path = self::path($key);
+
+        if (! is_dir(dirname($path))) {
+            mkdir(dirname($path), 0o755, true);
+        }
+
+        file_put_contents($path, sprintf('%010d', $expiresAt) . serialize($value));
+    }
+
+    /**
+     * The expiry time and the value of an entry, or null when the cache has no
+     * file for the key.
+     *
+     * @return array{expires: int, value: mixed}|null
+     */
+    public static function entry(string $key): ?array
+    {
+        $path = self::path($key);
+        clearstatcache(true, $path);
+
+        if (! is_file($path)) {
+            return null;
+        }
+
+        $content = (string) file_get_contents($path);
+
+        return ['expires' => (int) substr($content, 0, 10), 'value' => unserialize(substr($content, 10), ['allowed_classes' => false])];
     }
 
     /**

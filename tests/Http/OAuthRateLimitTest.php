@@ -188,7 +188,7 @@ it('answers 429 with Retry-After 1, without the controller, when the module cann
 
     // A folder in the place of the cache file of the count makes each write
     // of the count fail.
-    $entry = CimdCache::path('bookstack-full-mcp:oauth-limit:' . hash('sha256', $address));
+    $entry = CimdCache::path(httpOAuthLimitKey($address));
     mkdir($entry, 0o700, true);
     $log = Fixtures::get()->instancePath() . '/storage/logs/laravel.log';
     clearstatcache(true, $log);
@@ -221,4 +221,61 @@ it('answers 429 with Retry-After when the count of the address stays locked for 
         ->and($response->header('Retry-After'))->toBe('1')
         ->and($elapsed)->toBeGreaterThan(0.95)->toBeLessThan(1.9)
         ->and(CimdServer::reads(OAUTH_LIMIT_DOCUMENT))->toBe($before);
+});
+
+function httpOAuthLimitKey(string $address): string
+{
+    return 'bookstack-full-mcp:oauth-limit:' . hash('sha256', $address);
+}
+
+/**
+ * Writes the request count of a new address in the BookStack cache, then
+ * sends a token request from this address. Tries again until the request
+ * starts and ends in the same second of the clock. The entry stays in the
+ * cache for 1 h, also after the end of its window: the file store computes
+ * the expiry time of an entry from its own reading of the clock.
+ *
+ * @return array{second: int, key: string, response: HttpResponse, reads: int}
+ */
+function httpOAuthLimitAfterEntry(int $hits, int $resetsIn): array
+{
+    $key = httpOAuthLimitKey(Http::useNewSourceAddress());
+
+    for ($attempt = 1; $attempt <= 5; ++$attempt) {
+        // Starts 10 ms after the start of the next second.
+        usleep(1_010_000 - (int) (fmod(microtime(true), 1.0) * 1_000_000));
+        $second = (int) microtime(true);
+        CimdCache::put($key, [$hits, $second + $resetsIn], $second + 3600);
+        $reads = CimdServer::reads(OAUTH_LIMIT_DOCUMENT);
+        $response = httpOAuthTokenRequest();
+
+        if ((int) microtime(true) === $second) {
+            return ['second' => $second, 'key' => $key, 'response' => $response, 'reads' => CimdServer::reads(OAUTH_LIMIT_DOCUMENT) - $reads];
+        }
+    }
+
+    throw new RuntimeException('No token request ended in the second where it started.');
+}
+
+it('opens a new window of 60 s when the count of the address outlives the end of its window', function (int $hits, int $resetsIn): void {
+    $run = httpOAuthLimitAfterEntry($hits, $resetsIn);
+
+    // The token controller reads the client metadata document.
+    expect($run['response']->status)->not->toBe(429)
+        ->and($run['reads'])->toBe(1)
+        ->and(CimdCache::entry($run['key']))->toBe(['expires' => $run['second'] + 60, 'value' => [1, $run['second'] + 60]]);
+})->with([
+    '30 requests, window ends now' => [30, 0],
+    '30 requests, window ended 5 s ago' => [30, -5],
+    '29 requests, window ends now' => [29, 0],
+    '29 requests, window ended 5 s ago' => [29, -5],
+]);
+
+it('answers 429 with Retry-After 1 to a request in the last second of a window with 30 requests', function (): void {
+    $run = httpOAuthLimitAfterEntry(30, 1);
+
+    expect($run['response']->status)->toBe(429)
+        ->and($run['response']->header('Retry-After'))->toBe('1')
+        ->and($run['reads'])->toBe(0)
+        ->and(CimdCache::entry($run['key']))->toBe(['expires' => $run['second'] + 3600, 'value' => [30, $run['second'] + 1]]);
 });
