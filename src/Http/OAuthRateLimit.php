@@ -72,16 +72,18 @@ final class OAuthRateLimit
      * Counts the request in the window of 60 s that the first request of the
      * address starts. Runs under the lock of the address. One cache entry
      * keeps the count and the end of the window, so one write keeps both or
-     * none. The entry expires at the end of the window.
+     * none. The entry expires at the end of the window. The file store
+     * computes this expiry time from its own reading of the clock, so the
+     * entry can stay after the end of its window: then a new window starts.
      *
      * @return int 0 when the request may pass, else the seconds before the next request may pass
      */
     private static function count(string $key): int
     {
         $now = Carbon::now()->getTimestamp();
-        /** @var array{int, int} $window only this method writes the entry */
-        $window = Cache::get($key, [0, $now + 60]);
-        [$hits, $resetsAt] = $window;
+        /** @var array{int, int}|null $window only this method writes the entry */
+        $window = Cache::get($key);
+        [$hits, $resetsAt] = $window !== null && $window[1] > $now ? $window : [0, $now + 60];
 
         if ($hits >= 30) {
             return $resetsAt - $now;
