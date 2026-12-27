@@ -146,13 +146,7 @@ flock -n "$lock" true && fail 'The other process did not take the lock.'
 # Usage: busy <command...>
 # Run the command from the main worktree, then check that it stopped with code 75 and the lock path.
 busy() {
-    local status=0
-    : > "$log"
-    (cd "$repo" && "$@") > "$scratch/output" 2>&1 < /dev/null || status=$?
-    [[ $status -eq 75 ]] || fail "$* with a busy lock: exit $status, expected 75."
-    grep -Fq "The harness lock $lock stayed busy for 1 s." "$scratch/output" || fail "$*: no lock path."
-    [[ ! -s $log ]] || fail "$* ran with a busy lock."
-    printf '%s with a busy lock: exit 75 and the lock path.\n' "$*"
+    stops 75 "The harness lock $lock stayed busy for 1 s." "$@"
 }
 
 busy scripts/harness-lock.sh scripts/fake.sh 0
@@ -168,14 +162,8 @@ busy composer mutation
 # Usage: broken <command...>
 # Run the command from the main worktree, then check that it stopped on the Git error before any check.
 broken() {
-    local status=0
-    : > "$log"
-    (cd "$repo" && "$@") > "$scratch/output" 2>&1 < /dev/null || status=$?
-    [[ $status -eq 2 ]] || fail "$* with a Git error: exit $status, expected 2."
-    grep -Fq 'fatal: not a git repository: ' "$scratch/output" || fail "$*: no Git diagnostic."
-    grep -Fq 'Not in a Git repository' "$scratch/output" && fail "$*: the Git error shows as no repository."
-    [[ ! -s $log ]] || fail "$* ran after a Git error."
-    printf '%s with a Git error: exit 2 and the Git diagnostic.\n' "$*"
+    stops 2 'fatal: not a git repository: ' "$@"
+    ! grep -Fq 'Not in a Git repository' "$scratch/output" || fail "$*: the Git error shows as no repository."
 }
 
 # A GIT_DIR that names a missing folder, then a worktree without its metadata folder.
