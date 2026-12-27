@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\Http\Support\AuditLog;
 use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
-use BookStackFullMcp\Tests\Http\Support\HttpResponse;
 use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
@@ -16,16 +16,6 @@ use BookStackFullMcp\Tests\Http\Support\OAuth;
  * compare the results, the content, the recycle bin and the audit log of
  * BookStack.
  */
-
-/**
- * @return array<array-key, mixed>
- */
-function httpChapterResult(HttpResponse $response): array
-{
-    expect($response->status)->toBe(200);
-
-    return Json::array($response->json(), 'result');
-}
 
 /**
  * The fields of a chapter that a write sets, read through REST as the writer.
@@ -59,25 +49,6 @@ function httpChapterState(int $id): array
 function httpChapterName(int $id): mixed
 {
     return Json::get(Fixtures::get()->nativeReadAs('writer', 'chapters/' . $id)->json(), 'name');
-}
-
-/**
- * The audit log entries of a chapter or a page, in order: type and account.
- *
- * @return list<array{mixed, mixed}>
- */
-function httpEntityAudit(string $type, int $id): array
-{
-    $response = Fixtures::get()->nativeApi('GET', 'audit-log?' . http_build_query([
-        'filter' => ['loggable_type' => $type, 'loggable_id' => $id],
-        'sort' => 'id',
-    ]));
-    expect($response->status)->toBe(200);
-
-    return array_map(
-        static fn (mixed $entry): array => [Json::get((array) $entry, 'type'), Json::get((array) $entry, 'user_id')],
-        array_values(Json::array($response->json(), 'data')),
-    );
 }
 
 /**
@@ -185,7 +156,7 @@ it('refuses every chapter write with a read-only consent, without a change or a 
 
     expect(httpChapterState($target))->toBe($before)
         ->and(httpChapterName($target))->toBe('Read-only consent chapter ' . $suffix)
-        ->and(httpEntityAudit('chapter', $target))->toBe([['chapter_create', $writer]])
+        ->and(AuditLog::entries('chapter', $target))->toBe([['chapter_create', $writer]])
         ->and(httpEntityRecycleBin('chapter', $target))->toBe([])
         ->and(httpChaptersNamed($refusedName))->toBe(0);
 });
@@ -210,7 +181,7 @@ it('refuses the chapter writes of an account without the BookStack right as REST
     expect(httpChapterState($target))->toBe($before)
         ->and($before['tags'])->toBe([['Kept', $suffix]])
         ->and(httpChapterName($target))->toBe('Visible chapter ' . $suffix)
-        ->and(httpEntityAudit('chapter', $target))->toBe([['chapter_create', $writer]])
+        ->and(AuditLog::entries('chapter', $target))->toBe([['chapter_create', $writer]])
         ->and(httpEntityRecycleBin('chapter', $target))->toBe([])
         ->and(Database::rows('entities', ['type' => 'chapter', 'id' => $hidden]))->toBe($hiddenRows)
         ->and(httpEntityRecycleBin('chapter', $hidden))->toBe([])
@@ -232,7 +203,7 @@ it('refuses invalid chapter inputs and missing parents as REST does, without a c
 
     expect(httpChapterState($target))->toBe($before)
         ->and(httpChapterName($target))->toBe('Invalid input target ' . $suffix)
-        ->and(httpEntityAudit('chapter', $target))->toBe([['chapter_create', $writer]])
+        ->and(AuditLog::entries('chapter', $target))->toBe([['chapter_create', $writer]])
         ->and(httpChaptersNamed($refusedName))->toBe(0)
         ->and(httpChaptersNamed($refusedName . str_repeat('x', 256)))->toBe(0);
 });
@@ -248,7 +219,7 @@ it('removes all tags of a chapter with an empty list, as REST does', function ()
     ])->json(), 'id');
     $ids = ['mcp' => $tagged('mcp'), 'rest' => $tagged('rest')];
 
-    $mcp = httpChapterResult(Mcp::callTool($token, 'bookstack_chapters_update', ['id' => $ids['mcp'], 'tags' => []]));
+    $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_chapters_update', ['id' => $ids['mcp'], 'tags' => []]));
     $rest = $fixtures->nativeAs('writer', 'PUT', 'chapters/' . $ids['rest'], ['tags' => []]);
 
     expect(Json::get($mcp, 'isError'))->toBeFalse()
@@ -275,7 +246,7 @@ it('refuses a JSON object in place of the tag list before any BookStack call, an
 
     expect(httpChapterState($id))->toBe($before)
         ->and($before['tags'])->toBe([['Kind', 'Test'], ['Flag', '']])
-        ->and(httpEntityAudit('chapter', $id))->toBe([['chapter_create', $writer]])
+        ->and(AuditLog::entries('chapter', $id))->toBe([['chapter_create', $writer]])
         ->and(httpChaptersNamed($refusedName))->toBe(0);
 
     expectChapterTagUpdates($token, $id, $suffix);
@@ -284,7 +255,7 @@ it('refuses a JSON object in place of the tag list before any BookStack call, an
 function expectChapterReadParity(Fixtures $fixtures, string $account, string $token, int $chapter, int $hidden): void
 {
     $native = $fixtures->nativeReadAs($account, 'chapters/' . $chapter);
-    $mcp = httpChapterResult(Mcp::callTool($token, 'bookstack_chapters_read', ['id' => $chapter]));
+    $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_chapters_read', ['id' => $chapter]));
 
     expect($native->status)->toBe(200)
         ->and(Json::get($mcp, 'isError'))->toBeFalse()
@@ -294,7 +265,7 @@ function expectChapterReadParity(Fixtures $fixtures, string $account, string $to
     foreach (['hidden chapter' => $hidden, 'missing chapter' => 99999999] as $case => $id) {
         $native = $fixtures->nativeReadAs($account, 'chapters/' . $id);
         $mcp = Mcp::callTool($token, 'bookstack_chapters_read', ['id' => $id]);
-        $result = httpChapterResult($mcp);
+        $result = Mcp::result($mcp);
 
         expect($native->status)->toBe(404, $case)
             ->and(Json::get($result, 'isError'))->toBeTrue()
@@ -311,7 +282,7 @@ function expectChapterListParity(Fixtures $fixtures, string $account, string $to
 
     foreach ($lists as $case => $arguments) {
         $native = $fixtures->nativeReadAs($account, 'chapters' . ($arguments === [] ? '' : '?' . http_build_query($arguments)));
-        $mcp = httpChapterResult(Mcp::callTool($token, 'bookstack_chapters_list', $arguments));
+        $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_chapters_list', $arguments));
 
         expect($native->status)->toBe(200, $case)
             ->and(Json::get($mcp, 'isError'))->toBeFalse()
@@ -337,7 +308,7 @@ function createChapterTwins(Fixtures $fixtures, string $token, string $suffix, i
 
     foreach ($inputs as $case => $input) {
         $mcpName = sprintf('MCP %s chapter %s', $case, $suffix);
-        $mcp = httpChapterResult(Mcp::callTool($token, 'bookstack_chapters_create', $input + ['name' => $mcpName]));
+        $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_chapters_create', $input + ['name' => $mcpName]));
         $rest = $fixtures->nativeAs('writer', 'POST', 'chapters', $input + ['name' => sprintf('REST %s chapter %s', $case, $suffix)]);
         $mcpId = Json::int($mcp, 'structuredContent.id');
         $restId = Json::int($rest->json(), 'id');
@@ -352,8 +323,8 @@ function createChapterTwins(Fixtures $fixtures, string $token, string $suffix, i
             ->and($state)->toBe(httpChapterState($restId))
             ->and($state['book_id'])->toBe($input['book_id'])
             ->and([$state['created_by'], $state['updated_by'], $state['owned_by']])->toBe([$writer, $writer, $writer])
-            ->and(httpEntityAudit('chapter', $mcpId))->toBe([['chapter_create', $writer]])
-            ->and(httpEntityAudit('chapter', $restId))->toBe([['chapter_create', $writer]]);
+            ->and(AuditLog::entries('chapter', $mcpId))->toBe([['chapter_create', $writer]])
+            ->and(AuditLog::entries('chapter', $restId))->toBe([['chapter_create', $writer]]);
 
         $chapters[$case] = ['mcp' => $mcpId, 'rest' => $restId];
     }
@@ -414,8 +385,8 @@ function updateChapterTwins(Fixtures $fixtures, string $token, string $suffix, i
             // The global middleware of BookStack trims the input strings of REST.
             ->and($after['description'])->toBe('Updated description.')
             ->and($after['updated_by'])->toBe($writer)
-            ->and(httpEntityAudit('chapter', $mcpId))->toBe([['chapter_create', $writer], ['chapter_update', $writer], ['chapter_update', $writer]])
-            ->and(httpEntityAudit('chapter', $restId))->toBe(httpEntityAudit('chapter', $mcpId));
+            ->and(AuditLog::entries('chapter', $mcpId))->toBe([['chapter_create', $writer], ['chapter_update', $writer], ['chapter_update', $writer]])
+            ->and(AuditLog::entries('chapter', $restId))->toBe(AuditLog::entries('chapter', $mcpId));
     }
 }
 
@@ -424,7 +395,7 @@ function sendChapterUpdates(Fixtures $fixtures, string $token, string $case, str
 {
     foreach ($updates as $update => $change) {
         $mcpName = sprintf('MCP %s %s updated %s', $case, $update, $suffix);
-        $mcp = httpChapterResult(Mcp::callTool($token, 'bookstack_chapters_update', ['id' => $mcpId, 'name' => $mcpName] + $change));
+        $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_chapters_update', ['id' => $mcpId, 'name' => $mcpName] + $change));
         $rest = $fixtures->nativeAs('writer', 'PUT', 'chapters/' . $restId, ['name' => sprintf('REST %s %s updated %s', $case, $update, $suffix)] + $change);
 
         expect(Json::get($mcp, 'isError'))->toBeFalse($case . ' ' . $update)
@@ -459,7 +430,7 @@ function expectChapterDeletion(Fixtures $fixtures, string $case, string $token, 
 {
     expect(httpChapterState($mcpId)['pages'])->toBe(2)
         ->and(httpChapterPageRows($mcpId))->toBe([[$book, $mcpId, false], [$book, $mcpId, false]]);
-    $mcp = httpChapterResult(Mcp::callTool($token, 'bookstack_chapters_delete', ['id' => $mcpId]));
+    $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_chapters_delete', ['id' => $mcpId]));
     $rest = $fixtures->nativeAs('writer', 'DELETE', 'chapters/' . $restId);
     $bin = httpEntityRecycleBin('chapter', $mcpId);
 
@@ -474,14 +445,14 @@ function expectChapterDeletion(Fixtures $fixtures, string $case, string $token, 
         ->and($bin)->toBe(httpEntityRecycleBin('chapter', $restId))
         ->and(httpChapterPageRows($mcpId))->toBe([[$book, $mcpId, true], [$book, $mcpId, true]])
         ->and(httpChapterPageRows($restId))->toBe([[$book, $restId, true], [$book, $restId, true]])
-        ->and(httpEntityAudit('chapter', $mcpId))->toBe([['chapter_create', $writer], ['chapter_update', $writer], ['chapter_update', $writer], ['chapter_delete', $writer]])
-        ->and(httpEntityAudit('chapter', $restId))->toBe(httpEntityAudit('chapter', $mcpId));
+        ->and(AuditLog::entries('chapter', $mcpId))->toBe([['chapter_create', $writer], ['chapter_update', $writer], ['chapter_update', $writer], ['chapter_delete', $writer]])
+        ->and(AuditLog::entries('chapter', $restId))->toBe(AuditLog::entries('chapter', $mcpId));
 
     foreach ($pages as $twin => $ids) {
         foreach ($ids as $page) {
             expect($fixtures->nativeReadAs('writer', 'pages/' . $page)->status)->toBe(404, $twin)
                 ->and(httpEntityRecycleBin('page', $page))->toBe([])
-                ->and(httpEntityAudit('page', $page))->toBe([['page_create', $writer]]);
+                ->and(AuditLog::entries('page', $page))->toBe([['page_create', $writer]]);
         }
     }
 }
@@ -517,7 +488,7 @@ function expectChapterPermissionRefusals(Fixtures $fixtures, string $token, int 
     foreach ($cases as $case => [$tool, $method, $path, $arguments, $status]) {
         $mcp = Mcp::callTool($token, $tool, $arguments);
         $rest = $fixtures->nativeAs('reader', $method, $path, array_diff_key($arguments, ['id' => true]));
-        $result = httpChapterResult($mcp);
+        $result = Mcp::result($mcp);
 
         expect($rest->status)->toBe($status, $case)
             ->and(Json::get($result, 'isError'))->toBeTrue()
@@ -547,7 +518,7 @@ function expectInvalidChapterRefusals(Fixtures $fixtures, string $token, int $ta
     foreach ($cases as $case => [$tool, $method, $path, $arguments, $status]) {
         $mcp = Mcp::callTool($token, $tool, $arguments);
         $rest = $fixtures->nativeAs('writer', $method, $path, array_diff_key($arguments, ['id' => true]));
-        $result = httpChapterResult($mcp);
+        $result = Mcp::result($mcp);
 
         expect($rest->status)->toBe($status, $case)
             ->and(Json::get($result, 'isError'))->toBeTrue()
@@ -576,7 +547,7 @@ function expectChapterTagObjectRefusals(Fixtures $fixtures, string $token, int $
 
         foreach ($calls as $call => [$tool, $arguments]) {
             $response = Mcp::callTool($token, $tool, $arguments);
-            $result = httpChapterResult($response);
+            $result = Mcp::result($response);
 
             expect(Json::get($result, 'isError'))->toBeTrue(sprintf('%s, %s', $call, $case))
                 ->and(Json::string($result, 'content.0.text'))->toContain('The "tags" argument must be of type array')
@@ -596,7 +567,7 @@ function expectChapterTagUpdates(string $token, int $id, string $suffix): void
 
     foreach ($updates as $case => [$change, $tags]) {
         $name = sprintf('Tagged chapter, %s, %s', $case, $suffix);
-        $result = httpChapterResult(Mcp::callTool($token, 'bookstack_chapters_update', ['id' => $id, 'name' => $name] + $change));
+        $result = Mcp::result(Mcp::callTool($token, 'bookstack_chapters_update', ['id' => $id, 'name' => $name] + $change));
 
         expect(Json::get($result, 'isError'))->toBeFalse($case)
             ->and(httpChapterName($id))->toBe($name)
