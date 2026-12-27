@@ -58,10 +58,14 @@
             "python3 tests/Integration/conformance-runner.py",
             "python3 tests/Integration/conformance-workflow.py",
             "python3 tests/Integration/release-replay.py",
-            "bash tests/Integration/test-doubles.sh"
+            "bash tests/Integration/test-doubles.sh",
+            "python3 tests/Integration/testbench-vendor.py"
         ],
         "test": "pest",
-        "analyse": "phpstan analyse --no-progress",
+        "analyse": [
+            "@php scripts/link-testbench-vendor.php",
+            "phpstan analyse --no-progress"
+        ],
         "rector": "rector process --dry-run --no-progress-bar",
         "deps": "composer-dependency-analyser",
         "insights": "phpinsights analyse module src tests scripts --no-interaction",
