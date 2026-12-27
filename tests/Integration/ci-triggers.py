@@ -676,6 +676,36 @@ class CommitPolicy(TestCase):
         self.assertNotEqual(result.returncode, 0)
 
 
+class CommitWorkflow(TestCase):
+    def test_locked_harness_checks_the_range_with_full_history_unless_reused(self):
+        workflow = workflows()["composer.yml"]
+        steps = workflow["jobs"]["check"]["steps"]
+        checks = [step for step in steps if step.get("run", "").strip() == "python3 scripts/check-commits.py"]
+        self.assertEqual(len(checks), 1)
+        check = checks[0]
+        self.assertNotIn("continue-on-error", check)
+        checkout = steps[0]
+        self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
+        self.assertNotIn("if", checkout)
+        for event, expected in (
+            (Event("push", CANDIDATE), True),
+            (Event("pull_request", "refs/pull/1/merge"), True),
+            (Event("push", MAIN), True),
+            (Event("push", MAIN, successful_workflows=(workflow["name"],)), False),
+            (Event("schedule", cron=NIGHTLY), False),
+            (Event("workflow_dispatch"), False),
+        ):
+            with self.subTest(event=event):
+                job = running_jobs(workflow, event)["check"]
+                self.assertIn("Composer harness (PHP 8.5, locked)", job["checks"])
+                context = {**context_of(event, workflow), "matrix.resolution": "locked",
+                           "env.CACHE_ONLY": job["env"]["CACHE_ONLY"]}
+                self.assertEqual(evaluate(check.get("if", "success()"), context, []), expected)
+                if expected:
+                    depth = checkout["with"].get("fetch-depth", "1")
+                    self.assertEqual(evaluate(depth, context, []), 0)
+
+
 class RequiredChecks(TestCase):
     def test_no_run_cancels_another_run_or_tolerates_a_failure(self):
         for name, workflow in workflows().items():
