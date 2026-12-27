@@ -190,6 +190,9 @@ it('answers 429 with Retry-After 1, without the controller, when the module cann
     // of the count fail.
     $entry = CimdCache::path('bookstack-full-mcp:oauth-limit:' . hash('sha256', $address));
     mkdir($entry, 0o700, true);
+    $log = Fixtures::get()->instancePath() . '/storage/logs/laravel.log';
+    clearstatcache(true, $log);
+    $logSize = is_file($log) ? (int) filesize($log) : 0;
 
     try {
         $response = httpOAuthTokenRequest();
@@ -197,9 +200,11 @@ it('answers 429 with Retry-After 1, without the controller, when the module cann
         rmdir($entry);
     }
 
+    clearstatcache(true, $log);
     expect($response->status)->toBe(429)
         ->and($response->header('Retry-After'))->toBe('1')
-        ->and(CimdServer::reads(OAUTH_LIMIT_DOCUMENT))->toBe($before);
+        ->and(CimdServer::reads(OAUTH_LIMIT_DOCUMENT))->toBe($before)
+        ->and((string) file_get_contents($log, offset: $logSize))->toContain(basename($entry) . '): Failed to open stream: Is a directory');
 });
 
 it('answers 429 with Retry-After when the count of the address stays locked for longer than 1 s', function (): void {
