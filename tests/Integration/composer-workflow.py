@@ -110,13 +110,26 @@ if "@markers" not in check:
     raise SystemExit("Expected composer check to reject suppression markers.")
 if "@check-standalone" not in check:
     raise SystemExit("Expected composer check to run the standalone checks.")
+# Each file of tests/Integration is a standalone check or needs a host or a test environment.
+standalone_checks = {
+    "bookstack-workflow.py", "ci-security.py", "ci-triggers.py", "composer-cache.py", "composer-workflow.py",
+    "conformance-runner.py", "conformance-workflow.py", "contributing.py", "release-replay.py", "test-doubles.sh",
+    "testbench-vendor.py",
+}
+environment_checks = {
+    "architecture-harness.sh", "check-policy.sh", "coverage-harness.sh", "http-harness.sh", "marker-harness.sh",
+    "parallel-http.sh", "php-harness.sh", "provision-worktree.sh", "release-provenance.py", "run-installed.sh",
+    "script-analysis.sh", "source-bounds.sh",
+}
+integration_files = {path.name for path in (root / "tests/Integration").iterdir() if path.is_file()}
+if standalone_checks & environment_checks or standalone_checks | environment_checks != integration_files:
+    raise SystemExit("Expected each file of tests/Integration in exactly one group. In two groups: "
+                     f"{sorted(standalone_checks & environment_checks)}. Not in one group or not a file: "
+                     f"{sorted(integration_files ^ (standalone_checks | environment_checks))}")
 interpreters = {".py": "python3", ".sh": "bash"}
-for command in manifest["scripts"]["check-standalone"]:
-    interpreter, _, path = command.partition(" ")
-    standalone = root / path
-    if standalone.parent != root / "tests/Integration" or not standalone.is_file() \
-            or interpreters.get(standalone.suffix) != interpreter:
-        raise SystemExit(f"Expected each standalone check to run a file of tests/Integration: {command}")
+expected_standalone = sorted(f"{interpreters[Path(name).suffix]} tests/Integration/{name}" for name in standalone_checks)
+if sorted(manifest["scripts"]["check-standalone"]) != expected_standalone:
+    raise SystemExit(f"Expected composer check-standalone to run exactly the standalone checks: {expected_standalone}")
 if "@bounds" not in check:
     raise SystemExit("Expected composer check to enforce the source bounds.")
 if "@insights" not in check or "@coverage" not in check:
