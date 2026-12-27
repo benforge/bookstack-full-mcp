@@ -961,8 +961,7 @@ it('stops only the selected account authorizations from the admin command', func
         expectRevokedAuthorization($otherClient, $variant);
     }
 
-    $client = $filter ? $native->id : null;
-    expectOAuthRevocationWarning($logStart, 'OAuth authorizations revoked by administrator.', $userId, $client, count($selected), 0, $target);
+    expectOAuthRevocationWarning($logStart, 'OAuth authorizations revoked by administrator.', $userId, $filter ? $native->id : null, count($selected), 0, $target);
 })->with(['selected client' => true, 'all clients' => false]);
 
 it('revokes both account authorizations after a concurrent rotation inserts tokens', function (): void {
