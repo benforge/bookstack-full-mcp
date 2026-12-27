@@ -172,13 +172,10 @@ it('selects the named batches only, and refuses an unknown name', function (): v
 });
 
 /**
- * Run scripts/check-mutation.sh on the CPUs of the list, with one batch of route cache mode 0 and
- * a stub of the HTTP settings check. Without the other HTTP bench settings, the script stops at
- * the first step that needs them.
- *
- * @return array{string, int} The output and the exit code.
+ * A copy of scripts/check-mutation.sh with one batch of route cache mode 0 and a stub of the HTTP
+ * settings check.
  */
-function runOneModeMutation(string $cpuList, string $processes): array
+function oneModeMutationFixture(): string
 {
     $root = mutationFixture([
         'scripts/check-mutation.sh' => (string) file_get_contents(MUTATION_ROOT . '/scripts/check-mutation.sh'),
@@ -193,17 +190,27 @@ function runOneModeMutation(string $cpuList, string $processes): array
     chmod("$root/scripts/check-http.sh", 0700);
     symlink((string) realpath(MUTATION_ROOT . '/vendor'), "$root/vendor");
 
+    return $root;
+}
+
+/**
+ * Run the script of oneModeMutationFixture() on the CPUs of the list. Without the other HTTP bench
+ * settings, the script stops at the first step that needs them.
+ *
+ * @return array{string, int} The output and the exit code.
+ */
+function runOneModeMutation(string $cpuList, string $processes): array
+{
+    $root = oneModeMutationFixture();
+
     try {
-        $command =['taskset', '--cpu-list', $cpuList, 'bash', 'scripts/check-mutation.sh'];
-        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, [
-            'PATH' => (string) getenv('PATH'),
-            'HTTP_TEST_PEST_PHP' => PHP_BINARY,
-            'HTTP_TEST_PROCESSES' => $processes,
-        ]);
+        $command = ['taskset', '--cpu-list', $cpuList, 'bash', 'scripts/check-mutation.sh'];
+        $environment = ['PATH' => (string) getenv('PATH'), 'HTTP_TEST_PEST_PHP' => PHP_BINARY, 'HTTP_TEST_PROCESSES' => $processes];
+        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, $environment);
         assert(is_resource($process));
         $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
 
-        return [(string) $output, proc_close($process)];
+        return [$output, proc_close($process)];
     } finally {
         unlink("$root/vendor");
         removeMutationFixture($root);
