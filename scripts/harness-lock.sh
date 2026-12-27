@@ -12,22 +12,27 @@
 # scripts/check-http.sh, and a caller can still use flock -o.
 # The command does not get the lock file descriptor, so a service that the command starts
 # in the background does not keep the lock. Outside a Git repository, for example in the
-# git archive copy of CI, run without the lock.
+# git archive copy of CI, run without the lock: see harness_lock_common_dir.
 
 harness_lock_wait=${BSFM_HARNESS_LOCK_WAIT:-420}
 harness_lock_script=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/harness-lock.sh
 
 # Print the Git common folder. Return 1 outside a Git repository and 2 when Git fails.
-# Git adds "(or any ..." to "not a git repository" only when its search finds no repository.
-# A GIT_DIR or a .git file that names a missing folder is a Git error.
+# Outside a Git repository means that the search of Git finds no repository and that the
+# project root, the parent folder of scripts/, has no .git entry. Git adds "(or any ..." to
+# "not a git repository" only when its search finds no repository. Any other Git error is
+# a Git error, for example a GIT_DIR or a .git file that names a missing folder, or a .git
+# folder without HEAD.
 # Keep the diagnostics of Git, for example its traces, out of the path.
 harness_lock_common_dir() {
-    local common error status=0
-    { error=$(LC_ALL=C git -C "${harness_lock_script%/*}" rev-parse --path-format=absolute --git-common-dir \
+    local error status=0 scripts=${harness_lock_script%/*}
+    local root=${scripts%/*}
+    { error=$(LC_ALL=C git -C "$scripts" rev-parse --path-format=absolute --git-common-dir \
         2>&1 >&3 3>&-); } 3>&1 || status=$?
     if (( status == 0 )); then
         return 0
-    elif (( status == 128 )) && [[ $error == *'fatal: not a git repository (or any '* ]]; then
+    elif (( status == 128 )) && [[ $error == *'fatal: not a git repository (or any '* ]] \
+        && [[ ! -e $root/.git && ! -L $root/.git ]]; then
         return 1
     else
         printf 'Cannot find the harness lock: %s\n' "$error" >&2
