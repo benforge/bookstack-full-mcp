@@ -12,7 +12,8 @@ final readonly class MetadataHead
 {
     private function __construct(
         public int $status,
-        public string $contentCoding,
+        /** The values of the Content-Encoding headers, or null without this header. */
+        public ?string $contentCoding,
         public bool $delimited,
     ) {}
 
@@ -40,7 +41,9 @@ final readonly class MetadataHead
         // coding shows that the client got the full body (RFC 9112, section 6.3).
         $delimited = $transferCoding === 'chunked' || isset($headers['content-length']);
 
-        return new self((int) $match[1], implode(', ', $headers['content-encoding'] ?? []), $delimited);
+        $contentCoding = isset($headers['content-encoding']) ? implode(', ', $headers['content-encoding']) : null;
+
+        return new self((int) $match[1], $contentCoding, $delimited);
     }
 
     /**
@@ -54,7 +57,9 @@ final readonly class MetadataHead
             throw InvalidClientMetadata::because('the metadata document has another status than 200');
         }
 
-        if ($this->contentCoding !== '') {
+        // The client sends Accept-Encoding: identity, so a document has no
+        // Content-Encoding header, not even an empty one.
+        if ($this->contentCoding !== null) {
             throw InvalidClientMetadata::because('the document has a content coding, but the client asks for none (Accept-Encoding: identity)');
         }
 
