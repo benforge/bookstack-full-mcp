@@ -36,7 +36,7 @@ Ask for the outline of a long page to see its headings without the page text.
 Show the outline of Restore checklist. Read only the Setup section.
 ```
 
-The outline shows headings outside lists, tables, and quotes. A section includes its subsections. If two headings have the same title, tell the client which one to use.
+The outline omits headings inside another block, such as a list, a table, or a quote. A section includes its subsections. If two headings have the same title, tell the client which one to use.
 
 ```text
 Append "Check the backup date." to Restore checklist.
@@ -51,7 +51,9 @@ In Restore checklist, replace "seven daily copies" with "ten daily copies".
 ```
 
 BookStack records a summary of each change. The text to replace must occur exactly once. Use the same capital letters.
-On a Markdown page, match the text with its Markdown formatting. In the visual editor, select text that has the same formatting throughout.
+If the page has Markdown source, include the Markdown formatting in the text to find. Use Markdown for the new text.
+If the page contains only HTML, select text with the same formatting throughout. Use plain text even if BookStack shows the Markdown editor.
+On an empty page, use Markdown in the Markdown editor and plain text in the visual editor.
 Keep all page includes. The client cannot change them with these requests.
 
 If the page changed since the last read, the client stops. Ask it to read the page again before you retry.
