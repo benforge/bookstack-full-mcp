@@ -90,6 +90,52 @@ function expectPageEdit(string $action, string $before, string $after, string $f
     }
 }
 
+/** @return array<array-key, mixed> */
+function httpHtmlPageWithMarkdownEditor(): array
+{
+    $fixtures = Fixtures::get();
+    $previous = Database::rows('settings', ['setting_key' => 'app-editor'])[0]['value'] ?? null;
+    Database::setting('app-editor', 'markdown');
+
+    try {
+        $created = $fixtures->nativeAs('writer', 'POST', 'pages', [
+            'book_id' => $fixtures->bookId(), 'name' => 'HTML only',
+            'html' => '<h2>Setup</h2><p>Old text</p><h2>End</h2><p>After</p>',
+        ]);
+        $id = Json::int($created->json(), 'id');
+        return $fixtures->nativeReadAs('writer', 'pages/' . $id)->json();
+    } finally {
+        Database::setting('app-editor', is_string($previous) ? $previous : null);
+    }
+}
+
+it('edits HTML without Markdown source under the default Markdown editor', function (string $action): void {
+    $page = httpHtmlPageWithMarkdownEditor();
+    $id = Json::int($page, 'id');
+    $revision = Json::int($page, 'revision_count');
+    $html = Json::string($page, 'raw_html');
+    expect(Json::get($page, 'editor'))->toBe('markdown')
+        ->and(Json::get($page, 'markdown'))->toBe('')
+        ->and($html)->toContain('Old text', 'After');
+
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $response = Mcp::callTool($token, 'bookstack_pages_' . $action, httpPageEdits()[$action] + [
+        'id' => $id, 'revision_count' => $revision, 'changelog' => 'Edit HTML', 'content' => 'New text',
+    ]);
+    $after = Fixtures::get()->nativeReadAs('writer', 'pages/' . $id)->json();
+    $changed = Json::string($after, 'raw_html');
+    if ($action === 'append') {
+        expect($changed)->toStartWith($html . '<p')->toEndWith('>New text</p>');
+    } else {
+        expectPageEdit($action, $html, $changed, 'html');
+    }
+    expect($changed)->toContain('New text')
+        ->and(Json::get($after, 'editor'))->toBe('markdown')
+        ->and(Json::get($after, 'markdown'))->toBe('')
+        ->and(Json::int($after, 'revision_count'))->toBe($revision + 1)
+        ->and(Json::int(Mcp::result($response), 'structuredContent.revision_count'))->toBe($revision + 1);
+})->with(array_keys(httpPageEdits()));
+
 it('refuses stale edits without a revision', function (): void {
     $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
     $page = httpSectionPage('markdown');
