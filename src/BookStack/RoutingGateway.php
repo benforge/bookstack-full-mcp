@@ -6,7 +6,7 @@ namespace BookStackFullMcp\BookStack;
 
 use BookStack\Api\ApiTokenGuard;
 use BookStack\Http\Middleware\TrimStrings;
-use BookStackFullMcp\Tools\ExportFormat;
+use BookStackFullMcp\Tools\Export;
 use BookStackFullMcp\Tools\Operation;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -73,7 +73,7 @@ final readonly class RoutingGateway implements BookStackGateway
         $defaultGuard = $context->auth->getDefaultDriver();
         $previousUser = $guard->hasUser() ? $guard->user() : null;
         $previousRoute = $this->app->bound(Route::class) ? $this->app->make(Route::class) : null;
-        $internalRouter = $this->routerFor($inner, $context, $operation->exportFormat);
+        $internalRouter = $this->routerFor($inner, $context, $operation->export);
 
         $this->useRequest($inner);
 
@@ -81,7 +81,7 @@ final readonly class RoutingGateway implements BookStackGateway
             $guard->setUser($identity->user);
             $response = $internalRouter->dispatch($inner);
 
-            if ($operation->exportFormat?->isFile() === false && $response->getStatusCode() === 200) {
+            if ($operation->export?->format->isFile() === false && $response->getStatusCode() === 200) {
                 return new GatewayResult(200, ExportTransfer::read($response));
             }
         } finally {
@@ -183,12 +183,12 @@ final readonly class RoutingGateway implements BookStackGateway
      * A router that knows only the BookStack route of the request, with the
      * middleware groups, aliases and priority of the BookStack router.
      */
-    private function routerFor(Request $request, BookStackRoutingContext $context, ?ExportFormat $format): Router
+    private function routerFor(Request $request, BookStackRoutingContext $context, ?Export $export): Router
     {
         $bookStack = $context->router;
         $route = $bookStack->getRoutes()->match($request);
         $routes = new RouteCollection();
-        $routes->add($format?->isFile() === true ? ExportLinkRoute::for($route, $format, $this->app) : $route);
+        $routes->add($export?->format->isFile() === true ? ExportLinkRoute::for($route, $export, $this->app) : $route);
 
         $router = new Router($context->events, $this->app);
         $router->setRoutes($routes);

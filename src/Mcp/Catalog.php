@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace BookStackFullMcp\Mcp;
 
 use BookStackFullMcp\OAuth\Scopes;
+use BookStackFullMcp\Tools\Export;
+use BookStackFullMcp\Tools\ExportFamily;
 use BookStackFullMcp\Tools\ExportFormat;
 use BookStackFullMcp\Tools\Operation;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -22,11 +24,11 @@ final class Catalog
     {
         return [
             ...PageCatalog::entries(),
-            ...self::exports('pages', 'page', 'Export one BookStack page'),
+            ...self::exports(ExportFamily::Page, 'Export one BookStack page'),
             ...ChapterCatalog::entries(),
-            ...self::exports('chapters', 'chapter', 'Export one BookStack chapter and its visible pages'),
+            ...self::exports(ExportFamily::Chapter, 'Export one BookStack chapter and its visible pages'),
             ...OrganizationCatalog::entries('books', 'book'),
-            ...self::exports('books', 'book', 'Export one BookStack book with its visible chapters and pages'),
+            ...self::exports(ExportFamily::Book, 'Export one BookStack book with its visible chapters and pages'),
             ...OrganizationCatalog::entries('shelves', 'shelf'),
             self::searchEntry(),
             self::searchEntry('book'),
@@ -104,12 +106,11 @@ final class Catalog
     /**
      * The five native exports of a page, a chapter or a book.
      *
-     * @param 'pages'|'chapters'|'books' $path
-     * @param 'page'|'chapter'|'book' $entity
      * @return list<CatalogEntry>
      */
-    private static function exports(string $path, string $entity, string $action): array
+    private static function exports(ExportFamily $family, string $action): array
     {
+        $entity = $family->value;
         $labels = [
             [ExportFormat::Html, 'HTML'],
             [ExportFormat::Markdown, 'Markdown'],
@@ -119,7 +120,7 @@ final class Catalog
         ];
 
         return array_map(static fn (array $label): CatalogEntry => new CatalogEntry(
-            new Operation('bookstack_' . $path . '_export_' . $label[0]->value, 'GET', $path . '/{id}/export/' . $label[0]->value, $label[0]),
+            (new Export($family, $label[0]))->operation(),
             'Export a ' . $entity . ' as ' . $label[1],
             $action . ' as ' . $label[1] . ' with the rights of the signed-in account.',
             Scopes::READ,
