@@ -13,7 +13,10 @@ import re
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from threading import Thread
+from urllib.parse import parse_qs, urlsplit
 from unittest import TestCase, main
 
 import yaml
@@ -41,6 +44,7 @@ REQUIRED = COMPOSER | HOST | CONFORMANCE
 RESOLUTIONS = ("locked", "lowest", "latest")
 BATCHES = [batch["name"] for batch in json.loads((ROOT / "tests/Mutation/batches.json").read_text(encoding="utf-8"))["batches"]]
 PLAN = {"Mutation batches of the run"}
+CACHE_JOBS = {"composer.yml": "check", "bookstack.yml": "host", "conformance.yml": "conformance"}
 
 
 def mutation_checks(batches):
@@ -59,7 +63,7 @@ FUNCTIONS = {"always()": True, "cancelled()": False, "failure()": False}
 TOKEN = re.compile(r"\s*(?:(?P<string>'[^']*')|(?P<number>\d+)|(?P<operator>==|!=|&&|\|\||!|\(|\)|,)"
                    r"|(?P<call>case\(|fromJSON\()|(?P<function>[a-z]+\(\))|(?P<name>[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)+))")
 OPERATORS = {"==": "==", "!=": "!=", "&&": "and", "||": "or", "!": "not", "(": "(", ")": ")", ",": ","}
-STEP_OUTPUT = re.compile(r"\bsteps\.([\w-]+)\.outputs\.(\w+)\b")
+STEP_OUTPUT = re.compile(r"\bsteps\.([\w-]+)\.outputs\.([\w-]+)\b")
 STATUS_FUNCTION = re.compile(r"\b(?:success|always|cancelled|failure)\(\)")
 
 
@@ -100,6 +104,7 @@ class Event:
     files: tuple = ()
     cron: str = ""
     inputs: dict = field(default_factory=dict)
+    successful_workflows: tuple = ()
 
 
 def load(path):
@@ -231,7 +236,7 @@ def running_jobs(workflow, event):
                    for name, value in job.get("env", {}).items()}
             timeout = job.get("timeout-minutes", "360")
             timeout = evaluate(timeout, context, []) if "${{" in timeout else int(timeout)
-            outputs = job_outputs(job, env, event)
+            outputs = job_outputs(job, env, event, workflow.get("name"))
             jobs[key] = {"checks": check_names(key, job, context), "env": env, "timeout": timeout,
                          "max-parallel": int(job.get("strategy", {}).get("max-parallel", 0)), "outputs": outputs}
         context.update({f"needs.{key}.outputs.{name}": value for name, value in outputs.items()})
@@ -244,7 +249,8 @@ def workflows():
 
 def checks(event):
     return {name for workflow in workflows().values()
-            for job in running_jobs(workflow, event).values() for name in job["checks"]}
+            for key, job in running_jobs(workflow, event).items() if key != "previous"
+            for name in job["checks"]}
 
 
 class CandidateBranchPush(TestCase):
@@ -280,6 +286,116 @@ class MainPush(TestCase):
         for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
             with self.subTest(files=files):
                 self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED | ZIZMOR)
+
+
+class CacheOnlyPush(TestCase):
+    def setUp(self):
+        self.workflows = workflows()
+        self.event = Event("push", MAIN, WORKFLOW_CHANGE,
+                           successful_workflows=tuple(workflow["name"] for workflow in self.workflows.values()))
+
+    def test_stops_after_the_primary_cache_lookup_on_a_hit(self):
+        for filename, key in CACHE_JOBS.items():
+            with self.subTest(workflow=filename):
+                workflow = self.workflows[filename]
+                job = workflow["jobs"][key]
+                selected = cache_steps(workflow, key, self.event, "true")
+                restore = next(index for index, step in enumerate(job["steps"]) if step.get("id") == "composer-restore")
+                self.assertEqual(selected, job["steps"][:restore + 1])
+                self.assertTrue(evaluate(selected[-1]["with"]["lookup-only"],
+                                         {"env.CACHE_ONLY": "true"}, []))
+
+    def test_installs_checks_and_saves_on_a_primary_cache_miss(self):
+        for filename, key in CACHE_JOBS.items():
+            with self.subTest(workflow=filename):
+                workflow = self.workflows[filename]
+                selected = cache_steps(workflow, key, self.event, "false")
+                after_lookup = selected[next(i for i, step in enumerate(selected)
+                                             if step.get("id") == "composer-restore") + 1:]
+                self.assertEqual([step["name"] for step in after_lookup], [
+                    "List the restored files of the Composer cache",
+                    *{
+                        "composer.yml": ["Install the locked BookStack host", "Install harness dependencies for the cache"],
+                        "bookstack.yml": ["Install the development tools", "Set up PHP ${{ matrix.php }} for BookStack",
+                                          "Fetch BookStack v26.12.1", "Install and check the host dependencies"],
+                        "conformance.yml": ["Install the development tools", "Fetch BookStack v26.12.1",
+                                            "Install and check the locked host dependencies"],
+                    }[filename],
+                    "Check the Composer cache of package archives",
+                    "Compare the ref with main, with case",
+                    "Save the Composer cache from main",
+                ])
+                self.assertEqual(after_lookup[-3]["run"].strip(),
+                                 'scripts/check-composer-cache.sh "$COMPOSER_CACHE_FILES"')
+
+    def test_does_not_run_the_audit_after_a_success_of_its_own_workflow(self):
+        workflow = self.workflows["zizmor.yml"]
+        self.assertNotIn("zizmor", running_jobs(workflow, self.event))
+        event = Event("push", MAIN, WORKFLOW_CHANGE, successful_workflows=("Composer",))
+        self.assertIn("zizmor", running_jobs(workflow, event))
+
+
+class PreviousRunApi(TestCase):
+    sha = "a" * 40
+    success = {"id": 6, "head_sha": sha, "conclusion": "success"}
+
+    def query(self, status, payload):
+        requests = []
+
+        class Api(BaseHTTPRequestHandler):
+            def do_GET(self):
+                requests.append((urlsplit(self.path), self.headers.get("Authorization")))
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(payload).encode())
+
+            def log_message(self, *_):
+                pass
+
+        with HTTPServer(("127.0.0.1", 0), Api) as server:
+            thread = Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP", ROOT)) as folder:
+                    output = Path(folder) / "output"
+                    result = subprocess.run(
+                        ["bash", ROOT / "scripts/ci-previous-success.sh"], cwd=ROOT, timeout=15,
+                        env={**os.environ, "GITHUB_API_URL": f"http://127.0.0.1:{server.server_port}",
+                             "GITHUB_REPOSITORY": "owner/repository", "GITHUB_WORKFLOW_REF":
+                             "owner/repository/.github/workflows/composer.yml@refs/heads/main",
+                             "GITHUB_SHA": self.sha, "GITHUB_RUN_ID": "7", "GITHUB_OUTPUT": str(output),
+                             "GITHUB_REF": MAIN, "GITHUB_EVENT_NAME": "push", "GH_TOKEN": "fixture-token"},
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(len(requests), 1)
+                    path, auth = requests[0]
+                    self.assertEqual(path.path, "/repos/owner/repository/actions/workflows/composer.yml/runs")
+                    self.assertEqual(parse_qs(path.query)["head_sha"], [self.sha])
+                    self.assertEqual(parse_qs(path.query)["status"], ["success"])
+                    self.assertEqual(auth, "Bearer fixture-token")
+                    return output.read_text(), result.stderr
+            finally:
+                server.shutdown()
+                thread.join()
+
+    def test_accepts_a_success_for_the_same_sha(self):
+        self.assertEqual(self.query(200, {"workflow_runs": [self.success]})[0], "reuse=true\n")
+
+    def test_rejects_an_empty_result(self):
+        self.assertEqual(self.query(200, {"workflow_runs": []})[0], "reuse=false\n")
+
+    def test_rejects_a_failed_run_a_different_sha_and_the_current_run(self):
+        for run in ({**self.success, "conclusion": "failure"}, {**self.success, "head_sha": "b" * 40},
+                    {**self.success, "id": 7}):
+            with self.subTest(run=run):
+                self.assertEqual(self.query(200, {"workflow_runs": [run]})[0], "reuse=false\n")
+
+    def test_runs_all_checks_on_an_api_error(self):
+        output, stderr = self.query(503, {"message": "Service unavailable"})
+        self.assertEqual(output, "reuse=false\n")
+        self.assertIn("::warning::", stderr)
 
 
 class PullRequest(TestCase):
@@ -352,7 +468,7 @@ def step_outputs(job, condition, event, env=None):
         outputs[f"steps.{step_id}.outputs.{name}"] = None
     for step_id in {step_id for step_id, _ in STEP_OUTPUT.findall(condition)}:
         step = next(step for step in job["steps"] if step.get("id") == step_id)
-        if set(step) != {"name", "id", "run"}:
+        if set(step) - {"name", "id", "run", "if"}:
             raise AssertionError(f"The model does not know this step: {step}")
         step_env = {} if env is None else env
         with tempfile.TemporaryDirectory() as folder:
@@ -369,7 +485,7 @@ def step_outputs(job, condition, event, env=None):
     return outputs
 
 
-def job_outputs(job, env, event):
+def job_outputs(job, env, event, workflow_name):
     """Runs the steps that give the outputs of a job, and gives these outputs.
 
     A job output is the output of one of its steps, section jobs.<job_id>.outputs of
@@ -380,8 +496,23 @@ def job_outputs(job, env, event):
         match = re.fullmatch(r"\$\{\{ (steps\.[\w-]+\.outputs\.\w+) \}\}", value)
         if not match:
             raise AssertionError(f"The model knows job outputs from one step output only: {value}")
-        outputs[name] = step_outputs(job, value, event, {k: v for k, v in env.items() if isinstance(v, str)})[match[1]]
+        step = next(step for step in job["steps"] if step.get("id") == match[1].split(".")[1])
+        if step["run"].strip() == "bash scripts/ci-previous-success.sh":
+            outputs[name] = "true" if workflow_name in event.successful_workflows and event.ref == MAIN else "false"
+        else:
+            outputs[name] = step_outputs(job, value, event, {k: v for k, v in env.items() if isinstance(v, str)})[match[1]]
     return outputs
+
+
+def cache_steps(workflow, key, event, hit):
+    """Gives the steps after a successful lookup, with the latest matrix resolution."""
+    job = workflow["jobs"][key]
+    env = running_jobs(workflow, event)[key]["env"]
+    context = {**context_of(event, workflow), **{f"env.{name}": val for name, val in env.items()},
+               "env.CACHE_ONLY": env.get("CACHE_ONLY", ""),
+               "steps.composer-restore.outputs.cache-hit": hit, "steps.main-ref.outputs.exact": "true",
+               "matrix.resolution": "latest"}
+    return [step for step in job["steps"] if evaluate(step.get("if", "success()"), context, [])]
 
 
 def save_runs(workflow, job, event):
@@ -465,7 +596,7 @@ class RequiredChecks(TestCase):
         nightly = running_jobs(workflows()["composer.yml"], Event("schedule", cron=NIGHTLY))
         context = {"needs.batches.outputs.batches": nightly["batches"]["outputs"]["batches"]}
         names = [name for workflow in workflows().values() for key, job in workflow["jobs"].items()
-                 for name in check_names(key, job, context)]
+                 if key != "previous" for name in check_names(key, job, context)]
         self.assertEqual(sorted(set(names) - LATEST), sorted(REQUIRED | ZIZMOR | PLAN | mutation_checks(BATCHES)))
         self.assertEqual(len(names), len(set(names)))
 
