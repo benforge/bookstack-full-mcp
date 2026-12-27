@@ -158,6 +158,7 @@ It uses the settings of the [HTTP checks](#http-checks-of-the-installed-module).
 [tests/Mutation/batches.json](tests/Mutation/batches.json) divides the code into batches. Each batch has its route cache mode and its minimum score.
 Each PHP file of the two domains is in exactly one batch. `composer mutation` checks this before the first batch.
 The check fails when a batch is below its minimum score, when the report of a batch is missing, or when a mutant times out.
+When a batch score increases, raise its minimum to the score rounded down to two decimal places.
 Pest counts a mutant that times out as killed in the score, so the check refuses it.
 
 To run some batches only, give their names:
