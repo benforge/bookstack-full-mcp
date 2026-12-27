@@ -35,6 +35,7 @@ Add a production dependency only after the maintainers approve it.
 You can use AI tools for a contribution. You must understand and test your change. The same review applies.
 
 Write commit messages in the [Conventional Commits](https://www.conventionalcommits.org/) format.
+See [the commit check](scripts/check-commits.py) for the required Git identity and the terms that CI rejects in commit messages.
 The code in `src/` must run on the oldest PHP version that the release notes list. PHPStan and Rector check this target.
 
 In the pull request, give the full SHA of the commit, each command that you ran, and its result.
@@ -52,6 +53,7 @@ Run `composer insights` to see the scores and findings for this check alone.
 The complexity of each function counts only the decisions in its own body.
 A class has at most 250 lines and an average method complexity of at most 5.
 `composer markers` rejects suppressions, test skips, exclusive tests, targeted exclusions and tolerated CI failures.
+It also rejects the `--do-not-fail-on-...` options of PHPUnit, because they cancel the failure settings of the configuration files.
 The full harness also checks the required steps and thresholds.
 
 ### Module dependencies
