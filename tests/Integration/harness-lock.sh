@@ -91,6 +91,28 @@ expect 'Free lock, success' 0 busy scripts/harness-lock.sh scripts/fake.sh 0
 expect 'Free lock, failure' 3 busy scripts/harness-lock.sh scripts/fake.sh 3
 expect 'Free lock, heavy check script' 4 busy scripts/fake-heavy.sh 4
 expect 'Free lock, from another worktree' 0 busy "$tree/scripts/harness-lock.sh" scripts/fake.sh 0
+expect 'Free lock, Git trace' 0 busy env GIT_TRACE=1 scripts/harness-lock.sh scripts/fake.sh 0
+expect 'Free lock, Git trace, heavy check script' 0 busy env GIT_TRACE=1 scripts/fake-heavy.sh 0
+
+# Usage: stops <exit code> <expected text> <command...>
+# Run the command from the main worktree, then check its exit code, its output and that it did not run.
+stops() {
+    local expected=$1 text=$2 status=0
+    shift 2
+    : > "$log"
+    (cd "$repo" && "$@") > "$scratch/output" 2>&1 < /dev/null || status=$?
+    [[ $status -eq $expected ]] || fail "$*: exit $status, expected $expected."
+    grep -Fq "$text" "$scratch/output" || fail "$*: no '$text'."
+    [[ ! -s $log ]] || fail "$* ran."
+    printf '%s: exit %s and %s\n' "$*" "$status" "$text"
+}
+
+# A lock file that does not open stops the command before any check.
+rm "$lock"
+mkdir "$lock"
+stops 2 "Cannot open the harness lock $lock." scripts/harness-lock.sh scripts/fake.sh 0
+stops 2 "Cannot open the harness lock $lock." scripts/fake-heavy.sh 0
+rmdir "$lock"
 
 expect 'Lock of an ancestor wrapper' 0 'busy busy' \
     scripts/harness-lock.sh scripts/fake.sh 0 scripts/harness-lock.sh scripts/fake.sh 0
