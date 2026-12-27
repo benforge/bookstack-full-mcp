@@ -90,7 +90,7 @@ final class OAuthRateLimit
         }
 
         // The file store reports a failed write with an error, other stores
-        // with false. Both refuse the request, and the error goes to the log.
+        // with false. Both refuse the request. Only the error goes to the log.
         $written = rescue(static fn (): bool => Cache::put($key, [$hits + 1, $resetsAt], $resetsAt - $now), false);
 
         return $written ? 0 : 1;
