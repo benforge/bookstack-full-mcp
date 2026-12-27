@@ -112,16 +112,28 @@ for _ in {1..50}; do
     sleep 0.1
 done
 flock -n "$lock" true && fail 'The other process did not take the lock.'
-for command in "scripts/harness-lock.sh scripts/fake.sh 0" "scripts/fake-heavy.sh 0" \
-    "$tree/scripts/fake-heavy.sh 0" "${heavy[@]}" "composer check" "composer coverage" "composer mutation"; do
-    status=0
+
+# Usage: busy <command...>
+# Run the command from the main worktree, then check that it stopped with code 75 and the lock path.
+busy() {
+    local status=0
     : > "$log"
-    (cd "$repo" && read -ra words <<<"$command" && "${words[@]}") > "$scratch/output" 2>&1 < /dev/null || status=$?
-    [[ $status -eq 75 ]] || fail "$command with a busy lock: exit $status, expected 75."
-    grep -Fq "The harness lock $lock stayed busy for 1 s." "$scratch/output" || fail "$command: no lock path."
-    [[ ! -s $log ]] || fail "$command ran with a busy lock."
-    printf '%s with a busy lock: exit 75 and the lock path.\n' "$command"
+    (cd "$repo" && "$@") > "$scratch/output" 2>&1 < /dev/null || status=$?
+    [[ $status -eq 75 ]] || fail "$* with a busy lock: exit $status, expected 75."
+    grep -Fq "The harness lock $lock stayed busy for 1 s." "$scratch/output" || fail "$*: no lock path."
+    [[ ! -s $log ]] || fail "$* ran with a busy lock."
+    printf '%s with a busy lock: exit 75 and the lock path.\n' "$*"
+}
+
+busy scripts/harness-lock.sh scripts/fake.sh 0
+busy scripts/fake-heavy.sh 0
+busy "$tree/scripts/fake-heavy.sh" 0
+for command in "${heavy[@]}"; do
+    busy "$command"
 done
+busy composer check
+busy composer coverage
+busy composer mutation
 kill "${stray[-1]}"
 wait "${stray[-1]}" || true
 grep -Fq 'BSFM_HARNESS_LOCK_WAIT:-420' scripts/harness-lock.sh || fail 'The default wait is not 420 s.'
