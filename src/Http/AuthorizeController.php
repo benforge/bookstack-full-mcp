@@ -21,11 +21,15 @@ use Symfony\Component\HttpFoundation\Response;
  * groups of BookStack, so the native login and CSRF protection apply. A
  * visitor without an account goes to the sign-in first, also with public
  * access. Each request asks for consent. The page describes each scope that
- * the client asks for, and one decision approves or denies all of them.
+ * the client asks for, and one decision approves or denies all of them. The
+ * session keeps the 10 most recent consents that wait for a decision.
  */
 final class AuthorizeController
 {
-    private const string SESSION_PREFIX = 'bookstack-full-mcp.authorization.';
+    /** The pending authorizations of the session, by key, the oldest first. */
+    private const string SESSION_KEY = 'bookstack-full-mcp.authorization';
+
+    private const int PENDING_LIMIT = 10;
 
     public function show(Request $request, AuthorizationServer $server): Response
     {
@@ -37,7 +41,7 @@ final class AuthorizeController
         }
 
         $key = Str::random(40);
-        $request->session()->put(self::SESSION_PREFIX . $key, PendingAuthorization::sessionData($psr, Endpoints::resource()));
+        self::rememberPending($request, $key, PendingAuthorization::sessionData($psr, Endpoints::resource()));
 
         $client = $authorization->getClient();
         $user = $request->user();
@@ -57,7 +61,7 @@ final class AuthorizeController
     public function decide(Request $request, AuthorizationServer $server, ResourceContext $context): Response
     {
         $key = $request->input('authorization');
-        $pending = PendingAuthorization::fromSession(is_string($key) ? $request->session()->pull(self::SESSION_PREFIX . $key) : null);
+        $pending = PendingAuthorization::fromSession(is_string($key) ? $request->session()->pull(self::SESSION_KEY . '.' . $key) : null);
         $userId = self::userIdentifier($request->user());
 
         if (! $pending instanceof PendingAuthorization || $userId === null) {
@@ -74,6 +78,21 @@ final class AuthorizeController
         } catch (OAuthServerException $exception) {
             return Psr::error($exception);
         }
+    }
+
+    /**
+     * Adds the pending authorization to the session and keeps only the most
+     * recent ones. A decision on a removed authorization finds nothing.
+     *
+     * @param array<string, mixed> $data
+     */
+    private static function rememberPending(Request $request, string $key, array $data): void
+    {
+        $pending = $request->session()->get(self::SESSION_KEY);
+        $pending = is_array($pending) ? $pending : [];
+        $pending[$key] = $data;
+
+        $request->session()->put(self::SESSION_KEY, array_slice($pending, -self::PENDING_LIMIT, preserve_keys: true));
     }
 
     /** @return non-empty-string|null */

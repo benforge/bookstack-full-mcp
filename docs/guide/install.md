@@ -11,6 +11,7 @@ Keep BookStack up to date. See [Updating BookStack](https://www.bookstackapp.com
 - Use a BookStack and PHP version that the [release notes](../../CHANGELOG.md) list.
 - Make a backup of the BookStack files and database. See [BookStack backup and restore](https://www.bookstackapp.com/docs/admin/backup-restore/).
 - Set `APP_URL` in the BookStack `.env` file to the HTTPS address that users open.
+  The module refuses a plain HTTP `APP_URL`, except on `localhost`, `127.0.0.1`, and `[::1]`: in plain HTTP, the codes and the tokens travel in clear text.
 
 ## Install the ZIP
 
@@ -39,6 +40,8 @@ Keep BookStack up to date. See [Updating BookStack](https://www.bookstackapp.com
    ```
 
    The command creates the `storage/bookstack-full-mcp` folder, the settings, an encryption key, and the database tables.
+   If `APP_URL` uses plain HTTP on another host, the command stops with the message `APP_URL must use HTTPS` and creates nothing.
+   Correct `APP_URL` in the BookStack `.env` file, then run the command again.
 5. If you use the BookStack route cache, make it again:
 
    ```sh
@@ -191,7 +194,41 @@ Revoked 1 authorization(s) and 2 unused authorization code(s).
 The BookStack log records two types of warning:
 
 - An administrator revokes an account's grants. The warning records the account ID and both counts. If the command specifies a client, it also records the client ID.
-- A client presents a replaced refresh token. The warning records the account ID, client ID, and authorization count for the revoked authorization.
+- The module revokes an active authorization because its client presents again a replaced refresh token. See [Delete expired data](#delete-expired-data). The warning records the account ID, client ID, and authorization count for the revoked authorization.
 
 For client IDs that are URLs, the warnings record only the origin and path. For other IDs, they record the full ID.
 The warnings omit tokens and their fingerprints.
+
+## Delete expired data
+
+The module keeps the authorization codes and the tokens after they expire.
+Run this command from the BookStack folder to delete them:
+
+```sh
+php artisan bookstack-full-mcp:purge
+```
+
+The command deletes the codes and the tokens whose expiry date has passed, and the authorizations that have no refresh token left.
+It keeps the codes and the tokens that have not expired, also the used and revoked ones.
+Thus, the module can still detect the replay of a replaced refresh token that has not expired, and it refuses this token.
+The module revokes the authorization and writes the warning only if the client of the token presents it, the account still has API access, and the authorization is active.
+If another client presents the token, or if the account has no API access, the module refuses the token but does not revoke the authorization.
+If the authorization is already revoked, for example after an earlier replay, the module writes no new warning.
+A refresh token expires 30 days after the module issues it.
+After the command deletes an expired refresh token, the module only refuses this token. It does not revoke the authorization and it writes no warning.
+The command gives the number of rows that it deleted from each table. For example:
+
+```text
+deleted 2 row(s) from table full_mcp_auth_codes
+deleted 5 row(s) from table full_mcp_access_tokens
+deleted 1 row(s) from table full_mcp_refresh_tokens
+deleted 1 row(s) from table full_mcp_authorizations
+```
+
+Run the command on a schedule. For example, to run it each day at 03:00 with cron, add this line to the crontab of the user that runs BookStack:
+
+```text
+0 3 * * * cd BOOKSTACK_FOLDER && php artisan bookstack-full-mcp:purge
+```
+
+`BOOKSTACK_FOLDER` is the path of the BookStack folder.

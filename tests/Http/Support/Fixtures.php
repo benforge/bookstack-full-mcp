@@ -137,6 +137,19 @@ final class Fixtures
      */
     public function nativeAs(string $account, string $method, string $path, array $payload = []): HttpResponse
     {
+        $url = $this->baseUrl() . '/api/' . $path;
+        $headers = $this->nativeHeaders($account);
+
+        return $payload === [] ? Http::send($method, $url, $headers) : Http::json($method, $url, $payload, $headers);
+    }
+
+    /**
+     * The headers of a native BookStack REST call with the native token of a test account.
+     *
+     * @return array<string, string>
+     */
+    public function nativeHeaders(string $account): array
+    {
         $contents = file_get_contents($this->runPath() . '/' . $account . '-token.json');
         $token = is_string($contents) ? json_decode($contents, true, flags: JSON_THROW_ON_ERROR) : null;
 
@@ -144,10 +157,7 @@ final class Fixtures
             throw new RuntimeException('Run tests/Http/bin/setup.sh to seed the native test tokens.');
         }
 
-        $url = $this->baseUrl() . '/api/' . $path;
-        $headers = ['Authorization' => Json::string($token, 'token'), 'Accept' => 'application/json'];
-
-        return $payload === [] ? Http::send($method, $url, $headers) : Http::json($method, $url, $payload, $headers);
+        return ['Authorization' => Json::string($token, 'token'), 'Accept' => 'application/json'];
     }
 
     public function email(string $user): string

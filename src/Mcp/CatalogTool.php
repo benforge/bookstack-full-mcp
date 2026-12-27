@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace BookStackFullMcp\Mcp;
 
 use BookStackFullMcp\BookStack\ExportTransferFailed;
+use BookStackFullMcp\BookStack\FileTransferFailed;
+use BookStackFullMcp\BookStack\FileUpload;
 use BookStackFullMcp\BookStack\GatewayResult;
 use BookStackFullMcp\BookStack\Identity;
 use BookStackFullMcp\Tools\ToolRegistry;
@@ -110,8 +112,8 @@ final class CatalogTool extends Tool
     private function call(Request $request): Response|ResponseFactory
     {
         try {
-            $result = $this->registry->call($this->name(), $request->all());
-        } catch (ExportTransferFailed $exception) {
+            $result = $this->registry->call($this->name(), $this->withUploads($request->all()));
+        } catch (ExportTransferFailed | FileTransferFailed $exception) {
             return Response::error($exception->getMessage());
         }
 
@@ -126,6 +128,25 @@ final class CatalogTool extends Tool
         return $this->entry->operation->export?->format->isFile() === true
             ? self::exportLink($result)
             : self::formatPayload($result);
+    }
+
+    /**
+     * Decodes each file argument before the call, so that BookStack gets no
+     * request for a file that the module refuses.
+     *
+     * @param array<string, mixed> $arguments
+     *
+     * @return array<string, mixed>
+     */
+    private function withUploads(array $arguments): array
+    {
+        foreach ($this->entry->uploads as $name) {
+            if (array_key_exists($name, $arguments)) {
+                $arguments[$name] = FileUpload::fromArgument($arguments[$name]);
+            }
+        }
+
+        return $arguments;
     }
 
     private static function formatPayload(GatewayResult $result): Response|ResponseFactory

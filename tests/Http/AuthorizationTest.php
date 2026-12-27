@@ -590,6 +590,29 @@ it('keeps the native CSRF protection on the consent form', function (): void {
     }
 });
 
+it('keeps the 10 most recent pending consents of a session, and refuses a decision on an older one without a code', function (): void {
+    Browser::forget('writer');
+    $browser = Browser::signedIn('writer');
+    $forms = [];
+    foreach (range(1, 11) as $display) {
+        $page = $browser->get(httpAuthorizationRequest()['url']);
+        expect($page->status)->toBe(200, sprintf('Display %d of the consent page.', $display));
+        $forms[] = Html::decisionForm($page->body, 'approve') ?? throw new RuntimeException('No approve form on the consent page.');
+    }
+
+    $oldest = $browser->submit($forms[0]);
+    $decisions = array_map($browser->submit(...), array_slice($forms, 1));
+    Browser::forget('writer');
+
+    expect($oldest->status)->toBe(400)
+        ->and(Json::get($oldest->json(), 'error'))->toBe('invalid_request')
+        ->and($oldest->header('Location'))->toBeNull();
+    foreach ($decisions as $decision) {
+        expect($decision->status)->toBe(302)
+            ->and($decision->locationQuery())->toHaveKey('code');
+    }
+});
+
 it('asks an anonymous visitor to sign in to BookStack before consent', function (): void {
     $response = Browser::anonymous()->get(httpAuthorizationRequest()['url']);
 

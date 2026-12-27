@@ -131,7 +131,7 @@ run_batch() {
         -c phpunit.mutation.xml --colors=never --do-not-cache-result --mutate --parallel --no-cache \
         "--testsuite=$suite" "--path=$paths" "--min=$min" >"$log" 2>&1 || status=$?
     cat "$log"
-    "$pest_php" scripts/check-mutation-report.php "$name" "$processes" "$log" || status=1
+    "$pest_php" scripts/check-mutation-report.php "$name" "$processes" "$log" "$min" || status=1
     printf 'Batch %s: %s, minimum %s %%, exit %d, %d s\n' "$name" \
         "$(grep -m1 '^  Score: ' "$log" | tr -s ' ' | sed 's/^ //')" "$min" "$status" "$SECONDS"
     return "$status"

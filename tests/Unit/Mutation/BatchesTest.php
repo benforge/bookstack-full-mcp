@@ -249,12 +249,13 @@ it('refuses more CPUs for each route cache mode than the process can use', funct
         ->and(runOneModeMutation('0-3', '0'))->toBe(['Set HTTP_TEST_PROCESSES to a positive number of CPUs for each route cache mode.' . PHP_EOL, 2]);
 });
 
-function prepareBatchTimeoutProbe(string $root): void
+function prepareBatchTimeoutProbe(string $root, string $report): void
 {
     // Stop at timeout and print its duration instead of starting Pest.
-    file_put_contents("$root/timeout", '#!/bin/sh' . PHP_EOL . 'echo "Timeout: $2 seconds"');
+    file_put_contents("$root/timeout", '#!/bin/sh' . PHP_EOL . 'echo "Timeout: $2 seconds"' . PHP_EOL . 'echo ' . escapeshellarg($report));
     chmod("$root/timeout", 0700);
-    foreach (['build-module', 'zip-folder', 'check-mutation-report'] as $script) {
+    copy(MUTATION_ROOT . '/scripts/check-mutation-report.php', "$root/scripts/check-mutation-report.php");
+    foreach (['build-module', 'zip-folder'] as $script) {
         file_put_contents("$root/scripts/$script.php", '');
     }
 
@@ -269,11 +270,11 @@ function prepareBatchTimeoutProbe(string $root): void
     chmod($worker, 0700);
 }
 
-it('sets the batch timeout for the number of CPUs per mode', function (string $processes, int $seconds): void {
+it('applies the batch timeout and the manifest minimum', function (string $processes, int $seconds, string $counts, string $score, int $expected): void {
     $root = oneModeMutationFixture();
 
     try {
-        prepareBatchTimeoutProbe($root);
+        prepareBatchTimeoutProbe($root, "  Mutations: $counts\n  Score:     $score%\n  Parallel:  $processes processes");
         $process = proc_open(['bash', 'scripts/check-mutation.sh'], [1 => ['pipe', 'w']], $pipes, $root, [
             'PATH' => "$root:" . (string) getenv('PATH'),
             'HTTP_TEST_WORK' => $root,
@@ -289,5 +290,11 @@ it('sets the batch timeout for the number of CPUs per mode', function (string $p
     }
 
     expect($output)->toContain("Timeout: $seconds seconds")
-        ->and($status)->toBe(0);
-})->with([['1', 1620], ['2', 600]]);
+        ->and($status)->toBe($expected);
+    if ($expected === 1) {
+        expect($output)->toContain('Raise min from 50.00 to 100.00');
+    }
+})->with([
+    ['1', 1620, '1 untested, 1 tested', '50.00', 0],
+    ['2', 600, '2 tested', '100.00', 1],
+]);
