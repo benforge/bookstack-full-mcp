@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Tests\Http\Support;
 
+use Closure;
 use PDO;
 use RuntimeException;
 
@@ -116,6 +117,15 @@ final class Database
         }
     }
 
+    /** @param array<string, int|string> $row */
+    public static function insert(string $table, array $row): void
+    {
+        $table = Fixtures::get()->database()['prefix'] . $table;
+        $columns = implode('`, `', array_keys($row));
+        $values = implode(', ', array_fill(0, count($row), '?'));
+        self::pdo()->prepare("INSERT INTO `$table` (`$columns`) VALUES ($values)")->execute(array_values($row));
+    }
+
     /**
      * Releases the lock of lock(), if any. The next reads see the latest
      * committed rows.
@@ -143,6 +153,29 @@ final class Database
 
         self::pdo()->prepare('REPLACE INTO ' . $table . ' (setting_key, value, created_at, updated_at) VALUES (?, ?, NOW(), NOW())')
             ->execute([$key, $value]);
+    }
+
+    /**
+     * Blocks revocation of one access token using only schema privileges.
+     *
+     * @template T
+     * @param Closure(): T $action
+     * @return T
+     */
+    public static function withBlockedAccessTokenRevocation(string $accessToken, Closure $action): mixed
+    {
+        $prefix = Fixtures::get()->database()['prefix'];
+        $table = $prefix . 'full_mcp_access_tokens';
+        $constraint = $prefix . 'refuse_access_token_update';
+        $fingerprint = hash('sha256', $accessToken);
+        $pdo = self::pdo();
+
+        $pdo->exec("ALTER TABLE `$table` ADD CONSTRAINT `$constraint` CHECK (fingerprint <> '$fingerprint' OR revoked = 0)");
+        try {
+            return $action();
+        } finally {
+            $pdo->exec("ALTER TABLE `$table` DROP CONSTRAINT `$constraint`");
+        }
     }
 
     /**
@@ -199,7 +232,8 @@ final class Database
         self::pdo()->exec(sprintf('INSERT INTO `%2$s%1$s` SELECT * FROM `%2$s%3$s`', $to, $prefix, $from));
     }
 
-    private static function pdo(): PDO
+    /** The shared connection also holds the fixture transaction. */
+    public static function pdo(): PDO
     {
         if (self::$pdo instanceof PDO) {
             return self::$pdo;

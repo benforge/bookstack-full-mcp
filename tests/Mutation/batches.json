@@ -2,6 +2,7 @@
     "domains": {
         "rights": [
             "src/Http/McpAuthenticate.php",
+            "src/BookStack/AccountAccess.php",
             "src/BookStack/RoutingGateway.php"
         ],
         "oauth": [
@@ -25,7 +26,7 @@
             "domain": "rights",
             "mode": 1,
             "min": 83.00,
-            "files": ["src/Http/McpAuthenticate.php"]
+            "files": ["src/Http/McpAuthenticate.php", "src/BookStack/AccountAccess.php"]
         },
         {
             "name": "rights-routing",
@@ -59,6 +60,13 @@
                 "src/OAuth/GrantStore.php",
                 "src/OAuth/StoredGrant.php"
             ]
+        },
+        {
+            "name": "oauth-revocation",
+            "domain": "oauth",
+            "mode": 0,
+            "min": 98.18,
+            "files": ["src/OAuth/AuthorizationRevocation.php"]
         },
         {
             "name": "oauth-client-resolver",

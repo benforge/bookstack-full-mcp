@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\OAuth;
 
+use BookStack\Users\Models\User;
+use BookStackFullMcp\BookStack\AccountAccess;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use stdClass;
 
@@ -22,8 +25,10 @@ use stdClass;
  * revokes its authorization (RFC 9700, section 4.14.2). The client
  * identifiers are compared in PHP, never by the collation of the tables.
  */
-final class GrantStore
+final readonly class GrantStore
 {
+    public function __construct(private AccountAccess $accountAccess) {}
+
     /**
      * @param list<string> $scopes
      */
@@ -109,7 +114,7 @@ final class GrantStore
         // The authorization of a refresh token is set once, so this read needs no lock.
         $authorizationId = DB::table(Schema::REFRESH_TOKENS)->where('fingerprint', $fingerprint)->value('authorization_id');
         $authorization = is_string($authorizationId)
-            ? DB::table(Schema::AUTHORIZATIONS)->where('id', $authorizationId)->lockForUpdate()->first()
+            ? AuthorizationRevocation::lock($authorizationId)
             : null;
         $row = self::lockRefreshToken($fingerprint, $clientId);
 
@@ -119,7 +124,8 @@ final class GrantStore
             throw OAuthServerException::invalidRefreshToken('The refresh token has no authorization.');
         }
 
-        $this->rejectReplay($row, $authorizationId);
+        $this->checkRefreshAccount($row);
+        self::rejectReplay($row, $authorizationId);
 
         $grant = self::usable($row);
 
@@ -133,10 +139,25 @@ final class GrantStore
         return $grant->withAuthorization($authorizationId);
     }
 
-    private function rejectReplay(stdClass $row, string $authorizationId): void
+    private function checkRefreshAccount(stdClass $row): void
+    {
+        $userId = self::userId($row);
+        if (!$this->accountAccess->allows(User::query()->find($userId))) {
+            throw OAuthServerException::invalidRefreshToken('The BookStack account has no API access.');
+        }
+    }
+
+    private static function rejectReplay(stdClass $row, string $authorizationId): void
     {
         if (self::revoked($row)) {
-            $this->revokeAuthorization($authorizationId);
+            $count = AuthorizationRevocation::revokeLocked($authorizationId);
+            if ($count > 0) {
+                DB::afterCommit(static fn () => Log::warning('OAuth authorization revoked after refresh token replay.', [
+                    'user_id' => self::userId($row),
+                    'client_id' => self::text($row, 'client_id'),
+                    'count' => $count,
+                ]));
+            }
 
             throw ReplayedRefreshToken::invalidRefreshToken('The refresh token is used or revoked. Its authorization is revoked.');
         }
@@ -165,49 +186,9 @@ final class GrantStore
         return self::usable(DB::table(Schema::REFRESH_TOKENS)->where('fingerprint', Fingerprint::of($token))->first());
     }
 
-    /**
-     * Revokes a token (RFC 7009). A refresh token takes its access token with
-     * it. With a client, a token of another client stays valid. The client
-     * identifiers are compared in PHP, because the collation of the table can
-     * compare two different identifiers as equal, for example by case.
-     */
     public function revoke(string $token, ?string $clientId, bool $refreshFirst): void
     {
-        $fingerprint = Fingerprint::of($token);
-        $kinds = $refreshFirst ? [Schema::REFRESH_TOKENS, Schema::ACCESS_TOKENS] : [Schema::ACCESS_TOKENS, Schema::REFRESH_TOKENS];
-
-        foreach ($kinds as $table) {
-            $row = DB::table($table)->where('fingerprint', $fingerprint)->first();
-
-            if (!$row instanceof stdClass || ($clientId !== null && self::text($row, 'client_id') !== $clientId)) {
-                continue;
-            }
-
-            DB::table($table)->where('fingerprint', $fingerprint)->update(['revoked' => true]);
-
-            if ($table === Schema::REFRESH_TOKENS) {
-                DB::table(Schema::ACCESS_TOKENS)->where('fingerprint', self::text($row, 'access_token_fingerprint'))->update(['revoked' => true]);
-            }
-
-            return;
-        }
-    }
-
-    /**
-     * Revokes the authorization, its refresh tokens and the access tokens
-     * issued with them. Other authorizations stay valid.
-     */
-    private function revokeAuthorization(string $id): void
-    {
-        DB::table(Schema::AUTHORIZATIONS)->where('id', $id)->update(['revoked' => true]);
-        $accessTokens = DB::table(Schema::REFRESH_TOKENS)
-            ->where('authorization_id', $id)
-            ->where('revoked', false)
-            ->lockForUpdate()
-            ->pluck('access_token_fingerprint')
-            ->all();
-        DB::table(Schema::REFRESH_TOKENS)->where('authorization_id', $id)->update(['revoked' => true]);
-        DB::table(Schema::ACCESS_TOKENS)->whereIn('fingerprint', $accessTokens)->update(['revoked' => true]);
+        AuthorizationRevocation::forToken($token, $clientId, $refreshFirst);
     }
 
     /**
@@ -244,14 +225,19 @@ final class GrantStore
         }
 
         $scopes = json_decode(self::text($row, 'scopes'), true);
-        $userId = $row->user_id;
-
         return new StoredGrant(
-            is_int($userId) || is_string($userId) ? (int) $userId : 0,
+            self::userId($row),
             self::text($row, 'client_id'),
             is_array($scopes) ? array_values(array_filter($scopes, is_string(...))) : [],
             self::text($row, 'resource'),
         );
+    }
+
+    private static function userId(stdClass $row): int
+    {
+        $id = $row->user_id;
+
+        return is_int($id) || is_string($id) ? (int) $id : 0;
     }
 
     private static function text(stdClass $row, string $column): string
