@@ -18,7 +18,7 @@ function workerFixturesFolder(): string
     $folder = sys_get_temp_dir() . '/bsfm-fixtures-' . bin2hex(random_bytes(8));
     mkdir($folder, 0700);
     foreach (range(1, 4) as $token) {
-        file_put_contents("$folder/$token.json", json_encode(['instance_path' => "/instances/$token"], JSON_THROW_ON_ERROR));
+        file_put_contents("{$folder}/{$token}.json", json_encode(['instance_path' => "/instances/{$token}"], JSON_THROW_ON_ERROR));
     }
 
     return $folder;
@@ -27,7 +27,7 @@ function workerFixturesFolder(): string
 function removeWorkerFixtures(string $folder): void
 {
     foreach (range(1, 4) as $token) {
-        unlink("$folder/$token.json");
+        unlink("{$folder}/{$token}.json");
     }
 
     rmdir($folder);
@@ -42,8 +42,7 @@ function removeWorkerFixtures(string $folder): void
  */
 function workerInstance(string $folder, array $environment): string
 {
-    $code = 'require $argv[1]; try { echo BookStackFullMcp\Tests\Http\Support\Fixtures::get()->instancePath(); }'
-        . ' catch (RuntimeException $exception) { echo $exception->getMessage(); }';
+    $code = 'require $argv[1]; try { echo BookStackFullMcp\Tests\Http\Support\Fixtures::get()->instancePath(); } catch (RuntimeException $exception) { echo $exception->getMessage(); }';
     $command = [PHP_BINARY, '-r', $code, dirname(__DIR__, 3) . '/vendor/autoload.php'];
     $environment = ['PATH' => (string) getenv('PATH'), 'HTTP_TEST_FIXTURES_DIR' => $folder, ...$environment];
     $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $environment);
@@ -51,7 +50,7 @@ function workerInstance(string $folder, array $environment): string
     $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
     proc_close($process);
 
-    return (string) $output;
+    return $output;
 }
 
 /**
