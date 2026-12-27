@@ -12,7 +12,7 @@ it('keeps the byte limit of the text exports', function (): void {
 });
 
 it('decodes standard base64 with padding to the same bytes', function (int $length): void {
-    $bytes = random_bytes($length);
+    $bytes = $length === 0 ? '' : random_bytes($length);
 
     expect(FileBytes::fromBase64(base64_encode($bytes))->bytes)->toBe($bytes);
 })->with([0, 1, 2, 3, 1000]);
