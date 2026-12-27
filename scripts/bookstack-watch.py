@@ -60,17 +60,24 @@ def list_tags():
 
 def discover():
     pinned = json.loads(BASELINE.read_text())["version"]
-    tags = list_tags()
-    if pinned not in tags:
-        raise ValueError(f"Missing pinned tag {pinned} on Codeberg")
-    newer = newer_tags(tags, pinned)
+    tag = os.environ.get("TAG", "")
+    if tag:
+        if not STABLE.fullmatch(tag):
+            raise SystemExit("Invalid stable tag")
+        selected = [tag]
+        message = f"Selected stable tag: {tag}"
+    else:
+        tags = list_tags()
+        if pinned not in tags:
+            raise ValueError(f"Missing pinned tag {pinned} on Codeberg")
+        selected = newer_tags(tags, pinned)
+        message = (f"Stable tags after {pinned}: {', '.join(selected)}" if selected
+                   else f"No stable tag newer than {pinned}.")
+
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-        print(f"tags={json.dumps(newer)}", file=output)
+        print(f"tags={json.dumps(selected)}", file=output)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-        if newer:
-            print(f"Stable tags after {pinned}: {', '.join(newer)}", file=summary)
-        else:
-            print(f"No stable tag newer than {pinned}.", file=summary)
+        print(message, file=summary)
 
 
 if __name__ == "__main__":

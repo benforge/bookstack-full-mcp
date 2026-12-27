@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '17 5 * * 2'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable BookStack tag to compare (leave empty for all newer stable tags)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -20,6 +25,8 @@ jobs:
         with:
           persist-credentials: false
       - id: list
+        env:
+          TAG: ${{ inputs.tag }}
         run: python3 scripts/bookstack-watch.py tags
 
   compare:
