@@ -36,7 +36,7 @@ if plan["outputs"] != {"batches": "${{ steps.plan.outputs.batches }}"} or plan_s
     raise SystemExit("Expected one job that checks the mutation manifest and gives the batches of the run.")
 mutation = workflow["jobs"]["mutation"]
 mutation_strategy = mutation["strategy"]
-if mutation["needs"] != "batches" or mutation_strategy["fail-fast"] != "false" or mutation_strategy["matrix"] != {
+if set(mutation["needs"]) != {"previous", "batches"} or mutation_strategy["fail-fast"] != "false" or mutation_strategy["matrix"] != {
         "batch": "${{ fromJSON(needs.batches.outputs.batches) }}", "resolution": ["locked", "lowest", "latest"]}:
     raise SystemExit("Expected one mutation job for each batch of the run and each resolution, after the manifest check.")
 mutation_steps = mutation["steps"]

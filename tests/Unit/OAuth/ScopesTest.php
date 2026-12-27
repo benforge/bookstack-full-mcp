@@ -54,11 +54,18 @@ it('reaches every tool of the catalog from the action that starts its title', fu
     expect($reached)->not->toBeEmpty("The scope reach must include {$entry->operation->toolName}.");
 })->with(static fn (): array => array_column(array_map(static fn (CatalogEntry $entry): array => [$entry->operation->toolName, $entry], Catalog::entries()), 1, 0));
 
-it('sends the content of each deletion tool of the catalog to a destination of its scope', function (): void {
+it('describes the effect of each deletion in the tool and the consent text', function (): void {
     $deletions = array_filter(Catalog::entries(), static fn (CatalogEntry $entry): bool => $entry->operation->method === 'DELETE');
     expect($deletions)->not->toBeEmpty('The catalog must have deletion tools.');
 
     foreach ($deletions as $entry) {
+        if ($entry->operation->path === 'comments/{id}') {
+            expect($entry->description)->toContain('permanently')
+                ->and(Scopes::DESCRIPTIONS[$entry->scope])->toContain('permanently deletes comments');
+
+            continue;
+        }
+
         $named = array_filter(
             ScopeReach::destinations($entry->scope),
             static fn (string $destination): bool => str_contains(strtolower($entry->description), 'to the ' . $destination),
