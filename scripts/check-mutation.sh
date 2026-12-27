@@ -28,9 +28,13 @@ if [[ ! $processes =~ ^[1-9][0-9]*$ ]]; then
     echo 'Set HTTP_TEST_PROCESSES to a positive number of CPUs for each route cache mode.' >&2
     exit 2
 fi
-# A batch takes less than 7 minutes with 2 CPUs per mode. The limit with 1 CPU
-# only stops a batch that hangs on a slower CI runner.
-limit=$((processes == 1 ? 1260 : 420))
+# Allow 1.5 times the longest batch, rounded up to whole minutes.
+# With 1 CPU per mode, oauth-authorize took 1067 s (limit 27 minutes).
+# https://github.com/benforge/bookstack-full-mcp/actions/runs/52093105817
+# With 2 CPUs per mode, oauth-grant-store took 363 s and oauth-authorize took 330 s.
+# https://github.com/benforge/bookstack-full-mcp/actions/runs/52125489409
+# Use the 10-minute limit for all runs with 2 or more CPUs per mode.
+limit=$((processes == 1 ? 1620 : 600))
 
 modes=$(cut -f2 <<<"$plan" | sort -u)
 

@@ -93,6 +93,15 @@ test('links each feature to its guide page', async ({ page }) => {
     }
 })
 
+test('says that the user approves the access that the client asks for', async ({ page }) => {
+    await page.goto(base)
+    const feature = page.locator('.VPFeature').filter({ has: page.getByRole('heading', { name: 'Keep your permissions' }) })
+    await expect(feature.locator('.details')).toHaveText(
+        'Each call uses the BookStack account that signs in, with its roles and permissions. '
+        + 'You approve the access that the client asks for.',
+    )
+})
+
 for (const scheme of schemes) {
     test.describe(`identity in ${scheme}`, () => {
         test.use({ colorScheme: scheme })

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\OAuth;
 
+use Illuminate\Support\Str;
+
 /**
  * Rules for a Client ID Metadata Document (CIMD).
  *
@@ -16,12 +18,16 @@ namespace BookStackFullMcp\OAuth;
  */
 final class ClientMetadataDocument
 {
+    /** The length of the stored client identifiers. */
+    public const int LOG_LENGTH = 2048;
+
     public const string REDIRECT_URI_RULE = 'redirect_uris must be absolute HTTPS URIs; plain HTTP is allowed only on 127.0.0.1, [::1] or localhost, for a client in native_client_ids';
 
     /**
      * The origin and the path of a client identifier, for the log. The query,
      * the fragment and the user information can hold secrets, so they are left
-     * out. An identifier that is not an absolute URL gives null.
+     * out. An identifier that is not an absolute URL gives null. The result
+     * has at most LOG_LENGTH characters.
      */
     public static function originAndPath(string $clientId): ?string
     {
@@ -31,12 +37,22 @@ final class ClientMetadataDocument
             return null;
         }
 
-        return $parts['scheme'] . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '') . ($parts['path'] ?? '');
+        return self::bounded($parts['scheme'] . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '') . ($parts['path'] ?? ''));
     }
 
     public static function logIdentifier(?string $clientId): ?string
     {
-        return $clientId === null ? null : (self::originAndPath($clientId) ?? $clientId);
+        return $clientId === null ? null : (self::originAndPath($clientId) ?? self::bounded($clientId));
+    }
+
+    /**
+     * The first LOG_LENGTH characters of a client identifier, for the log. A
+     * caller can give a longer identifier than the stored ones, for example
+     * in a request or in an option of a console command.
+     */
+    public static function bounded(string $clientId): string
+    {
+        return Str::substr($clientId, 0, self::LOG_LENGTH);
     }
 
     /**
