@@ -6,8 +6,10 @@
 #     source "$(dirname "${BASH_SOURCE[0]}")/harness-lock.sh" "$@"
 #
 # All the worktrees of a repository share the lock. Wait at most BSFM_HARNESS_LOCK_WAIT
-# seconds for it, then exit with code 75. When an ancestor process holds the lock, run at
-# once: composer check runs scripts/check-http.sh, and a caller can still use flock -o.
+# seconds for it, 420 by default and at most 420, then exit with code 75. Exit with code 2
+# before the command on a wrong wait, a Git error or a lock file that does not open.
+# When an ancestor process holds the lock, run at once: composer check runs
+# scripts/check-http.sh, and a caller can still use flock -o.
 # The command does not get the lock file descriptor, so a service that the command starts
 # in the background does not keep the lock. Outside a Git repository, for example in the
 # git archive copy of CI, run without the lock.
@@ -73,8 +75,8 @@ harness_lock_run() {
 # Return 0 when the caller can run without taking the lock itself, and 3 when it must.
 harness_lock_check() {
     local status=0
-    if [[ ! $harness_lock_wait =~ ^[0-9]+$ ]]; then
-        echo 'Set BSFM_HARNESS_LOCK_WAIT to a whole number of seconds.' >&2
+    if [[ ! $harness_lock_wait =~ ^[0-9]{1,3}$ ]] || (( 10#$harness_lock_wait > 420 )); then
+        echo 'Set BSFM_HARNESS_LOCK_WAIT to a whole number of seconds, at most 420 s.' >&2
         return 2
     fi
     harness_lock=$(harness_lock_common_dir)/harness.lock || status=$?
