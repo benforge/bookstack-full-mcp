@@ -519,7 +519,8 @@ def save_runs(workflow, job, event):
     """Tells whether the save step of the Composer cache runs, after the success of the steps before it."""
     step = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/cache/save@"))
     condition = step.get("if", "success()")
-    context = {**context_of(event, workflow), **step_outputs(job, condition, event)}
+    context = {**context_of(event, workflow), **step_outputs(job, "steps.main-ref.outputs.exact", event),
+               "env.CACHE_ONLY": "", "steps.composer-restore.outputs.cache-hit": ""}
     return evaluate(condition, context, [])
 
 
@@ -641,7 +642,8 @@ class ComposerMutation(TestCase):
     def test_runs_no_mutation_job_for_a_push_a_pull_request_or_a_manual_run_without_batches(self):
         for event in NO_BATCH_EVENTS:
             with self.subTest(event=event):
-                self.assertEqual(list(running_jobs(workflows()["composer.yml"], event)), ["check"])
+                expected = ["previous", "check"] if event.name == "push" and event.ref == MAIN else ["check"]
+                self.assertEqual(list(running_jobs(workflows()["composer.yml"], event)), expected)
 
     def test_runs_no_batch_in_the_harness_jobs(self):
         for event in (*NO_BATCH_EVENTS, Event("schedule", cron=NIGHTLY),

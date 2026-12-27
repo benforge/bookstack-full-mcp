@@ -29,7 +29,30 @@ permissions:
   contents: read
 
 jobs:
+  previous:
+    name: Find a previous successful Composer run
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      reuse: ${{ steps.lookup.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Look for a successful run on this commit
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-previous-success.sh
+
   check:
+    needs: previous
+    if: ${{ !cancelled() }}
     name: Composer harness (PHP 8.5, ${{ matrix.resolution }})
     strategy:
       fail-fast: false
@@ -39,6 +62,7 @@ jobs:
     # At least 1.5 times the measured job: 9 minutes and 20 seconds without mutation batch.
     timeout-minutes: 15
     env:
+      CACHE_ONLY: ${{ needs.previous.outputs.reuse }}
       # case() gives the value of the first true predicate, section case of
       # https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#case
       COVERAGE_REFERENCE: ${{ case(github.event_name == 'workflow_dispatch', inputs.coverage, 'measure') }}
@@ -51,7 +75,7 @@ jobs:
     # https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations
     services: &services
       mysql:
-        image: mysql:8.4.13
+        image: ${{ needs.previous.outputs.reuse != 'true' && 'mysql:8.4.13' || '' }}
         # These values are fixtures for the disposable database.
         env:
           MYSQL_ROOT_PASSWORD: ci-root-fixture
@@ -100,6 +124,7 @@ jobs:
           path: ${{ steps.composer-cache.outputs.dir }}
           key: ${{ runner.os }}-composer-composer-check-${{ matrix.resolution }}-bookstack-e3198608d9f6c797ab31fec8b3fa38821ed45f33-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-composer-check-${{ matrix.resolution }}-
+          lookup-only: ${{ env.CACHE_ONLY == 'true' }}
 
       # The restore tries the primary key, then the restore key. It searches the current branch, then
       # main. A pull request can also restore the caches of its base branch. Sections Cache key
@@ -109,11 +134,13 @@ jobs:
       # the job installed its package, or the list that this step writes has its path and its SHA-256.
       - &list-cache
         name: List the restored files of the Composer cache
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         env:
           COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
         run: scripts/check-composer-cache.sh --list "$COMPOSER_CACHE_FILES"
 
       - name: Install the standalone check tools
+        if: env.CACHE_ONLY != 'true'
         run: |
           /usr/bin/python3.12 -m venv "$RUNNER_TEMP/standalone-checks"
           "$RUNNER_TEMP/standalone-checks/bin/python" -m pip install --require-hashes --only-binary=:all: -r /dev/stdin <<'REQUIREMENTS'
@@ -123,6 +150,7 @@ jobs:
 
       - &host
         name: Install the locked BookStack host
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         env:
           COMPOSER_RESOLUTION: locked
         run: |
@@ -136,8 +164,19 @@ jobs:
           "$harness" host
           git -C "$RUNNER_TEMP/bookstack-source" show FETCH_HEAD:composer.lock | cmp composer.lock -
 
+      - name: Install harness dependencies for the cache
+        if: env.CACHE_ONLY == 'true' && steps.composer-restore.outputs.cache-hit != 'true'
+        env:
+          COMPOSER_RESOLUTION: ${{ matrix.resolution }}
+        run: |
+          work=$(mktemp -d "$RUNNER_TEMP/composer-cache.XXXXXX")
+          git archive HEAD | tar -xf - -C "$work"
+          cd "$work"
+          scripts/ci-composer.sh harness
+
       - &grant
         name: Allow the test account to create worker databases
+        if: env.CACHE_ONLY != 'true'
         env:
           MYSQL_CONTAINER: ${{ job.services.mysql.id }}
         run: |
@@ -152,6 +191,7 @@ jobs:
       # repository, section Standard GitHub-hosted runners for public repositories of
       # https://docs.github.com/en/actions/reference/runners/github-hosted-runners
       - name: Install dependencies and run the harness in a disposable copy
+        if: env.CACHE_ONLY != 'true'
         env:
           COMPOSER_RESOLUTION: ${{ matrix.resolution }}
           HTTP_TEST_BOOKSTACK: ${{ runner.temp }}/bookstack
@@ -173,7 +213,7 @@ jobs:
 
       - &lock-file
         name: Check that the repository lock file did not change
-        if: ${{ always() }}
+        if: ${{ always() && env.CACHE_ONLY != 'true' }}
         run: git diff --exit-code HEAD -- composer.lock
 
       # The check accepts a package archive if a Composer install of the job installed its
@@ -184,6 +224,7 @@ jobs:
       # https://manpages.ubuntu.com/manpages/noble/en/man1/unzip.1.html
       - &check-cache
         name: Check the Composer cache of package archives
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         env:
           COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
         run: scripts/check-composer-cache.sh "$COMPOSER_CACHE_FILES"
@@ -194,6 +235,7 @@ jobs:
       # a quoted pattern as a string, with case unless nocasematch is set, section Compound Commands of
       # https://manpages.ubuntu.com/manpages/noble/en/man1/bash.1.html
       - name: Compare the ref with main, with case
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         id: main-ref
         run: |
           shopt -u nocasematch
@@ -208,7 +250,9 @@ jobs:
       # the step passes:
       # https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/src/saveImpl.ts
       - name: Save the Composer cache from main
-        if: steps.main-ref.outputs.exact == 'true' && github.event_name != 'pull_request'
+        if: >-
+          ${{ steps.main-ref.outputs.exact == 'true' && github.event_name != 'pull_request' &&
+              (env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true') }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.composer-cache.outputs.dir }}

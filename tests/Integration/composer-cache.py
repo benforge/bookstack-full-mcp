@@ -44,10 +44,14 @@ UNZIP_SOURCE = "https://manpages.ubuntu.com/manpages/noble/en/man1/unzip.1.html"
 CACHE_FOLDER = "~/.cache/composer"
 FILES_OUTPUT = "${{ steps.composer-cache.outputs.dir }}"
 PRIMARY_KEY = "${{ steps.composer-restore.outputs.cache-primary-key }}"
-SAVE_CONDITION = "steps.main-ref.outputs.exact == 'true' && github.event_name != 'pull_request'"
+CACHE_WORK = "env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'"
+LOOKUP_ONLY = "${{ env.CACHE_ONLY == 'true' }}"
+SAVE_CONDITION = ("steps.main-ref.outputs.exact == 'true' && github.event_name != 'pull_request' && "
+                  f"({CACHE_WORK})")
 REF_STEP = {
     "name": "Compare the ref with main, with case",
     "id": "main-ref",
+    "if": CACHE_WORK,
     "run": 'shopt -u nocasematch\nif [[ "$GITHUB_REF" == "refs/heads/main" ]]; then\n'
            '  echo "exact=true" >> "$GITHUB_OUTPUT"\nfi\n',
 }
@@ -146,9 +150,11 @@ FIRST_RUN = "### Check the first run after a change of the workflow"
 # with the same key, and does not save it.
 CACHE_READERS = {("composer.yml", "mutation"): "check"}
 # The manifest check of the mutation batches writes the class autoloader only: it installs no package and keeps
-# no cache. These are its only commands.
+# no cache. The jobs that look for a previous run also install no package.
 NO_PACKAGE_JOBS = {("composer.yml", "batches"): ["composer dump-autoload --dev --no-interaction",
-                                                 "scripts/ci-mutation.sh"]}
+                                                 "scripts/ci-mutation.sh"],
+                   **{(name, "previous"): ["bash scripts/ci-previous-success.sh"]
+                      for name in ("composer.yml", "bookstack.yml", "conformance.yml", "zizmor.yml")}}
 
 
 def load(text):
@@ -236,8 +242,10 @@ def composer_job_problems(where, workflow_name, key, job, key_job):
 
     restore_inputs = restore.get("with", {})
     prefix, primary = expected_prefix(workflow_name, key, key_job), expected_key(workflow_name, key, key_job)
-    if restore.get("id") != "composer-restore" or "if" in restore or set(restore_inputs) != {"path", "key", "restore-keys"}:
-        problems.append(f"{where}: expected the restore step composer-restore with path, key and restore-keys only")
+    if restore.get("id") != "composer-restore" or "if" in restore or set(restore_inputs) != {"path", "key", "restore-keys", "lookup-only"}:
+        problems.append(f"{where}: expected the restore step composer-restore with path, key, restore-keys and lookup-only")
+    if restore_inputs.get("lookup-only") != LOOKUP_ONLY:
+        problems.append(f"{where}: expected a lookup without a download only on the cache-only path")
     if restore_inputs.get("path") != FILES_OUTPUT:
         problems.append(f"{where}: expected the restore of {FILES_OUTPUT} only, got {restore_inputs.get('path')}")
     if restore_inputs.get("key") != primary:
@@ -252,10 +260,10 @@ def composer_job_problems(where, workflow_name, key, job, key_job):
                         f"before the first Composer command that installs dependencies")
     else:
         listing = steps[lists[0]]
-        if "if" in listing or listing.get("env") != {"COMPOSER_CACHE_FILES": FILES_OUTPUT} \
+        if listing.get("if") != CACHE_WORK or listing.get("env") != {"COMPOSER_CACHE_FILES": FILES_OUTPUT} \
                 or listing.get("working-directory", ".") != checkout:
             problems.append(f"{where}: expected the list step of {FILES_OUTPUT} from the checkout, on each branch")
-    if "if" in check or check.get("env") != {"COMPOSER_CACHE_FILES": FILES_OUTPUT} \
+    if check.get("if") != CACHE_WORK or check.get("env") != {"COMPOSER_CACHE_FILES": FILES_OUTPUT} \
             or check.get("working-directory", ".") != checkout:
         problems.append(f"{where}: expected the content check of {FILES_OUTPUT} from the checkout, on each branch")
     if reader:
@@ -271,7 +279,8 @@ def composer_job_problems(where, workflow_name, key, job, key_job):
     if any("uses" in step or COMPOSER_COMMAND.search(step.get("run", "")) for step in later):
         problems.append(f"{where}: expected no Composer command after the content check")
 
-    if save.get("if") != SAVE_CONDITION:
+    condition = " ".join(save.get("if", "").split()).removeprefix("${{ ").removesuffix(" }}")
+    if condition != SAVE_CONDITION:
         problems.append(f"{where}: expected the save on main outside pull_request only: if: {SAVE_CONDITION}")
     if save.get("with") != {"path": FILES_OUTPUT, "key": PRIMARY_KEY}:
         problems.append(f"{where}: expected the save of {FILES_OUTPUT} with the key {PRIMARY_KEY}")

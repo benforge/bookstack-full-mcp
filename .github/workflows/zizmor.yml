@@ -17,7 +17,30 @@ on:
 permissions: {}
 
 jobs:
+  previous:
+    name: Find a previous successful zizmor run
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      reuse: ${{ steps.lookup.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Look for a successful run on this commit
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-previous-success.sh
+
   zizmor:
+    needs: previous
+    if: ${{ !cancelled() && needs.previous.outputs.reuse != 'true' }}
     name: Security audit of the workflows and the Dependabot configuration
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -12,12 +12,36 @@ on:
   workflow_dispatch:
 
 jobs:
+  previous:
+    name: Find a previous successful BookStack host run
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      reuse: ${{ steps.lookup.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Look for a successful run on this commit
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-previous-success.sh
+
   host:
+    needs: previous
+    if: ${{ !cancelled() }}
     name: BookStack host (PHP ${{ matrix.php }}, ${{ matrix.resolution }})
     runs-on: ubuntu-24.04
     # At least 1.5 times the measured job: 12 minutes and 53 seconds with the HTTP modes one after the other.
     timeout-minutes: 20
     env:
+      CACHE_ONLY: ${{ needs.previous.outputs.reuse }}
       # A fixed folder out of the Composer home. setup-php writes auth.json with the token in the
       # Composer home, functions set_composer_auth_helper and update_auth_json of
       # https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/src/scripts/tools/add_tools.sh
@@ -35,7 +59,7 @@ jobs:
 
     services:
       mysql:
-        image: mysql:8.4.13
+        image: ${{ needs.previous.outputs.reuse != 'true' && 'mysql:8.4.13' || '' }}
         # These values are fixtures for the disposable database.
         env:
           MYSQL_ROOT_PASSWORD: ci-root-fixture
@@ -85,6 +109,7 @@ jobs:
           path: ${{ steps.composer-cache.outputs.dir }}
           key: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-bookstack-e3198608d9f6c797ab31fec8b3fa38821ed45f33-${{ hashFiles('bookstack-full-mcp/composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-
+          lookup-only: ${{ env.CACHE_ONLY == 'true' }}
 
       # The restore tries the primary key, then the restore key. It searches the current branch, then
       # main. A pull request can also restore the caches of its base branch. Sections Cache key
@@ -93,17 +118,20 @@ jobs:
       # The check accepts a package archive if one of two conditions is true: a Composer install of
       # the job installed its package, or the list that this step writes has its path and its SHA-256.
       - name: List the restored files of the Composer cache
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         working-directory: bookstack-full-mcp
         env:
           COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
         run: scripts/check-composer-cache.sh --list "$COMPOSER_CACHE_FILES"
 
       - name: Install the development tools
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         working-directory: bookstack-full-mcp
         run: composer install --no-interaction --no-progress
 
       # The last setup makes the matrix version the default php. php8.5 stays available.
       - name: Set up PHP ${{ matrix.php }} for BookStack
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ matrix.php }}
@@ -112,6 +140,7 @@ jobs:
           tools: composer:2.11.4
 
       - name: Fetch BookStack v26.12.1
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         run: |
           git init bookstack-source
           git -C bookstack-source fetch --depth 1 https://github.com/BookStackApp/BookStack.git e3198608d9f6c797ab31fec8b3fa38821ed45f33
@@ -120,6 +149,7 @@ jobs:
           git -C bookstack-source archive HEAD | tar -xf - -C bookstack
 
       - name: Install and check the host dependencies
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         working-directory: bookstack
         env:
           COMPOSER_RESOLUTION: ${{ matrix.resolution }}
@@ -132,13 +162,14 @@ jobs:
           cp composer.lock "$RUNNER_TEMP/host-installed.lock"
 
       - name: Audit the resolved host dependencies
-        if: matrix.resolution == 'latest'
+        if: matrix.resolution == 'latest' && env.CACHE_ONLY != 'true'
         working-directory: bookstack
         run: composer audit --locked --no-dev --no-interaction
 
       # The repository is public, so an artifact of the run is public too. Each
       # job builds the release ZIP on the matrix PHP and keeps it on its runner.
       - name: Build, measure and check the release ZIP
+        if: env.CACHE_ONLY != 'true'
         id: build
         working-directory: bookstack-full-mcp
         env:
@@ -162,6 +193,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Migrate and check the BookStack host
+        if: env.CACHE_ONLY != 'true'
         working-directory: bookstack
         env:
           APP_URL: http://127.0.0.1:8000
@@ -186,6 +218,7 @@ jobs:
           cat "$RUNNER_TEMP/bookstack-status.json"
 
       - name: Allow the test account to create worker databases
+        if: env.CACHE_ONLY != 'true'
         env:
           MYSQL_CONTAINER: ${{ job.services.mysql.id }}
         run: |
@@ -202,6 +235,7 @@ jobs:
       # runner of a public repository, section Standard GitHub-hosted runners for public repositories of
       # https://docs.github.com/en/actions/reference/runners/github-hosted-runners
       - name: HTTP checks of the installed module with and without the route cache
+        if: env.CACHE_ONLY != 'true'
         working-directory: bookstack-full-mcp
         env:
           HTTP_TEST_BOOKSTACK: ${{ github.workspace }}/bookstack
@@ -220,6 +254,7 @@ jobs:
           scripts/run-parallel.sh "$reports" "$HTTP_TEST_PEST_PHP" "$HTTP_TEST_PROCESSES"
 
       - name: Replacement check of the installed module with lost module data
+        if: env.CACHE_ONLY != 'true'
         working-directory: bookstack-full-mcp
         env:
           HTTP_TEST_BOOKSTACK: ${{ github.workspace }}/bookstack
@@ -235,7 +270,7 @@ jobs:
         run: tests/Http/bin/run-installed.sh 0 -- tests/Http/bin/data-loss-mutation.sh
 
       - name: Check the host and repository lock files
-        if: ${{ always() }}
+        if: ${{ always() && env.CACHE_ONLY != 'true' }}
         run: |
           git -C bookstack-full-mcp diff --exit-code HEAD -- composer.lock
           if [[ -f "$RUNNER_TEMP/host-installed.lock" ]]; then
@@ -252,6 +287,7 @@ jobs:
       # OPTIONS and DIAGNOSTICS of
       # https://manpages.ubuntu.com/manpages/noble/en/man1/unzip.1.html
       - name: Check the Composer cache of package archives
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         working-directory: bookstack-full-mcp
         env:
           COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
@@ -263,6 +299,7 @@ jobs:
       # a quoted pattern as a string, with case unless nocasematch is set, section Compound Commands of
       # https://manpages.ubuntu.com/manpages/noble/en/man1/bash.1.html
       - name: Compare the ref with main, with case
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         id: main-ref
         run: |
           shopt -u nocasematch
@@ -277,7 +314,9 @@ jobs:
       # the step passes:
       # https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/src/saveImpl.ts
       - name: Save the Composer cache from main
-        if: steps.main-ref.outputs.exact == 'true' && github.event_name != 'pull_request'
+        if: >-
+          ${{ steps.main-ref.outputs.exact == 'true' && github.event_name != 'pull_request' &&
+              (env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true') }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.composer-cache.outputs.dir }}

@@ -69,7 +69,7 @@ for script in scripts:
 commands = "\n".join(scripts)
 
 npm_steps = [step for step in steps
-             if step.get("if") == "env.SUITE_TRACK == 'pinned'" and "npm ci" in step.get("run", "")]
+             if step.get("if") == "env.SUITE_TRACK == 'pinned' && env.CACHE_ONLY != 'true'" and "npm ci" in step.get("run", "")]
 if len(npm_steps) != 1 or "--ignore-scripts" not in npm_steps[0]["run"]:
     raise SystemExit("Expected one npm ci step without install scripts, from the lock file.")
 if npm_steps[0].get("working-directory") != f"{repository}/tests/Conformance":
@@ -81,7 +81,7 @@ if not any("@modelcontextprotocol/conformance@latest" in step.get("run", "") for
     raise SystemExit("Expected the release selection to query the official suite.")
 if "latest" not in job.get("needs", []) or not any("needs.latest.outputs.version" in str(step.get("env", {})) for step in steps):
     raise SystemExit("Expected the profiles to use the selected version.")
-if not any(step.get("if") == "${{ always() }}" and "job.status" in str(step.get("env", {})) for step in steps):
+if not any(step.get("if") == "${{ always() && env.CACHE_ONLY != 'true' }}" and "job.status" in str(step.get("env", {})) for step in steps):
     raise SystemExit("Expected a summary with the status of each profile, also after a failure.")
 
 for command in ("composer install --no-dev", "composer check-platform-reqs --no-dev", "git diff --exit-code -- composer.lock"):
@@ -97,7 +97,7 @@ if len(conformance_steps) != 1 or not re.search(rf"{re.escape(runner)} [01] -- {
     raise SystemExit(f"Expected one step that runs {suite} on the installed module.")
 step = conformance_steps[0]
 env = step.get("env", {})
-if "if" in step or step.get("working-directory") != repository:
+if step.get("if") != "env.CACHE_ONLY != 'true'" or step.get("working-directory") != repository:
     raise SystemExit("Expected the conformance step to run from the repository after each earlier step.")
 if env.get("CONFORMANCE_PROFILE") != "${{ matrix.profile }}" or env.get("HTTP_TEST_WORK") != "${{ runner.temp }}":
     raise SystemExit("Expected the profile of the job and the work folder in the runner temp folder.")

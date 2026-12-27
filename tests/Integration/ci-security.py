@@ -119,7 +119,7 @@ class ZizmorWorkflow(TestCase):
     def test_has_no_permission_except_reading_contents(self):
         self.assertEqual(self.workflow["permissions"], {})
         jobs = self.workflow["jobs"]
-        self.assertEqual(list(jobs), ["zizmor"])
+        self.assertEqual(list(jobs), ["previous", "zizmor"])
         self.assertEqual(jobs["zizmor"]["permissions"], {"contents": "read"})
 
     def test_fails_on_findings_with_an_exact_zizmor_version(self):
@@ -152,6 +152,11 @@ class Workflows(TestCase):
                     permissions = job.get("permissions", workflow.get("permissions"))
                     self.assertIsInstance(permissions, dict, "Expected explicit permissions for each job")
                     self.assertEqual(set(permissions.values()) - {"read"}, set())
+                    self.assertNotIn("actions", workflow.get("permissions") or {})
+                    if name == "previous":
+                        self.assertEqual(job.get("permissions"), {"actions": "read", "contents": "read"})
+                    else:
+                        self.assertNotIn("actions", permissions)
 
 
 class Dependabot(TestCase):
@@ -203,7 +208,7 @@ class Zizmor(TestCase):
 class LatestSuiteInstall(TestCase):
     def setUp(self):
         steps = load(CONFORMANCE)["jobs"]["conformance"]["steps"]
-        self.step = next(step for step in steps if step.get("if") == "env.SUITE_TRACK == 'latest'")
+        self.step = next(step for step in steps if step.get("if") == "env.SUITE_TRACK == 'latest' && env.CACHE_ONLY != 'true'")
 
     def test_workflows_have_no_zizmor_suppressions(self):
         for path in sorted((ROOT / ".github").rglob("*.y*ml")):

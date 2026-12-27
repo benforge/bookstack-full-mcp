@@ -36,15 +36,16 @@ if not job["services"].get("mysql") or job["runs-on"] != "ubuntu-24.04":
 # The release ZIP stays on the runner of the job that builds and tests it.
 # tests/Integration/composer-cache.py refuses the artifacts and each cache except
 # the Composer cache of package archives. The only job outputs are the suite
-# release of the conformance job and the mutation batch names of the run.
+# release, the mutation batch names and the lookup result for previous runs.
 allowed_outputs = {("conformance.yml", "latest"): {"version", "sha"}, ("composer.yml", "batches"): {"batches"}}
 for path in sorted(workflow_path.parent.glob("*.yml")):
     for name, checked in yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"].items():
-        if "outputs" in checked and set(checked["outputs"]) != allowed_outputs.get((path.name, name)):
+        expected = {"reuse"} if name == "previous" else allowed_outputs.get((path.name, name))
+        if "outputs" in checked and set(checked["outputs"]) != expected:
             raise SystemExit(f"Unexpected job outputs in {path.name}: {name}")
 
-if set(workflow["jobs"]) != {"host"}:
-    raise SystemExit("Expected only the host matrix. Each host job builds and tests its own release ZIP.")
+if set(workflow["jobs"]) != {"host", "previous"}:
+    raise SystemExit("Expected the lookup job and one host matrix that builds and tests the release ZIP.")
 
 for checked in workflow["jobs"].values():
     for step in checked["steps"]:
@@ -131,7 +132,7 @@ if len(host_audits) != 1:
     raise SystemExit("Expected one blocking audit of the host production lock in each latest job.")
 host_audit = host_audits[0]
 if (host_audit["run"].strip() != audit_command
-        or host_audit.get("if") != "matrix.resolution == 'latest'"
+        or host_audit.get("if") != "matrix.resolution == 'latest' && env.CACHE_ONLY != 'true'"
         or host_audit.get("working-directory") != host_install.get("working-directory")
         or not steps.index(host_install) < steps.index(host_audit) < steps.index(build)):
     raise SystemExit("Expected the host audit in latest jobs only, after host install and before the release build.")
@@ -149,7 +150,7 @@ sha256_output = f"${{{{ steps.{build['id']}.outputs.sha256 }}}}"
 
 for step in http_steps + data_loss_steps:
     env = step.get("env", {})
-    if "if" in step or step.get("working-directory") != repository or env.get("HTTP_TEST_PEST_PHP") != "php8.5":
+    if step.get("if") != "env.CACHE_ONLY != 'true'" or step.get("working-directory") != repository or env.get("HTTP_TEST_PEST_PHP") != "php8.5":
         raise SystemExit(f"Expected Pest on PHP 8.5 from the repository, in each run: {step.get('name')}")
     if env.get("HTTP_TEST_WORK") != "${{ runner.temp }}" or not env.get("HTTP_TEST_BOOKSTACK"):
         raise SystemExit(f"Expected the work folders in the runner temp folder: {step.get('name')}")

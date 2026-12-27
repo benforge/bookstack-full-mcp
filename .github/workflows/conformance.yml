@@ -18,6 +18,27 @@ on:
         default: pinned
 
 jobs:
+  previous:
+    name: Find a previous successful MCP conformance run
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      reuse: ${{ steps.lookup.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Look for a successful run on this commit
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-previous-success.sh
+
   latest:
     name: Select the latest official suite release
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.suite == 'latest')
@@ -49,11 +70,12 @@ jobs:
 
   conformance:
     name: MCP conformance (${{ matrix.profile }})
-    needs: [latest]
+    needs: [latest, previous]
     if: >-
       ${{ !cancelled() &&
           (github.ref == 'refs/heads/main' || (github.event_name != 'schedule' && inputs.suite != 'latest')) }}
     env:
+      CACHE_ONLY: ${{ needs.previous.outputs.reuse }}
       SUITE_TRACK: ${{ (github.event_name == 'schedule' || inputs.suite == 'latest') && 'latest' || 'pinned' }}
       # A fixed folder out of the Composer home. setup-php writes auth.json with the token in the
       # Composer home, functions set_composer_auth_helper and update_auth_json of
@@ -74,7 +96,7 @@ jobs:
 
     services:
       mysql:
-        image: mysql:8.4.13
+        image: ${{ needs.previous.outputs.reuse != 'true' && 'mysql:8.4.13' || '' }}
         # These values are fixtures for the disposable database.
         env:
           MYSQL_ROOT_PASSWORD: ci-root-fixture
@@ -124,6 +146,7 @@ jobs:
           path: ${{ steps.composer-cache.outputs.dir }}
           key: ${{ runner.os }}-composer-conformance-conformance-${{ matrix.profile }}-bookstack-e3198608d9f6c797ab31fec8b3fa38821ed45f33-${{ hashFiles('bookstack-full-mcp/composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-conformance-conformance-${{ matrix.profile }}-
+          lookup-only: ${{ env.CACHE_ONLY == 'true' }}
 
       # The restore tries the primary key, then the restore key. It searches the current branch, then
       # main. A pull request can also restore the caches of its base branch. Sections Cache key
@@ -132,23 +155,26 @@ jobs:
       # The check accepts a package archive if one of two conditions is true: a Composer install of
       # the job installed its package, or the list that this step writes has its path and its SHA-256.
       - name: List the restored files of the Composer cache
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         working-directory: bookstack-full-mcp
         env:
           COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
         run: scripts/check-composer-cache.sh --list "$COMPOSER_CACHE_FILES"
 
       - name: Install the development tools
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         working-directory: bookstack-full-mcp
         run: composer install --no-interaction --no-progress
 
       - name: Set up Node.js for the conformance suite
+        if: env.CACHE_ONLY != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.24.0'
           package-manager-cache: false
 
       - name: Install the pinned conformance suite
-        if: env.SUITE_TRACK == 'pinned'
+        if: env.SUITE_TRACK == 'pinned' && env.CACHE_ONLY != 'true'
         id: pinned
         working-directory: bookstack-full-mcp/tests/Conformance
         run: |
@@ -158,7 +184,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Install the selected release in a disposable copy
-        if: env.SUITE_TRACK == 'latest'
+        if: env.SUITE_TRACK == 'latest' && env.CACHE_ONLY != 'true'
         env:
           SUITE_VERSION: ${{ needs.latest.outputs.version }}
         run: |
@@ -171,12 +197,14 @@ jobs:
           echo "CONFORMANCE_SUITE=$folder/node_modules/.bin/conformance" >> "$GITHUB_ENV"
 
       - name: Fetch BookStack v26.12.1
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         run: |
           git init bookstack
           git -C bookstack fetch --depth 1 https://github.com/BookStackApp/BookStack.git e3198608d9f6c797ab31fec8b3fa38821ed45f33
           git -C bookstack checkout --detach FETCH_HEAD
 
       - name: Install and check the locked host dependencies
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         working-directory: bookstack
         run: |
           php --version
@@ -188,6 +216,7 @@ jobs:
           git diff --exit-code -- composer.lock
 
       - name: MCP conformance of the installed module
+        if: env.CACHE_ONLY != 'true'
         working-directory: bookstack-full-mcp
         env:
           CONFORMANCE_PROFILE: ${{ matrix.profile }}
@@ -205,6 +234,7 @@ jobs:
           fi
 
       - name: Check that the host lock file did not change
+        if: env.CACHE_ONLY != 'true'
         working-directory: bookstack
         run: git diff --exit-code -- composer.lock
 
@@ -215,6 +245,7 @@ jobs:
       # OPTIONS and DIAGNOSTICS of
       # https://manpages.ubuntu.com/manpages/noble/en/man1/unzip.1.html
       - name: Check the Composer cache of package archives
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         working-directory: bookstack-full-mcp
         env:
           COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
@@ -226,6 +257,7 @@ jobs:
       # a quoted pattern as a string, with case unless nocasematch is set, section Compound Commands of
       # https://manpages.ubuntu.com/manpages/noble/en/man1/bash.1.html
       - name: Compare the ref with main, with case
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         id: main-ref
         run: |
           shopt -u nocasematch
@@ -240,14 +272,16 @@ jobs:
       # the step passes:
       # https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/src/saveImpl.ts
       - name: Save the Composer cache from main
-        if: steps.main-ref.outputs.exact == 'true' && github.event_name != 'pull_request'
+        if: >-
+          ${{ steps.main-ref.outputs.exact == 'true' && github.event_name != 'pull_request' &&
+              (env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true') }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
           key: ${{ steps.composer-restore.outputs.cache-primary-key }}
 
       - name: Record suite identity and profile status
-        if: ${{ always() }}
+        if: ${{ always() && env.CACHE_ONLY != 'true' }}
         env:
           PROFILE: ${{ matrix.profile }}
           LATEST_VERSION: ${{ needs.latest.outputs.version }}
