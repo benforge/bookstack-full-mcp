@@ -30,4 +30,5 @@ witness composer.json '/"@insights",/d' 'Missing required composer check step: @
 witness composer.json '/"@markers",/d' 'Missing required composer check step: @markers'
 witness composer.json '/"@check-standalone",/d' 'Missing required composer check step: @check-standalone'
 witness composer.json 's/phpinsights analyse module src tests scripts --no-interaction/true/' 'Required composer check command changed: @insights'
+witness composer.json '/"@php scripts\/link-testbench-vendor.php",/d' 'Required composer check command changed: @analyse'
 exit "$failures"

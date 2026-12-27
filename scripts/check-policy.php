@@ -47,7 +47,7 @@ function checkComposerAliases(array $scripts): void
 {
     $required = [
         'markers' => '@php scripts/check-markers.php',
-        'analyse' => 'phpstan analyse --no-progress',
+        'analyse' => ['@php scripts/link-testbench-vendor.php', 'phpstan analyse --no-progress'],
         'rector' => 'rector process --dry-run --no-progress-bar',
         'deps' => 'composer-dependency-analyser',
         'insights' => 'phpinsights analyse module src tests scripts --no-interaction',
