@@ -84,8 +84,8 @@ BOOKSTACK_FETCH = re.compile(r"github\.com/BookStackApp/BookStack\.git ([0-9a-f]
 COMPOSER_COMMAND = re.compile(r"\bcomposer\b(?!\.lock)|\.(?:sh|php)\b")
 PIN = re.compile(r"^\s*(?:-\s+)?uses:\s*(actions/cache/(?:restore|save)@[0-9a-f]{40})\s*#\s*(v\d+\.\d+\.\d+)\s*$", re.M)
 
-RULE = ("CI keeps no artifact. It keeps one type of cache only: the Composer archives of public packages, "
-        "written from `main` only. GitHub deletes a cache entry after 7 days without access.")
+RULE = ("CI keeps no artifact. It keeps one type of cache only: the Composer archives of public packages. "
+        "GitHub deletes a cache entry after 7 days without access.")
 # The search order of the restore: the primary key, then the restore key, in the current branch, then in the
 # default branch.
 KEY_MATCHING_SOURCE = f"{GITHUB_SOURCE}#cache-key-matching"
@@ -1028,10 +1028,21 @@ class Documentation(TestCase):
                 self.assertIn(sentence, build)
                 self.assertNotIn(sentence, cache)
 
-    def test_tells_once_that_only_main_saves_with_a_link_from_the_summary(self):
+    def test_tells_the_save_rule_only_in_the_composer_cache_section_with_a_link_from_the_summary(self):
+        guide = GUIDE.read_text(encoding="utf-8")
+        before, section = guide.split("\n### Composer cache\n", 1)
+        section, after = section.split("\n### ", 1)
+        self.assertIn("Only a run on `refs/heads/main` that is not a `pull_request` saves this folder with "
+                      "`actions/cache/save`.", section)
+        # The guide has one sentence on each line. Out of the section, no line names main, with or without
+        # refs/heads/, together with a verb that saves or writes the cache.
+        ref = re.compile(r"\bmain\b", re.IGNORECASE)
+        save = re.compile(r"\b(?:sav(?:e|es|ed|ing)|writ(?:e|es|ten|ing)|wrote)\b", re.IGNORECASE)
+        for line in (before + "\n" + after).splitlines():
+            with self.subTest(line=line):
+                self.assertFalse(ref.search(line) and save.search(line), line)
         self.assertIn(" ".join(RULE.split()) + " The section [Composer cache](#composer-cache) gives the full rule "
                       "of the cache.", self.text)
-        self.assertEqual(len(re.findall(r"`main` only|only `main`", self.text)), 1, self.text)
 
     def test_describes_the_rule_of_the_restored_files(self):
         for sentence in (
