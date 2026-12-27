@@ -171,6 +171,13 @@ it('selects the named batches only, and refuses an unknown name', function (): v
         ->and(static fn (): array => $batches->select(['no-such-batch']))->toThrow(InvalidArgumentException::class, 'No mutation batch has the name no-such-batch.');
 });
 
+it('selects a repeated name once, in the order of its first occurrence', function (): void {
+    $batches = Batches::load(MUTATION_ROOT);
+    [$first, $second] = $batches->batches;
+
+    expect($batches->select([$second->name, $first->name, $second->name, $first->name]))->toBe([$second, $first]);
+});
+
 /**
  * A copy of scripts/check-mutation.sh with one batch of route cache mode 0 and a stub of the HTTP
  * settings check.

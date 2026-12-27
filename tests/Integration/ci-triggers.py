@@ -527,11 +527,13 @@ class ComposerMutation(TestCase):
 
     def test_runs_the_batches_of_the_manual_input(self):
         cases = {"all": BATCHES, "oauth-schema": ["oauth-schema"],
-                 "oauth-schema rights-routing": ["oauth-schema", "rights-routing"]}
+                 "oauth-schema rights-routing": ["oauth-schema", "rights-routing"],
+                 "oauth-schema oauth-schema rights-routing": ["oauth-schema", "rights-routing"]}
         for value, batches in cases.items():
             with self.subTest(value=value):
                 jobs = running_jobs(workflows()["composer.yml"],
                                     Event("workflow_dispatch", CANDIDATE, inputs={"mutation": value}))
+                self.assertEqual(json.loads(jobs["batches"]["outputs"]["batches"]), batches)
                 self.assertEqual(set(jobs["mutation"]["checks"]), mutation_checks(batches))
                 self.assertEqual(len(jobs["mutation"]["checks"]), 3 * len(batches))
 
