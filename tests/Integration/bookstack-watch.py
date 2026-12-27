@@ -8,6 +8,8 @@ import tempfile
 from pathlib import Path
 from unittest import TestCase, main
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 WATCH = ROOT / "scripts/bookstack-watch.py"
 BASELINE = ROOT / "tests/Fixtures/bookstack-api.json"
@@ -29,11 +31,37 @@ class BookStackWatch(TestCase):
                 result = subprocess.run(["python3", WATCH, "tags"], env=env, text=True, capture_output=True)
                 if tag == "v26.09.3":
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertEqual(output.read_text().strip(), 'tags=["v26.09.3"]')
+                    self.assertEqual(output.read_text(), 'tags=["v26.09.3"]\n')
+                    self.assertEqual(result.stdout, "Selected stable tag: v26.09.3\n")
+                    self.assertEqual(summary.read_text(), result.stdout)
                 else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn("Invalid stable tag", result.stderr)
                     self.assertFalse(output.exists())
+
+    def test_report_step_logs_the_summary_and_keeps_the_exit_code(self):
+        workflow = ROOT / ".github/workflows/bookstack-watch.yml"
+        job = yaml.load(workflow.read_text(), Loader=yaml.BaseLoader)["jobs"]["compare"]
+        step = next(s for s in job["steps"] if s.get("name") == "Report API changes")
+        self.assertEqual(step.get("shell", job["defaults"]["run"]["shell"]), "bash")
+        candidate = json.loads(BASELINE.read_text())
+        candidate["version"] = "v27.01"
+        header = "## BookStack v27.01 compared with v26.12.1\n\n"
+        for code, report in [(0, "No changes.\n"), (1, "- Removed: `GET /api/docs.json`\n")]:
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as folder:
+                if code:
+                    del candidate["routes"]["GET /api/docs.json"]
+                Path(folder, "api.json").write_text(json.dumps(candidate))
+                summary = Path(folder, "summary")
+                summary.write_text("Previous entry\n")
+                env = dict(os.environ, RUNNER_TEMP=folder, GITHUB_STEP_SUMMARY=str(summary))
+                result = subprocess.run(
+                    ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],
+                    cwd=ROOT, env=env, text=True, capture_output=True,
+                )
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertEqual(result.stdout, header + report)
+                self.assertEqual(summary.read_text(), "Previous entry\n" + result.stdout)
 
     def test_pinned_inventory(self):
         data = json.loads(BASELINE.read_text())
