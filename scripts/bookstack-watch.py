@@ -1,6 +1,9 @@
 """Report differences from the pinned BookStack API in a GitHub job summary."""
 
 import json
+import os
+import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -20,8 +23,61 @@ def compare(before, after):
     return bool(changes)
 
 
+BASELINE = Path(__file__).resolve().parents[1] / "tests/Fixtures/bookstack-api.json"
+STABLE = re.compile(r"v[0-9]{2}\.(?:0[1-9]|1[0-2])(?:\.[0-9]+)?")
+
+
+def version(tag):
+    return tuple(map(int, tag[1:].split(".")))
+
+
+def newer_tags(tags, pinned):
+    return sorted({tag for tag in tags if STABLE.fullmatch(tag) and version(tag) > version(pinned)}, key=version)
+
+
+def list_tags():
+    # https://forgejo.org/docs/latest/user/api/usage/#pagination
+    # https://codeberg.org/api/swagger#/repository/repoListTags
+    endpoint = "https://codeberg.org/api/v1/repos/bookstack/bookstack/tags"
+    tags = set()
+    page = 1
+    while True:
+        response = subprocess.check_output([
+            "curl", "--fail", "--silent", "--show-error", "--max-time", "30",
+            f"{endpoint}?limit=50&page={page}",
+        ])
+        batch = json.loads(response)
+        if not isinstance(batch, list):
+            raise ValueError("Invalid tag list")
+        if not batch:
+            return tags
+        names = {item["name"] for item in batch}
+        if names <= tags:
+            raise ValueError("Repeated tag page")
+        tags.update(names)
+        page += 1
+
+
+def discover():
+    pinned = json.loads(BASELINE.read_text())["version"]
+    tags = list_tags()
+    if pinned not in tags:
+        raise ValueError(f"Missing pinned tag {pinned} on Codeberg")
+    newer = newer_tags(tags, pinned)
+    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        print(f"tags={json.dumps(newer)}", file=output)
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+        if newer:
+            print(f"Stable tags after {pinned}: {', '.join(newer)}", file=summary)
+        else:
+            print(f"No stable tag newer than {pinned}.", file=summary)
+
+
 if __name__ == "__main__":
-    command, baseline, candidate = sys.argv[1:]
-    if command != "compare":
-        raise SystemExit("Expected compare BASELINE CANDIDATE")
-    sys.exit(compare(json.loads(Path(baseline).read_text()), json.loads(Path(candidate).read_text())))
+    match sys.argv[1:]:
+        case ["tags"]:
+            discover()
+        case ["compare", baseline, candidate]:
+            sys.exit(compare(json.loads(Path(baseline).read_text()), json.loads(Path(candidate).read_text())))
+        case _:
+            raise SystemExit("Expected tags or compare BASELINE CANDIDATE")

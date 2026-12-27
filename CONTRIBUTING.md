@@ -77,6 +77,7 @@ composer check-standalone
 
 You can also run each file on its own.
 
+- `tests/Integration/bookstack-watch.py`
 - `tests/Integration/bookstack-workflow.py`
 - `tests/Integration/ci-security.py`
 - `tests/Integration/ci-triggers.py`
@@ -101,6 +102,8 @@ If the lookup fails or finds no match, the workflow runs its full checks.
 If it finds a match, the workflow skips the checks. The `zizmor` workflow stops there.
 Each required job looks up its Composer cache key. If the key is missing, the job installs dependencies and builds the module.
 It checks the package archives before it saves the cache.
+
+Read the **BookStack API watch** summary in GitHub Actions and update the baseline with `php scripts/bookstack-inventory.php BOOKSTACK_PATH > tests/Fixtures/bookstack-api.json` on a clean BookStack installation.
 
 - [MCP conformance](docs/conformance.md) tells how CI runs the official MCP conformance suite.
 - [Release ZIP](docs/release-zip.md) tells how CI builds and tests the module ZIP.
