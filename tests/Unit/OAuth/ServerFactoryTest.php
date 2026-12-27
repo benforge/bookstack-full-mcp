@@ -23,8 +23,12 @@ it('gives the refresh tokens of the code grant and of the refresh grant a lifeti
     $data = new DataFolder($folder);
     $data->createOnce(DataFolder::ENCRYPTION_KEY, Key::createNewRandomKey()->saveToAsciiSafeString());
 
+    // The grant store needs the account check of BookStack, which the unit
+    // tests do not load. This check does not call the store.
+    $store = (new ReflectionClass(GrantStore::class))->newInstanceWithoutConstructor();
+
     try {
-        $server = ServerFactory::make($data, new ClientRepository(new ClientResolver($data)), new GrantStore(), new ResourceContext());
+        $server = ServerFactory::make($data, new ClientRepository(new ClientResolver($data)), $store, new ResourceContext());
     } finally {
         unlink($data->file(DataFolder::ENCRYPTION_KEY));
         rmdir($folder);
