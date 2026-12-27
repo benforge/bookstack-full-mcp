@@ -320,10 +320,19 @@ class CacheOnlyPush(TestCase):
                         "conformance.yml": ["Install the development tools", "Fetch BookStack v26.12.1",
                                             "Install and check the locked host dependencies"],
                     }[filename],
+                    "Build the module for the Composer cache",
                     "Check the Composer cache of package archives",
                     "Compare the ref with main, with case",
                     "Save the Composer cache from main",
                 ])
+                build = after_lookup[-4]
+                host = "$RUNNER_TEMP/bookstack" if filename == "composer.yml" else "$GITHUB_WORKSPACE/bookstack"
+                directory = "." if filename == "composer.yml" else "bookstack-full-mcp"
+                resolution = "${{ matrix.resolution }}" if filename == "bookstack.yml" else "locked"
+                self.assertEqual(build.get("working-directory", "."), directory)
+                self.assertEqual(build["env"]["COMPOSER_RESOLUTION"], resolution)
+                self.assertEqual(build["run"].strip(),
+                                 f'php scripts/build-module.php "{host}" "$RUNNER_TEMP/cache-module" "$COMPOSER_RESOLUTION"')
                 self.assertEqual(after_lookup[-3]["run"].strip(),
                                  'scripts/check-composer-cache.sh "$COMPOSER_CACHE_FILES"')
 
