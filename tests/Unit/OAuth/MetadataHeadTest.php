@@ -17,7 +17,7 @@ it('reads a response with a Content-Length, without a content coding or a transf
     $head = MetadataHead::parse($statusLine . "\r\ncontent-length: 2\r\n\r\n");
 
     expect($head->status)->toBe($status)
-        ->and($head->contentCoding)->toBe('')
+        ->and($head->contentCoding)->toBeNull()
         ->and($head->delimited)->toBeTrue();
 })->with([
     'HTTP/1.1' => ['HTTP/1.1 200 OK', 200],
@@ -67,7 +67,6 @@ it('accepts the head of a complete metadata document', function (string $head): 
 })->with([
     'Content-Length' => ["HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n"],
     'chunked' => ["HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"],
-    'an empty content coding' => ["HTTP/1.1 200 OK\r\nContent-Encoding: \r\nContent-Length: 2\r\n\r\n"],
 ]);
 
 it('refuses the head of a response that cannot give a complete metadata document', function (string $head, string $reason): void {
@@ -76,6 +75,7 @@ it('refuses the head of a response that cannot give a complete metadata document
     'another status' => ["HTTP/1.1 201 Created\r\nContent-Length: 2\r\n\r\n", 'the metadata document has another status than 200'],
     'a redirect' => ["HTTP/1.1 302 Found\r\nLocation: /other.json\r\nContent-Length: 0\r\n\r\n", 'the metadata document has another status than 200'],
     'a content coding' => ["HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 2\r\n\r\n", 'the document has a content coding, but the client asks for none (Accept-Encoding: identity)'],
+    'an empty Content-Encoding header' => ["HTTP/1.1 200 OK\r\nContent-Encoding: \r\nContent-Length: 2\r\n\r\n", 'the document has a content coding, but the client asks for none (Accept-Encoding: identity)'],
     'the identity content coding' => ["HTTP/1.1 200 OK\r\nContent-Encoding: identity\r\nContent-Length: 2\r\n\r\n", 'the document has a content coding'],
     'neither Content-Length nor chunked' => ["HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n", 'the response has neither a Content-Length nor the chunked transfer coding'],
 ]);

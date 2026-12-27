@@ -463,17 +463,20 @@ it('asks for client metadata without a content coding and reads it from an origi
         ->and(httpLastCimdTransfer('negotiated.json'))->toMatchArray(['complete' => true]);
 });
 
-it('refuses client metadata with a content coding and closes the connection before the body', function (string $coding): void {
-    $document = $coding . '.json';
-
+it('refuses client metadata with a Content-Encoding header, keeps nothing in the cache and closes the connection before the body', function (string $document, string $coding): void {
     expectErrorPage(httpAuthorizationWith(['client_id' => Fixtures::get()->cimdClientId($document)]));
 
     // The server waits up to 2 s for the client to close the connection
     // before it sends the body. The client closed it after the headers.
     expect(httpLastRefusal($document))->toContain('the document has a content coding, but the client asks for none')
         ->and(httpLastCimdCodings($document))->toBe(['accept_encoding' => 'identity', 'content_encoding' => $coding])
-        ->and(httpLastCimdTransfer($document))->toBe(['declared_size' => true, 'body_bytes_sent' => 0, 'complete' => false]);
-})->with(['gzip', 'deflate']);
+        ->and(httpLastCimdTransfer($document))->toBe(['declared_size' => true, 'body_bytes_sent' => 0, 'complete' => false])
+        ->and(CimdCache::files(Fixtures::get()->cimdClientId($document)))->toBe([]);
+})->with([
+    'gzip' => ['gzip.json', 'gzip'],
+    'deflate' => ['deflate.json', 'deflate'],
+    'an empty Content-Encoding header' => ['empty-coding.json', ''],
+]);
 
 /**
  * The number of transfers of a document by the HTTPS metadata server of the checks.

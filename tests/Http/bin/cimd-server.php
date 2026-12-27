@@ -53,6 +53,7 @@ declare(strict_types=1);
  *                       section 12.5.3).
  * /gzip.json            A valid public client, always sent with the gzip content coding.
  * /deflate.json         A valid public client, always sent with the deflate content coding.
+ * /empty-coding.json    A valid public client, sent with an empty Content-Encoding header.
  *
  * Before a body with a content coding, the server waits up to 2 s for the
  * client to close the connection. A client that refuses the coding from the
@@ -251,6 +252,7 @@ $documents = [
     '/negotiated.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/negotiated.json'] + $valid)], 'declared' => true, 'coding' => 'negotiated'],
     '/gzip.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/gzip.json'] + $valid)], 'declared' => true, 'coding' => 'gzip'],
     '/deflate.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/deflate.json'] + $valid)], 'declared' => true, 'coding' => 'deflate'],
+    '/empty-coding.json' => ['body' => static fn (): array => [$encode(['client_id' => $origin . '/empty-coding.json'] + $valid)], 'declared' => true, 'coding' => ''],
 ];
 
 /**
@@ -360,7 +362,11 @@ for (;;) {
 
     if ($coding !== null) {
         $json = implode('', [...$chunks]);
-        $compressed = $coding === 'gzip' ? gzencode($json) : gzcompress($json);
+        $compressed = match ($coding) {
+            '' => $json,
+            'gzip' => gzencode($json),
+            default => gzcompress($json),
+        };
         if ($compressed === false) {
             throw new RuntimeException('Cannot compress the test response.');
         }
