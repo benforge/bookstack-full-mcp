@@ -29,7 +29,7 @@ features:
     details: Get pages, chapters, and books as HTML, PDF, plain text, Markdown, or ZIP.
     link: /docs/guide/use#export
   - title: Keep your permissions
-    details: Each call uses the BookStack account that signs in, with its roles and permissions. You approve read or write access.
+    details: Each call uses the BookStack account that signs in, with its roles and permissions. You approve the access that the client asks for.
     link: /docs/guide/connect
 ---
 

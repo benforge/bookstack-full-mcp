@@ -4,7 +4,7 @@ BookStack Full MCP is a BookStack module that lets an AI client read, search, ch
 The client connects through the Model Context Protocol (MCP).
 Each call uses the BookStack account of the person who signs in, with the permissions of that account.
 
-BookStack Full MCP is an independent, unofficial project. It is not affiliated with the [BookStack project](https://codeberg.org/bookstack/bookstack). For help with this module, open an issue in this repository, not in the BookStack project.
+BookStack Full MCP is an independent, unofficial project. It is not affiliated with the [BookStack project](https://codeberg.org/bookstack/bookstack). For help with this module, [report a problem](docs/guide/index.md#report-a-problem) to this project, not to the BookStack project.
 
 ## Quick start
 
