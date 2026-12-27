@@ -55,6 +55,10 @@ jobs:
           (github.ref == 'refs/heads/main' || (github.event_name != 'schedule' && inputs.suite != 'latest')) }}
     env:
       SUITE_TRACK: ${{ (github.event_name == 'schedule' || inputs.suite == 'latest') && 'latest' || 'pinned' }}
+      # A fixed folder out of the Composer home. setup-php writes auth.json with the token in the
+      # Composer home, functions set_composer_auth_helper and update_auth_json of
+      # https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/src/scripts/tools/add_tools.sh
+      COMPOSER_CACHE_DIR: ~/.cache/composer
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -99,6 +103,39 @@ jobs:
           extensions: curl, dom, fileinfo, gd, mbstring, pdo_mysql, simplexml, tokenizer, xml, xmlwriter, zip
           coverage: none
           tools: composer:2.11.4
+
+      # Cache Composer Dependencies, README of setup-php:
+      # https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/README.md#cache-composer-dependencies
+      # Dependency caching reference, section Best practices for using caches securely: anyone who
+      # can open a pull request can read the caches of the base branch, and GitHub does not sign or
+      # verify them. Each job restores the archives of public packages, and only main saves them.
+      # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#best-practices-for-using-caches-securely
+      - name: Locate the Composer cache of package archives
+        id: composer-cache
+        working-directory: bookstack-full-mcp
+        run: |
+          dir=$(composer config cache-files-dir)
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Composer cache of package archives
+        id: composer-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-conformance-conformance-${{ matrix.profile }}-bookstack-e3198608d9f6c797ab31fec8b3fa38821ed45f33-${{ hashFiles('bookstack-full-mcp/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-conformance-conformance-${{ matrix.profile }}-
+
+      # The restore tries the primary key, then the restore key. It searches the current branch, then
+      # main. A pull request can also restore the caches of its base branch. Sections Cache key
+      # matching and Restrictions for accessing a cache of
+      # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
+      # The check accepts a package archive if one of two conditions is true: a Composer install of
+      # the job installed its package, or the list that this step writes has its path and its SHA-256.
+      - name: List the restored files of the Composer cache
+        working-directory: bookstack-full-mcp
+        env:
+          COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
+        run: scripts/check-composer-cache.sh --list "$COMPOSER_CACHE_FILES"
 
       - name: Install the development tools
         working-directory: bookstack-full-mcp
@@ -170,6 +207,44 @@ jobs:
       - name: Check that the host lock file did not change
         working-directory: bookstack
         run: git diff --exit-code -- composer.lock
+
+      # The check accepts a package archive if a Composer install of the job installed its
+      # <vendor>/<package>, or if the list of the restored files has its path and its SHA-256. In the
+      # two cases, the archive must be a ZIP that unzip -t accepts, and the check refuses a module ZIP
+      # and any other file. unzip -t extracts each file in memory and compares its CRC, sections
+      # OPTIONS and DIAGNOSTICS of
+      # https://manpages.ubuntu.com/manpages/noble/en/man1/unzip.1.html
+      - name: Check the Composer cache of package archives
+        working-directory: bookstack-full-mcp
+        env:
+          COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
+        run: scripts/check-composer-cache.sh "$COMPOSER_CACHE_FILES"
+
+      # GitHub ignores case when it compares strings, section Operators of
+      # https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators
+      # Thus github.ref == 'refs/heads/main' is also true for a branch Main or MAIN. Bash compares
+      # a quoted pattern as a string, with case unless nocasematch is set, section Compound Commands of
+      # https://manpages.ubuntu.com/manpages/noble/en/man1/bash.1.html
+      - name: Compare the ref with main, with case
+        id: main-ref
+        run: |
+          shopt -u nocasematch
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            echo "exact=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A job that fails does not save. The save step has no status check function, so it runs only
+      # if all the steps before it passed, section Status check functions of
+      # https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions
+      # actions/cache/save logs an existing key or a failure of the cache service as a message, and
+      # the step passes:
+      # https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/src/saveImpl.ts
+      - name: Save the Composer cache from main
+        if: steps.main-ref.outputs.exact == 'true' && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ steps.composer-restore.outputs.cache-primary-key }}
 
       - name: Record suite identity and profile status
         if: ${{ always() }}
