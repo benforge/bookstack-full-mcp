@@ -8,10 +8,11 @@ import sys
 from pathlib import Path
 
 IDENTITY = "benforge <101741234+benforge@users.noreply.github.com>"
-TERM = re.compile(r"\b(?:DEV-[0-9]+|(?i:Paperclip)|CTO|(?:Dev|Auditeur)\s+(?:Claude|Codex))\b")
-COAUTHOR = re.compile(r"^(Co-Authored-By)[ \t]*:.*", re.IGNORECASE | re.MULTILINE)
+TERM = re.compile(r"\b(?:DEV-[0-9]+|(?i:Paperclip)|CTO|(?:Dev|Auditeur) (?:Claude|Codex))\b")
+COAUTHOR_KEY = "Co-Authored-By"
+COAUTHOR_LINE = re.compile(rf"^({COAUTHOR_KEY})[ \t]*:.*", re.IGNORECASE | re.MULTILINE)
 # Ask Git for the trailer keys only. Keep the names and addresses out of the log.
-FORMAT = "%h%n%an <%ae>%n%cn <%ce>%n%(trailers:key=Co-Authored-By,keyonly,separator=%x2C)%n%B"
+FORMAT = f"%h%n%an <%ae>%n%cn <%ce>%n%(trailers:key={COAUTHOR_KEY},keyonly,separator=%x2C)%n%B"
 
 
 def revisions(event, payload):
@@ -36,13 +37,14 @@ def violations(record):
         if value != IDENTITY:
             yield f"{sha} has an unexpected {role}."
     # Git only recognizes trailers in the final paragraph.
-    keys = COAUTHOR.findall(message)
+    keys = COAUTHOR_LINE.findall(message)
     if keys or trailers:
         yield f"{sha} has a forbidden co-author key ({', '.join(keys) or trailers})."
-        message = COAUTHOR.sub("", message)
+        message = COAUTHOR_LINE.sub("", message)
     # Treat underscores as word separators and report wrapped names on one line.
-    for term in TERM.findall(message.replace("_", " ")):
-        yield f"{sha} contains {' '.join(term.split())}."
+    normalized = " ".join(message.replace("_", " ").split())
+    for term in TERM.findall(normalized):
+        yield f"{sha} contains {term}."
 
 
 def main():
