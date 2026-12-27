@@ -10,7 +10,7 @@
 - Show on the consent page what each scope that the client asks for lets it do. One decision approves or denies all the scopes of the request.
 - Accept only HTTPS redirect URIs. Accept plain HTTP redirect URIs on a loopback host only for the clients listed in `native_client_ids`. Only their port can change. Refuse redirect URIs with a control character.
 - Revoke the entire authorization when a client revokes an access or refresh token, or reuses a replaced refresh token.
-- Add `php artisan bookstack-full-mcp:revoke` to revoke authorizations for one account, with an optional client filter.
+- Add `php artisan bookstack-full-mcp:revoke` to revoke authorizations and unused authorization codes for one account, with an optional client filter.
 - Limit the OAuth authorization, consent, token, and revocation requests to 30 per minute for each client address. The count stays exact when several PHP workers serve requests at the same time.
 - Refuse a client metadata document that takes more than 5 seconds from the start of the connection to the end of the document. The name resolution is part of these 5 seconds when the PHP `curl` extension uses an asynchronous resolver.
 - Refuse a client metadata response without `Content-Length` or the chunked transfer coding, and a response that ends before its end. Keep a valid document in the BookStack cache for 5 minutes.

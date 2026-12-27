@@ -164,7 +164,7 @@ and [ChatGPT endpoint requirements](https://developers.openai.com/plugins/deploy
 
 ## Revoke authorizations
 
-From the BookStack folder, run this command to revoke a client's authorizations for an account.
+From the BookStack folder, run this command to revoke a client's authorizations and unused authorization codes for an account.
 
 ```sh
 php artisan bookstack-full-mcp:revoke ACCOUNT --client=CLIENT_ID
@@ -172,5 +172,17 @@ php artisan bookstack-full-mcp:revoke ACCOUNT --client=CLIENT_ID
 
 Replace `ACCOUNT` with the BookStack email address or numeric user ID.
 Replace `CLIENT_ID` with the exact OAuth client ID, including its case.
-To revoke all authorizations for the account, omit `--client`.
-The command shows how many authorizations it revoked.
+Omit `--client` to revoke the authorizations and unused codes for all clients of the account.
+For example, the command can give this output:
+
+```text
+Revoked 1 authorization(s) and 2 unused authorization code(s).
+```
+
+The BookStack log records two types of warning:
+
+- An administrator revokes an account's grants. The warning records the account ID and both counts. If the command specifies a client, it also records the client ID.
+- A client presents a replaced refresh token. The warning records the account ID, client ID, and authorization count for the revoked authorization.
+
+For client IDs that are URLs, the warnings record only the origin and path. For other IDs, they record the full ID.
+The warnings omit tokens and their fingerprints.
