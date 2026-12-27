@@ -35,10 +35,12 @@ if not job["services"].get("mysql") or job["runs-on"] != "ubuntu-24.04":
 
 # The release ZIP stays on the runner of the job that builds and tests it.
 # tests/Integration/composer-cache.py refuses the artifacts and each cache except
-# the Composer cache of package archives.
+# the Composer cache of package archives. The only job outputs are the suite
+# release of the conformance job and the mutation batch names of the run.
+allowed_outputs = {("conformance.yml", "latest"): {"version", "sha"}, ("composer.yml", "batches"): {"batches"}}
 for path in sorted(workflow_path.parent.glob("*.yml")):
     for name, checked in yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"].items():
-        if "outputs" in checked and (path.name != "conformance.yml" or set(checked["outputs"]) != {"version", "sha"}):
+        if "outputs" in checked and set(checked["outputs"]) != allowed_outputs.get((path.name, name)):
             raise SystemExit(f"Unexpected job outputs in {path.name}: {name}")
 
 if set(workflow["jobs"]) != {"host"}:
