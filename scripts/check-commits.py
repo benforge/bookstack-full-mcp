@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 
 IDENTITY = "benforge <101741234+benforge@users.noreply.github.com>"
-TERM = re.compile(r"\b(?:DEV-[0-9]+|(?i:Paperclip)|CTO|(?:Dev|Auditeur) (?:Claude|Codex))\b")
+TERM = re.compile(r"\b(?:DEV-[0-9]+|(?i:Paperclip)|CTO|(?:Dev|Auditeur)\s+(?:Claude|Codex))\b")
+COAUTHOR = re.compile(r"^(Co-Authored-By)[ \t]*:.*", re.IGNORECASE | re.MULTILINE)
 # Ask Git for the trailer keys only. Keep the names and addresses out of the log.
 FORMAT = "%h%n%an <%ae>%n%cn <%ce>%n%(trailers:key=Co-Authored-By,keyonly,separator=%x2C)%n%B"
 
@@ -21,12 +22,12 @@ def revisions(event, payload):
         return [request["head"]["sha"], "^" + request["base"]["sha"], upstream]
 
     # On a push to the default branch its remote ref already includes the push.
-    refs = [payload["after"]]
+    after = payload["after"]
     if payload["ref"] != f"refs/heads/{default}":
-        refs.append(upstream)
-    if payload["before"] != "0" * 40:
-        refs.append("^" + payload["before"])
-    return refs
+        return [after, upstream]
+    if payload["before"] == "0" * 40:
+        return [after]
+    return [after, "^" + payload["before"]]
 
 
 def violations(record):
@@ -34,10 +35,14 @@ def violations(record):
     for role, value in (("author", author), ("committer", committer)):
         if value != IDENTITY:
             yield f"{sha} has an unexpected {role}."
-    for term in TERM.findall(message):
-        yield f"{sha} contains {term}."
-    if trailers:
-        yield f"{sha} has a forbidden trailer ({trailers})."
+    # Git only recognizes trailers in the final paragraph.
+    keys = COAUTHOR.findall(message)
+    if keys or trailers:
+        yield f"{sha} has a forbidden co-author key ({', '.join(keys) or trailers})."
+        message = COAUTHOR.sub("", message)
+    # Treat underscores as word separators and report wrapped names on one line.
+    for term in TERM.findall(message.replace("_", " ")):
+        yield f"{sha} contains {' '.join(term.split())}."
 
 
 def main():
