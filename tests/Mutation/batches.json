@@ -127,7 +127,7 @@
             "name": "oauth-token",
             "domain": "oauth",
             "mode": 0,
-            "min": 73.43,
+            "min": 81.60,
             "files": [
                 "src/Http/MetadataController.php",
                 "src/Http/OAuthRateLimit.php",
