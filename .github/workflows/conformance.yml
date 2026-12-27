@@ -22,6 +22,7 @@ jobs:
     name: Find a previous successful MCP conformance run
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    # The lookup took 7 s in run 52163070044. Allow time for checkout and the API request.
     timeout-minutes: 2
     permissions:
       contents: read
@@ -43,6 +44,7 @@ jobs:
     name: Select the latest official suite release
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.suite == 'latest')
     runs-on: ubuntu-24.04
+    # Release selection took 10 s in run 52134849300. Allow time for the registry request.
     timeout-minutes: 5
     permissions:
       contents: read
@@ -82,6 +84,8 @@ jobs:
       # https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/src/scripts/tools/add_tools.sh
       COMPOSER_CACHE_DIR: ~/.cache/composer
     runs-on: ubuntu-24.04
+    # The longest profile took 1 min 32 s in run 52123727624 (pinned) and 1 min 53 s
+    # in run 52134849300 (latest). Keep the allowance for downloads and host setup.
     timeout-minutes: 30
     permissions:
       contents: read

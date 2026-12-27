@@ -16,6 +16,7 @@ jobs:
     name: Find a previous successful BookStack host run
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    # The lookup took 5 s in run 52163070089. Allow time for checkout and the API request.
     timeout-minutes: 2
     permissions:
       contents: read
@@ -38,7 +39,8 @@ jobs:
     if: ${{ !cancelled() }}
     name: BookStack host (PHP ${{ matrix.php }}, ${{ matrix.resolution }})
     runs-on: ubuntu-24.04
-    # At least 1.5 times the measured job: 12 minutes and 53 seconds with the HTTP modes one after the other.
+    # Run 52093105778 took up to 12 min 53 s with the HTTP modes in sequence.
+    # Allow at least 1.5 times that duration.
     timeout-minutes: 20
     env:
       CACHE_ONLY: ${{ needs.previous.outputs.reuse }}

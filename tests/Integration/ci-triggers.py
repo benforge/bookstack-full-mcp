@@ -797,12 +797,12 @@ def plan_step(env, root=ROOT):
         return result, output.read_text(encoding="utf-8")
 
 
-# Measured durations of each kind of job, in minutes. The Composer job takes up to 9 minutes and
+# Reference durations in minutes. See the workflow files for sources. The Composer job takes up to 9 minutes and
 # 20 seconds without batch and with 1 Pest worker for each HTTP mode. The host job takes up to
 # 12 minutes and 53 seconds with the two HTTP modes one after the other.
-# A mutation job takes at most the 8 minutes of a Composer job until its first batch, then its batch:
-# the longest batch, oauth-authorize, takes 1067 seconds with 1 CPU. The steps of the manifest check
-# take up to 11 seconds in a Composer job: set up, checkout and setup-php.
+# The mutation estimate uses the 8 minutes of a Composer job until its first batch, then its batch:
+# the longest batch, oauth-authorize, takes 1067 seconds with 1 CPU. The manifest estimate uses
+# 11 seconds for setup, checkout and setup-php in a Composer job.
 COMPOSER_MINUTES = 9 + 20 / 60
 MUTATION_MINUTES = 8 + 1067 / 60
 PLAN_MINUTES = 11 / 60
@@ -924,7 +924,7 @@ class ComposerCoverage(TestCase):
 
 
 class TimeLimits(TestCase):
-    """Each time limit is at least 1.5 times the measured duration of its kind of job."""
+    """Each time limit is at least 1.5 times the reference duration for that job."""
 
     def test_gives_the_composer_job_a_limit(self):
         for event in (*NO_BATCH_EVENTS, Event("schedule", cron=NIGHTLY)):

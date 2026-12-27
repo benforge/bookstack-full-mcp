@@ -90,8 +90,16 @@ You can also run each file on its own.
 
 `tests/Integration/ci-security.py` runs zizmor. Put `zizmor` on `PATH`, or set `ZIZMOR` to its path.
 A candidate branch is a branch whose name matches the pattern `DEV-*`. The `*` does not match `/`, so a push to `DEV-1/change` starts no workflow.
-In CI, the `zizmor` workflow audits the workflows and the Dependabot configuration when a pull request, a push to `main` or a push to a candidate branch changes them. A finding or a file that does not parse makes it fail.
-The Composer, BookStack host and MCP conformance workflows run on each pull request and each push to `main` or to a candidate branch. Their 12 jobs are the required status checks of `main`. The `zizmor` job is not a required check, because it runs only when a change touches `.github/workflows/**` or `.github/dependabot.yml`.
+Pull requests and pushes to `main` or a candidate branch start the Composer, BookStack host and MCP conformance workflows.
+Their 12 jobs are the required status checks of `main`.
+These events also start the optional `zizmor` workflow if a file in `.github/workflows/**` or `.github/dependabot.yml` changes.
+It audits the workflows and the Dependabot configuration. A finding or a file that does not parse makes it fail.
+
+On a push to `main`, each workflow first looks for a successful push or pull request run of that workflow on the same commit.
+If the lookup fails or finds no match, the workflow runs its full checks.
+If it finds a match, the workflow skips the checks. The `zizmor` workflow stops there.
+Each required job looks up its Composer cache key. If the key is missing, the job installs dependencies and builds the module.
+It checks the package archives before it saves the cache.
 
 - [MCP conformance](docs/conformance.md) tells how CI runs the official MCP conformance suite.
 - [Release ZIP](docs/release-zip.md) tells how CI builds and tests the module ZIP.
@@ -174,7 +182,7 @@ The time limit for each batch is 1.5 times the longest measured duration, rounde
 
 ### Harness in CI
 
-Each Composer job runs `composer check`. Each BookStack host job runs the HTTP checks of the two route cache modes at the same time.
+In a full run, each Composer job runs `composer check`. Each BookStack host job runs the HTTP checks of the two route cache modes at the same time.
 These jobs set `HTTP_TEST_PROCESSES` to 2, so that the four Pest workers use the 4 CPUs of the runner.
 
 The mutation batches run in their own jobs of the Composer workflow:
@@ -194,7 +202,8 @@ For example, this command runs the `oauth-schema` batch on the branch `BRANCH`, 
 gh workflow run composer.yml --ref BRANCH -f mutation=oauth-schema -f coverage=enforce
 ```
 
-The `timeout-minutes` value of each job is at least 1.5 times the measured duration of its kind of job: 15 minutes for a Composer job, 20 for a host job, 5 for the manifest check and 40 for a mutation job.
+The [workflow files](.github/workflows) give the measurement or estimate for each job’s `timeout-minutes` limit.
+The mutation job limit includes setup time. The batch limit applies only to the batch.
 
 ### Checks with a host or a test environment
 
