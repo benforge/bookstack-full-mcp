@@ -31,6 +31,20 @@ function mutationFixture(array $files): string
     return $root;
 }
 
+/**
+ * The mutation script, its batch planner, and a stub of the harness lock.
+ *
+ * @return array<string, string>
+ */
+function mutationScripts(): array
+{
+    return [
+        'scripts/check-mutation.sh' => (string) file_get_contents(MUTATION_ROOT . '/scripts/check-mutation.sh'),
+        'scripts/harness-lock.sh' => '',
+        'scripts/mutation-batches.php' => (string) file_get_contents(MUTATION_ROOT . '/scripts/mutation-batches.php'),
+    ];
+}
+
 function removeMutationFixture(string $root): void
 {
     $iterator = new RecursiveIteratorIterator(
@@ -134,9 +148,7 @@ it('makes composer mutation, and not composer check, run all the batches', funct
 
 it('makes composer mutation refuse a domain file without batch before any other step', function (): void {
     $root = mutationFixture([
-        'scripts/check-mutation.sh' => (string) file_get_contents(MUTATION_ROOT . '/scripts/check-mutation.sh'),
-        'scripts/harness-lock.sh' => '',
-        'scripts/mutation-batches.php' => (string) file_get_contents(MUTATION_ROOT . '/scripts/mutation-batches.php'),
+        ...mutationScripts(),
         'src/OAuth/A.php' => '<?php',
         'src/OAuth/Inner/B.php' => '<?php',
         Batches::MANIFEST => json_encode([
@@ -180,15 +192,13 @@ it('selects a repeated name once, in the order of its first occurrence', functio
 });
 
 /**
- * A copy of scripts/check-mutation.sh with one batch of route cache mode 0, and stubs of the harness
- * lock and of the HTTP settings check.
+ * A copy of scripts/check-mutation.sh with one batch of route cache mode 0 and a stub of the HTTP
+ * settings check.
  */
 function oneModeMutationFixture(): string
 {
     $root = mutationFixture([
-        'scripts/check-mutation.sh' => (string) file_get_contents(MUTATION_ROOT . '/scripts/check-mutation.sh'),
-        'scripts/harness-lock.sh' => '',
-        'scripts/mutation-batches.php' => (string) file_get_contents(MUTATION_ROOT . '/scripts/mutation-batches.php'),
+        ...mutationScripts(),
         'scripts/check-http.sh' => '',
         'src/OAuth/A.php' => '<?php',
         Batches::MANIFEST => json_encode([
