@@ -20,6 +20,16 @@ final class Mcp
 
     private static int $id = 0;
 
+    /**
+     * @return array<array-key, mixed>
+     */
+    public static function result(HttpResponse $response): array
+    {
+        expect($response->status)->toBe(200);
+
+        return Json::array($response->json(), 'result');
+    }
+
     public static function url(): string
     {
         return Fixtures::get()->resource();

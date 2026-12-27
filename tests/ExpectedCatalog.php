@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BookStackFullMcp\Tests;
+
+use BookStackFullMcp\OAuth\Scopes;
+
+final class ExpectedCatalog
+{
+    public const array ENTRIES = [
+        ['tool' => 'bookstack_pages_list', 'route' => 'GET pages', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_pages_read', 'route' => 'GET pages/{id}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_pages_create', 'route' => 'POST pages', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => false],
+        ['tool' => 'bookstack_pages_update', 'route' => 'PUT pages/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_pages_delete', 'route' => 'DELETE pages/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_pages_export_html', 'route' => 'GET pages/{id}/export/html', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_pages_export_markdown', 'route' => 'GET pages/{id}/export/markdown', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_pages_export_pdf', 'route' => 'GET pages/{id}/export/pdf', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_pages_export_plaintext', 'route' => 'GET pages/{id}/export/plaintext', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_pages_export_zip', 'route' => 'GET pages/{id}/export/zip', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_chapters_list', 'route' => 'GET chapters', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_chapters_read', 'route' => 'GET chapters/{id}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_chapters_create', 'route' => 'POST chapters', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => false],
+        ['tool' => 'bookstack_chapters_update', 'route' => 'PUT chapters/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_chapters_delete', 'route' => 'DELETE chapters/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_chapters_export_html', 'route' => 'GET chapters/{id}/export/html', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_chapters_export_markdown', 'route' => 'GET chapters/{id}/export/markdown', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_chapters_export_pdf', 'route' => 'GET chapters/{id}/export/pdf', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_chapters_export_plaintext', 'route' => 'GET chapters/{id}/export/plaintext', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_chapters_export_zip', 'route' => 'GET chapters/{id}/export/zip', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_books_list', 'route' => 'GET books', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_books_read', 'route' => 'GET books/{id}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_books_create', 'route' => 'POST books', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => false],
+        ['tool' => 'bookstack_books_update', 'route' => 'PUT books/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_books_delete', 'route' => 'DELETE books/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_books_export_html', 'route' => 'GET books/{id}/export/html', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_books_export_markdown', 'route' => 'GET books/{id}/export/markdown', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_books_export_pdf', 'route' => 'GET books/{id}/export/pdf', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_books_export_plaintext', 'route' => 'GET books/{id}/export/plaintext', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_books_export_zip', 'route' => 'GET books/{id}/export/zip', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_shelves_list', 'route' => 'GET shelves', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_shelves_read', 'route' => 'GET shelves/{id}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_shelves_create', 'route' => 'POST shelves', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => false],
+        ['tool' => 'bookstack_shelves_update', 'route' => 'PUT shelves/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_shelves_delete', 'route' => 'DELETE shelves/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_search', 'route' => 'GET search', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_search_book', 'route' => 'GET search/book/{id}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_search_chapter', 'route' => 'GET search/chapter/{id}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_tags_names', 'route' => 'GET tags/names', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_tags_values_for_name', 'route' => 'GET tags/values-for-name', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+    ];
+
+    /** @return array<string, array{readOnlyHint: bool, destructiveHint: bool}> */
+    public static function hints(): array
+    {
+        $hints = [];
+        foreach (self::ENTRIES as $entry) {
+            $hints[$entry['tool']] = [
+                'readOnlyHint' => $entry['readOnlyHint'],
+                'destructiveHint' => $entry['destructiveHint'],
+            ];
+        }
+
+        ksort($hints);
+
+        return $hints;
+    }
+}

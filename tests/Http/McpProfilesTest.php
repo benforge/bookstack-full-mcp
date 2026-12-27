@@ -2,57 +2,12 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\ExpectedCatalog;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
 use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
-
-/**
- * The closed registry of the module, with the effect hints of each tool.
- */
-const HTTP_EXPECTED_TOOLS = [
-    'bookstack_books_create' => ['readOnlyHint' => false, 'destructiveHint' => false],
-    'bookstack_books_delete' => ['readOnlyHint' => false, 'destructiveHint' => true],
-    'bookstack_books_export_html' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_books_export_markdown' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_books_export_pdf' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_books_export_plaintext' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_books_export_zip' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_books_list' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_books_read' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_books_update' => ['readOnlyHint' => false, 'destructiveHint' => true],
-    'bookstack_chapters_create' => ['readOnlyHint' => false, 'destructiveHint' => false],
-    'bookstack_chapters_delete' => ['readOnlyHint' => false, 'destructiveHint' => true],
-    'bookstack_chapters_export_html' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_chapters_export_markdown' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_chapters_export_pdf' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_chapters_export_plaintext' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_chapters_export_zip' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_chapters_list' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_chapters_read' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_chapters_update' => ['readOnlyHint' => false, 'destructiveHint' => true],
-    'bookstack_pages_create' => ['readOnlyHint' => false, 'destructiveHint' => false],
-    'bookstack_pages_delete' => ['readOnlyHint' => false, 'destructiveHint' => true],
-    'bookstack_pages_export_html' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_pages_export_markdown' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_pages_export_pdf' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_pages_export_plaintext' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_pages_export_zip' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_pages_list' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_pages_read' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_pages_update' => ['readOnlyHint' => false, 'destructiveHint' => true],
-    'bookstack_search' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_search_book' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_search_chapter' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_shelves_create' => ['readOnlyHint' => false, 'destructiveHint' => false],
-    'bookstack_shelves_delete' => ['readOnlyHint' => false, 'destructiveHint' => true],
-    'bookstack_shelves_list' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_shelves_read' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_shelves_update' => ['readOnlyHint' => false, 'destructiveHint' => true],
-    'bookstack_tags_names' => ['readOnlyHint' => true, 'destructiveHint' => false],
-    'bookstack_tags_values_for_name' => ['readOnlyHint' => true, 'destructiveHint' => false],
-];
 
 /**
  * @return array<string, array{readOnlyHint: mixed, destructiveHint: mixed}>
@@ -128,7 +83,7 @@ it('negotiates the profile, ends the handshake, discovers the read tool and call
         ->and($initialized === null ? null : [$initialized->status, $initialized->body])
         ->toBe($profile === Mcp::MODERN ? null : [202, ''])
         ->and($tools->status)->toBe(200)
-        ->and(httpToolHints($tools))->toBe(HTTP_EXPECTED_TOOLS)
+        ->and(httpToolHints($tools))->toBe(ExpectedCatalog::hints())
         // One page holds the whole catalog, also for a client that does not follow nextCursor.
         ->and(Json::get($tools->json(), 'result.nextCursor'))->toBeNull()
         ->and($call->status)->toBe(200)
@@ -161,7 +116,7 @@ it('declares only the tools capability and refuses the methods of the other capa
     expectUndeclaredMcpMethods($token, $profile);
 
     // The tools methods stay available.
-    expect(Json::array(httpListTools($token, $profile)->json(), 'result.tools'))->toHaveCount(count(HTTP_EXPECTED_TOOLS));
+    expect(Json::array(httpListTools($token, $profile)->json(), 'result.tools'))->toHaveCount(count(ExpectedCatalog::ENTRIES));
 })->with('profiles');
 
 it('answers an unknown initialize version with a version it supports', function (): void {

@@ -123,7 +123,7 @@ final class CatalogTool extends Tool
             return Response::error(sprintf('BookStack returned HTTP %d: %s', $result->status, $result->message()));
         }
 
-        return $this->entry->operation->exportFormat?->isFile() === true
+        return $this->entry->operation->export?->format->isFile() === true
             ? self::exportLink($result)
             : self::formatPayload($result);
     }

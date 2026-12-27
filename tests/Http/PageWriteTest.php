@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\Http\Support\AuditLog;
 use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
@@ -25,16 +26,6 @@ const HTTP_WRITE_MARKDOWN = "# Markdown page\n\nCreated from *Markdown* by the H
  * The marker that makes the test theme stop the native publication of a draft.
  */
 const HTTP_PUBLICATION_FAILURE = 'bsfm-http-publication-failure';
-
-/**
- * @return array<array-key, mixed>
- */
-function httpWriteResult(HttpResponse $response): array
-{
-    expect($response->status)->toBe(200);
-
-    return Json::array($response->json(), 'result');
-}
 
 /**
  * The fields of a page that a write sets, read through REST as the writer.
@@ -67,25 +58,6 @@ function httpWrittenPage(int $id): array
 function httpPageName(int $id): mixed
 {
     return Json::get(Fixtures::get()->nativeReadAs('writer', 'pages/' . $id)->json(), 'name');
-}
-
-/**
- * The audit log entries of a page, in order: type and account.
- *
- * @return list<array{mixed, mixed}>
- */
-function httpPageAudit(int $id): array
-{
-    $response = Fixtures::get()->nativeApi('GET', 'audit-log?' . http_build_query([
-        'filter' => ['loggable_type' => 'page', 'loggable_id' => $id],
-        'sort' => 'id',
-    ]));
-    expect($response->status)->toBe(200);
-
-    return array_map(
-        static fn (mixed $entry): array => [Json::get((array) $entry, 'type'), Json::get((array) $entry, 'user_id')],
-        array_values(Json::array($response->json(), 'data')),
-    );
 }
 
 /**
@@ -164,12 +136,12 @@ function httpPageRows(string $field, int $parent): array
  */
 function httpCreateCount(int $user): int
 {
-    $response = Fixtures::get()->nativeApi('GET', 'audit-log?' . http_build_query([
+    $log = AuditLog::read([
         'filter' => ['type' => 'page_create', 'user_id' => $user],
         'count' => 1,
-    ]));
+    ]);
 
-    return Json::int($response->json(), 'total');
+    return Json::int($log, 'total');
 }
 
 /**
@@ -244,7 +216,7 @@ it('refuses every write with a read-only consent, without a change or a disclosu
 
     expect(httpWrittenPage($target))->toBe($before)
         ->and(httpPageName($target))->toBe('Read-only consent target ' . $suffix)
-        ->and(httpPageAudit($target))->toBe([['page_create', $writer]])
+        ->and(AuditLog::entries('page', $target))->toBe([['page_create', $writer]])
         ->and(httpRecycleBin($target))->toBe([])
         ->and(httpPagesNamed($refusedName))->toBe(0)
         ->and(httpDrafts('writer'))->toBe($drafts);
@@ -261,7 +233,7 @@ it('refuses the writes of an account without the BookStack right as REST does, w
     ])->json(), 'id');
     $hidden = $fixtures->pageId('writer_only');
     $before = [$target => httpWrittenPage($target), $hidden => httpWrittenPage($hidden)];
-    $auditBefore = [$target => httpPageAudit($target), $hidden => httpPageAudit($hidden)];
+    $auditBefore = [$target => AuditLog::entries('page', $target), $hidden => AuditLog::entries('page', $hidden)];
     $token = OAuth::token('reader', OAuth::WRITE)->accessToken;
     $refusedName = 'Refused for the reader ' . $suffix;
     expectPagePermissionRefusals($fixtures, $token, $target, $hidden, $refusedName);
@@ -269,9 +241,9 @@ it('refuses the writes of an account without the BookStack right as REST does, w
     expect(httpWrittenPage($target))->toBe($before[$target])
         ->and(httpWrittenPage($hidden))->toBe($before[$hidden])
         ->and(httpPageName($target))->toBe('Visible target ' . $suffix)
-        ->and(httpPageAudit($target))->toBe($auditBefore[$target])
-        ->and(httpPageAudit($target))->toBe([['page_create', $writer]])
-        ->and(httpPageAudit($hidden))->toBe($auditBefore[$hidden])
+        ->and(AuditLog::entries('page', $target))->toBe($auditBefore[$target])
+        ->and(AuditLog::entries('page', $target))->toBe([['page_create', $writer]])
+        ->and(AuditLog::entries('page', $hidden))->toBe($auditBefore[$hidden])
         ->and(httpRecycleBin($target))->toBe([])
         ->and(httpRecycleBin($hidden))->toBe([])
         ->and(httpPagesNamed($refusedName))->toBe(0)
@@ -308,7 +280,7 @@ it('updates and deletes the own pages of an account with the own rights only, an
     $own = ['mcp' => $create('owner', 'Own MCP page ' . $suffix), 'rest' => $create('owner', 'Own REST page ' . $suffix)];
     $other = $create('writer', 'Other account page ' . $suffix);
     $before = httpWrittenPage($other);
-    $auditBefore = httpPageAudit($other);
+    $auditBefore = AuditLog::entries('page', $other);
     $change = ['html' => '<p>Updated by the owner.</p>'];
 
     expectOwnerPageUpdate($fixtures, $token, $own, $owner, $suffix, $change);
@@ -332,7 +304,7 @@ it('leaves the same state as REST after a failed native publication of the draft
     $drafts = httpDrafts('writer');
     $rest = $fixtures->nativeAs('writer', 'POST', 'pages', $input + ['name' => 'REST failed publication ' . $suffix]);
     $restDrafts = array_diff_key(httpDrafts('writer'), $drafts);
-    $result = httpWriteResult($mcp);
+    $result = Mcp::result($mcp);
 
     expectFailedPublicationState($fixtures, $mcp, $rest, $result, $mcpDrafts, $restDrafts, $writer, $suffix, $createsBefore);
 });
@@ -348,7 +320,7 @@ function createPageWriteTwins(Fixtures $fixtures, string $token, string $suffix,
 
     foreach ($inputs as $parent => $input) {
         $mcpName = sprintf('MCP %s write %s', $parent, $suffix);
-        $mcp = httpWriteResult(Mcp::callTool($token, 'bookstack_pages_create', $input + ['name' => $mcpName]));
+        $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_pages_create', $input + ['name' => $mcpName]));
         $rest = $fixtures->nativeAs('writer', 'POST', 'pages', $input + ['name' => sprintf('REST %s write %s', $parent, $suffix)]);
         $mcpId = Json::int($mcp, 'structuredContent.id');
         $restId = Json::int($rest->json(), 'id');
@@ -358,8 +330,8 @@ function createPageWriteTwins(Fixtures $fixtures, string $token, string $suffix,
             ->and(Json::get($mcp, 'structuredContent.name'))->toBe($mcpName)
             ->and(httpPageName($mcpId))->toBe($mcpName)
             ->and(httpWrittenPage($mcpId))->toBe(httpWrittenPage($restId))
-            ->and(httpPageAudit($mcpId))->toBe([['page_create', $writer]])
-            ->and(httpPageAudit($restId))->toBe([['page_create', $writer]]);
+            ->and(AuditLog::entries('page', $mcpId))->toBe([['page_create', $writer]])
+            ->and(AuditLog::entries('page', $restId))->toBe([['page_create', $writer]]);
 
         $pages[$parent] = ['mcp' => $mcpId, 'rest' => $restId];
     }
@@ -382,7 +354,7 @@ function updatePageWriteTwins(Fixtures $fixtures, string $token, string $suffix,
         ['mcp' => $mcpId, 'rest' => $restId] = $pages[$parent];
         $before = httpWrittenPage($mcpId);
         $mcpName = sprintf('MCP %s updated %s', $parent, $suffix);
-        $mcp = httpWriteResult(Mcp::callTool($token, 'bookstack_pages_update', ['id' => $mcpId, 'name' => $mcpName] + $change));
+        $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_pages_update', ['id' => $mcpId, 'name' => $mcpName] + $change));
         $rest = $fixtures->nativeAs('writer', 'PUT', 'pages/' . $restId, ['name' => sprintf('REST %s updated %s', $parent, $suffix)] + $change);
         $after = httpWrittenPage($mcpId);
 
@@ -410,7 +382,7 @@ function deletePageWriteTwins(Fixtures $fixtures, string $token, int $writer, ar
 {
     foreach ($pages as $parent => ['mcp' => $mcpId, 'rest' => $restId]) {
         $mcp = Mcp::callTool($token, 'bookstack_pages_delete', ['id' => $mcpId]);
-        $result = httpWriteResult($mcp);
+        $result = Mcp::result($mcp);
         $rest = $fixtures->nativeAs('writer', 'DELETE', 'pages/' . $restId);
         $bin = httpRecycleBin($mcpId);
 
@@ -424,8 +396,8 @@ function deletePageWriteTwins(Fixtures $fixtures, string $token, int $writer, ar
             ->and($bin)->toBe(httpRecycleBin($restId))
             ->and($bin[0]['deleted_by'] ?? null)->toBe($writer)
             ->and([$bin[0]['book_id'] ?? null, $bin[0]['chapter_id'] ?? null])->toBe($parents[$parent])
-            ->and(httpPageAudit($mcpId))->toBe([['page_create', $writer], ['page_update', $writer], ['page_delete', $writer]])
-            ->and(httpPageAudit($restId))->toBe(httpPageAudit($mcpId));
+            ->and(AuditLog::entries('page', $mcpId))->toBe([['page_create', $writer], ['page_update', $writer], ['page_delete', $writer]])
+            ->and(AuditLog::entries('page', $restId))->toBe(AuditLog::entries('page', $mcpId));
     }
 }
 
@@ -458,7 +430,7 @@ function expectPagePermissionRefusals(Fixtures $fixtures, string $token, int $ta
     foreach ($cases as $case => [$tool, $method, $path, $arguments, $status]) {
         $mcp = Mcp::callTool($token, $tool, $arguments);
         $rest = $fixtures->nativeAs('reader', $method, $path, array_diff_key($arguments, ['id' => true]));
-        $result = httpWriteResult($mcp);
+        $result = Mcp::result($mcp);
 
         expect($rest->status)->toBe($status, $case)
             ->and(Json::get($result, 'isError'))->toBeTrue()
@@ -493,7 +465,7 @@ function tryPageWriteInHiddenParent(Fixtures $fixtures, string $type, string $fi
     $rows['after the MCP refusal'] = httpPageRows($field, $parent);
     $rest = $fixtures->nativeAs('writer', 'POST', 'pages', $input + ['name' => $names['rest']]);
     $rows['after the REST refusal'] = httpPageRows($field, $parent);
-    $result = httpWriteResult($mcp);
+    $result = Mcp::result($mcp);
 
     return [$parent, $path, $parentName, $parentRows, $rows, $drafts, $creates, $names, $mcp, $rest, $result];
 }
@@ -528,7 +500,7 @@ function expectHiddenParentWriteRefusal(Fixtures $fixtures, string $type, string
  */
 function expectOwnerPageUpdate(Fixtures $fixtures, string $token, array $own, int $owner, string $suffix, array $change): void
 {
-    $mcp = httpWriteResult(Mcp::callTool($token, 'bookstack_pages_update', ['id' => $own['mcp'], 'name' => 'Own MCP updated ' . $suffix] + $change));
+    $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_pages_update', ['id' => $own['mcp'], 'name' => 'Own MCP updated ' . $suffix] + $change));
     $rest = $fixtures->nativeAs('owner', 'PUT', 'pages/' . $own['rest'], ['name' => 'Own REST updated ' . $suffix] + $change);
     $updated = httpWrittenPage($own['mcp']);
 
@@ -556,7 +528,7 @@ function expectOtherOwnerPageRefusal(Fixtures $fixtures, string $token, int $oth
     ] as $case => [$tool, $method, $arguments]) {
         $mcp = Mcp::callTool($token, $tool, $arguments);
         $rest = $fixtures->nativeAs('owner', $method, 'pages/' . $other, array_diff_key($arguments, ['id' => true]));
-        $result = httpWriteResult($mcp);
+        $result = Mcp::result($mcp);
 
         expect(Json::get($result, 'isError'))->toBeTrue($case)
             ->and(Json::get($result, 'structuredContent'))->toBeNull()
@@ -568,8 +540,8 @@ function expectOtherOwnerPageRefusal(Fixtures $fixtures, string $token, int $oth
 
     expect(httpWrittenPage($other))->toBe($before)
         ->and(httpPageName($other))->toBe('Other account page ' . $suffix)
-        ->and(httpPageAudit($other))->toBe($auditBefore)
-        ->and(httpPageAudit($other))->toBe([['page_create', $writer]])
+        ->and(AuditLog::entries('page', $other))->toBe($auditBefore)
+        ->and(AuditLog::entries('page', $other))->toBe([['page_create', $writer]])
         ->and(httpRecycleBin($other))->toBe([])
         ->and(httpPagesNamed($refusedName))->toBe(0)
         // The owner sees the page of the other account.
@@ -579,7 +551,7 @@ function expectOtherOwnerPageRefusal(Fixtures $fixtures, string $token, int $oth
 /** @param array{mcp: int, rest: int} $own */
 function expectOwnerPageDeletion(Fixtures $fixtures, string $token, array $own, int $owner): void
 {
-    $mcp = httpWriteResult(Mcp::callTool($token, 'bookstack_pages_delete', ['id' => $own['mcp']]));
+    $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_pages_delete', ['id' => $own['mcp']]));
     $rest = $fixtures->nativeAs('owner', 'DELETE', 'pages/' . $own['rest']);
     $bin = httpRecycleBin($own['mcp']);
 
@@ -591,8 +563,8 @@ function expectOwnerPageDeletion(Fixtures $fixtures, string $token, array $own, 
         ->and($bin)->toHaveCount(1)
         ->and($bin)->toBe(httpRecycleBin($own['rest']))
         ->and($bin[0]['deleted_by'] ?? null)->toBe($owner)
-        ->and(httpPageAudit($own['mcp']))->toBe([['page_create', $owner], ['page_update', $owner], ['page_delete', $owner]])
-        ->and(httpPageAudit($own['rest']))->toBe(httpPageAudit($own['mcp']));
+        ->and(AuditLog::entries('page', $own['mcp']))->toBe([['page_create', $owner], ['page_update', $owner], ['page_delete', $owner]])
+        ->and(AuditLog::entries('page', $own['rest']))->toBe(AuditLog::entries('page', $own['mcp']));
 }
 
 /**

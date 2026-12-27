@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\Http\Support\AuditLog;
 use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
@@ -17,10 +18,10 @@ function organizationCall(string $token, string $resource, string $action, array
 {
     $tool = 'bookstack_' . $resource . '_' . $action;
     $response = Mcp::callTool($token, $tool, $arguments);
-    expect($response->status)->toBe(200)
-        ->and(Json::get($response->json(), 'error'))->toBeNull($tool);
+    $result = Mcp::result($response);
+    expect(Json::get($response->json(), 'error'))->toBeNull($tool);
 
-    return Json::array($response->json(), 'result');
+    return $result;
 }
 
 /**
@@ -114,21 +115,6 @@ function organizationLinks(int $shelfId): array
     return array_map(static fn (array $row): array => [Json::int($row, 'book_id'), Json::int($row, 'order')], $rows);
 }
 
-/** @return list<array{string, int}> */
-function organizationAudit(string $type, int $id): array
-{
-    $response = Fixtures::get()->nativeApi('GET', 'audit-log?' . http_build_query([
-        'filter' => ['loggable_type' => $type, 'loggable_id' => $id],
-        'sort' => 'id',
-    ]));
-    expect($response->status)->toBe(200);
-
-    return array_values(array_map(
-        static fn (mixed $row): array => [Json::string((array) $row, 'type'), Json::int((array) $row, 'user_id')],
-        Json::array($response->json(), 'data'),
-    ));
-}
-
 it('lists and reads existing books and shelves as REST does', function (): void {
     $fixtures = Fixtures::get();
     $token = OAuth::token('reader', OAuth::READ)->accessToken;
@@ -176,8 +162,8 @@ it('creates and updates tags as REST does', function (string $resource, string $
     expectOrganizationTagUpdates($fixtures, $token, $resource, $mcpId, $restId, $writer, $changes);
 
     $expectedAudit = [[$type . '_create', $writer], ...array_fill(0, 3, [$type . '_update', $writer])];
-    expect(organizationAudit($type, $mcpId))->toBe($expectedAudit)
-        ->and(organizationAudit($type, $restId))->toBe($expectedAudit);
+    expect(AuditLog::entries($type, $mcpId))->toBe($expectedAudit)
+        ->and(AuditLog::entries($type, $restId))->toBe($expectedAudit);
 })->with([['books', 'book'], ['shelves', 'bookshelf'], ['pages', 'page']]);
 
 it('changes ordered shelf links like REST and keeps books when the shelf is deleted', function (): void {
@@ -224,7 +210,7 @@ it('deletes books with their chapters and pages and keeps the remaining shelf bo
             }
         }
 
-        expect(organizationAudit('book', $book))->toBe([['book_create', $writer], ['book_delete', $writer]])
+        expect(AuditLog::entries('book', $book))->toBe([['book_create', $writer], ['book_delete', $writer]])
             ->and(organizationBookIds($shelf))->toBe([$kept])
             ->and(organizationLinks($shelf))->toBe($links)
             ->and(Json::get(Database::rows('deletions', ['deletable_type' => 'book', 'deletable_id' => $book]), '0.deleted_by'))->toBe($writer);
@@ -247,7 +233,7 @@ it('refuses malformed book and shelf arguments before changing existing links', 
     $id = Json::int($fixtures->nativeApi('POST', 'shelves', ['name' => 'Shelf with stable links', 'books' => [$fixtures->bookId()]])->json(), 'id');
     $links = organizationLinks($id);
     $before = organizationRead('shelves', $id);
-    $audit = organizationAudit('bookshelf', $id);
+    $audit = AuditLog::entries('bookshelf', $id);
 
     expectInvalidOrganizationArguments($token, $id);
 
@@ -261,7 +247,7 @@ it('refuses malformed book and shelf arguments before changing existing links', 
 
     expect(organizationLinks($id))->toBe($links)
         ->and(organizationRead('shelves', $id))->toBe($before)
-        ->and(organizationAudit('bookshelf', $id))->toBe($audit);
+        ->and(AuditLog::entries('bookshelf', $id))->toBe($audit);
 });
 
 function expectPagedOrganizationList(Fixtures $fixtures, string $resource, string $token, int $hiddenId): void
@@ -340,8 +326,8 @@ function expectOrganizationTagUpdates(Fixtures $fixtures, string $token, string 
 function expectShelfDeletion(Fixtures $fixtures, string $token, int $mcpId, int $restId, int $writer, int $first, int $hidden): void
 {
     $links = organizationLinks($mcpId);
-    $audit = organizationAudit('bookshelf', $mcpId);
-    expect($audit)->toBe(organizationAudit('bookshelf', $restId));
+    $audit = AuditLog::entries('bookshelf', $mcpId);
+    expect($audit)->toBe(AuditLog::entries('bookshelf', $restId));
     organizationDeleted(
         organizationCall($token, 'shelves', 'delete', ['id' => $mcpId]),
         $fixtures->nativeAs('writer', 'DELETE', 'shelves/' . $restId),
@@ -350,7 +336,7 @@ function expectShelfDeletion(Fixtures $fixtures, string $token, int $mcpId, int 
     foreach ([$mcpId, $restId] as $id) {
         expect($fixtures->nativeReadAs('writer', 'shelves/' . $id)->status)->toBe(404)
             ->and(organizationLinks($id))->toBe($links)
-            ->and(organizationAudit('bookshelf', $id))->toBe([...$audit, ['bookshelf_delete', $writer]]);
+            ->and(AuditLog::entries('bookshelf', $id))->toBe([...$audit, ['bookshelf_delete', $writer]]);
     }
     expect($fixtures->nativeReadAs('writer', 'books/' . $first)->status)->toBe(200)
         ->and($fixtures->nativeApi('GET', 'books/' . $hidden)->status)->toBe(200)
@@ -442,7 +428,7 @@ function expectOrganizationWriteRefusals(Fixtures $fixtures, int $book, string $
         $extra = $resource === 'shelves' ? ['books' => [$book]] : [];
         $target = Json::int($fixtures->nativeAs('writer', 'POST', $resource, ['name' => 'Unchanged ' . $type] + $extra)->json(), 'id');
         $before = organizationRead($resource, $target);
-        $audit = organizationAudit($type, $target);
+        $audit = AuditLog::entries($type, $target);
         $links = $resource === 'shelves' ? organizationLinks($target) : [];
         $name = 'Refused ' . bin2hex(random_bytes(5));
         $payload = ['name' => $name] + ($resource === 'shelves' ? ['books' => []] : []);
@@ -450,7 +436,7 @@ function expectOrganizationWriteRefusals(Fixtures $fixtures, int $book, string $
         expectOrganizationWriteErrors($fixtures, $resource, $target, $payload, $writerToken, $readConsent, $readerToken);
 
         expect(organizationRead($resource, $target))->toBe($before)
-            ->and(organizationAudit($type, $target))->toBe($audit)
+            ->and(AuditLog::entries($type, $target))->toBe($audit)
             ->and(Json::get($fixtures->nativeReadAs('writer', $resource . '?' . http_build_query(['filter' => ['name' => $name]]))->json(), 'total'))->toBe(0);
         if ($resource === 'shelves') {
             expect(organizationLinks($target))->toBe($links);
