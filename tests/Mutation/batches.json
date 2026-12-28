@@ -37,7 +37,7 @@
             "name": "rights-routing",
             "domain": "rights",
             "mode": 1,
-            "min": 62.28,
+            "min": 100.00,
             "files": ["src/BookStack/RoutingGateway.php"]
         },
         {

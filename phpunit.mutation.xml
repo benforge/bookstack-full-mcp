@@ -15,6 +15,12 @@
             <file>tests/Http/TokenLifecycleTest.php</file>
         </testsuite>
         <testsuite name="rights-routing">
+            <file>tests/Http/RoutingGatewayTest.php</file>
+            <file>tests/Http/ApiGuardTest.php</file>
+            <file>tests/Http/SearchAndTagsTest.php</file>
+            <file>tests/Http/AttachmentTest.php</file>
+            <file>tests/Http/PagePartTest.php</file>
+            <file>tests/Http/PageExportTest.php</file>
             <file>tests/Http/DiscoveryTest.php</file>
             <file>tests/Http/BookStackPathTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>
