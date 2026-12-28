@@ -17,10 +17,10 @@ import xml.etree.ElementTree as ET
 
 work = Path(sys.argv[1])
 scenario = sys.argv[2]
-if scenario in ("branch-hit", "branch-missed"):
+if scenario.startswith("branch-"):
     files = {"Example.php": range(2, 7)}
     unit_hits = set()
-    http_hits = ([2], [4, 5] if scenario == "branch-hit" else [])
+    http_hits = ([2], {"branch-hit": [4, 5], "branch-missed": [], "branch-subset": [4]}[scenario])
 elif scenario in ("partial", "complete"):
     # Give each report one exclusive hit. Keep the files and lines out of order.
     files = {"Example.php": [6, 3, 5, 2, 4], "Auth/Token.php": [12, 14, 13, 15, 20]}
@@ -51,6 +51,8 @@ return [
         ))
     file = ET.SubElement(project, "file", name=str(source))
     for number in numbers:
+        if scenario == "branch-subset" and number == 5:
+            continue
         hit = scenario == "complete" or number in unit_hits
         ET.SubElement(file, "line", type="stmt", num=str(number), count=str(int(hit)))
     for report, hits in zip(reports, http_hits):
@@ -102,6 +104,10 @@ expect_result measure 0 '5 / 5 executable lines covered'
 diff -u - "$work/output" <<'EXPECTED'
 5 / 5 executable lines covered (100.00000000%).
 EXPECTED
+
+# One hit covers the branch. Line 5 is absent from the unit report.
+fixture branch-subset
+expect_result measure 0 '4 / 4 executable lines covered'
 
 fixture partial
 expect_result measure 0 '3 / 10 executable lines covered'
