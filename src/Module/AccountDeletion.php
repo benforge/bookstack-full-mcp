@@ -15,9 +15,10 @@ use Throwable;
  *
  * BookStack deletes only its native API tokens. It logs the "user_delete"
  * activity after it deleted the account, outside a transaction, so a failure
- * here does not stop the deletion. The log entry gives the account ID and the
- * class of the exception only: the message of a database error can contain
- * the values of the query.
+ * here does not stop the deletion. The BookStack log gets the account ID and
+ * the class of the exception only: the message of a database error can
+ * contain the values of the query. When this log cannot write, the failure
+ * is not recorded.
  */
 final class AccountDeletion
 {
@@ -43,16 +44,14 @@ final class AccountDeletion
     /**
      * BookStack already deleted the account, so no exception leaves the
      * listener: it would change the response of BookStack into an error.
-     * When the BookStack log cannot write, the PHP error log gets the entry.
+     * When the BookStack log cannot write, the failure is not recorded.
      */
     private static function logFailure(int $userId, Throwable $exception): void
     {
-        $context = ['user_id' => $userId, 'exception' => $exception::class];
-
         try {
-            Log::error(self::FAILURE, $context);
+            Log::error(self::FAILURE, ['user_id' => $userId, 'exception' => $exception::class]);
         } catch (Throwable) {
-            error_log(self::FAILURE . ' ' . json_encode($context, JSON_THROW_ON_ERROR));
+            // The account is deleted all the same, without a record of the failure.
         }
     }
 }
