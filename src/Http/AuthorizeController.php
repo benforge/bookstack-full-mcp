@@ -9,7 +9,7 @@ use BookStackFullMcp\OAuth\League\Scopes;
 use BookStackFullMcp\OAuth\League\UserEntity;
 use BookStackFullMcp\OAuth\ResourceContext;
 use BookStackFullMcp\OAuth\Scopes as McpScopes;
-use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use League\OAuth2\Server\AuthorizationServer;
@@ -29,10 +29,10 @@ final class AuthorizeController
     /** The pending authorizations of the session, by key, the oldest first. */
     private const string SESSION_KEY = 'bookstack-full-mcp.authorization';
 
-    private const int PENDING_LIMIT = 10;
-
     public function show(Request $request, AuthorizationServer $server): Response
     {
+        // RequireSignIn runs first, so the visitor has a BookStack account.
+        $user = $request->user() ?? throw new AuthenticationException();
         $psr = Psr::request($request);
         try {
             $authorization = $server->validateAuthorizationRequest($psr);
@@ -44,13 +44,12 @@ final class AuthorizeController
         self::rememberPending($request, $key, PendingAuthorization::sessionData($psr, Endpoints::resource()));
 
         $client = $authorization->getClient();
-        $user = $request->user();
         $fields = ['authorization' => $key];
 
         $consent = [];
         $consent['clientName'] = $client->getName();
         $consent['clientId'] = $client->getIdentifier();
-        $consent['userName'] = self::userName($user);
+        $consent['userName'] = $user->name;
         $consent['scopes'] = array_intersect_key(McpScopes::DESCRIPTIONS, array_flip(Scopes::names($authorization->getScopes())));
         $consent['action'] = Endpoints::authorization();
         $consent['approve'] = $fields + ['decision' => 'approve'];
@@ -63,16 +62,16 @@ final class AuthorizeController
     {
         $key = $request->input('authorization');
         $pending = PendingAuthorization::fromSession(is_string($key) ? $request->session()->pull(self::SESSION_KEY . '.' . $key) : null);
-        $userId = self::userIdentifier($request->user());
+        $user = $request->user();
 
-        if (! $pending instanceof PendingAuthorization || $userId === null) {
+        if (! $pending instanceof PendingAuthorization || $user === null) {
             return response()->json(['error' => 'invalid_request', 'error_description' => 'No pending authorization.'], 400);
         }
 
         $context->resource = $pending->resource;
         try {
             $authorization = $server->validateAuthorizationRequest($pending->request(Endpoints::authorization()));
-            $authorization->setUser(new UserEntity($userId));
+            $authorization->setUser(new UserEntity((string) $user->id));
             $authorization->setAuthorizationApproved($request->input('decision') === 'approve');
 
             return Psr::response($server->completeAuthorizationRequest($authorization, Psr::newResponse()));
@@ -93,19 +92,16 @@ final class AuthorizeController
         $pending = is_array($pending) ? $pending : [];
         $pending[$key] = $data;
 
-        $request->session()->put(self::SESSION_KEY, array_slice($pending, -self::PENDING_LIMIT, preserve_keys: true));
+        $request->session()->put(self::SESSION_KEY, array_slice($pending, -self::pendingLimit()));
     }
 
-    /** @return non-empty-string|null */
-    private static function userIdentifier(mixed $user): ?string
+    /**
+     * The number of pending authorizations that the session keeps. A method
+     * and not a class constant: mutation testing runs no test for the value
+     * of a constant.
+     */
+    private static function pendingLimit(): int
     {
-        $id = $user instanceof Authenticatable ? $user->getAuthIdentifier() : null;
-
-        return (is_int($id) || is_string($id)) && $id !== '' ? (string) $id : null;
-    }
-
-    private static function userName(mixed $user): string
-    {
-        return is_object($user) && isset($user->name) && is_string($user->name) ? $user->name : '';
+        return 10;
     }
 }
