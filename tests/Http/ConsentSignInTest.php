@@ -53,7 +53,8 @@ function httpConsentSignInVisit(string $url): array
     }
 }
 
-it('sends a visitor of a public BookStack to the sign-in before it checks the request, then back to the same request', function (array $overrides, int $status): void {
+it('sends a visitor of a public BookStack to the sign-in before it checks the request, then back to the same request', function (?string $resource, ?string $challenge, int $status): void {
+    $overrides = ['resource' => $resource ?? Fixtures::get()->resource(), 'code_challenge' => $challenge];
     $url = OAuth::authorizationUrl($overrides, Fixtures::get()->preregisteredClient());
 
     $result = httpConsentSignInVisit($url);
@@ -64,7 +65,7 @@ it('sends a visitor of a public BookStack to the sign-in before it checks the re
         ->and(httpConsentSignInQuery($result['back']))->toBe(httpConsentSignInQuery($url))
         ->and($result['again']->status)->toBe($status);
 })->with([
-    'another resource' => [['resource' => 'https://other.example.test/mcp', 'code_challenge' => OAuth::pkce()['challenge']], 400],
-    'no PKCE challenge' => [['code_challenge' => null], 400],
-    'a valid request' => [['code_challenge' => OAuth::pkce()['challenge']], 200],
+    'another resource' => ['https://other.example.test/mcp', OAuth::pkce()['challenge'], 400],
+    'no PKCE challenge' => [null, null, 400],
+    'a valid request' => [null, OAuth::pkce()['challenge'], 200],
 ]);
