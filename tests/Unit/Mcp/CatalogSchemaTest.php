@@ -10,17 +10,16 @@ use BookStackFullMcp\Mcp\JsonArguments;
 use BookStackFullMcp\Tools\ToolRegistry;
 use Illuminate\Container\Container;
 
-/** @return array<string, mixed> */
-function toolInputSchema(string $name): array
+function catalogToolForSchema(string $name): CatalogTool
 {
     $entry = Catalog::find('bookstack_' . $name) ?? throw new LogicException($name);
     $registry = new ToolRegistry(new RoutingGateway(Container::getInstance()), $entry->operation);
 
-    return (new CatalogTool($entry, $registry, new JsonArguments()))->toArray()['inputSchema'];
+    return new CatalogTool($entry, $registry, new JsonArguments());
 }
 
 it('publishes the input fields and required arguments for each tool', function (string $name, array $fields, array $required): void {
-    $schema = toolInputSchema($name);
+    $schema = catalogToolForSchema($name)->toArray()['inputSchema'];
 
     expect(array_keys((array) $schema['properties']))->toEqualCanonicalizing($fields)
         ->and($schema['required'] ?? [])->toEqualCanonicalizing($required);
@@ -41,8 +40,8 @@ it('publishes the input fields and required arguments for each tool', function (
 ]);
 
 it('checks the item types in each list argument', function (): void {
-    $shelf = toolInputSchema('shelves_update');
-    $page = toolInputSchema('pages_update');
+    $shelf = catalogToolForSchema('shelves_update')->toArray()['inputSchema'];
+    $page = catalogToolForSchema('pages_update')->toArray()['inputSchema'];
 
     expect(CatalogArguments::refusal(['id' => 1, 'books' => [2, 3]], $shelf))->toBeNull()
         ->and(CatalogArguments::refusal(['id' => 1, 'books' => [2, '3']], $shelf))->toContain('"books"')
