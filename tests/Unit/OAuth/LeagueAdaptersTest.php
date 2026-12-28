@@ -8,11 +8,13 @@ use BookStackFullMcp\OAuth\League\AccessTokenEntity;
 use BookStackFullMcp\OAuth\League\AuthCodeGrant;
 use BookStackFullMcp\OAuth\League\AuthCodeRepository;
 use BookStackFullMcp\OAuth\League\ClientEntity;
+use BookStackFullMcp\OAuth\League\OpaqueTokenResponse;
 use BookStackFullMcp\OAuth\League\RefreshTokenRepository;
 use BookStackFullMcp\OAuth\League\ScopeEntity;
 use BookStackFullMcp\OAuth\League\Scopes as LeagueScopes;
 use BookStackFullMcp\OAuth\ResourceContext;
 use BookStackFullMcp\OAuth\Scopes;
+use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\ServerRequest;
 use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Entities\Traits\ClientTrait;
@@ -122,4 +124,14 @@ it('gives an access token a user only when the user identifier is not empty', fu
 
 it('gives the scope names as a list, whatever the keys of the scope entities', function (): void {
     expect(LeagueScopes::names([3 => new ScopeEntity(Scopes::READ), 'write' => new ScopeEntity(Scopes::WRITE)]))->toBe([Scopes::READ, Scopes::WRITE]);
+});
+
+it('writes a scope that contains a slash with the same bytes in the body of the token response', function (): void {
+    $token = new AccessTokenEntity(leagueModuleClient('https://client.example.test/callback', false), [new ScopeEntity('demo/read')], '7');
+    $token->setIdentifier(str_repeat('a', 80));
+    $token->setExpiryDateTime(new DateTimeImmutable('+1 hour'));
+    $responseType = new OpaqueTokenResponse();
+    $responseType->setAccessToken($token);
+
+    expect((string) $responseType->generateHttpResponse(new Response())->getBody())->toContain('"scope":"demo/read"');
 });
