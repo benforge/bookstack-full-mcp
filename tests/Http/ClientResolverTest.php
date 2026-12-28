@@ -17,7 +17,7 @@ use BookStackFullMcp\Tests\Http\Support\OAuth;
 it('reads the client metadata document again when its cached copy no longer passes the checks', function (): void {
     $clientId = Fixtures::get()->cimdClientId('cached.json');
     $key = 'bookstack-full-mcp:client-metadata:' . hash('sha256', $clientId);
-    $stale = (string) json_encode([
+    $stale = json_encode([
         'client_id' => Fixtures::get()->cimdClientId('client.json'),
         'client_name' => 'Stale copy',
         'redirect_uris' => ['https://client.example.test/callback'],
@@ -34,5 +34,5 @@ it('reads the client metadata document again when its cached copy no longer pass
     expect($response->status)->toBe(200)
         ->and($response->body)->not->toContain('Stale copy')
         ->and(CimdServer::readsAtLeast('cached.json', $before + 1) - $before)->toBe(1)
-        ->and(is_string($cached) ? json_decode($cached, true, flags: JSON_THROW_ON_ERROR)['client_id'] ?? null : null)->toBe($clientId);
+        ->and($cached)->toBeString()->toContain('"client_id":"' . $clientId . '"');
 });

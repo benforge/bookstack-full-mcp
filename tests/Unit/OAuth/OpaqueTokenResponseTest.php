@@ -29,6 +29,8 @@ function opaqueAccessToken(): AccessTokenEntity
 /**
  * Makes the response of a token that expires in one hour, in a second where
  * the request starts and ends, so that its lifetime is exact.
+ *
+ * @param non-empty-string|null $refreshToken
  */
 function opaqueTokenResponse(?string $refreshToken): ResponseInterface
 {
