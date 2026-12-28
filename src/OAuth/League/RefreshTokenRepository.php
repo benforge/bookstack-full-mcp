@@ -8,6 +8,7 @@ use BookStackFullMcp\OAuth\GrantStore;
 use BookStackFullMcp\OAuth\ResourceContext;
 use League\OAuth2\Server\Entities\RefreshTokenEntityInterface;
 use League\OAuth2\Server\Repositories\RefreshTokenRepositoryInterface;
+use LogicException;
 
 /**
  * Stores the fingerprint of each new refresh token with the resource and the
@@ -45,13 +46,21 @@ final readonly class RefreshTokenRepository implements RefreshTokenRepositoryInt
         );
     }
 
+    /**
+     * Only the refresh grant of League calls this, and RefreshTokenGrant
+     * replaces it. A call is a programming error.
+     */
     public function revokeRefreshToken(string $tokenId): void
     {
-        $this->store->revoke($tokenId, null, true);
+        throw new LogicException('The refresh grant of the module consumes the refresh token through the grant store.');
     }
 
+    /**
+     * Only the refresh grant of League calls this, and RefreshTokenGrant
+     * replaces it. A call is a programming error.
+     */
     public function isRefreshTokenRevoked(string $tokenId): bool
     {
-        return $this->store->usableRefreshToken($tokenId) === null;
+        throw new LogicException('The refresh grant of the module consumes the refresh token through the grant store.');
     }
 }

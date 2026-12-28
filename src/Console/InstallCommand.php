@@ -35,10 +35,8 @@ final class InstallCommand extends Command
         }
 
         $this->report('data folder', $data->createFolder());
-        $this->report('settings', $data->createOnce(
-            DataFolder::SETTINGS,
-            json_encode(Settings::defaults()->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n",
-        ));
+        $defaults = json_encode(Settings::defaults()->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $this->report('settings', $data->createOnce(DataFolder::SETTINGS, $defaults . "\n"));
 
         try {
             $data->settings();
