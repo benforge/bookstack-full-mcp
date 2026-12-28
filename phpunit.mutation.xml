@@ -145,6 +145,7 @@
             <file>tests/Unit/OAuth/ScopesTest.php</file>
             <file>tests/Unit/OAuth/ServerFactoryTest.php</file>
             <file>tests/Unit/OAuth/UnusedLeagueMethodsTest.php</file>
+            <file>tests/Unit/OAuth/LeagueAdaptersTest.php</file>
             <file>tests/Unit/Http/CimdServerTest.php</file>
             <file>tests/Unit/Http/FixturesTest.php</file>
             <file>tests/Unit/Http/OAuthRateLimitTest.php</file>
@@ -155,6 +156,8 @@
             <file>tests/Http/TokenLifecycleTest.php</file>
             <file>tests/Http/OAuthRateLimitTest.php</file>
             <file>tests/Http/ClientMetadataCacheTest.php</file>
+            <file>tests/Http/TokenRequestGuardTest.php</file>
+            <file>tests/Http/LeagueGrantTest.php</file>
         </testsuite>
         <testsuite name="oauth-schema">
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>

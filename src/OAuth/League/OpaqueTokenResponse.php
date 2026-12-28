@@ -32,7 +32,7 @@ final class OpaqueTokenResponse extends BearerTokenResponse
             ->withHeader('cache-control', 'no-store')
             ->withHeader('content-type', 'application/json; charset=UTF-8');
 
-        $response->getBody()->write(json_encode($parameters, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+        $response->getBody()->write(json_encode($parameters, JSON_THROW_ON_ERROR));
 
         return $response;
     }

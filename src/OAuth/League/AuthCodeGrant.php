@@ -23,7 +23,7 @@ final class AuthCodeGrant extends LeagueAuthCodeGrant
         $registered = $client->getRedirectUri();
         $native = $client instanceof ClientEntity && $client->native;
 
-        if (!RedirectUriMatcher::matches($redirectUri, is_string($registered) ? [$registered] : array_values($registered), $native)) {
+        if (!RedirectUriMatcher::matches($redirectUri, is_string($registered) ? [$registered] : $registered, $native)) {
             $this->getEmitter()->emit(new RequestEvent(RequestEvent::CLIENT_AUTHENTICATION_FAILED, $request));
 
             throw OAuthServerException::invalidClient($request);

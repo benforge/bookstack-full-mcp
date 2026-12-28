@@ -27,7 +27,7 @@ final class RedirectUriMatcher
     private const array LOOPBACK_HOSTS = ['127.0.0.1', '[::1]', 'localhost'];
 
     /**
-     * @param list<string> $registered
+     * @param array<string> $registered
      */
     public static function matches(string $requested, array $registered, bool $native): bool
     {
@@ -48,7 +48,7 @@ final class RedirectUriMatcher
         return self::matchesLoopback($loopback, $registered);
     }
 
-    /** @param list<string> $registered */
+    /** @param array<string> $registered */
     private static function matchesLoopback(string $loopback, array $registered): bool
     {
         foreach ($registered as $uri) {
