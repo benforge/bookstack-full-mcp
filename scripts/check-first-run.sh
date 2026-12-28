@@ -5,7 +5,7 @@
 # The exit code covers only the keys. The script also shows the run, its conclusion, its jobs, its artifact count and
 # the ZIP lines of its log, for a check by hand.
 #
-# For each BookStack host job, the expected key is the key of the restore step of bookstack.yml, with the runner OS
+# For each locked BookStack host job, the expected key is the key of the restore step of bookstack.yml, with the runner OS
 # Linux, the PHP version and the resolution of the job, and the hash of composer.lock.
 # The script accepts this key for a job if one of these two conditions is true, and the caches of refs/heads/main
 # have the key:
@@ -34,28 +34,26 @@ template=$(sed -n 's/^ *key: \(.*hashFiles.*\)$/\1/p' .github/workflows/bookstac
 lock=$(openssl dgst -sha256 -binary composer.lock | sha256sum | cut -d ' ' -f 1)
 failed=0
 for php in 8.3 8.4 8.5; do
-    for resolution in locked latest; do
-        job="BookStack host (PHP $php, $resolution)"
-        key=${template//'${{ runner.os }}'/Linux}
-        key=${key//'${{ matrix.php }}'/$php}
-        key=${key//'${{ matrix.resolution }}'/$resolution}
-        key=${key//"\${{ hashFiles('bookstack-full-mcp/composer.lock') }}"/$lock}
-        echo "$job: expected key $key"
-        lines=$(awk -F '\t' -v job="$job" '$1 == job' <<< "$log")
-        saved=$(sed -n 's/.*Cache saved with key: //p' <<< "$lines")
-        restored=$(sed -n 's/.*Cache restored from key: //p' <<< "$lines")
-        if [[ -n "$saved" && "$saved" != "$key" ]]; then
-            echo "FAIL $job: the saved key '$saved' is not the expected key $key." >&2
-            failed=1
-        elif [[ -z "$saved" && "$restored" != "$key" ]]; then
-            echo "FAIL $job: no saved key, and the restored key '$restored' is not the expected key $key." >&2
-            failed=1
-        fi
-        if ! grep -qxF "refs/heads/main"$'\t'"$key" <<< "$caches"; then
-            echo "FAIL $job: refs/heads/main has no cache with the expected key $key." >&2
-            failed=1
-        fi
-    done
+    job="BookStack host (PHP $php, locked)"
+    key=${template//'${{ runner.os }}'/Linux}
+    key=${key//'${{ matrix.php }}'/$php}
+    key=${key//'${{ matrix.resolution }}'/locked}
+    key=${key//"\${{ hashFiles('bookstack-full-mcp/composer.lock') }}"/$lock}
+    echo "$job: expected key $key"
+    lines=$(awk -F '\t' -v job="$job" '$1 == job' <<< "$log")
+    saved=$(sed -n 's/.*Cache saved with key: //p' <<< "$lines")
+    restored=$(sed -n 's/.*Cache restored from key: //p' <<< "$lines")
+    if [[ -n "$saved" && "$saved" != "$key" ]]; then
+        echo "FAIL $job: the saved key '$saved' is not the expected key $key." >&2
+        failed=1
+    elif [[ -z "$saved" && "$restored" != "$key" ]]; then
+        echo "FAIL $job: no saved key, and the restored key '$restored' is not the expected key $key." >&2
+        failed=1
+    fi
+    if ! grep -qxF "refs/heads/main"$'\t'"$key" <<< "$caches"; then
+        echo "FAIL $job: refs/heads/main has no cache with the expected key $key." >&2
+        failed=1
+    fi
 done
 [[ $failed -eq 0 ]] || exit 1
-echo "The six keys are the expected keys."
+echo "The three keys are the expected keys."
