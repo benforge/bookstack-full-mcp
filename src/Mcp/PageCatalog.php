@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Mcp;
 
+use BookStackFullMcp\Tools\PageAction;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 
@@ -21,6 +22,14 @@ final class PageCatalog
             $tools->create('Create one BookStack page in a book or a chapter, with the rights of the signed-in account.', self::createFields(...)),
             $tools->update('Update the name or the content of one BookStack page, or move it to another book or chapter, with the rights of the signed-in account. The page keeps its ID.', self::updateFields(...)),
             $tools->delete('Send one BookStack page to the recycle bin, with the rights of the signed-in account.'),
+            $tools->pagePart(PageAction::Outline, 'Read a page outline', 'List the top-level headings, block IDs, levels and revision_count of a published page without its body.', static fn (): array => []),
+            $tools->pagePart(PageAction::ReadSection, 'Read a page section', 'Read only the section body and its subsections in stored HTML, with revision_count.', self::section(...)),
+            $tools->pagePart(PageAction::Append, 'Update a page by appending text', 'Append a paragraph to one published page.', self::edit(...)),
+            $tools->pagePart(PageAction::ReplaceSection, 'Update a page section', 'Replace the body of a section including subsections. Keep the heading. Refuse changes to includes.', static fn (JsonSchema $schema): array => [...self::edit($schema), ...self::section($schema)]),
+            $tools->pagePart(PageAction::ReplaceText, 'Update text on a page', 'Replace exactly one case-sensitive match. Refuse changes to includes.', static fn (JsonSchema $schema): array => [
+                ...self::edit($schema),
+                'find' => $schema->string()->min(1)->description('Exact Markdown source or text in one HTML text node.')->required(),
+            ]),
         ];
     }
 
@@ -47,6 +56,22 @@ final class PageCatalog
             'html' => $schema->string()->description('The new page content as HTML.'),
             'markdown' => $schema->string()->description('The new page content as Markdown.'),
             'tags' => CatalogFields::tags($schema),
+        ];
+    }
+
+    /** @return array<string, Type> */
+    private static function section(JsonSchema $schema): array
+    {
+        return ['section' => $schema->string()->min(1)->description('A heading block ID or exact unique title from the outline.')->required()];
+    }
+
+    /** @return array<string, Type> */
+    private static function edit(JsonSchema $schema): array
+    {
+        return [
+            'revision_count' => $schema->integer()->description('Use the revision_count from the last read or outline. Read again on conflict.')->required(),
+            'changelog' => $schema->string()->min(1)->max(180)->description('A summary for the page history.')->required(),
+            'content' => $schema->string()->min(1)->description('The new text. Use Markdown if the page has Markdown source or is empty with the Markdown editor. Otherwise, use plain text, even for HTML-only pages with the Markdown editor.')->required(),
         ];
     }
 }

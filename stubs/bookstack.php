@@ -247,6 +247,23 @@ namespace BookStack\Facades {
     }
 }
 
+namespace BookStack\Util {
+    class HtmlDocument
+    {
+        public function __construct(string $partialHtml = '', int $loadOptions = 0) {}
+
+        /** @return \DOMNodeList<\DOMNode> */
+        public function getBodyChildren(): \DOMNodeList {}
+
+        /** @return \DOMNodeList<\DOMNode> */
+        public function queryXPath(string $expression): \DOMNodeList {}
+
+        public function getBodyInnerHtml(): string {}
+
+        public function getNodeOuterHtml(\DOMNode $node): string {}
+    }
+}
+
 namespace BookStack\Http {
     abstract class ApiController
     {
