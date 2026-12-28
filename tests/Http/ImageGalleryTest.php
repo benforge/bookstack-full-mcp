@@ -268,6 +268,27 @@ it('matches REST upload refusals without creating an image', function (string $a
     'no image permission' => ['second', 'gallery', true, 403],
 ]);
 
+it('matches the REST refusal of an unreadable replacement and keeps the gallery file', function (): void {
+    $host = Fixtures::get();
+    $image = galleryStored();
+    $id = Json::int($image, 'id');
+    $bytes = 'plain text';
+    $rest = Multipart::send(
+        $host->baseUrl() . "/api/image-gallery/$id",
+        $host->nativeHeaders('writer'),
+        ['_method' => 'PUT'],
+        'plan.png',
+        $bytes,
+        'image',
+    );
+    expect($rest->status)->toBe(422);
+
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $result = galleryCall($token, 'update', ['id' => $id, 'image' => galleryFile($bytes)]);
+    expectGalleryError($result, galleryError($rest));
+    expectGalleryBytes($token, $image, galleryPng());
+});
+
 it('refuses all three image writes with a read token', function (): void {
     $token = OAuth::token('writer', OAuth::READ)->accessToken;
     $image = galleryStored();
