@@ -36,8 +36,7 @@ final class RevokeCommand extends Command
         $client = is_string($option) ? $option : null;
         $counts = AuthorizationRevocation::forAccount($user->id, $client);
 
-        $context = [];
-        $context['user_id'] = $user->id;
+        $context = ['user_id' => $user->id];
         $context['client_id'] = ClientMetadataDocument::logIdentifier($client);
         $context['count'] = $counts->authorizations;
         $context['code_count'] = $counts->codes;
