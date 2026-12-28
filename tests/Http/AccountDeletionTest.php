@@ -7,6 +7,7 @@ use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
+use BookStackFullMcp\Tests\Http\Support\Script;
 use Illuminate\Database\QueryException;
 
 /*
@@ -242,4 +243,17 @@ it('deletes the account, answers 204 and writes the failure in the PHP error log
         ->and(httpDeletionRows($userId, true))->toBe($before)
         ->and(httpDeletionFailures(httpDeletionServerLogPath(), $serverLogStart, DELETION_FAILURE . ' ', $secrets))
         ->toBe([['user_id' => $userId, 'exception' => QueryException::class]]);
+});
+
+it('deletes nothing and logs nothing when the detail of a user_delete activity is not an account', function (): void {
+    $userId = httpDeletionNewAccount();
+    httpDeletionGrants($userId);
+    $before = httpDeletionRows($userId, true);
+    $logStart = httpDeletionLogSize(httpDeletionLogPath());
+
+    Script::run('log-activity.php', [Fixtures::get()->instancePath(), (string) $userId]);
+
+    expect(httpDeletionRows($userId, true))->toBe($before)
+        ->and(httpDeletionLogSize(httpDeletionLogPath()))->toBe($logStart)
+        ->and(Fixtures::get()->nativeApi('GET', 'users/' . $userId)->status)->toBe(200);
 });
