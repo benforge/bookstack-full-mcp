@@ -10,6 +10,7 @@ import hashlib
 import itertools
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -314,15 +315,16 @@ class Workflows(TestCase):
 
     def test_give_each_job_its_own_key(self):
         keys, prefixes = [], []
+        matrix_values = runpy.run_path(str(Path(__file__).with_name("ci-triggers.py")))["matrix_values"]
         for name, key, job in composer_jobs(workflows()):
             if (name, key) in CACHE_READERS:
                 continue
             primary = expected_key(name, key, job)
             prefix = expected_prefix(name, key, job)
-            matrix = job.get("strategy", {}).get("matrix", {})
-            for values in itertools.product(*matrix.values()):
+            # The nightly matrix includes all host cache keys.
+            for values in matrix_values(job, {"github.event_name": "schedule"}):
                 expand = lambda text: re.sub(
-                    r"\$\{\{ matrix\.(\w+) \}\}", lambda found: values[list(matrix).index(found[1])], text)
+                    r"\$\{\{ matrix\.(\w+) \}\}", lambda found: values[found[1]], text)
                 keys.append(expand(primary).replace("${{ runner.os }}", "Linux"))
                 prefixes.append(expand(prefix).replace("${{ runner.os }}", "Linux"))
             with self.subTest(job=key):
@@ -1011,13 +1013,13 @@ def hash_files(path):
 
 
 def host_keys(checkout):
-    """Gives the name and the primary key of each BookStack host job, from the workflow and the lock of the checkout."""
+    """Gives the name and the primary key of each locked BookStack host job on push, from the workflow and the lock of the checkout."""
     job = load((checkout / ".github/workflows/bookstack.yml").read_text(encoding="utf-8"))["jobs"]["host"]
     matrix = job["strategy"]["matrix"]
     keys = {}
-    for php, resolution in itertools.product(matrix["php"], matrix["resolution"]):
+    for php in matrix["php"]:
         expand = lambda text: (text.replace("${{ runner.os }}", "Linux").replace("${{ matrix.php }}", php)
-                               .replace("${{ matrix.resolution }}", resolution))
+                               .replace("${{ matrix.resolution }}", "locked"))
         key = expand(expected_key("bookstack.yml", "host", job)).replace(
             "${{ hashFiles('bookstack-full-mcp/composer.lock') }}", hash_files(checkout / "composer.lock"))
         keys[expand(job["name"])] = key
@@ -1124,11 +1126,11 @@ class FirstRun(TestCase):
     def assertPasses(self, result):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("FAIL ", result.stderr)
-        self.assertTrue(result.stdout.endswith("The six keys are the expected keys.\n"), result.stdout)
+        self.assertTrue(result.stdout.endswith("The three keys are the expected keys.\n"), result.stdout)
 
     def assertFailsFor(self, job, result, key=None):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertNotIn("The six keys are the expected keys.", result.stdout)
+        self.assertNotIn("The three keys are the expected keys.", result.stdout)
         failed = [line for line in result.stderr.splitlines() if line.startswith("FAIL ")]
         self.assertTrue(failed, result.stderr)
         self.assertTrue(all(line.startswith(f"FAIL {job}: ") for line in failed), result.stderr)
@@ -1202,13 +1204,13 @@ class FirstRun(TestCase):
     def test_gives_the_expected_key_of_each_job(self):
         keys, result = self.run_with()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(len(keys), 6)
+        self.assertEqual(len(keys), 3)
         for job, key in keys.items():
             with self.subTest(job=job):
-                self.assertRegex(key, r"^Linux-composer-bookstack-host-8\.[345]-(locked|latest)-bookstack-[0-9a-f]{40}"
+                self.assertRegex(key, r"^Linux-composer-bookstack-host-8\.[345]-locked-bookstack-[0-9a-f]{40}"
                                       r"-[0-9a-f]{64}$")
                 self.assertIn(f"{job}: expected key {key}\n", result.stdout)
-        self.assertTrue(result.stdout.endswith("The six keys are the expected keys.\n"), result.stdout)
+        self.assertTrue(result.stdout.endswith("The three keys are the expected keys.\n"), result.stdout)
 
     def test_computes_the_keys_from_the_checkout(self):
         workflow = self.checkout / ".github/workflows/bookstack.yml"
@@ -1227,7 +1229,15 @@ class FirstRun(TestCase):
         matrix = workflows()["bookstack.yml"]["jobs"]["host"]["strategy"]["matrix"]
         script = first_run_script()
         self.assertIn(f"for php in {' '.join(matrix['php'])}; do", script)
-        self.assertIn(f"for resolution in {' '.join(matrix['resolution'])}; do", script)
+
+    def test_rejects_a_missing_locked_job_even_when_its_cache_exists(self):
+        keys = host_keys(self.checkout)
+        listed = [("refs/heads/main", key) for key in keys.values()]
+        for missing, key in keys.items():
+            with self.subTest(job=missing):
+                present = keys.copy()
+                del present[missing]
+                self.assertFailsFor(missing, self.run_block(present, present, {}, listed), key)
 
     def test_fails_and_names_the_job_when_its_log_key_differs(self):
         for job in host_keys(self.checkout):
