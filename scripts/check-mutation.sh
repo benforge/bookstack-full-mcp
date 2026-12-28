@@ -32,10 +32,10 @@ fi
 # Allow 1.5 times the longest batch, rounded up to whole minutes.
 # With 1 CPU per mode, oauth-authorize took 1067 s (limit 27 minutes).
 # https://github.com/benforge/bookstack-full-mcp/actions/runs/52093105817
-# With 2 CPUs per mode, oauth-grant-store took 363 s and oauth-authorize took 330 s.
-# https://github.com/benforge/bookstack-full-mcp/actions/runs/52125489409
-# Use the 10-minute limit for all runs with 2 or more CPUs per mode.
-limit=$((processes == 1 ? 1620 : 600))
+# With 4 CPUs per mode, oauth-grant-store took 431 s in the latest resolution.
+# https://github.com/benforge/bookstack-full-mcp/actions/runs/52245404407
+# Use the 11-minute limit for all runs with 2 or more CPUs per mode.
+limit=$((processes == 1 ? 1620 : 660))
 
 modes=$(cut -f2 <<<"$plan" | sort -u)
 
@@ -125,11 +125,11 @@ done
 # Run one batch and check its report. The plugin gives the exit code of the
 # minimum score. scripts/check-mutation-report.php finds the other problems.
 run_batch() {
-    local name=$1 suite=$2 min=$3 paths=$4 cpu_list=$5 log="$reports/batch-$1.log" status=0
+    local name=$1 min=$2 paths=$3 cpu_list=$4 log="$reports/batch-$1.log" status=0
     SECONDS=0
     timeout --kill-after=20s "$limit" taskset --cpu-list "$cpu_list" "$pest_php" -d pcov.enabled=1 vendor/bin/pest \
         -c phpunit.mutation.xml --colors=never --do-not-cache-result --mutate --parallel --no-cache \
-        "--testsuite=$suite" "--path=$paths" "--min=$min" >"$log" 2>&1 || status=$?
+        "--testsuite=$name" "--path=$paths" "--min=$min" >"$log" 2>&1 || status=$?
     cat "$log"
     "$pest_php" scripts/check-mutation-report.php "$name" "$processes" "$log" "$min" || status=1
     printf 'Batch %s: %s, minimum %s %%, exit %d, %d s\n' "$name" \
@@ -148,10 +148,10 @@ for mode in $modes; do
         # BookStack CLI calls must use the database in the worker's .env.
         unset DB_DATABASE
         status=0
-        while IFS=$'\t' read -r name batch_mode suite min paths; do
+        while IFS=$'\t' read -r name batch_mode min paths; do
             if [[ $batch_mode == "$mode" ]]; then
                 printf '\nMutation batch %s, route cache mode %s, CPUs %s\n' "$name" "$mode" "$cpu_list"
-                run_batch "$name" "$suite" "$min" "$paths" "$cpu_list" || status=1
+                run_batch "$name" "$min" "$paths" "$cpu_list" || status=1
             fi
         done <<<"$plan"
         exit "$status"

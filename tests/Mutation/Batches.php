@@ -100,7 +100,9 @@ final readonly class Batches
             }
         }
 
-        return [...$problems, ...$this->sameNames(), ...$this->ownerProblems($root)];
+        array_push($problems, ...$this->sameNames(), ...$this->ownerProblems($root));
+
+        return $problems === [] ? Suites::problems($root, $this->batches) : $problems;
     }
 
     /**

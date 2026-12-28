@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * Print the mutation batches with the given names, or all of them, for
  * scripts/check-mutation.sh. One line for each batch, with tab-separated
- * fields: name, route cache mode, test suite, minimum score and the
+ * fields: name, route cache mode, minimum score and the
  * comma-separated source files. Refuse a manifest that leaves out a file.
  */
 
@@ -25,5 +25,5 @@ if ($problems !== []) {
 $argv ??= [];
 $names = array_values(array_filter(array_slice($argv, 1), is_string(...)));
 foreach ($batches->select($names) as $batch) {
-    printf("%s\t%d\t%s\t%.2f\t%s\n", $batch->name, $batch->mode, $batch->domain, $batch->min, implode(',', $batch->files));
+    printf("%s\t%d\t%.2f\t%s\n", $batch->name, $batch->mode, $batch->min, implode(',', $batch->files));
 }

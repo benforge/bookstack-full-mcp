@@ -175,7 +175,11 @@ The header of `tests/Http/bin/run-installed.sh` lists the settings for standalon
 `composer mutation` runs Pest mutation tests on the OAuth and rights code. `composer check` does not run them.
 It uses the settings of the [HTTP checks](#http-checks-of-the-installed-module).
 [tests/Mutation/batches.json](tests/Mutation/batches.json) divides the code into batches. Each batch has its route cache mode and its minimum score.
-Each PHP file of the two domains is in exactly one batch. `composer mutation` checks this before the first batch.
+Each PHP file of the two domains is in exactly one batch.
+Each batch has one test suite with the same name in [phpunit.mutation.xml](phpunit.mutation.xml).
+Add a test file only to the suite of its batch. Use a `<file>` element for each file.
+A `<directory>` element would add future tests to all suites that include that directory.
+`composer mutation` checks the batches and suites before it runs the first batch.
 The check fails when a batch is below its minimum score, when the report of a batch is missing, or when a mutant times out.
 When a batch score increases, raise its minimum to the score rounded down to two decimal places.
 Pest counts a mutant that times out as killed in the score, so the check refuses it.
@@ -191,7 +195,7 @@ The batches of the two modes run at the same time.
 The time limit for each batch is 1.5 times the longest measured duration, rounded up to the next minute.
 
 - **1 CPU per mode**. The limit is 27 minutes. [Run 52093105817](https://github.com/benforge/bookstack-full-mcp/actions/runs/52093105817) took 1067 seconds for `oauth-authorize`.
-- **2 or more CPUs per mode**. The limit is 10 minutes. With 2 CPUs per mode, [run 52125489409](https://github.com/benforge/bookstack-full-mcp/actions/runs/52125489409) took 363 seconds for `oauth-grant-store` and 330 seconds for `oauth-authorize`.
+- **2 or more CPUs per mode**. The limit is 11 minutes (660 seconds). With 4 CPUs per mode, [run 52245404407](https://github.com/benforge/bookstack-full-mcp/actions/runs/52245404407) took 431 seconds for `oauth-grant-store` with the `latest` dependencies.
 
 ### Harness in CI
 

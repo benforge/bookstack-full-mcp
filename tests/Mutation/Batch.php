@@ -6,7 +6,7 @@ namespace BookStackFullMcp\Tests\Mutation;
 
 /**
  * A part of the mutation tests: the source files that it mutates, the test
- * suite of its domain, the route cache mode of its BookStack host and the
+ * suite with the same name, the route cache mode of its BookStack host and the
  * minimum score that it must reach.
  */
 final readonly class Batch

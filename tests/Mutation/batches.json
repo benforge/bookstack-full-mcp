@@ -3,10 +3,14 @@
         "rights": [
             "src/Http/McpAuthenticate.php",
             "src/BookStack/AccountAccess.php",
-            "src/BookStack/RoutingGateway.php"
+            "src/BookStack/RoutingGateway.php",
+            "src/Module/Bootstrap.php",
+            "src/Module/AccountDeletion.php"
         ],
         "oauth": [
             "src/OAuth/",
+            "src/Console/PurgeCommand.php",
+            "src/Console/RevokeCommand.php",
             "src/Http/AppendIssuer.php",
             "src/Http/AuthorizationRequestGuard.php",
             "src/Http/AuthorizeController.php",
@@ -17,7 +21,8 @@
             "src/Http/RequireSignIn.php",
             "src/Http/RevokeController.php",
             "src/Http/TokenController.php",
-            "src/Http/TokenRequestGuard.php"
+            "src/Http/TokenRequestGuard.php",
+            "src/Module/Endpoints.php"
         ]
     },
     "batches": [
@@ -25,7 +30,7 @@
             "name": "rights-authenticate",
             "domain": "rights",
             "mode": 1,
-            "min": 83.00,
+            "min": 91.26,
             "files": ["src/Http/McpAuthenticate.php", "src/BookStack/AccountAccess.php"]
         },
         {
@@ -36,10 +41,17 @@
             "files": ["src/BookStack/RoutingGateway.php"]
         },
         {
+            "name": "rights-module",
+            "domain": "rights",
+            "mode": 0,
+            "min": 61.66,
+            "files": ["src/Module/Bootstrap.php", "src/Module/AccountDeletion.php"]
+        },
+        {
             "name": "oauth-client-metadata",
             "domain": "oauth",
             "mode": 0,
-            "min": 82.72,
+            "min": 91.17,
             "files": [
                 "src/OAuth/ClientMetadata.php",
                 "src/OAuth/ClientMetadataDocument.php",
@@ -56,6 +68,7 @@
             "mode": 0,
             "min": 81.66,
             "files": [
+                "src/Console/PurgeCommand.php",
                 "src/OAuth/ExpiredGrants.php",
                 "src/OAuth/Fingerprint.php",
                 "src/OAuth/GrantStore.php",
@@ -67,7 +80,7 @@
             "domain": "oauth",
             "mode": 0,
             "min": 98.18,
-            "files": ["src/OAuth/AccountRevocationCounts.php", "src/OAuth/AuthorizationRevocation.php"]
+            "files": ["src/Console/RevokeCommand.php", "src/OAuth/AccountRevocationCounts.php", "src/OAuth/AuthorizationRevocation.php"]
         },
         {
             "name": "oauth-client-resolver",
@@ -80,7 +93,7 @@
             "name": "oauth-metadata-fetch",
             "domain": "oauth",
             "mode": 0,
-            "min": 96.81,
+            "min": 98.66,
             "files": [
                 "src/OAuth/MetadataFetch.php",
                 "src/OAuth/MetadataTransfer.php"
@@ -90,7 +103,7 @@
             "name": "oauth-league",
             "domain": "oauth",
             "mode": 1,
-            "min": 68.23,
+            "min": 82.19,
             "files": [
                 "src/OAuth/League/AccessTokenEntity.php",
                 "src/OAuth/League/AccessTokenRepository.php",
@@ -123,7 +136,7 @@
             "name": "oauth-authorize",
             "domain": "oauth",
             "mode": 0,
-            "min": 79.33,
+            "min": 80.83,
             "files": [
                 "src/Http/AppendIssuer.php",
                 "src/Http/AuthorizationRequestGuard.php",
@@ -143,7 +156,8 @@
                 "src/Http/Psr.php",
                 "src/Http/RevokeController.php",
                 "src/Http/TokenController.php",
-                "src/Http/TokenRequestGuard.php"
+                "src/Http/TokenRequestGuard.php",
+                "src/Module/Endpoints.php"
             ]
         }
     ]

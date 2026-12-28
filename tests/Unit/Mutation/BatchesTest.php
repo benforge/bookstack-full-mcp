@@ -68,6 +68,10 @@ function removeMutationFixture(string $root): void
 function mutationProblems(array $batches): array
 {
     $root = mutationFixture([
+        'phpunit.mutation.xml' => '<phpunit><testsuites>
+            <testsuite name="one"><file>A.php</file></testsuite>
+            <testsuite name="two"><file>B.php</file></testsuite>
+        </testsuites></phpunit>',
         'src/OAuth/A.php' => '<?php',
         'src/OAuth/Inner/B.php' => '<?php',
         'src/OAuth/notes.txt' => 'not PHP',
@@ -200,6 +204,7 @@ function oneModeMutationFixture(): string
     $root = mutationFixture([
         ...mutationScripts(),
         'scripts/check-http.sh' => '',
+        'phpunit.mutation.xml' => '<phpunit><testsuites><testsuite name="one"><file>OneTest.php</file></testsuite></testsuites></phpunit>',
         'src/OAuth/A.php' => '<?php',
         Batches::MANIFEST => json_encode([
             'domains' => ['oauth' => ['src/OAuth/']],
@@ -211,6 +216,40 @@ function oneModeMutationFixture(): string
 
     return $root;
 }
+
+it('refuses invalid mutation suites before it prints a batch', function (string $suites, string $problem): void {
+    $root = oneModeMutationFixture();
+
+    try {
+        file_put_contents("$root/phpunit.mutation.xml", "<phpunit><testsuites>$suites</testsuites></phpunit>");
+        $process = proc_open([PHP_BINARY, 'scripts/mutation-batches.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root);
+        assert(is_resource($process));
+        $plan = stream_get_contents($pipes[1]);
+        $error = stream_get_contents($pipes[2]);
+        $status = proc_close($process);
+    } finally {
+        removeMutationFixture($root);
+    }
+
+    expect($status)->toBe(1)
+        ->and($plan)->toBe('')
+        ->and($error)->toBe($problem . PHP_EOL);
+})->with([
+    'missing suite' => ['', 'Batch one has no test suite.'],
+    'extra suite' => [
+        '<testsuite name="one"><file>A.php</file></testsuite><testsuite name="other"><file>B.php</file></testsuite>',
+        'Test suite other has no mutation batch.',
+    ],
+    'directory' => ['<testsuite name="one"><directory>tests</directory></testsuite>', 'Test suite one must list only files.'],
+    'duplicate suite' => [
+        '<testsuite name="one"><file>A.php</file></testsuite><testsuite name="one"><file>B.php</file></testsuite>',
+        'Batch one has more than one test suite.',
+    ],
+]);
+
+it('accepts the mutation manifest and its test suites', function (): void {
+    expect(Batches::load(MUTATION_ROOT)->problems(MUTATION_ROOT))->toBe([]);
+});
 
 /**
  * Run the script of oneModeMutationFixture() on the CPUs of the list. Without the other HTTP bench
@@ -252,7 +291,7 @@ it('refuses more CPUs for each route cache mode than the process can use', funct
 function prepareBatchTimeoutProbe(string $root, string $report): void
 {
     // Stop at timeout and print its duration instead of starting Pest.
-    file_put_contents("$root/timeout", '#!/bin/sh' . PHP_EOL . 'echo "Timeout: $2 seconds"' . PHP_EOL . 'echo ' . escapeshellarg($report));
+    file_put_contents("$root/timeout", '#!/bin/sh' . PHP_EOL . 'echo "Timeout: $2 seconds $*"' . PHP_EOL . 'echo ' . escapeshellarg($report));
     chmod("$root/timeout", 0700);
     copy(MUTATION_ROOT . '/scripts/check-mutation-report.php', "$root/scripts/check-mutation-report.php");
     foreach (['build-module', 'zip-folder'] as $script) {
@@ -289,12 +328,12 @@ it('applies the batch timeout and the manifest minimum', function (string $proce
         removeMutationFixture($root);
     }
 
-    expect($output)->toContain("Timeout: $seconds seconds")
+    expect($output)->toContain("Timeout: $seconds seconds", ' --testsuite=one ')
         ->and($status)->toBe($expected);
     if ($expected === 1) {
         expect($output)->toContain('Raise min from 50.00 to 100.00');
     }
 })->with([
     ['1', 1620, '1 untested, 1 tested', '50.00', 0],
-    ['2', 600, '2 tested', '100.00', 1],
+    ['2', 660, '2 tested', '100.00', 1],
 ]);

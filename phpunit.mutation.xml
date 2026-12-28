@@ -9,19 +9,218 @@
          failOnRisky="true"
          failOnWarning="true">
     <testsuites>
-        <testsuite name="oauth">
-            <directory>tests/Unit/OAuth</directory>
-            <directory>tests/Unit/Http</directory>
+        <testsuite name="rights-authenticate">
+            <file>tests/Http/DiscoveryTest.php</file>
+            <file>tests/Http/BookStackPathTest.php</file>
+            <file>tests/Http/TokenLifecycleTest.php</file>
+        </testsuite>
+        <testsuite name="rights-routing">
+            <file>tests/Http/DiscoveryTest.php</file>
+            <file>tests/Http/BookStackPathTest.php</file>
+            <file>tests/Http/TokenLifecycleTest.php</file>
+        </testsuite>
+        <testsuite name="rights-module">
+            <file>tests/Http/DiscoveryTest.php</file>
+            <file>tests/Http/BookStackPathTest.php</file>
+            <file>tests/Http/TokenLifecycleTest.php</file>
+        </testsuite>
+        <testsuite name="oauth-client-metadata">
+            <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
+            <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
+            <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
+            <file>tests/Unit/OAuth/MetadataTransferTest.php</file>
+            <file>tests/Unit/OAuth/OpaqueTokenResponseTest.php</file>
+            <file>tests/Unit/OAuth/RedirectUriMatcherTest.php</file>
+            <file>tests/Unit/OAuth/ResourceContextTest.php</file>
+            <file>tests/Unit/OAuth/ScopesTest.php</file>
+            <file>tests/Unit/OAuth/ServerFactoryTest.php</file>
+            <file>tests/Unit/OAuth/UnusedLeagueMethodsTest.php</file>
+            <file>tests/Unit/Http/CimdServerTest.php</file>
+            <file>tests/Unit/Http/FixturesTest.php</file>
+            <file>tests/Unit/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Unit/Http/PendingAuthorizationTest.php</file>
+            <file>tests/Unit/Http/PsrTest.php</file>
             <file>tests/Http/DiscoveryTest.php</file>
             <file>tests/Http/AuthorizationTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>
             <file>tests/Http/OAuthRateLimitTest.php</file>
             <file>tests/Http/ClientMetadataCacheTest.php</file>
         </testsuite>
-        <testsuite name="rights">
+        <testsuite name="oauth-grant-store">
+            <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
+            <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
+            <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
+            <file>tests/Unit/OAuth/MetadataTransferTest.php</file>
+            <file>tests/Unit/OAuth/OpaqueTokenResponseTest.php</file>
+            <file>tests/Unit/OAuth/RedirectUriMatcherTest.php</file>
+            <file>tests/Unit/OAuth/ResourceContextTest.php</file>
+            <file>tests/Unit/OAuth/ScopesTest.php</file>
+            <file>tests/Unit/OAuth/ServerFactoryTest.php</file>
+            <file>tests/Unit/OAuth/UnusedLeagueMethodsTest.php</file>
+            <file>tests/Unit/Http/CimdServerTest.php</file>
+            <file>tests/Unit/Http/FixturesTest.php</file>
+            <file>tests/Unit/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Unit/Http/PendingAuthorizationTest.php</file>
+            <file>tests/Unit/Http/PsrTest.php</file>
             <file>tests/Http/DiscoveryTest.php</file>
-            <file>tests/Http/BookStackPathTest.php</file>
+            <file>tests/Http/AuthorizationTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>
+            <file>tests/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Http/ClientMetadataCacheTest.php</file>
+        </testsuite>
+        <testsuite name="oauth-revocation">
+            <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
+            <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
+            <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
+            <file>tests/Unit/OAuth/MetadataTransferTest.php</file>
+            <file>tests/Unit/OAuth/OpaqueTokenResponseTest.php</file>
+            <file>tests/Unit/OAuth/RedirectUriMatcherTest.php</file>
+            <file>tests/Unit/OAuth/ResourceContextTest.php</file>
+            <file>tests/Unit/OAuth/ScopesTest.php</file>
+            <file>tests/Unit/OAuth/ServerFactoryTest.php</file>
+            <file>tests/Unit/OAuth/UnusedLeagueMethodsTest.php</file>
+            <file>tests/Unit/Http/CimdServerTest.php</file>
+            <file>tests/Unit/Http/FixturesTest.php</file>
+            <file>tests/Unit/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Unit/Http/PendingAuthorizationTest.php</file>
+            <file>tests/Unit/Http/PsrTest.php</file>
+            <file>tests/Http/DiscoveryTest.php</file>
+            <file>tests/Http/AuthorizationTest.php</file>
+            <file>tests/Http/TokenLifecycleTest.php</file>
+            <file>tests/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Http/ClientMetadataCacheTest.php</file>
+        </testsuite>
+        <testsuite name="oauth-client-resolver">
+            <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
+            <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
+            <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
+            <file>tests/Unit/OAuth/MetadataTransferTest.php</file>
+            <file>tests/Unit/OAuth/OpaqueTokenResponseTest.php</file>
+            <file>tests/Unit/OAuth/RedirectUriMatcherTest.php</file>
+            <file>tests/Unit/OAuth/ResourceContextTest.php</file>
+            <file>tests/Unit/OAuth/ScopesTest.php</file>
+            <file>tests/Unit/OAuth/ServerFactoryTest.php</file>
+            <file>tests/Unit/OAuth/UnusedLeagueMethodsTest.php</file>
+            <file>tests/Unit/Http/CimdServerTest.php</file>
+            <file>tests/Unit/Http/FixturesTest.php</file>
+            <file>tests/Unit/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Unit/Http/PendingAuthorizationTest.php</file>
+            <file>tests/Unit/Http/PsrTest.php</file>
+            <file>tests/Http/DiscoveryTest.php</file>
+            <file>tests/Http/AuthorizationTest.php</file>
+            <file>tests/Http/TokenLifecycleTest.php</file>
+            <file>tests/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Http/ClientMetadataCacheTest.php</file>
+        </testsuite>
+        <testsuite name="oauth-metadata-fetch">
+            <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
+            <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
+            <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
+            <file>tests/Unit/OAuth/MetadataTransferTest.php</file>
+            <file>tests/Unit/OAuth/OpaqueTokenResponseTest.php</file>
+            <file>tests/Unit/OAuth/RedirectUriMatcherTest.php</file>
+            <file>tests/Unit/OAuth/ResourceContextTest.php</file>
+            <file>tests/Unit/OAuth/ScopesTest.php</file>
+            <file>tests/Unit/OAuth/ServerFactoryTest.php</file>
+            <file>tests/Unit/OAuth/UnusedLeagueMethodsTest.php</file>
+            <file>tests/Unit/Http/CimdServerTest.php</file>
+            <file>tests/Unit/Http/FixturesTest.php</file>
+            <file>tests/Unit/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Unit/Http/PendingAuthorizationTest.php</file>
+            <file>tests/Unit/Http/PsrTest.php</file>
+            <file>tests/Http/DiscoveryTest.php</file>
+            <file>tests/Http/AuthorizationTest.php</file>
+            <file>tests/Http/TokenLifecycleTest.php</file>
+            <file>tests/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Http/ClientMetadataCacheTest.php</file>
+        </testsuite>
+        <testsuite name="oauth-league">
+            <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
+            <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
+            <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
+            <file>tests/Unit/OAuth/MetadataTransferTest.php</file>
+            <file>tests/Unit/OAuth/OpaqueTokenResponseTest.php</file>
+            <file>tests/Unit/OAuth/RedirectUriMatcherTest.php</file>
+            <file>tests/Unit/OAuth/ResourceContextTest.php</file>
+            <file>tests/Unit/OAuth/ScopesTest.php</file>
+            <file>tests/Unit/OAuth/ServerFactoryTest.php</file>
+            <file>tests/Unit/OAuth/UnusedLeagueMethodsTest.php</file>
+            <file>tests/Unit/Http/CimdServerTest.php</file>
+            <file>tests/Unit/Http/FixturesTest.php</file>
+            <file>tests/Unit/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Unit/Http/PendingAuthorizationTest.php</file>
+            <file>tests/Unit/Http/PsrTest.php</file>
+            <file>tests/Http/DiscoveryTest.php</file>
+            <file>tests/Http/AuthorizationTest.php</file>
+            <file>tests/Http/TokenLifecycleTest.php</file>
+            <file>tests/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Http/ClientMetadataCacheTest.php</file>
+        </testsuite>
+        <testsuite name="oauth-schema">
+            <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
+            <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
+            <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
+            <file>tests/Unit/OAuth/MetadataTransferTest.php</file>
+            <file>tests/Unit/OAuth/OpaqueTokenResponseTest.php</file>
+            <file>tests/Unit/OAuth/RedirectUriMatcherTest.php</file>
+            <file>tests/Unit/OAuth/ResourceContextTest.php</file>
+            <file>tests/Unit/OAuth/ScopesTest.php</file>
+            <file>tests/Unit/OAuth/ServerFactoryTest.php</file>
+            <file>tests/Unit/OAuth/UnusedLeagueMethodsTest.php</file>
+            <file>tests/Unit/Http/CimdServerTest.php</file>
+            <file>tests/Unit/Http/FixturesTest.php</file>
+            <file>tests/Unit/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Unit/Http/PendingAuthorizationTest.php</file>
+            <file>tests/Unit/Http/PsrTest.php</file>
+            <file>tests/Http/DiscoveryTest.php</file>
+            <file>tests/Http/AuthorizationTest.php</file>
+            <file>tests/Http/TokenLifecycleTest.php</file>
+            <file>tests/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Http/ClientMetadataCacheTest.php</file>
+        </testsuite>
+        <testsuite name="oauth-authorize">
+            <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
+            <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
+            <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
+            <file>tests/Unit/OAuth/MetadataTransferTest.php</file>
+            <file>tests/Unit/OAuth/OpaqueTokenResponseTest.php</file>
+            <file>tests/Unit/OAuth/RedirectUriMatcherTest.php</file>
+            <file>tests/Unit/OAuth/ResourceContextTest.php</file>
+            <file>tests/Unit/OAuth/ScopesTest.php</file>
+            <file>tests/Unit/OAuth/ServerFactoryTest.php</file>
+            <file>tests/Unit/OAuth/UnusedLeagueMethodsTest.php</file>
+            <file>tests/Unit/Http/CimdServerTest.php</file>
+            <file>tests/Unit/Http/FixturesTest.php</file>
+            <file>tests/Unit/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Unit/Http/PendingAuthorizationTest.php</file>
+            <file>tests/Unit/Http/PsrTest.php</file>
+            <file>tests/Http/DiscoveryTest.php</file>
+            <file>tests/Http/AuthorizationTest.php</file>
+            <file>tests/Http/TokenLifecycleTest.php</file>
+            <file>tests/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Http/ClientMetadataCacheTest.php</file>
+        </testsuite>
+        <testsuite name="oauth-token">
+            <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
+            <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
+            <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
+            <file>tests/Unit/OAuth/MetadataTransferTest.php</file>
+            <file>tests/Unit/OAuth/OpaqueTokenResponseTest.php</file>
+            <file>tests/Unit/OAuth/RedirectUriMatcherTest.php</file>
+            <file>tests/Unit/OAuth/ResourceContextTest.php</file>
+            <file>tests/Unit/OAuth/ScopesTest.php</file>
+            <file>tests/Unit/OAuth/ServerFactoryTest.php</file>
+            <file>tests/Unit/OAuth/UnusedLeagueMethodsTest.php</file>
+            <file>tests/Unit/Http/CimdServerTest.php</file>
+            <file>tests/Unit/Http/FixturesTest.php</file>
+            <file>tests/Unit/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Unit/Http/PendingAuthorizationTest.php</file>
+            <file>tests/Unit/Http/PsrTest.php</file>
+            <file>tests/Http/DiscoveryTest.php</file>
+            <file>tests/Http/AuthorizationTest.php</file>
+            <file>tests/Http/TokenLifecycleTest.php</file>
+            <file>tests/Http/OAuthRateLimitTest.php</file>
+            <file>tests/Http/ClientMetadataCacheTest.php</file>
         </testsuite>
     </testsuites>
     <source>
