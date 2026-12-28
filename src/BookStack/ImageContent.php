@@ -18,8 +18,17 @@ final readonly class ImageContent
 
     private function __construct(public FileBytes $file, public string $mimeType) {}
 
+    public static function readForUrl(StreamedResponse $response, string $url, EntityQueries $queries): self
+    {
+        if (!self::visible($url, $queries)) {
+            throw new FileTransferFailed('Image not found or your account cannot see the related page, book, or shelf.');
+        }
+
+        return self::read($response);
+    }
+
     /** Apply the relation check of BookStack ImageService even on public storage. */
-    public static function visible(string $url, EntityQueries $queries): bool
+    private static function visible(string $url, EntityQueries $queries): bool
     {
         $base = url('/uploads/images') . '/';
         if (!str_starts_with($url, $base)) {

@@ -115,9 +115,7 @@ final readonly class RoutingGateway implements BookStackGateway
     }
 
     /**
-     * The body of a text export, image or attachment, read within the
-     * byte limit, as the account of the call. Null for any other response.
-     *
+     * Read exports, images and attachments within the byte limit as the caller.
      * @return array<array-key, mixed>|string|ImageContent|null
      */
     private function boundedBody(Response $response, Operation $operation, Request $request): array|string|ImageContent|null
@@ -126,19 +124,16 @@ final readonly class RoutingGateway implements BookStackGateway
             return ExportTransfer::read($response);
         }
 
-        if ($response instanceof StreamedResponse && $operation->path === AttachmentContent::PATH) {
-            return AttachmentContent::read($this->app, $response);
+        if (!$response instanceof StreamedResponse) {
+            return null;
         }
 
-        if ($response instanceof StreamedResponse && in_array($operation->path, [ImageContent::BY_ID, ImageContent::BY_URL], true)) {
-            if ($operation->path === ImageContent::BY_URL && !ImageContent::visible($request->string('url')->toString(), $this->app->make(EntityQueries::class))) {
-                throw new FileTransferFailed('Image not found or your account cannot see the related page, book, or shelf.');
-            }
-
-            return ImageContent::read($response);
-        }
-
-        return null;
+        return match ($operation->path) {
+            AttachmentContent::PATH => AttachmentContent::read($this->app, $response),
+            ImageContent::BY_ID => ImageContent::read($response),
+            ImageContent::BY_URL => ImageContent::readForUrl($response, $request->string('url')->toString(), $this->app->make(EntityQueries::class)),
+            default => null,
+        };
     }
 
     private function restoreContext(
