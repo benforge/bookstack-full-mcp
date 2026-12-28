@@ -4,16 +4,30 @@ Use this page to build the module ZIP and replay its checks.
 
 ## Build and checks
 
-Each `BookStack host` job of `.github/workflows/bookstack.yml` builds the ZIP of its commit.
-The workflow runs six jobs. Each PHP version (8.3, 8.4 and 8.5) runs with both dependency resolutions:
+Pull requests and pushes to `main` or a candidate branch start three `BookStack host` jobs.
+Each runs with `locked` on one PHP version (8.3, 8.4 or 8.5).
+These three jobs count toward the [nine required checks for `main`](../CONTRIBUTING.md#standalone-checks).
+The other six are `Composer harness` on PHP 8.5 (`locked`, `lowest`, `latest`) and `MCP conformance` (`2025-06-18`, `2025-11-25`, `2026-07-28`).
+On a push to `main`, the workflow can reuse a previous success on the same commit.
+
+Nightly and manual runs of `.github/workflows/bookstack.yml` add a `latest` job for each PHP version.
+To run all six host jobs, use the [GitHub CLI](https://cli.github.com/manual/gh_workflow_run).
+
+```sh
+gh workflow run bookstack.yml --ref BRANCH
+```
+
+Replace `BRANCH` with the branch name on GitHub.
 
 - `locked` installs the exact lock file of BookStack v26.12.1 and compares it with the original.
 - `latest` resolves the BookStack production dependencies on the PHP version of the job.
   It runs `composer audit --locked --no-dev --no-interaction` in the BookStack folder.
   An advisory in the resolved lock fails the job before the ZIP build.
-  The nightly run also checks for new advisories.
 
-Each job uses the same resolution for the host and the ZIP.
+If a `latest` host job fails only because of the BookStack dependency cooldown or advisories, no wait or fix is necessary.
+Fix any incompatibility between the module and BookStack.
+
+In a full run, each host job builds the ZIP of its commit with the same resolution as the host.
 
 ```sh
 php scripts/build-release.php BOOKSTACK_FOLDER OUTPUT_FOLDER
@@ -143,15 +157,15 @@ scripts/check-first-run.sh
 ```
 
 - The first line gives the ID and the attempt of the run.
-- The second line is `success`, and the six `BookStack host` jobs passed.
+- The second line is `success`, and the three `locked` BookStack host jobs passed.
 - The artifact count is 0: the run keeps no artifact.
-- In each job, compare the SHA-256 of the `Module ZIP:` line with the `zip_sha256` value of the `release.json` of the same job.
-- The script ends with `The six keys are the expected keys.` and gives no `FAIL` line.
+- For each ZIP build, compare the SHA-256 in `Module ZIP:` with `zip_sha256` in the same job’s `release.json`.
+- The script ends with `The three keys are the expected keys.` and gives no `FAIL` line.
 
 The exit code of the script covers only the keys.
 After the end of the run, check the conclusion, the jobs, the artifacts and the ZIPs by hand, with the lines above.
 
-For each of the six `BookStack host` jobs, the script computes the primary key that the checkout gives:
+For each of the three `locked` BookStack host jobs, the script computes the primary key that the checkout gives:
 the key of the restore step in `.github/workflows/bookstack.yml`, with the runner OS `Linux`, the PHP version and the resolution of the job, and the hash of `composer.lock`.
 This key holds the prefix and the BookStack commit of the workflow.
 The script accepts this key for a job if one of these two conditions is true:
