@@ -113,7 +113,7 @@ final readonly class McpAuthenticate
             }
         }
 
-        return array_values(array_unique($scopes));
+        return $scopes;
     }
 
     private static function toolScope(mixed $message): ?string

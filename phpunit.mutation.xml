@@ -12,6 +12,8 @@
         <testsuite name="rights-authenticate">
             <file>tests/Http/DiscoveryTest.php</file>
             <file>tests/Http/BookStackPathTest.php</file>
+            <file>tests/Http/McpAuthenticateTest.php</file>
+            <file>tests/Http/McpProfilesTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>
         </testsuite>
         <testsuite name="rights-routing">
@@ -226,6 +228,8 @@
             <file>tests/Http/ClientMetadataCacheTest.php</file>
         </testsuite>
         <testsuite name="oauth-token">
+            <file>tests/Unit/Module/EndpointsTest.php</file>
+            <file>tests/Unit/Http/TokenEndpointTest.php</file>
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
             <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
             <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
@@ -246,6 +250,12 @@
             <file>tests/Http/TokenLifecycleTest.php</file>
             <file>tests/Http/OAuthRateLimitTest.php</file>
             <file>tests/Http/ClientMetadataCacheTest.php</file>
+            <file>tests/Http/ModuleRoutesTest.php</file>
+            <file>tests/Http/RevokeControllerTest.php</file>
+            <file>tests/Http/TokenControllerTest.php</file>
+            <file>tests/Http/TokenRequestGuardTest.php</file>
+            <file>tests/Http/InstallTest.php</file>
+            <file>tests/Http/TokenEndpointTest.php</file>
         </testsuite>
     </testsuites>
     <source>

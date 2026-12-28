@@ -38,9 +38,10 @@ WATCH = WATCH_PLAN | {"Compare BookStack v27.01"}
 WEEKLY = "41 3 * * 1"
 
 COMPOSER = {f"Composer harness (PHP 8.5, {resolution})" for resolution in ("locked", "lowest", "latest")}
-HOST = {f"BookStack host (PHP {php}, {resolution})" for php in ("8.3", "8.4", "8.5") for resolution in ("locked", "latest")}
+HOST = {f"BookStack host (PHP {php}, locked)" for php in ("8.3", "8.4", "8.5")}
+HOST_LATEST = {f"BookStack host (PHP {php}, latest)" for php in ("8.3", "8.4", "8.5")}
 CONFORMANCE = {f"MCP conformance ({profile})" for profile in ("2025-06-18", "2025-11-25", "2026-07-28")}
-# The 12 required status checks of main, with their exact names.
+# The nine required status checks of main, with their exact names.
 REQUIRED = COMPOSER | HOST | CONFORMANCE
 RESOLUTIONS = ("locked", "lowest", "latest")
 BATCHES = [batch["name"] for batch in json.loads((ROOT / "tests/Mutation/batches.json").read_text(encoding="utf-8"))["batches"]]
@@ -223,17 +224,21 @@ def context_of(event, workflow):
             **{f"inputs.{name}": inputs.get(name) for name in declared}}
 
 
-def check_names(key, job, context):
+def matrix_values(job, context):
     strategy = job.get("strategy", {})
     matrix = strategy.get("matrix", {})
     if set(matrix) & {"include", "exclude"}:
         raise AssertionError("The model does not know matrix include and exclude.")
     # A matrix value can be an expression, for example fromJSON of the output of a needed job.
     vectors = [evaluate(value, context, []) if isinstance(value, str) else value for value in matrix.values()]
+    return [dict(zip(matrix, values)) for values in itertools.product(*vectors)]
+
+
+def check_names(key, job, matrices):
     names = []
-    for values in itertools.product(*vectors):
+    for values in matrices:
         name = job.get("name", key)
-        for variable, value in zip(matrix, values):
+        for variable, value in values.items():
             name = name.replace(f"${{{{ matrix.{variable} }}}}", value)
         names.append(name)
     return names
@@ -256,7 +261,8 @@ def running_jobs(workflow, event):
             timeout = job.get("timeout-minutes", "360")
             timeout = evaluate(timeout, context, []) if "${{" in timeout else int(timeout)
             outputs = job_outputs(job, env, event, workflow.get("name"))
-            jobs[key] = {"checks": check_names(key, job, context), "env": env, "timeout": timeout,
+            matrices = matrix_values(job, context)
+            jobs[key] = {"checks": check_names(key, job, matrices), "matrices": matrices, "env": env, "timeout": timeout,
                          "max-parallel": int(job.get("strategy", {}).get("max-parallel", 0)), "outputs": outputs}
         context[f"needs.{key}.result"] = "success" if ran[key] else "skipped"
         context.update({f"needs.{key}.outputs.{name}": value for name, value in outputs.items()})
@@ -271,14 +277,6 @@ def checks(event):
     return {name for workflow in workflows().values()
             for key, job in running_jobs(workflow, event).items() if key != "previous"
             for name in job["checks"]}
-
-
-def matrix_values(job):
-    """Gives the matrix values of each job of a matrix, in the order of check_names."""
-    matrix = job.get("strategy", {}).get("matrix", {})
-    if any(not isinstance(values, list) for values in matrix.values()):
-        raise AssertionError("The model gives the commands of jobs with literal matrices only.")
-    return [dict(zip(matrix, values)) for values in itertools.product(*matrix.values())]
 
 
 def command_lines(step):
@@ -302,7 +300,7 @@ def commands_by_check(event, commands):
                      if "run" in step and set(step["run"].splitlines()) & set(commands)]
             context = {**context_of(event, workflow), "env.CACHE_ONLY": None,
                        **{f"env.{name}": value for name, value in job["env"].items()}}
-            for name, matrix in zip(job["checks"], matrix_values(workflow["jobs"][key])):
+            for name, matrix in zip(job["checks"], job["matrices"], strict=True):
                 values = {**context, **{f"matrix.{variable}": value for variable, value in matrix.items()}}
                 found[name] = [line for step in steps if evaluate(step.get("if", "success()"), values, [])
                                for line in command_lines(step) if line in commands]
@@ -505,7 +503,15 @@ FULL_RUNS = (Event("push", CANDIDATE, SOURCE_CHANGE), Event("push", MAIN, SOURCE
 
 
 class HostChecks(TestCase):
-    """A required job runs each check that needs a host or a test environment."""
+    """Required jobs cover the host checks except the audit of the latest BookStack lock."""
+
+    def test_only_latest_host_jobs_audit_the_bookstack_lock(self):
+        audit = "composer audit --locked --no-dev --no-interaction"
+        for event in (*FULL_RUNS, Event("schedule", cron=NIGHTLY), Event("workflow_dispatch", CANDIDATE)):
+            with self.subTest(event=event):
+                found = commands_by_check(event, {audit})
+                expected = set() if event in FULL_RUNS else HOST_LATEST
+                self.assertEqual({name for name, lines in found.items() if lines}, expected)
 
     def test_runs_each_check_in_a_required_job(self):
         for event in FULL_RUNS:
@@ -567,7 +573,7 @@ class Schedule(TestCase):
                          WATCH | {"Compare BookStack v27.02"})
 
     def test_runs_the_composer_and_host_matrices_and_all_the_mutation_batches_each_night(self):
-        self.assertEqual(checks(Event("schedule", cron=NIGHTLY)), COMPOSER | HOST | PLAN | mutation_checks(BATCHES))
+        self.assertEqual(checks(Event("schedule", cron=NIGHTLY)), COMPOSER | HOST | HOST_LATEST | PLAN | mutation_checks(BATCHES))
 
     def test_runs_the_latest_suite_each_week(self):
         jobs = running_jobs(workflows()["conformance.yml"], Event("schedule", cron=WEEKLY))
@@ -580,7 +586,7 @@ class ManualRun(TestCase):
     def test_runs_the_pinned_suite_on_any_branch(self):
         for ref in (MAIN, CANDIDATE):
             with self.subTest(ref=ref):
-                self.assertEqual(checks(Event("workflow_dispatch", ref)), REQUIRED | WATCH)
+                self.assertEqual(checks(Event("workflow_dispatch", ref)), REQUIRED | HOST_LATEST | WATCH)
 
     def test_selects_the_latest_suite_on_main_only(self):
         conformance = workflows()["conformance.yml"]
@@ -643,13 +649,13 @@ def job_outputs(job, env, event, workflow_name):
 
 
 def cache_steps(workflow, key, event, hit):
-    """Gives the steps after a successful lookup, with the latest matrix resolution and PHP 8.5."""
+    """Gives the steps after a successful lookup, with PHP 8.5 and a resolution available on push."""
     job = workflow["jobs"][key]
     env = running_jobs(workflow, event)[key]["env"]
     context = {**context_of(event, workflow), **{f"env.{name}": val for name, val in env.items()},
                "env.CACHE_ONLY": env.get("CACHE_ONLY", ""),
                "steps.composer-restore.outputs.cache-hit": hit, "steps.main-ref.outputs.exact": "true",
-               "matrix.resolution": "latest", "matrix.php": "8.5"}
+               "matrix.resolution": "locked" if key == "host" else "latest", "matrix.php": "8.5"}
     return [step for step in job["steps"] if evaluate(step.get("if", "success()"), context, [])]
 
 
@@ -898,14 +904,14 @@ class RequiredChecks(TestCase):
                         self.assertEqual(job["strategy"].get("fail-fast"), "false")
 
     def test_each_required_check_has_one_job(self):
-        self.assertEqual(len(REQUIRED), 12)
+        self.assertEqual(len(REQUIRED), 9)
         # The context of the nightly run gives the matrix of all the mutation batches.
         nightly = running_jobs(workflows()["composer.yml"], Event("schedule", cron=NIGHTLY))
-        context = {"needs.discover.outputs.tags": json.dumps(["v27.01"]),
+        context = {"github.event_name": "schedule", "needs.discover.outputs.tags": json.dumps(["v27.01"]),
                    "needs.batches.outputs.batches": nightly["batches"]["outputs"]["batches"]}
         names = [name for workflow in workflows().values() for key, job in workflow["jobs"].items()
-                 if key != "previous" for name in check_names(key, job, context)]
-        self.assertEqual(sorted(set(names) - LATEST), sorted(REQUIRED | WATCH | ZIZMOR | SITE | PLAN | mutation_checks(BATCHES)))
+                 if key != "previous" for name in check_names(key, job, matrix_values(job, context))]
+        self.assertEqual(sorted(set(names) - LATEST), sorted(REQUIRED | HOST_LATEST | WATCH | ZIZMOR | SITE | PLAN | mutation_checks(BATCHES)))
         self.assertEqual(len(names), len(set(names)))
 
 
