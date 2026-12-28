@@ -30,28 +30,28 @@
             "name": "rights-authenticate",
             "domain": "rights",
             "mode": 1,
-            "min": 91.26,
+            "min": 100.00,
             "files": ["src/Http/McpAuthenticate.php", "src/BookStack/AccountAccess.php"]
         },
         {
             "name": "rights-routing",
             "domain": "rights",
             "mode": 1,
-            "min": 62.28,
+            "min": 100.00,
             "files": ["src/BookStack/RoutingGateway.php"]
         },
         {
             "name": "rights-module",
             "domain": "rights",
             "mode": 0,
-            "min": 61.66,
+            "min": 100.00,
             "files": ["src/Module/Bootstrap.php", "src/Module/AccountDeletion.php"]
         },
         {
             "name": "oauth-client-metadata",
             "domain": "oauth",
             "mode": 0,
-            "min": 91.17,
+            "min": 99.13,
             "files": [
                 "src/OAuth/ClientMetadata.php",
                 "src/OAuth/ClientMetadataDocument.php",
@@ -79,21 +79,21 @@
             "name": "oauth-revocation",
             "domain": "oauth",
             "mode": 0,
-            "min": 98.18,
+            "min": 100.00,
             "files": ["src/Console/RevokeCommand.php", "src/OAuth/AccountRevocationCounts.php", "src/OAuth/AuthorizationRevocation.php"]
         },
         {
             "name": "oauth-client-resolver",
             "domain": "oauth",
             "mode": 1,
-            "min": 87.50,
+            "min": 100.00,
             "files": ["src/OAuth/ClientResolver.php"]
         },
         {
             "name": "oauth-metadata-fetch",
             "domain": "oauth",
             "mode": 0,
-            "min": 98.66,
+            "min": 100.00,
             "files": [
                 "src/OAuth/MetadataFetch.php",
                 "src/OAuth/MetadataTransfer.php"
@@ -103,7 +103,7 @@
             "name": "oauth-league",
             "domain": "oauth",
             "mode": 1,
-            "min": 82.19,
+            "min": 100.00,
             "files": [
                 "src/OAuth/League/AccessTokenEntity.php",
                 "src/OAuth/League/AccessTokenRepository.php",
@@ -136,7 +136,7 @@
             "name": "oauth-authorize",
             "domain": "oauth",
             "mode": 0,
-            "min": 80.83,
+            "min": 100.00,
             "files": [
                 "src/Http/AppendIssuer.php",
                 "src/Http/AuthorizationRequestGuard.php",
@@ -149,7 +149,7 @@
             "name": "oauth-token",
             "domain": "oauth",
             "mode": 0,
-            "min": 81.60,
+            "min": 100.00,
             "files": [
                 "src/Http/MetadataController.php",
                 "src/Http/OAuthRateLimit.php",

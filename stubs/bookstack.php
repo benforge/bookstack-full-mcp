@@ -32,9 +32,14 @@ namespace BookStack\Users\Models {
      * @property int $id
      * @property string $name
      */
-    class User extends Model implements AuthenticatableContract
+    class User extends Model implements AuthenticatableContract, \BookStack\Activity\Models\Loggable
     {
         use \Illuminate\Auth\Authenticatable;
+
+        public function logDescriptor(): string
+        {
+            return '';
+        }
 
         public function can(string|Permission $permission): bool
         {
@@ -251,6 +256,7 @@ namespace BookStack\Activity {
     class ActivityType
     {
         const USER_DELETE = 'user_delete';
+        const USER_UPDATE = 'user_update';
     }
 }
 

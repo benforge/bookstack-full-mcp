@@ -12,20 +12,35 @@
         <testsuite name="rights-authenticate">
             <file>tests/Http/DiscoveryTest.php</file>
             <file>tests/Http/BookStackPathTest.php</file>
+            <file>tests/Http/McpAuthenticateTest.php</file>
+            <file>tests/Http/McpProfilesTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>
         </testsuite>
         <testsuite name="rights-routing">
+            <file>tests/Http/RoutingGatewayTest.php</file>
+            <file>tests/Http/ApiGuardTest.php</file>
+            <file>tests/Http/SearchAndTagsTest.php</file>
+            <file>tests/Http/AttachmentTest.php</file>
+            <file>tests/Http/PagePartTest.php</file>
+            <file>tests/Http/PageExportTest.php</file>
             <file>tests/Http/DiscoveryTest.php</file>
             <file>tests/Http/BookStackPathTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>
         </testsuite>
         <testsuite name="rights-module">
+            <file>tests/Http/McpEndpointMiddlewareTest.php</file>
+            <file>tests/Http/OAuthRouteMiddlewareTest.php</file>
+            <file>tests/Http/AccountActivityTest.php</file>
+            <file>tests/Http/AccountDeletionTest.php</file>
+            <file>tests/Http/ModuleRoutesTest.php</file>
             <file>tests/Http/DiscoveryTest.php</file>
             <file>tests/Http/BookStackPathTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>
         </testsuite>
         <testsuite name="oauth-client-metadata">
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
+            <file>tests/Unit/OAuth/ClientMetadataRefusalTest.php</file>
+            <file>tests/Unit/OAuth/InvalidTargetTest.php</file>
             <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
             <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
             <file>tests/Unit/OAuth/MetadataTransferTest.php</file>
@@ -92,6 +107,8 @@
             <file>tests/Http/TokenLifecycleTest.php</file>
             <file>tests/Http/OAuthRateLimitTest.php</file>
             <file>tests/Http/ClientMetadataCacheTest.php</file>
+            <file>tests/Http/AccountDeletionTest.php</file>
+            <file>tests/Http/RevocationTest.php</file>
         </testsuite>
         <testsuite name="oauth-client-resolver">
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
@@ -114,9 +131,20 @@
             <file>tests/Http/TokenLifecycleTest.php</file>
             <file>tests/Http/OAuthRateLimitTest.php</file>
             <file>tests/Http/ClientMetadataCacheTest.php</file>
+            <file>tests/Http/ClientResolverTest.php</file>
+            <file>tests/Http/AuthorizeControllerTest.php</file>
+            <file>tests/Http/BookStackPathTest.php</file>
+            <file>tests/Http/RevokeControllerTest.php</file>
+            <file>tests/Http/TokenRequestGuardTest.php</file>
+            <file>tests/Http/AccountDeletionTest.php</file>
+            <file>tests/Http/GrantPurgeTest.php</file>
+            <file>tests/Http/CommentTest.php</file>
+            <file>tests/Http/UpgradeTest.php</file>
+            <file>tests/Http/ModuleTablesTest.php</file>
         </testsuite>
         <testsuite name="oauth-metadata-fetch">
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
+            <file>tests/Unit/OAuth/MetadataFetchInitTest.php</file>
             <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
             <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
             <file>tests/Unit/OAuth/MetadataTransferTest.php</file>
@@ -136,6 +164,16 @@
             <file>tests/Http/TokenLifecycleTest.php</file>
             <file>tests/Http/OAuthRateLimitTest.php</file>
             <file>tests/Http/ClientMetadataCacheTest.php</file>
+            <file>tests/Http/ClientResolverTest.php</file>
+            <file>tests/Http/AuthorizeControllerTest.php</file>
+            <file>tests/Http/BookStackPathTest.php</file>
+            <file>tests/Http/RevokeControllerTest.php</file>
+            <file>tests/Http/TokenRequestGuardTest.php</file>
+            <file>tests/Http/AccountDeletionTest.php</file>
+            <file>tests/Http/GrantPurgeTest.php</file>
+            <file>tests/Http/CommentTest.php</file>
+            <file>tests/Http/UpgradeTest.php</file>
+            <file>tests/Http/ModuleTablesTest.php</file>
         </testsuite>
         <testsuite name="oauth-league">
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
@@ -148,6 +186,7 @@
             <file>tests/Unit/OAuth/ScopesTest.php</file>
             <file>tests/Unit/OAuth/ServerFactoryTest.php</file>
             <file>tests/Unit/OAuth/UnusedLeagueMethodsTest.php</file>
+            <file>tests/Unit/OAuth/LeagueAdaptersTest.php</file>
             <file>tests/Unit/Http/CimdServerTest.php</file>
             <file>tests/Unit/Http/FixturesTest.php</file>
             <file>tests/Unit/Http/OAuthRateLimitTest.php</file>
@@ -158,6 +197,8 @@
             <file>tests/Http/TokenLifecycleTest.php</file>
             <file>tests/Http/OAuthRateLimitTest.php</file>
             <file>tests/Http/ClientMetadataCacheTest.php</file>
+            <file>tests/Http/TokenRequestGuardTest.php</file>
+            <file>tests/Http/LeagueGrantTest.php</file>
         </testsuite>
         <testsuite name="oauth-schema">
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
@@ -197,13 +238,19 @@
             <file>tests/Unit/Http/OAuthRateLimitTest.php</file>
             <file>tests/Unit/Http/PendingAuthorizationTest.php</file>
             <file>tests/Unit/Http/PsrTest.php</file>
+            <file>tests/Unit/Http/AppendIssuerTest.php</file>
+            <file>tests/Unit/Http/PendingAuthorizationSessionTest.php</file>
             <file>tests/Http/DiscoveryTest.php</file>
             <file>tests/Http/AuthorizationTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>
             <file>tests/Http/OAuthRateLimitTest.php</file>
             <file>tests/Http/ClientMetadataCacheTest.php</file>
+            <file>tests/Http/AuthorizeControllerTest.php</file>
+            <file>tests/Http/AuthorizeEndpointTest.php</file>
         </testsuite>
         <testsuite name="oauth-token">
+            <file>tests/Unit/Module/EndpointsTest.php</file>
+            <file>tests/Unit/Http/TokenEndpointTest.php</file>
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
             <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
             <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
@@ -224,6 +271,12 @@
             <file>tests/Http/TokenLifecycleTest.php</file>
             <file>tests/Http/OAuthRateLimitTest.php</file>
             <file>tests/Http/ClientMetadataCacheTest.php</file>
+            <file>tests/Http/ModuleRoutesTest.php</file>
+            <file>tests/Http/RevokeControllerTest.php</file>
+            <file>tests/Http/TokenControllerTest.php</file>
+            <file>tests/Http/TokenRequestGuardTest.php</file>
+            <file>tests/Http/InstallTest.php</file>
+            <file>tests/Http/TokenEndpointTest.php</file>
         </testsuite>
     </testsuites>
     <source>

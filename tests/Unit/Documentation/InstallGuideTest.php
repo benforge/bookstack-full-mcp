@@ -8,7 +8,7 @@ it('says that a revocation warning records at most the log length of the client 
     $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/install.md');
     expect($guide)->toContain('## Revoke authorizations');
     $section = explode("\n## ", explode('## Revoke authorizations', $guide)[1])[0];
-    $length = number_format(ClientMetadataDocument::LOG_LENGTH);
+    $length = number_format(ClientMetadataDocument::logLength());
 
     expect($section)->toMatch('/compares the exact value of `--client`/i')
         ->toMatch('/records? at most the first ' . $length . ' characters of the client ID\./i')
