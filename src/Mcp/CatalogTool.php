@@ -8,7 +8,6 @@ use BookStackFullMcp\BookStack\ExportTransferFailed;
 use BookStackFullMcp\BookStack\FileTransferFailed;
 use BookStackFullMcp\BookStack\FileUpload;
 use BookStackFullMcp\BookStack\GatewayResult;
-use BookStackFullMcp\BookStack\Identity;
 use BookStackFullMcp\BookStack\ImageContent;
 use BookStackFullMcp\Tools\ToolRegistry;
 use DomainException;
@@ -86,19 +85,9 @@ final class CatalogTool extends Tool
 
     public function handle(): Response|ResponseFactory
     {
-        $container = Container::getInstance();
-        $request = $container->make('mcp.request');
-        $identity = $container->make(Identity::class);
-
-        if (!$request instanceof Request) {
-            throw new LogicException('A tool runs only inside an authenticated MCP request.');
-        }
-
-        // The MCP middleware refuses a missing scope first. This check keeps
-        // the rule next to the call.
-        if (!in_array($this->entry->scope, $identity->scopes, true)) {
-            return Response::error('The token does not grant the ' . $this->entry->scope . ' scope.');
-        }
+        // McpAuthenticate checks the scope before Laravel MCP binds the request.
+        $request = Container::getInstance()->make('mcp.request');
+        throw_unless($request instanceof Request, LogicException::class, 'A tool runs only inside an authenticated MCP request.');
 
         // The check reads the arguments as JSON gave them: {} is not [].
         $arguments = $this->json->members();
@@ -119,9 +108,7 @@ final class CatalogTool extends Tool
             return Response::error($exception->getMessage());
         }
 
-        if (!$result instanceof GatewayResult) {
-            throw new LogicException('The BookStack gateway returned no result.');
-        }
+        throw_unless($result instanceof GatewayResult, LogicException::class, 'The BookStack gateway returned no result.');
 
         if ($result->status >= 400) {
             return Response::error(sprintf('BookStack returned HTTP %d: %s', $result->status, $result->message()));
