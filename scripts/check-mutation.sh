@@ -34,7 +34,7 @@ fi
 # https://github.com/benforge/bookstack-full-mcp/actions/runs/52093105817
 # With 4 CPUs per mode, oauth-grant-store took 431 s in the latest resolution.
 # https://github.com/benforge/bookstack-full-mcp/actions/runs/52245404407
-# Use the 11-minute limit for all runs with 2 or more CPUs per mode.
+# With 2 or more CPUs per mode, only rights-module needs a longer limit.
 limit=$((processes == 1 ? 1620 : 660))
 
 modes=$(cut -f2 <<<"$plan" | sort -u)
@@ -126,12 +126,22 @@ done
 # minimum score. scripts/check-mutation-report.php finds the other problems.
 run_batch() {
     local name=$1 min=$2 paths=$3 cpu_list=$4 log="$reports/batch-$1.log" status=0
+    local batch_processes=$processes batch_limit=$limit
+    # Bootstrap runs on every request. Concurrent mutants repeat nearly the
+    # whole HTTP suite and exceed the timeout based on one serial run.
+    if [[ $name == rights-module ]]; then
+        cpu_list=${cpu_list%%,*}
+        batch_processes=1
+        # With 4 CPUs per mode, this batch took 517 s (limit 13 minutes).
+        batch_limit=$((processes == 1 ? limit : 780))
+    fi
+    printf '\nMutation batch %s, route cache mode %s, CPUs %s\n' "$name" "$HTTP_TEST_ROUTE_CACHE" "$cpu_list"
     SECONDS=0
-    timeout --kill-after=20s "$limit" taskset --cpu-list "$cpu_list" "$pest_php" -d pcov.enabled=1 vendor/bin/pest \
+    timeout --kill-after=20s "$batch_limit" taskset --cpu-list "$cpu_list" "$pest_php" -d pcov.enabled=1 vendor/bin/pest \
         -c phpunit.mutation.xml --colors=never --do-not-cache-result --mutate --parallel --no-cache \
         "--testsuite=$name" "--path=$paths" "--min=$min" >"$log" 2>&1 || status=$?
     cat "$log"
-    "$pest_php" scripts/check-mutation-report.php "$name" "$processes" "$log" "$min" || status=1
+    "$pest_php" scripts/check-mutation-report.php "$name" "$batch_processes" "$log" "$min" || status=1
     printf 'Batch %s: %s, minimum %s %%, exit %d, %d s\n' "$name" \
         "$(grep -m1 '^  Score: ' "$log" | tr -s ' ' | sed 's/^ //')" "$min" "$status" "$SECONDS"
     return "$status"
@@ -150,7 +160,6 @@ for mode in $modes; do
         status=0
         while IFS=$'\t' read -r name batch_mode min paths; do
             if [[ $batch_mode == "$mode" ]]; then
-                printf '\nMutation batch %s, route cache mode %s, CPUs %s\n' "$name" "$mode" "$cpu_list"
                 run_batch "$name" "$min" "$paths" "$cpu_list" || status=1
             fi
         done <<<"$plan"

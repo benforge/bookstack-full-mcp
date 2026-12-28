@@ -192,10 +192,14 @@ composer mutation -- oauth-schema rights-routing
 
 `HTTP_TEST_PROCESSES` gives the number of CPUs for each route cache mode.
 The batches of the two modes run at the same time.
+The `rights-module` batch uses only the first CPU of its mode for Pest.
+Each request runs the module bootstrap, so some mutants repeat almost the full HTTP suite.
+Running one mutant at a time keeps the load close to the initial run that sets the timeout.
 The time limit for each batch is 1.5 times the longest measured duration, rounded up to the next minute.
 
 - **1 CPU per mode**. The limit is 27 minutes. [Run 52093105817](https://github.com/benforge/bookstack-full-mcp/actions/runs/52093105817) took 1067 seconds for `oauth-authorize`.
-- **2 or more CPUs per mode**. The limit is 11 minutes (660 seconds). With 4 CPUs per mode, [run 52245404407](https://github.com/benforge/bookstack-full-mcp/actions/runs/52245404407) took 431 seconds for `oauth-grant-store` with the `latest` dependencies.
+- **2 or more CPUs per mode, `rights-module`**. The limit is 13 minutes (780 seconds). A local run with 4 CPUs per mode and the locked dependencies took 517 seconds.
+- **2 or more CPUs per mode, all other batches**. The limit is 11 minutes (660 seconds). With 4 CPUs per mode, [run 52245404407](https://github.com/benforge/bookstack-full-mcp/actions/runs/52245404407) took 431 seconds for `oauth-grant-store` with the `latest` dependencies.
 
 ### Harness in CI
 
@@ -209,7 +213,7 @@ The mutation batches run in their own jobs of the Composer workflow:
 - A manual run runs the batches of its `mutation` input: `all`, or batch names separated by spaces. Without a value, it runs no batch.
 
 A first job checks the batch manifest and gives the batches of the run.
-Then one job runs each batch in each resolution, `locked`, `lowest` and `latest`, and gives the 4 CPUs of the runner to the batch.
+Each batch has a job on a 4-CPU runner in each resolution, `locked`, `lowest` and `latest`.
 At most 11 mutation jobs run at the same time. With the 3 Composer jobs and the 6 host jobs of the nightly run, the run stays within the limit of 20 jobs at the same time for the account.
 
 To run the `oauth-schema` batch on the branch `BRANCH`, use this command.

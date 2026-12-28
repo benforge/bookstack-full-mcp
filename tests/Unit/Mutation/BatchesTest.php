@@ -199,16 +199,16 @@ it('selects a repeated name once, in the order of its first occurrence', functio
  * A copy of scripts/check-mutation.sh with one batch of route cache mode 0 and a stub of the HTTP
  * settings check.
  */
-function oneModeMutationFixture(): string
+function oneModeMutationFixture(string $name = 'one'): string
 {
     $root = mutationFixture([
         ...mutationScripts(),
         'scripts/check-http.sh' => '',
-        'phpunit.mutation.xml' => '<phpunit><testsuites><testsuite name="one"><file>OneTest.php</file></testsuite></testsuites></phpunit>',
+        'phpunit.mutation.xml' => '<phpunit><testsuites><testsuite name="' . $name . '"><file>OneTest.php</file></testsuite></testsuites></phpunit>',
         'src/OAuth/A.php' => '<?php',
         Batches::MANIFEST => json_encode([
             'domains' => ['oauth' => ['src/OAuth/']],
-            'batches' => [['name' => 'one', 'domain' => 'oauth', 'mode' => 0, 'min' => 50.0, 'files' => ['src/OAuth/A.php']]],
+            'batches' => [['name' => $name, 'domain' => 'oauth', 'mode' => 0, 'min' => 50.0, 'files' => ['src/OAuth/A.php']]],
         ], JSON_THROW_ON_ERROR),
     ]);
     chmod("$root/scripts/check-http.sh", 0700);
@@ -309,12 +309,13 @@ function prepareBatchTimeoutProbe(string $root, string $report): void
     chmod($worker, 0700);
 }
 
-it('applies the batch timeout and the manifest minimum', function (string $processes, int $seconds, string $counts, string $score, int $expected): void {
-    $root = oneModeMutationFixture();
+it('applies the CPU limit, timeout and minimum for each batch', function (string $name, string $processes, string $cpus, int $seconds, string $counts, string $score, int $expected): void {
+    $root = oneModeMutationFixture($name);
+    $workers = count(explode(',', $cpus));
 
     try {
-        prepareBatchTimeoutProbe($root, "  Mutations: $counts\n  Score:     $score%\n  Parallel:  $processes processes");
-        $process = proc_open(['bash', 'scripts/check-mutation.sh'], [1 => ['pipe', 'w']], $pipes, $root, [
+        prepareBatchTimeoutProbe($root, "  Mutations: $counts\n  Score:     $score%\n  Parallel:  $workers processes");
+        $process = proc_open(['taskset', '--cpu-list', '0-3', 'bash', 'scripts/check-mutation.sh'], [1 => ['pipe', 'w']], $pipes, $root, [
             'PATH' => "$root:" . (string) getenv('PATH'),
             'HTTP_TEST_WORK' => $root,
             'HTTP_TEST_BOOKSTACK' => $root,
@@ -328,12 +329,15 @@ it('applies the batch timeout and the manifest minimum', function (string $proce
         removeMutationFixture($root);
     }
 
-    expect($output)->toContain("Timeout: $seconds seconds", ' --testsuite=one ')
+    expect($output)->toContain("Timeout: $seconds seconds", " --testsuite=$name ", " taskset --cpu-list $cpus ")
         ->and($status)->toBe($expected);
     if ($expected === 1) {
         expect($output)->toContain('Raise min from 50.00 to 100.00');
     }
 })->with([
-    ['1', 1620, '1 untested, 1 tested', '50.00', 0],
-    ['2', 660, '2 tested', '100.00', 1],
+    ['rights-module', '1', '0', 1620, '1 untested, 1 tested', '50.00', 0],
+    ['rights-module', '4', '0', 780, '1 untested, 1 tested', '50.00', 0],
+    ['rights-routing', '4', '0,1,2,3', 660, '1 untested, 1 tested', '50.00', 0],
+    ['one', '1', '0', 1620, '1 untested, 1 tested', '50.00', 0],
+    ['one', '2', '0,1', 660, '2 tested', '100.00', 1],
 ]);
