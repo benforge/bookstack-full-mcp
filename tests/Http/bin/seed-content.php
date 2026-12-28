@@ -171,7 +171,8 @@ foreach (['book' => fixtureId($hiddenBook), 'chapter' => fixtureId($hiddenChapte
 $app = bootBookStackFixture($instancePath);
 $images = $app->make(BookStack\Uploads\ImageService::class);
 $avatar = $images->saveNew('avatar.png', (string) file_get_contents($instancePath . '/public/user_avatar.png'), 'user');
-BookStack\Users\Models\User::query()->whereKey($users['writer']['id'])->update(['image_id' => $avatar->id]);
+$writerId = $users['writer']['id'] ?? throw new RuntimeException('Missing writer account.');
+BookStack\Users\Models\User::query()->whereKey($writerId)->update(['image_id' => $avatar->id]);
 $images->saveNew('logo.png', (string) file_get_contents($instancePath . '/public/logo.png'), 'system');
 
 $fixtures = [

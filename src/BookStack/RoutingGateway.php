@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BookStackFullMcp\BookStack;
 
 use BookStack\Api\ApiTokenGuard;
+use BookStack\Entities\Queries\EntityQueries;
 use BookStack\Http\Middleware\TrimStrings;
 use BookStackFullMcp\Tools\Export;
 use BookStackFullMcp\Tools\Operation;
@@ -130,8 +131,8 @@ final readonly class RoutingGateway implements BookStackGateway
         }
 
         if ($response instanceof StreamedResponse && in_array($operation->path, [ImageContent::BY_ID, ImageContent::BY_URL], true)) {
-            if ($operation->path === ImageContent::BY_URL && !ImageContent::visible($request->string('url')->toString())) {
-                throw new FileTransferFailed('BookStack returned HTTP 404: The requested resource could not be found.');
+            if ($operation->path === ImageContent::BY_URL && !ImageContent::visible($request->string('url')->toString(), $this->app->make(EntityQueries::class))) {
+                throw new FileTransferFailed('Image not found or your account cannot see the related page, book, or shelf.');
             }
 
             return ImageContent::read($response);

@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\BookStack;
 
+use BookStack\Entities\Queries\EntityQueries;
 use BookStack\Uploads\Image;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** A native gallery stream with its verified length and BookStack media type. */
+/** A native image stream with its verified length and BookStack media type. */
 final readonly class ImageContent
 {
     public const string BY_ID = 'image-gallery/{id}/data';
@@ -16,18 +18,38 @@ final readonly class ImageContent
 
     private function __construct(public FileBytes $file, public string $mimeType) {}
 
-    /** Local storage can serve a URL without checking the page of the original image. */
-    public static function visible(string $url): bool
+    /** Apply the relation check of BookStack ImageService even on public storage. */
+    public static function visible(string $url, EntityQueries $queries): bool
     {
         $base = url('/uploads/images') . '/';
         if (!str_starts_with($url, $base)) {
             return false;
         }
 
-        // BookStack stores scaled copies in a subfolder of the original image.
-        $path = preg_replace('~/(?:thumbs|scaled)-[0-9]+-[0-9]*/(?=[^/]+$)~', '/', substr($url, strlen($base)));
+        $parts = array_filter(
+            explode('/', substr($url, strlen($base))),
+            static fn (string $part): bool => str_contains($part, '.') || !Str::startsWith($part, ['thumbs-', 'scaled-']),
+        );
+        $path = '/uploads/images/' . ltrim(implode('/', $parts), '/');
+        $image = Image::query()->where('path', $path)->first();
 
-        return Image::visible()->where('path', '/uploads/images/' . $path)->toBase()->exists();
+        return $image !== null && self::canRead($image, $queries);
+    }
+
+    private static function canRead(Image $image, EntityQueries $queries): bool
+    {
+        if (in_array($image->type, ['user', 'system'], true)) {
+            return true;
+        }
+
+        $entity = match ($image->type) {
+            'gallery', 'drawio' => 'page',
+            'cover_book' => 'book',
+            'cover_bookshelf' => 'bookshelf',
+            default => null,
+        };
+
+        return $entity !== null && $queries->visibleForListForType($entity)->where('id', $image->uploaded_to)->toBase()->exists();
     }
 
     public static function read(StreamedResponse $response): self

@@ -76,15 +76,12 @@ namespace BookStack\Uploads {
         }
     }
 
-    /** @property int $id */
-    class Image extends Model
-    {
-        /** @return Builder<Image> */
-        public static function visible(): Builder
-        {
-            return self::query();
-        }
-    }
+    /**
+     * @property int $id
+     * @property string $type
+     * @property int|null $uploaded_to
+     */
+    class Image extends Model {}
 
     class Attachment extends Model
     {
@@ -108,6 +105,15 @@ namespace BookStack\Entities\Queries {
     use BookStack\Entities\Models\Book;
     use BookStack\Entities\Models\Chapter;
     use BookStack\Entities\Models\Page;
+
+    class EntityQueries
+    {
+        /** @return \Illuminate\Database\Eloquent\Builder<\BookStack\Entities\Models\Entity> */
+        public function visibleForListForType(string $entityType): \Illuminate\Database\Eloquent\Builder
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+    }
 
     class BookQueries
     {

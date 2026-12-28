@@ -134,7 +134,15 @@ You can list the images on pages you can see and ask your client to show one.
 List the images from the Restore procedure page. Show me the network diagram and its details.
 ```
 
-You can also give your client the image URL from BookStack.
+Give your client an image URL from BookStack. For a gallery image or drawing, you need access to the page.
+For a book or shelf cover, you need access to the book or shelf.
+You can also use the URL of an uploaded avatar or site logo.
+
+```text
+Show me the book cover at https://books.example.com/uploads/images/cover_book/2026-01/recovery.png
+```
+
+To add a drawing, give your client the file and the page name.
 
 ```text
 Add network.png to the gallery for the Restore procedure page as a draw.io drawing.
