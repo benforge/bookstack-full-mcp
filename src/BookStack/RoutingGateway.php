@@ -69,21 +69,24 @@ final readonly class RoutingGateway implements BookStackGateway
             }
         }
 
-        $beforeRoute = CoverImage::check($this->app, $operation, $arguments);
-
-        return FileUpload::withTemporaryFiles($uploads, function (array $files) use ($operation, $arguments, $uploads, $identity, $beforeRoute): GatewayResult {
-            $request = $this->internalRequest($operation, array_diff_key($arguments, $uploads), $files);
-
-            return $this->dispatch($request, $operation, $identity, $this->routingContext(), $beforeRoute);
-        });
+        return FileUpload::withTemporaryFiles($uploads, fn (array $files): GatewayResult => $this->dispatch(
+            $this->internalRequest($operation, array_diff_key($arguments, $uploads), $files),
+            $operation,
+            $identity,
+            $this->routingContext(),
+            CoverImage::check($this->app, $operation, $arguments),
+        ));
     }
 
     private function routingContext(): BookStackRoutingContext
     {
         // The host can replace these bindings at runtime. Laravel binds each class to the alias of its service.
-        $app = $this->app;
+        $outer = $this->app->make(Request::class);
+        $auth = $this->app->make(AuthManager::class);
+        $events = $this->app->make(Dispatcher::class);
+        $router = $this->app->make(Router::class);
 
-        return new BookStackRoutingContext($app->make(Request::class), $app->make(AuthManager::class), $app->make(Dispatcher::class), $app->make(Router::class));
+        return new BookStackRoutingContext($outer, $auth, $events, $router);
     }
 
     /**
@@ -143,8 +146,12 @@ final readonly class RoutingGateway implements BookStackGateway
         };
     }
 
-    private function restoreContext(BookStackRoutingContext $context, ApiTokenGuard $guard, string $defaultGuard, Route $previousRoute): void
-    {
+    private function restoreContext(
+        BookStackRoutingContext $context,
+        ApiTokenGuard $guard,
+        string $defaultGuard,
+        Route $previousRoute,
+    ): void {
         $guard->forgetUser();
         $context->auth->shouldUse($defaultGuard);
         $this->app->instance(Route::class, $previousRoute);
@@ -161,11 +168,22 @@ final readonly class RoutingGateway implements BookStackGateway
 
         $remoteAddress = $this->app->make(Request::class)->server('REMOTE_ADDR', '127.0.0.1');
         $read = $operation->method === 'GET';
-        $server = ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json', 'REMOTE_ADDR' => is_string($remoteAddress) ? $remoteAddress : '127.0.0.1'];
 
         // Native REST query values arrive as strings.
         $query = $read && $arguments !== [] ? '?' . http_build_query($arguments) : '';
-        $request = Request::create('/api/' . $path . $query, $operation->method, [], [], $files, $server, $read ? null : json_encode($arguments, JSON_THROW_ON_ERROR));
+        $request = Request::create(
+            '/api/' . $path . $query,
+            $operation->method,
+            [],
+            [],
+            $files,
+            [
+                'HTTP_ACCEPT' => 'application/json',
+                'CONTENT_TYPE' => 'application/json',
+                'REMOTE_ADDR' => is_string($remoteAddress) ? $remoteAddress : '127.0.0.1',
+            ],
+            $read ? null : json_encode($arguments, JSON_THROW_ON_ERROR),
+        );
 
         // The global middleware of BookStack trims the query and the JSON body of each REST request.
         (new TrimStrings())->handle($request, static fn (): null => null);

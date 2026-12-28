@@ -38,8 +38,10 @@ final readonly class ImageContent
             return false;
         }
 
-        $original = static fn (string $part): bool => str_contains($part, '.') || !Str::startsWith($part, ['thumbs-', 'scaled-']);
-        $parts = array_filter(explode('/', substr($url, strlen($base))), $original);
+        $parts = array_filter(
+            explode('/', substr($url, strlen($base))),
+            static fn (string $part): bool => str_contains($part, '.') || !Str::startsWith($part, ['thumbs-', 'scaled-']),
+        );
         $path = '/uploads/images/' . ltrim(implode('/', $parts), '/');
         $image = Image::query()->where('path', $path)->first();
 

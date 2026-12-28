@@ -52,9 +52,12 @@ final readonly class PageParts
             throw new DomainException('Give a change summary.');
         }
 
-        $edit = $page->edit($action, self::text($arguments, 'content'), self::text($arguments, 'section'), self::text($arguments, 'find'));
-
-        return ['changelog' => $changelog] + $edit;
+        return ['changelog' => $changelog] + $page->edit(
+            $action,
+            self::text($arguments, 'content'),
+            self::text($arguments, 'section'),
+            self::text($arguments, 'find'),
+        );
     }
 
     /** @param array<string, mixed> $payload */
