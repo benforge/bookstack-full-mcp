@@ -24,8 +24,6 @@ use Illuminate\Support\Facades\DB;
  */
 final class ExpiredGrants
 {
-    private const int BATCH = 1000;
-
     /**
      * @return array<string, int> table => number of rows deleted
      */
@@ -42,6 +40,11 @@ final class ExpiredGrants
         ];
     }
 
+    private static function batchSize(): int
+    {
+        return 1000;
+    }
+
     private static function withoutRefreshToken(Builder $query): Builder
     {
         return $query->whereNotExists(static fn (Builder $tokens): Builder => $tokens
@@ -55,7 +58,7 @@ final class ExpiredGrants
     private static function delete(string $table, string $key, Closure $scope): int
     {
         $count = 0;
-        $scope(DB::table($table)->select($key))->chunkById(self::BATCH, static function (Collection $rows) use ($table, $key, $scope, &$count): void {
+        $scope(DB::table($table)->select($key))->chunkById(self::batchSize(), static function (Collection $rows) use ($table, $key, $scope, &$count): void {
             $count += $scope(DB::table($table))->whereIn($key, $rows->pluck($key)->all())->delete();
         }, $key);
 

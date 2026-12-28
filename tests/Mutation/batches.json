@@ -66,7 +66,7 @@
             "name": "oauth-grant-store",
             "domain": "oauth",
             "mode": 0,
-            "min": 81.66,
+            "min": 100.00,
             "files": [
                 "src/Console/PurgeCommand.php",
                 "src/OAuth/ExpiredGrants.php",

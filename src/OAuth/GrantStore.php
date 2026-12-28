@@ -7,6 +7,7 @@ namespace BookStackFullMcp\OAuth;
 use BookStack\Users\Models\User;
 use BookStackFullMcp\BookStack\AccountAccess;
 use DateTimeImmutable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use League\OAuth2\Server\Exception\OAuthServerException;
@@ -212,7 +213,7 @@ final readonly class GrantStore
 
         $expiresAt = new DateTimeImmutable(self::text($row, 'expires_at'));
 
-        if ($expiresAt <= new DateTimeImmutable()) {
+        if ($expiresAt <= Carbon::now()) {
             return null;
         }
 
