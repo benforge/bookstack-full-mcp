@@ -153,8 +153,8 @@ You can list the images on pages you can see and ask your client to show one.
 List the images from the Restore procedure page. Show me the network diagram and its details.
 ```
 
-Give your client an image URL from BookStack. For a gallery image or drawing, you need access to the page.
-For a book or shelf cover, you need access to the book or shelf.
+Give your client an image URL from BookStack. For a gallery image or drawing, you need permission to view the page.
+For a book or shelf cover, you need permission to view the book or shelf.
 You can also use the URL of an uploaded avatar.
 
 ```text
