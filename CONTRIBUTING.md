@@ -145,7 +145,9 @@ Then open `http://localhost:4173/bookstack-full-mcp/`.
 The checks in `tests/Http` install the module in a disposable BookStack instance and call it over HTTP.
 The full harness runs them with and without the route cache.
 The coverage check runs the Pest `Unit` suite in `tests/Unit`, then the `Http` suite in both modes.
-It combines the lines that the `Unit` suite covers with the lines that the BookStack processes run during the `Http` suite.
+The `Unit` report defines which lines count as executable.
+The check combines coverage from both suites using the branch map from `php-code-coverage`.
+When an HTTP request runs one line of a multiline branch, the check counts all executable lines in that branch as covered.
 After the totals for covered and executable lines, the check lists uncovered lines by file.
 Paths are relative to `src/`. For example, `Uncovered: OAuth/Token.php: 12-14, 20` means that no test ran lines 12 through 14 or line 20.
 The check fails if a report is missing.
