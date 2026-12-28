@@ -51,15 +51,15 @@ function httpCoverData(array $result): array
 }
 
 /**
- * Sends a cover as the writer through REST, in a multipart form.
+ * Sends a cover through REST, in a multipart form, as the writer or as another account.
  *
  * @param array<string, int|string> $fields
  */
-function httpCoverUpload(string $path, array $fields, string $fileName, string $bytes): HttpResponse
+function httpCoverUpload(string $path, array $fields, string $fileName, string $bytes, string $account = 'writer'): HttpResponse
 {
     $fixtures = Fixtures::get();
 
-    return Multipart::send($fixtures->baseUrl() . '/api/' . $path, $fixtures->nativeHeaders('writer'), $fields, $fileName, $bytes, 'image');
+    return Multipart::send($fixtures->baseUrl() . '/api/' . $path, $fixtures->nativeHeaders($account), $fields, $fileName, $bytes, 'image');
 }
 
 /**
@@ -364,6 +364,68 @@ it('refuses an image that BookStack cannot decode before any change', function (
     expectCoverError($updated, HTTP_COVER_UNREADABLE, 'update');
     expectCoverError($created, HTTP_COVER_UNREADABLE, 'create');
 })->with(['books', 'shelves']);
+
+/**
+ * A book or shelf without a cover that only the admin sees.
+ */
+function httpCoverHiddenTarget(string $resource, string $suffix): int
+{
+    $fixtures = Fixtures::get();
+    $id = Json::int($fixtures->nativeApi('POST', $resource, ['name' => 'Hidden cover ' . $suffix])->json(), 'id');
+    $none = ['view' => false, 'create' => false, 'update' => false, 'delete' => false];
+    $type = $resource === 'shelves' ? 'bookshelf' : 'book';
+    expect($fixtures->nativeApi('PUT', 'content-permissions/' . $type . '/' . $id, [
+        'fallback_permissions' => ['inheriting' => false] + $none,
+    ])->status)->toBe(200);
+
+    return $id;
+}
+
+/*
+ * The refused calls of an account without the right to change the target,
+ * or that does not see it. If the module decoded the cover, the result would
+ * be HTTP_COVER_UNREADABLE.
+ */
+it('gives the refusal of REST for the rights and the visibility before it decodes a cover', function (string $resource, string $account, string $target, int $status): void {
+    $fixtures = Fixtures::get();
+    $suffix = bin2hex(random_bytes(4));
+    $writer = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $visible = Json::int(httpCoverData(httpCoverCall($writer, $resource, 'create', ['name' => 'Kept cover ' . $suffix, 'image' => httpCoverFile('cover.png', Png::random())])), 'id');
+    $links = ['tags' => [['name' => 'Kind', 'value' => 'Kept']]] + ($resource === 'shelves' ? ['books' => [$fixtures->bookId()]] : []);
+    expect($fixtures->nativeAs('writer', 'PUT', $resource . '/' . $visible, $links)->status)->toBe(200);
+    $hidden = httpCoverHiddenTarget($resource, $suffix);
+    $state = static fn (): array => [
+        httpCoverEntity($resource, $visible), httpCoverRows($resource, $visible), httpCoverHash($resource, $visible),
+        $fixtures->nativeApi('GET', $resource . '/' . $hidden)->json(), httpCoverRows($resource, $hidden),
+    ];
+    $before = $state();
+    $images = count(Database::rows('images'));
+    $name = 'Refused cover ' . $suffix;
+    $bytes = httpCoverIncompletePng();
+    $token = $account === 'writer' ? $writer : OAuth::token($account, OAuth::WRITE)->accessToken;
+
+    if ($target === 'new') {
+        $mcp = httpCoverCall($token, $resource, 'create', ['name' => $name, 'image' => httpCoverFile('cover.png', $bytes)]);
+        $rest = httpCoverUpload($resource, ['name' => $name], 'cover.png', $bytes, $account);
+    } else {
+        $id = $target === 'visible' ? $visible : $hidden;
+        $mcp = httpCoverCall($token, $resource, 'update', ['id' => $id, 'name' => $name, 'image' => httpCoverFile('cover.png', $bytes)]);
+        $rest = httpCoverUpload($resource . '/' . $id, ['_method' => 'PUT', 'name' => $name], 'cover.png', $bytes, $account);
+    }
+
+    expect($rest->status)->toBe($status, $rest->body);
+    expectCoverError($mcp, httpCoverRefusal($rest), $target);
+    expect($state())->toBe($before)
+        ->and($before[2])->toBeString()
+        ->and(Json::array($before[0], 'tags'))->not->toBe([])
+        ->and(count(Database::rows('images')))->toBe($images)
+        ->and(Json::get($fixtures->nativeApi('GET', $resource . '?' . http_build_query(['filter' => ['name' => $name]]))->json(), 'total'))->toBe(0);
+})->with(['books', 'shelves'])->with([
+    'update without the right' => ['reader', 'visible', 403],
+    'update of a hidden target without the right' => ['reader', 'hidden', 404],
+    'update of a hidden target with the right' => ['writer', 'hidden', 404],
+    'create without the right' => ['reader', 'new', 403],
+]);
 
 it('stores the same resized cover as REST for a large image', function (string $resource): void {
     $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
