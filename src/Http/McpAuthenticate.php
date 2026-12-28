@@ -142,8 +142,8 @@ final readonly class McpAuthenticate
 
         $parameters[] = 'resource_metadata="' . Endpoints::protectedResourceMetadata() . '"';
 
-        return response()->json(['error' => $error ?? 'unauthorized'], $status, [
-            'WWW-Authenticate' => 'Bearer ' . implode(', ', $parameters),
-        ]);
+        $headers = ['WWW-Authenticate' => 'Bearer ' . implode(', ', $parameters)];
+
+        return response()->json(['error' => $error ?? 'unauthorized'], $status, $headers);
     }
 }

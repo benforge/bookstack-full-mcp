@@ -36,12 +36,12 @@ final class RevokeCommand extends Command
         $client = is_string($option) ? $option : null;
         $counts = AuthorizationRevocation::forAccount($user->id, $client);
 
-        Log::warning('OAuth authorizations revoked by administrator.', [
-            'user_id' => $user->id,
-            'client_id' => ClientMetadataDocument::logIdentifier($client),
-            'count' => $counts->authorizations,
-            'code_count' => $counts->codes,
-        ]);
+        $context = ['user_id' => $user->id];
+        $context['client_id'] = ClientMetadataDocument::logIdentifier($client);
+        $context['count'] = $counts->authorizations;
+        $context['code_count'] = $counts->codes;
+
+        Log::warning('OAuth authorizations revoked by administrator.', $context);
         $this->info(sprintf('Revoked %d authorization(s) and %d unused authorization code(s).', $counts->authorizations, $counts->codes));
 
         return self::SUCCESS;

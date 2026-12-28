@@ -39,6 +39,13 @@ use League\OAuth2\Server\AuthorizationServer;
  */
 final class Bootstrap
 {
+    private const array MCP_MIDDLEWARE = [
+        ValidateOrigin::class,
+        ReorderJsonAccept::class,
+        McpAuthenticate::class,
+        ValidateMcpHeaders::class,
+    ];
+
     public static function boot(Application $app, string $modulePath): void
     {
         $app->singleton(DataFolder::class, static fn (Application $app): DataFolder => new DataFolder($app->storagePath('bookstack-full-mcp')));
@@ -57,12 +64,7 @@ final class Bootstrap
 
         Route::get('mcp', [McpController::class, 'notAllowed'])->middleware(ValidateOrigin::class);
         Route::delete('mcp', [McpController::class, 'notAllowed'])->middleware(ValidateOrigin::class);
-        Route::post('mcp', [McpController::class, 'post'])->middleware([
-            ValidateOrigin::class,
-            ReorderJsonAccept::class,
-            McpAuthenticate::class,
-            ValidateMcpHeaders::class,
-        ]);
+        Route::post('mcp', [McpController::class, 'post'])->middleware(self::MCP_MIDDLEWARE);
     }
 
     /**

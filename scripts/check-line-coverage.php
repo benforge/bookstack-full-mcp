@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+use SebastianBergmann\CodeCoverage\Data\RawCodeCoverageData;
+use SebastianBergmann\CodeCoverage\StaticAnalysis\ParsingSourceAnalyser;
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
 const REFERENCE_COVERED_LINES = 1198;
 const REFERENCE_EXECUTABLE_LINES = 1293;
 
@@ -64,23 +69,66 @@ function requireUnitFiles(array $lines, string $source): void
     }
 }
 
-/** @param array<string, array<int, bool>> $lines */
-function unionHttpLines(array &$lines, string $reports, string $source, int $mode): void
+/** @return Generator<array-key, mixed> */
+function httpEntries(string $reports): Generator
 {
-    $files = glob("$reports/http-$mode/http-*");
-    if ($files === false || $files === []) {
-        throw new RuntimeException("Missing HTTP coverage for route cache mode $mode.");
+    foreach ([0, 1] as $mode) {
+        $files = glob("$reports/http-$mode/http-*");
+        if ($files === false || $files === []) {
+            throw new RuntimeException("Missing HTTP coverage for route cache mode $mode.");
+        }
+
+        foreach ($files as $file) {
+            yield from httpFragment($file, $mode);
+        }
+    }
+}
+
+/** @param array<string, array<int, bool>> $lines */
+function unionHttpLines(array &$lines, string $reports, string $source): void
+{
+    $hashes = [];
+    $hits = [];
+    foreach (httpEntries($reports) as $relative => $result) {
+        if (! is_string($relative) || ! array_key_exists($relative, $lines)) {
+            throw new RuntimeException('Invalid HTTP coverage file entry.');
+        }
+
+        $hashes[$relative] ??= hash_file('sha256', "$source/$relative");
+        $hits[$relative] ??= [];
+        addHttpHits($hits[$relative], $relative, $hashes[$relative], $result);
     }
 
-    $hashes = [];
-    foreach ($files as $file) {
-        foreach (httpFragment($file, $mode) as $relative => $result) {
-            if (! is_string($relative) || ! array_key_exists($relative, $lines)) {
-                throw new RuntimeException('Invalid HTTP coverage file entry.');
-            }
+    foreach ($hits as $relative => $fileHits) {
+        if ($fileHits !== []) {
+            markCoveredLines($lines[$relative], "$source/$relative", $fileHits);
+        }
+    }
+}
 
-            $hashes[$relative] ??= hash_file('sha256', "$source/$relative");
-            addHttpHits($lines[$relative], $relative, $hashes[$relative], $result);
+/**
+ * @param array<int, bool> $lines
+ * @param array<positive-int, int> $hits
+ * @param non-empty-string $path
+ */
+function markCoveredLines(array &$lines, string $path, array $hits): void
+{
+    $code = file_get_contents($path);
+    if ($code === false) {
+        throw new RuntimeException("Cannot read $path.");
+    }
+
+    $analysis = (new ParsingSourceAnalyser())->analyse($path, $code, true, false);
+    if (! $analysis->wasParsed()) {
+        throw new RuntimeException("Cannot parse $path.");
+    }
+
+    // Only unit.xml defines which lines count towards the total.
+    $coverage = RawCodeCoverageData::fromLineCoverage([$path => $hits]);
+    $coverage->markExecutableLineByBranch($path, $analysis->executableLines());
+    foreach ($coverage->lineCoverage()[$path] as $number => $count) {
+        if ($count > 0 && isset($lines[$number])) {
+            $lines[$number] = true;
         }
     }
 }
@@ -97,8 +145,8 @@ function httpFragment(string $file, int $mode): array
     return $hits;
 }
 
-/** @param array<int, bool> $lines */
-function addHttpHits(array &$lines, string $relative, string|false $hash, mixed $result): void
+/** @param array<positive-int, int> $hits */
+function addHttpHits(array &$hits, string $relative, string|false $hash, mixed $result): void
 {
     if (! is_array($result) || ! is_array($result['lines'] ?? null)) {
         throw new RuntimeException('Invalid HTTP coverage file entry.');
@@ -108,23 +156,12 @@ function addHttpHits(array &$lines, string $relative, string|false $hash, mixed 
         throw new RuntimeException("HTTP coverage source differs: $relative");
     }
 
-    markCoveredLines($lines, $relative, $result['lines']);
-}
-
-/**
- * @param array<int, bool> $lines
- * @param array<array-key, mixed> $hits
- */
-function markCoveredLines(array &$lines, string $relative, array $hits): void
-{
-    foreach ($hits as $number) {
+    foreach ($result['lines'] as $number) {
         if (! is_int($number) || $number < 1) {
             throw new RuntimeException("Invalid HTTP line number for $relative.");
         }
 
-        if (array_key_exists($number, $lines)) {
-            $lines[$number] = true;
-        }
+        $hits[$number] = 1;
     }
 }
 
@@ -182,8 +219,7 @@ try {
     }
 
     $lines = unitLines("$reports/unit.xml", $source);
-    unionHttpLines($lines, $reports, $source, 0);
-    unionHttpLines($lines, $reports, $source, 1);
+    unionHttpLines($lines, $reports, $source);
 
     $covered = array_sum(array_map(static fn (array $file): int => count(array_filter($file)), $lines));
     $executable = array_sum(array_map(count(...), $lines));
