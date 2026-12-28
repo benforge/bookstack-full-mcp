@@ -124,7 +124,10 @@ LOCATE_COMMENT = (
     "and only main saves them. " + BEST_PRACTICES_SOURCE)
 # A mutation job installs the packages of the harness job of its resolution. It restores the cache of this job,
 # with the same key, and does not save it.
-CACHE_READERS = {("composer.yml", "mutation"): "check"}
+CACHE_READERS = {
+    ("composer.yml", "mutation"): ("composer.yml", "check"),
+    ("bookstack-watch.yml", "compare"): ("bookstack.yml", "host"),
+}
 # The manifest check of the mutation batches writes the class autoloader only: it installs no package and keeps
 # no cache. The jobs that look for a previous run also install no package.
 NO_PACKAGE_JOBS = {("composer.yml", "batches"): ["composer dump-autoload --dev --no-interaction",
@@ -288,8 +291,8 @@ def cache_problems(checked):
             if (workflow_name, key) in NO_PACKAGE_JOBS:
                 problems += no_package_problems(where, job, NO_PACKAGE_JOBS[(workflow_name, key)])
             elif is_composer_job(job):
-                source = CACHE_READERS.get((workflow_name, key), key)
-                problems += composer_job_problems(where, workflow_name, source, job, workflow["jobs"][source])
+                source_name, source = CACHE_READERS.get((workflow_name, key), (workflow_name, key))
+                problems += composer_job_problems(where, source_name, source, job, checked[source_name]["jobs"][source])
             elif any(action(step) in CACHE_ACTIONS for step in job["steps"]):
                 problems.append(f"{where}: expected no cache in a job without Composer")
     return problems
@@ -307,7 +310,7 @@ class Workflows(TestCase):
     def test_restore_a_cache_in_each_job_that_runs_composer(self):
         names = {(name, key) for name, key, _ in composer_jobs(workflows())}
         self.assertEqual(names, {("bookstack.yml", "host"), ("composer.yml", "check"), ("composer.yml", "mutation"),
-                                 ("conformance.yml", "conformance")})
+                                 ("conformance.yml", "conformance"), ("bookstack-watch.yml", "compare")})
 
     def test_give_each_job_its_own_key(self):
         keys, prefixes = [], []
@@ -349,11 +352,13 @@ class Workflows(TestCase):
         self.assertEqual(len(pins), 1, pins)
 
     def test_cite_the_sources_of_the_cache_steps(self):
-        for name, _, _ in composer_jobs(workflows()):
+        for name, key, job in composer_jobs(workflows()):
             text = (WORKFLOWS / name).read_text(encoding="utf-8")
             with self.subTest(workflow=name):
-                for source in (SETUP_PHP_SOURCE, GITHUB_SOURCE, SAVE_SOURCE, EXPRESSIONS_SOURCE, BASH_SOURCE,
-                               UNZIP_SOURCE):
+                sources = [SETUP_PHP_SOURCE, GITHUB_SOURCE, UNZIP_SOURCE]
+                if (name, key) not in CACHE_READERS:
+                    sources.extend([SAVE_SOURCE, EXPRESSIONS_SOURCE, BASH_SOURCE])
+                for source in sources:
                     self.assertIn(source, text)
 
     def test_cite_the_source_of_the_zip_check(self):
@@ -368,7 +373,7 @@ class Workflows(TestCase):
         self.assertNotIn("with the same prefix", header)
 
     def test_state_the_one_rule_of_the_content_check_and_the_restore_order(self):
-        for name, _, _ in composer_jobs(workflows()):
+        for name, key, job in composer_jobs(workflows()):
             text = (WORKFLOWS / name).read_text(encoding="utf-8")
             with self.subTest(workflow=name):
                 self.assertEqual(step_comment(text, "Check the Composer cache of package archives"), CHECK_COMMENT)
@@ -376,12 +381,13 @@ class Workflows(TestCase):
                 self.assertNotIn("archive of a package that no Composer install of the job has", text)
 
     def test_give_the_source_of_the_cache_folder_the_restore_and_the_save(self):
-        for name, _, _ in composer_jobs(workflows()):
+        for name, key, job in composer_jobs(workflows()):
             text = (WORKFLOWS / name).read_text(encoding="utf-8")
             with self.subTest(workflow=name):
                 self.assertEqual(line_comment(text, f"COMPOSER_CACHE_DIR: {CACHE_FOLDER}"), CACHE_DIR_COMMENT)
                 self.assertEqual(step_comment(text, "Locate the Composer cache of package archives"), LOCATE_COMMENT)
-                self.assertEqual(step_comment(text, "Save the Composer cache from main"), SAVE_COMMENT)
+                if (name, key) not in CACHE_READERS:
+                    self.assertEqual(step_comment(text, "Save the Composer cache from main"), SAVE_COMMENT)
 
 
 def step_comment(text, step):
