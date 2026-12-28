@@ -11,14 +11,13 @@ it('refuses the call when the server cannot create a temporary file', function (
     $limits = posix_getrlimit();
     $soft = $limits['soft openfiles'] ?? null;
     $hard = $limits['hard openfiles'] ?? null;
-    $limit = static fn (mixed $value): int => $value === 'unlimited' ? -1 : (is_int($value) ? $value : throw new RuntimeException('Unknown open file limit.'));
     $called = false;
     $failure = null;
 
     // With no free file descriptor, tmpfile() fails as on a host that has no
     // descriptor or temporary space left. The classes load before the limit.
     expect(class_exists(FileTransferFailed::class))->toBeTrue()
-        ->and(posix_setrlimit(POSIX_RLIMIT_NOFILE, 0, $limit($hard)))->toBeTrue();
+        ->and(posix_setrlimit(POSIX_RLIMIT_NOFILE, 0, fileUploadLimit($hard)))->toBeTrue();
 
     try {
         FileUpload::withTemporaryFiles(['file' => $upload], static function () use (&$called): void {
@@ -27,7 +26,7 @@ it('refuses the call when the server cannot create a temporary file', function (
     } catch (FileTransferFailed $exception) {
         $failure = $exception->getMessage();
     } finally {
-        $restored = posix_setrlimit(POSIX_RLIMIT_NOFILE, $limit($soft), $limit($hard));
+        $restored = posix_setrlimit(POSIX_RLIMIT_NOFILE, fileUploadLimit($soft), fileUploadLimit($hard));
     }
 
     expect($restored)->toBeTrue()
@@ -37,20 +36,77 @@ it('refuses the call when the server cannot create a temporary file', function (
 
 it('refuses the call when the temporary file gets only a part of the bytes', function (): void {
     $upload = new FileUpload('notes.txt', FileBytes::fromBase64(base64_encode(str_repeat('a', 2048))));
-    $limits = posix_getrlimit();
-    $hard = $limits['hard filesize'] ?? null;
-    $limit = static fn (mixed $value): int => $value === 'unlimited' ? -1 : (is_int($value) ? $value : throw new RuntimeException('Unknown file size limit.'));
-    $soft = $limit($limits['soft filesize'] ?? null);
-    $signal = pcntl_signal_get_handler(SIGXFSZ);
     $called = false;
-    $failure = null;
-    $levels = [];
 
-    // Above the file size limit, write() stops at the limit and PHP gets a
-    // short count. SIGXFSZ is ignored, else the kernel stops this process.
-    // Without the error handler of the host, the notice of PHP stops nothing.
-    expect(pcntl_signal(SIGXFSZ, SIG_IGN))->toBeTrue()
-        ->and(posix_setrlimit(POSIX_RLIMIT_FSIZE, 1000, $limit($hard)))->toBeTrue();
+    // Above the file size limit, write() stops at the limit and PHP gets a short count.
+    [$failure, $levels] = fileUploadWithSizeLimit(1000, static fn (): array => fileUploadErrorLevels(static function () use ($upload, &$called): ?string {
+        try {
+            FileUpload::withTemporaryFiles(['file' => $upload], static function () use (&$called): void {
+                $called = true;
+            });
+        } catch (FileTransferFailed $exception) {
+            return $exception->getMessage();
+        }
+
+        return null;
+    }));
+
+    expect($levels)->toContain(E_NOTICE)
+        ->and($failure)->toBe('The MCP server cannot write the temporary file.')
+        ->and($called)->toBeFalse();
+});
+
+/**
+ * The value of a resource limit that posix_getrlimit() gives, for posix_setrlimit().
+ */
+function fileUploadLimit(mixed $value): int
+{
+    return $value === 'unlimited' ? -1 : (is_int($value) ? $value : throw new RuntimeException('Unknown resource limit.'));
+}
+
+/**
+ * Runs the call with a soft file size limit, then puts back the limit and the
+ * SIGXFSZ handler. SIGXFSZ is ignored, else the kernel stops this process at
+ * the limit.
+ *
+ * @template TResult
+ *
+ * @param Closure(): TResult $call
+ *
+ * @return TResult
+ */
+function fileUploadWithSizeLimit(int $bytes, Closure $call): mixed
+{
+    $limits = posix_getrlimit();
+    $soft = fileUploadLimit($limits['soft filesize'] ?? null);
+    $hard = fileUploadLimit($limits['hard filesize'] ?? null);
+    $signal = pcntl_signal_get_handler(SIGXFSZ);
+    if (!pcntl_signal(SIGXFSZ, SIG_IGN) || !posix_setrlimit(POSIX_RLIMIT_FSIZE, $bytes, $hard)) {
+        throw new RuntimeException('The test cannot set the file size limit.');
+    }
+
+    try {
+        return $call();
+    } finally {
+        if (!posix_setrlimit(POSIX_RLIMIT_FSIZE, $soft, $hard) || !pcntl_signal(SIGXFSZ, $signal)) {
+            throw new RuntimeException('The test cannot put back the file size limit.');
+        }
+    }
+}
+
+/**
+ * Runs the call and collects the level of each PHP error, as PHP does without
+ * the error handler of the host: a PHP notice stops nothing.
+ *
+ * @template TResult
+ *
+ * @param Closure(): TResult $call
+ *
+ * @return array{TResult, list<int>}
+ */
+function fileUploadErrorLevels(Closure $call): array
+{
+    $levels = [];
     set_error_handler(static function (int $level) use (&$levels): bool {
         $levels[] = $level;
 
@@ -58,18 +114,10 @@ it('refuses the call when the temporary file gets only a part of the bytes', fun
     });
 
     try {
-        FileUpload::withTemporaryFiles(['file' => $upload], static function () use (&$called): void {
-            $called = true;
-        });
-    } catch (FileTransferFailed $exception) {
-        $failure = $exception->getMessage();
+        $result = $call();
     } finally {
         restore_error_handler();
-        $restored = posix_setrlimit(POSIX_RLIMIT_FSIZE, $soft, $limit($hard)) && pcntl_signal(SIGXFSZ, $signal);
     }
 
-    expect($restored)->toBeTrue()
-        ->and($levels)->toContain(E_NOTICE)
-        ->and($failure)->toBe('The MCP server cannot write the temporary file.')
-        ->and($called)->toBeFalse();
-});
+    return [$result, $levels];
+}

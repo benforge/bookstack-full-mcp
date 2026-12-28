@@ -11,7 +11,7 @@ declare(strict_types=1);
  * probe route. It reads a page with two accounts, streams a ZIP export, then
  * forces a failure after the router matches a page read. After each call it compares the
  * container, router and guard state with the state before the calls. Then it
- * reads the page again, with success and with a failure, while the "api" guard
+ * reads the page again, with a failure and with success, while the "api" guard
  * already has an account, and checks that the guard keeps this account. It also
  * counts the "request" rebinding callbacks of the container, so a callback
  * that each call adds would show. It prints the result as JSON.
@@ -116,7 +116,6 @@ $router->get('__routing-probe', static function () use ($app, $auth, $state, $co
 
     $beforeUnknown = $control->matchedApiRoutes;
     $unknown = routingProbeUnknownTool($registry);
-
     $unknownDispatched = $control->matchedApiRoutes !== $beforeUnknown;
 
     $zip = routingProbeExportZip($app, $gateway, $accounts['writer'], $pageId);
@@ -126,11 +125,6 @@ $router->get('__routing-probe', static function () use ($app, $auth, $state, $co
     $error = routingProbeFailedRead($app, $gateway, $accounts['writer'], $operation, $pageId);
     $unchanged['after error'] = $compare($before, $state());
 
-    $control->failInternalCall = false;
-    $preset = routingProbePresetGuard($app, $auth, $gateway, $operation, $pageId, $accounts, static function () use ($control): void {
-        $control->failInternalCall = true;
-    });
-
     return response()->json([
         'statuses' => $statuses,
         'unknown' => $unknown,
@@ -138,7 +132,7 @@ $router->get('__routing-probe', static function () use ($app, $auth, $state, $co
         'zip' => $zip?->status,
         'error' => $error,
         'unchanged' => $unchanged,
-        'preset guard' => $preset,
+        'preset guard' => routingProbePresetGuard($app, $auth, $gateway, $operation, $pageId, $accounts, static fn (): bool => $control->failInternalCall = false),
     ]);
 });
 $router->getRoutes()->refreshNameLookups();
@@ -232,14 +226,15 @@ function routingProbeFailedRead(Application $app, RoutingGateway $gateway, User 
 /**
  * A theme listener can put an account on the "api" guard before the MCP
  * controller runs. The probe puts the second account there, then reads the
- * page as the writer, once with success and once with a failure. After each
+ * page as the writer, once with a failure and once with success. After each
  * call, the guard must give back the same account object.
  *
  * @param array<string, User> $accounts
- * @param Closure(): void $failNextCalls makes the internal calls fail after the route matches
+ * @param Closure(): bool $passNextCalls stops the failure of the internal calls after the route matches
+ *
  * @return array<string, bool|int>
  */
-function routingProbePresetGuard(Application $app, AuthManager $auth, RoutingGateway $gateway, Operation $operation, int $pageId, array $accounts, Closure $failNextCalls): array
+function routingProbePresetGuard(Application $app, AuthManager $auth, RoutingGateway $gateway, Operation $operation, int $pageId, array $accounts, Closure $passNextCalls): array
 {
     $guard = $auth->guard('api');
     if (!$guard instanceof ApiTokenGuard) {
@@ -250,16 +245,16 @@ function routingProbePresetGuard(Application $app, AuthManager $auth, RoutingGat
     $guard->setUser($preset);
     $kept = static fn (): bool => $guard->hasUser() && $guard->user() === $preset;
 
+    $error = routingProbeFailedRead($app, $gateway, $accounts['writer'], $operation, $pageId);
+    $afterError = $kept();
+    $passNextCalls();
     $app->instance(Identity::class, new Identity($accounts['writer'], ['mcp:read']));
     $status = $gateway->send($operation, ['id' => $pageId])->status;
     $app->forgetInstance(Identity::class);
     $afterRead = $kept();
-    $failNextCalls();
-    $error = routingProbeFailedRead($app, $gateway, $accounts['writer'], $operation, $pageId);
-    $afterError = $kept();
     $guard->forgetUser();
 
-    return ['read' => $status, 'kept after read' => $afterRead, 'error' => $error !== null, 'kept after error' => $afterError];
+    return ['error' => $error !== null, 'kept after error' => $afterError, 'read' => $status, 'kept after read' => $afterRead];
 }
 
 /** @return array<string, User> */

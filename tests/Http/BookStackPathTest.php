@@ -136,7 +136,6 @@ it('gives back the Laravel context and the account of the api guard after intern
     ]), true);
 
     expect($result)->toBeArray();
-
     if (!is_array($result)) {
         return;
     }
@@ -149,7 +148,7 @@ it('gives back the Laravel context and the account of the api guard after intern
         ->and(Json::get($result, 'unknown dispatched'))->toBeFalse()
         ->and(Json::get($result, 'zip'))->toBe(200)
         ->and(Json::get($result, 'error'))->toBe('Probe failure after the internal route matched.')
-        ->and(Json::get($result, 'preset guard'))->toBe(['read' => 200, 'kept after read' => true, 'error' => true, 'kept after error' => true])
+        ->and(Json::get($result, 'preset guard'))->toBe(['error' => true, 'kept after error' => true, 'read' => 200, 'kept after read' => true])
         ->and(array_keys($checks))->toBe(['after writer', 'after second', 'after writer again', 'after ZIP', 'after error'])
         ->and($changed)->toBe([])
         ->and(Json::array($checks, 'after error'))->toHaveKeys([

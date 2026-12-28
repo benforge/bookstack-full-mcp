@@ -38,8 +38,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *   route and request of the BookStack router do not change;
  * - the container gets back its request and route after the call;
  * - the "api" guard gets back the account that it had before the call, for
- *   example from a theme listener, or forgets the account of the call. The
- *   default guard comes back. No guard is created again, so no request
+ *   example from a theme listener, or forgets the account of the call.
+ *   hasUser() reads this account without an authentication. The default
+ *   guard comes back. No guard is created again, so no request
  *   rebinding callback is added.
  *
  * The module calls the gateway only from its MCP route. The router of
@@ -103,7 +104,6 @@ final readonly class RoutingGateway implements BookStackGateway
         }
 
         $defaultGuard = $context->auth->getDefaultDriver();
-        // hasUser() reads the account that the guard has, without an authentication.
         $previousUser = $guard->hasUser() ? $guard->user() : null;
         $previousRoute = $this->app->make(Route::class);
         $internalRouter = $this->routerFor($inner, $context, $operation->export);
