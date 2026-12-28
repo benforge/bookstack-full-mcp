@@ -39,8 +39,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * - the "api" guard gets back its previous user, and the default guard comes
  *   back. No guard is created again, so no request rebinding callback is added.
  *
- * A file argument goes to the route in a multipart request, as a REST client
- * sends it, from a temporary file that is deleted after the call.
+ * A file argument goes to the route as an uploaded file, from a temporary
+ * file that is deleted after the call. The other arguments stay in the JSON
+ * body, so that null and empty lists keep their meaning next to a file.
+ * BookStack must be able to decode a cover image before the call starts.
  */
 final readonly class RoutingGateway implements BookStackGateway
 {
@@ -59,6 +61,10 @@ final readonly class RoutingGateway implements BookStackGateway
             if ($value instanceof FileUpload) {
                 $uploads[$name] = $value;
             }
+        }
+
+        if (isset($uploads[CoverImage::ARGUMENT])) {
+            CoverImage::verify($this->app, $uploads[CoverImage::ARGUMENT]);
         }
 
         return FileUpload::withTemporaryFiles($uploads, fn (array $files): GatewayResult => $this->dispatch(
@@ -176,47 +182,24 @@ final readonly class RoutingGateway implements BookStackGateway
 
         // Native REST query values arrive as strings.
         $query = $read && $arguments !== [] ? '?' . http_build_query($arguments) : '';
-        [$form, $type, $content] = self::body($read, $arguments, $files);
         $request = Request::create(
             '/api/' . $path . $query,
             $operation->method,
-            $form,
+            [],
             [],
             $files,
             [
                 'HTTP_ACCEPT' => 'application/json',
-                'CONTENT_TYPE' => $type,
+                'CONTENT_TYPE' => 'application/json',
                 'REMOTE_ADDR' => is_string($remoteAddress) ? $remoteAddress : '127.0.0.1',
             ],
-            $content,
+            $read ? null : json_encode($arguments, JSON_THROW_ON_ERROR),
         );
 
         // The global middleware of BookStack trims the query and the JSON body of each REST request.
         (new TrimStrings())->handle($request, static fn (): null => null);
 
         return $request;
-    }
-
-    /**
-     * The form fields, the content type and the content of a request: a
-     * multipart form with the files, as a REST client sends a file, or a JSON
-     * body for a write without a file.
-     *
-     * @param array<string, mixed> $arguments
-     * @param array<string, UploadedFile> $files
-     *
-     * @return array{array<array-key, mixed>, string, string|null}
-     */
-    private static function body(bool $read, array $arguments, array $files): array
-    {
-        if ($files === []) {
-            return [[], 'application/json', $read ? null : json_encode($arguments, JSON_THROW_ON_ERROR)];
-        }
-
-        // Native REST form fields arrive as strings.
-        parse_str(http_build_query($arguments), $form);
-
-        return [$form, 'multipart/form-data', null];
     }
 
     /** @param array<string, mixed> $arguments */

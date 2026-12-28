@@ -454,7 +454,7 @@ function expectInvalidOrganizationArguments(string $token, int $id): void
             ['update', ['name' => 'Missing ID.'], '"id" argument is required'],
             ['delete', ['id' => $id, 'name' => 'Unexpected name.'], 'has no "name" argument'],
             ['create', ['name' => 'Invalid tag', 'tags' => [['name' => 'Kind', 'unexpected' => true]]], 'with the items or properties'],
-            ['create', ['name' => 'Invalid cover', 'image' => 'cover.png'], '"image" argument must be of type null'],
+            ['create', ['name' => 'Invalid cover', 'image' => 'cover.png'], '"image" argument must be of type object or null'],
         ] as [$action, $arguments, $message]) {
             $mcp = organizationCall($token, $resource, $action, $arguments);
             expect(Json::get($mcp, 'isError'))->toBeTrue()

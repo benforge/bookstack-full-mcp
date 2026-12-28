@@ -79,10 +79,12 @@ $organizationPermissions = [
 
 $attachmentPermissions = ['attachment-create-all', 'attachment-update-all', 'attachment-delete-all'];
 $commentPermissions = ['comment-create-all', 'comment-update-all', 'comment-delete-all'];
+// BookStack moves an image in base64 of a page to the gallery only for an account with this right.
+$imagePermissions = ['image-create-all'];
 
 $roles = [];
 foreach ([
-    'writer' => ['HTTP Writer', [...$contentPermissions, ...$chapterPermissions, ...$organizationPermissions, ...$attachmentPermissions, ...$commentPermissions, 'content-export']],
+    'writer' => ['HTTP Writer', [...$contentPermissions, ...$chapterPermissions, ...$organizationPermissions, ...$attachmentPermissions, ...$commentPermissions, ...$imagePermissions, 'content-export']],
     'second' => ['HTTP Second', [...$contentPermissions, ...$commentPermissions, 'content-export']],
     'revocable' => ['HTTP Revocable', $contentPermissions],
     // Sees the content but cannot create, update or delete a page.

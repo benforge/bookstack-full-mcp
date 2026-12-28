@@ -27,3 +27,17 @@ it('shows how to work with comments and warns about permanent deletion', functio
         ->toMatch('/archive .*comment/i')
         ->toMatch('/permanently deletes comments/i');
 });
+
+it('shows how to set a cover image and add images to a page, with their limits', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    expect($guide)->toMatch('/^## .*image/im')
+        ->toMatch('/cover image of the .* book/i')
+        ->toMatch('/remove the cover image/i')
+        ->toMatch('/cannot send a cover image above one of two limits: the limit of the module, 1,048,576 bytes, and the upload limit of BookStack/i')
+        ->toMatch('/these are the limits of \[attached files\]\(#attach-files-and-links\)/i')
+        ->toMatch('/the module also refuses an image that BookStack cannot read/i')
+        ->toMatch('/the book or shelf keeps its current cover/i')
+        ->toMatch('/permission to create images/i')
+        ->toMatch('/removes an image above its upload limit/i');
+    expect($guide)->not->toMatch('/BookStack refuses a larger file/i');
+});
