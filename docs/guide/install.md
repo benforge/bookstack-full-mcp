@@ -208,7 +208,7 @@ Thus, the MCP access of the person stays until you do one of these actions in Bo
 
 - **Delete the account.** The module deletes all the authorizations, codes, and tokens of the account. The other accounts keep theirs.
   If the module cannot delete them, BookStack deletes the account all the same, and the module writes this error with the account ID: `OAuth grants of a deleted BookStack account were not deleted.`
-  The error goes to the BookStack log, or to the PHP error log if the BookStack log cannot write.
+  The error goes to the BookStack log. If the BookStack log cannot write, the module does not record the error.
   The module refuses all MCP requests and token renewals of a deleted account.
 - **Remove from the account each role that gives the Access system API permission.** The module refuses the MCP requests and the token renewals of the account.
   The authorizations stay. If the account gets this permission again, its clients can use again their tokens that have not expired and are not revoked.
