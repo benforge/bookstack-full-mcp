@@ -69,30 +69,40 @@ function requireUnitFiles(array $lines, string $source): void
     }
 }
 
-/** @param array<string, array<int, bool>> $lines */
-function unionHttpLines(array &$lines, string $reports, string $source, int $mode): void
+/** @return Generator<array-key, mixed> */
+function httpEntries(string $reports): Generator
 {
-    $files = glob("$reports/http-$mode/http-*");
-    if ($files === false || $files === []) {
-        throw new RuntimeException("Missing HTTP coverage for route cache mode $mode.");
-    }
+    foreach ([0, 1] as $mode) {
+        $files = glob("$reports/http-$mode/http-*");
+        if ($files === false || $files === []) {
+            throw new RuntimeException("Missing HTTP coverage for route cache mode $mode.");
+        }
 
+        foreach ($files as $file) {
+            yield from httpFragment($file, $mode);
+        }
+    }
+}
+
+/** @param array<string, array<int, bool>> $lines */
+function unionHttpLines(array &$lines, string $reports, string $source): void
+{
     $hashes = [];
     $hits = [];
-    foreach ($files as $file) {
-        foreach (httpFragment($file, $mode) as $relative => $result) {
-            if (! is_string($relative) || ! array_key_exists($relative, $lines)) {
-                throw new RuntimeException('Invalid HTTP coverage file entry.');
-            }
-
-            $hashes[$relative] ??= hash_file('sha256', "$source/$relative");
-            $hits[$relative] ??= [];
-            addHttpHits($hits[$relative], $relative, $hashes[$relative], $result);
+    foreach (httpEntries($reports) as $relative => $result) {
+        if (! is_string($relative) || ! array_key_exists($relative, $lines)) {
+            throw new RuntimeException('Invalid HTTP coverage file entry.');
         }
+
+        $hashes[$relative] ??= hash_file('sha256', "$source/$relative");
+        $hits[$relative] ??= [];
+        addHttpHits($hits[$relative], $relative, $hashes[$relative], $result);
     }
 
     foreach ($hits as $relative => $fileHits) {
-        markCoveredLines($lines[$relative], "$source/$relative", $fileHits);
+        if ($fileHits !== []) {
+            markCoveredLines($lines[$relative], "$source/$relative", $fileHits);
+        }
     }
 }
 
@@ -209,8 +219,7 @@ try {
     }
 
     $lines = unitLines("$reports/unit.xml", $source);
-    unionHttpLines($lines, $reports, $source, 0);
-    unionHttpLines($lines, $reports, $source, 1);
+    unionHttpLines($lines, $reports, $source);
 
     $covered = array_sum(array_map(static fn (array $file): int => count(array_filter($file)), $lines));
     $executable = array_sum(array_map(count(...), $lines));
