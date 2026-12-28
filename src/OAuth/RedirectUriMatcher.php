@@ -24,8 +24,6 @@ namespace BookStackFullMcp\OAuth;
  */
 final class RedirectUriMatcher
 {
-    private const array LOOPBACK_HOSTS = ['127.0.0.1', '[::1]', 'localhost'];
-
     /**
      * @param array<string> $registered
      */
@@ -39,7 +37,7 @@ final class RedirectUriMatcher
             return true;
         }
 
-        $loopback = self::loopbackWithoutPort($requested);
+        $loopback = self::loopbackParts($requested);
 
         if ($loopback === null) {
             return false;
@@ -48,11 +46,14 @@ final class RedirectUriMatcher
         return self::matchesLoopback($loopback, $registered);
     }
 
-    /** @param array<string> $registered */
-    private static function matchesLoopback(string $loopback, array $registered): bool
+    /**
+     * @param array{string, string} $loopback
+     * @param array<string> $registered
+     */
+    private static function matchesLoopback(array $loopback, array $registered): bool
     {
         foreach ($registered as $uri) {
-            if (self::loopbackWithoutPort($uri) === $loopback) {
+            if (self::loopbackParts($uri) === $loopback) {
                 return true;
             }
         }
@@ -78,24 +79,33 @@ final class RedirectUriMatcher
 
         return match ($parts['scheme'] ?? null) {
             'https' => true,
-            'http' => $native && in_array($parts['host'], self::LOOPBACK_HOSTS, true),
+            'http' => $native && in_array($parts['host'], self::loopbackHosts(), true),
             default => false,
         };
     }
 
-    /**
-     * The raw URI without its port when it is an HTTP loopback URI, or null.
-     * The URI must be the scheme and the host, an optional port, then the raw
-     * path and query, without user information or a fragment.
-     */
-    private static function loopbackWithoutPort(string $uri): ?string
+    /** @return list<string> */
+    private static function loopbackHosts(): array
     {
-        $hosts = implode('|', array_map(static fn (string $host): string => preg_quote($host, '~'), self::LOOPBACK_HOSTS));
+        return ['127.0.0.1', '[::1]', 'localhost'];
+    }
 
-        if (preg_match('~\Ahttp://(' . $hosts . ')(?::[0-9]*)?([/?][^#]*)?\z~', $uri, $match) !== 1) {
+    /**
+     * The host and the raw path and query of an HTTP loopback URI, or null.
+     * The URI must be the scheme and the host, an optional port, then the raw
+     * path and query, without user information or a fragment. Two loopback
+     * URIs that differ only in the port give the same parts.
+     *
+     * @return array{string, string}|null
+     */
+    private static function loopbackParts(string $uri): ?array
+    {
+        $hosts = implode('|', array_map(static fn (string $host): string => preg_quote($host, '~'), self::loopbackHosts()));
+
+        if (preg_match('~\Ahttp://(' . $hosts . ')(?::[0-9]*)?((?:[/?][^#]*)?)\z~', $uri, $match) !== 1) {
             return null;
         }
 
-        return 'http://' . $match[1] . ($match[2] ?? '');
+        return [$match[1], $match[2]];
     }
 }
