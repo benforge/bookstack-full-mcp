@@ -84,6 +84,14 @@ namespace BookStack\Uploads {
             return 0;
         }
     }
+
+    class ImageResizer
+    {
+        public function resizeImageData(string $imageData, ?int $width, ?int $height, bool $keepRatio, ?string $format = null): string
+        {
+            return $imageData;
+        }
+    }
 }
 
 namespace BookStack\Entities\Queries {

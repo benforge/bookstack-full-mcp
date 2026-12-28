@@ -335,7 +335,9 @@ function httpCoverHash(string $resource, int $id): ?string
 {
     $file = httpCoverStoredFile($resource, $id);
 
-    return is_string($file) && is_file($file) ? hash_file('sha256', $file) : null;
+    $hash = is_string($file) && is_file($file) ? hash_file('sha256', $file) : false;
+
+    return is_string($hash) ? $hash : null;
 }
 
 it('refuses an image that BookStack cannot decode before any change', function (string $resource): void {

@@ -41,6 +41,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * A file argument goes to the route as an uploaded file, from a temporary
  * file that is deleted after the call. The other arguments stay in the JSON
  * body, so that null and empty lists keep their meaning next to a file.
+ * BookStack must be able to decode a cover image before the call starts.
  */
 final readonly class RoutingGateway implements BookStackGateway
 {
@@ -55,6 +56,10 @@ final readonly class RoutingGateway implements BookStackGateway
             if ($value instanceof FileUpload) {
                 $uploads[$name] = $value;
             }
+        }
+
+        if (isset($uploads[CoverImage::ARGUMENT])) {
+            CoverImage::verify($this->app, $uploads[CoverImage::ARGUMENT]);
         }
 
         return FileUpload::withTemporaryFiles($uploads, fn (array $files): GatewayResult => $this->dispatch(
