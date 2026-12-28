@@ -21,6 +21,8 @@ use Throwable;
  */
 final class AccountDeletion
 {
+    private const string FAILURE = 'OAuth grants of a deleted BookStack account were not deleted.';
+
     /**
      * Listener of the ACTIVITY_LOGGED theme event. It returns nothing, so the
      * next listeners of the event run.
@@ -34,10 +36,23 @@ final class AccountDeletion
         try {
             AuthorizationRevocation::deleteAccount($detail->id);
         } catch (Throwable $exception) {
-            Log::error('OAuth grants of a deleted BookStack account were not deleted.', [
-                'user_id' => $detail->id,
-                'exception' => $exception::class,
-            ]);
+            self::logFailure($detail->id, $exception);
+        }
+    }
+
+    /**
+     * BookStack already deleted the account, so no exception leaves the
+     * listener: it would change the response of BookStack into an error.
+     * When the BookStack log cannot write, the PHP error log gets the entry.
+     */
+    private static function logFailure(int $userId, Throwable $exception): void
+    {
+        $context = ['user_id' => $userId, 'exception' => $exception::class];
+
+        try {
+            Log::error(self::FAILURE, $context);
+        } catch (Throwable) {
+            error_log(self::FAILURE . ' ' . json_encode($context, JSON_THROW_ON_ERROR));
         }
     }
 }
