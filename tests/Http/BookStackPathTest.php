@@ -126,7 +126,7 @@ it('keeps the native authentication of /api', function (): void {
         ->and($native->status)->toBe(200);
 });
 
-it('gives back the Laravel context after internal calls of distinct accounts that end or fail, in one application', function (): void {
+it('gives back the Laravel context and the account of the api guard after internal calls that end or fail, in one application', function (): void {
     $fixtures = Fixtures::get();
     $result = json_decode(Script::run('routing-probe.php', [
         $fixtures->instancePath(),
@@ -149,6 +149,7 @@ it('gives back the Laravel context after internal calls of distinct accounts tha
         ->and(Json::get($result, 'unknown dispatched'))->toBeFalse()
         ->and(Json::get($result, 'zip'))->toBe(200)
         ->and(Json::get($result, 'error'))->toBe('Probe failure after the internal route matched.')
+        ->and(Json::get($result, 'preset guard'))->toBe(['read' => 200, 'kept after read' => true, 'error' => true, 'kept after error' => true])
         ->and(array_keys($checks))->toBe(['after writer', 'after second', 'after writer again', 'after ZIP', 'after error'])
         ->and($changed)->toBe([])
         ->and(Json::array($checks, 'after error'))->toHaveKeys([
