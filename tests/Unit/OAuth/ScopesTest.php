@@ -7,6 +7,10 @@ use BookStackFullMcp\Mcp\CatalogEntry;
 use BookStackFullMcp\OAuth\Scopes;
 use BookStackFullMcp\Tests\Unit\OAuth\ScopeReach;
 
+it('describes the read scope and the write scope, in this order', function (): void {
+    expect(array_keys(Scopes::descriptions()))->toBe([Scopes::READ, Scopes::WRITE]);
+});
+
 it('names on the consent page every item type, action and destination of a scope', function (string $scope): void {
     $words = [...ScopeReach::families($scope), ...ScopeReach::actions($scope), ...ScopeReach::destinations($scope)];
     expect(ScopeReach::families($scope))->not->toBeEmpty("The catalog must have tools for {$scope}.");
