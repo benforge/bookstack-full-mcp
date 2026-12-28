@@ -50,3 +50,10 @@ Event::listen(RouteMatched::class, static function (RouteMatched $event): void {
 
     $seen = true;
 });
+
+// Give the "api" guard another driver for an MCP request with this marker, as the configuration of a host can.
+Event::listen(RouteMatched::class, static function (RouteMatched $event): void {
+    if ($event->request->is('mcp') && str_contains($event->request->getContent(), 'bsfm-http-session-api-guard')) {
+        config(['auth.guards.api' => ['driver' => 'session', 'provider' => 'users']]);
+    }
+});
