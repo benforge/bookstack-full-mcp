@@ -2,6 +2,7 @@ from pathlib import Path
 import json
 import os
 import re
+import runpy
 import subprocess
 import tempfile
 
@@ -27,8 +28,13 @@ strategy = job["strategy"]
 if strategy["matrix"]["php"] != ["8.3", "8.4", "8.5"] or strategy["fail-fast"] != "false":
     raise SystemExit("Expected an independent verdict for each supported PHP version.")
 
-if strategy["matrix"]["resolution"] != ["locked", "latest"]:
-    raise SystemExit("Expected locked and latest jobs for each host PHP version.")
+matrix_values = runpy.run_path(str(Path(__file__).with_name("ci-triggers.py")))["matrix_values"]
+for event in ("push", "pull_request", "schedule", "workflow_dispatch"):
+    resolutions = ["locked"] if event in ("push", "pull_request") else ["locked", "latest"]
+    expected = [{"php": php, "resolution": mode} for php in strategy["matrix"]["php"] for mode in resolutions]
+    actual = matrix_values(job, {"github.event_name": event})
+    if actual != expected:
+        raise SystemExit(f"Expected {resolutions} for each host PHP version on {event}, got {actual}.")
 
 if not job["services"].get("mysql") or job["runs-on"] != "ubuntu-24.04":
     raise SystemExit("Expected a fresh MySQL service on a GitHub-hosted runner.")
