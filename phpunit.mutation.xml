@@ -26,6 +26,8 @@
         </testsuite>
         <testsuite name="oauth-client-metadata">
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
+            <file>tests/Unit/OAuth/ClientMetadataRefusalTest.php</file>
+            <file>tests/Unit/OAuth/InvalidTargetTest.php</file>
             <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
             <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
             <file>tests/Unit/OAuth/MetadataTransferTest.php</file>
