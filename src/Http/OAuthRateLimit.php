@@ -10,6 +10,7 @@ use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Sleep;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -56,8 +57,8 @@ final class OAuthRateLimit
      */
     private static function wait(Lock $lock, Closure $count): int
     {
-        foreach (array_fill(0, 100, 10_000) as $pause) {
-            usleep($pause);
+        foreach (range(1, 100) as $attempt) {
+            Sleep::usleep(10_000);
             $retryAfter = $lock->get($count);
 
             if (is_int($retryAfter)) {

@@ -94,8 +94,27 @@ You can also run each file on its own.
 `tests/Integration/ci-security.py` runs zizmor. Put `zizmor` on `PATH`, or set `ZIZMOR` to its path.
 A candidate branch is a branch whose name matches the pattern `DEV-*`. The `*` does not match `/`, so a push to `DEV-1/change` starts no workflow.
 Pull requests and pushes to `main` or a candidate branch start the Composer, BookStack host and MCP conformance workflows.
-Their 12 jobs are the required status checks of `main`.
-These events also start the optional `zizmor` workflow if a file in `.github/workflows/**` or `.github/dependabot.yml` changes.
+These workflows supply the nine required status checks of `main`.
+
+- `Composer harness` on PHP 8.5 with `locked`, `lowest` and `latest`
+- `BookStack host` with `locked` on PHP 8.3, 8.4 and 8.5
+- `MCP conformance` for `2025-06-18`, `2025-11-25` and `2026-07-28`
+
+Only the three `locked` host jobs run on these pushes and pull requests.
+Nightly and manual BookStack runs add three `latest` host jobs, one per PHP version.
+Only these jobs audit the resolved BookStack lock file.
+If only the BookStack dependency cooldown or advisories cause a `latest` host failure, you can merge without waiting or making a fix.
+Fix any incompatibility between the module and BookStack.
+
+To run all six host jobs on demand, use the [GitHub CLI](https://cli.github.com/manual/gh_workflow_run).
+
+```sh
+gh workflow run bookstack.yml --ref BRANCH
+```
+
+Replace `BRANCH` with the branch name on GitHub.
+
+The same pushes and pull requests also start the optional `zizmor` workflow if a file in `.github/workflows/**` or `.github/dependabot.yml` changes.
 It audits the workflows and the Dependabot configuration. A finding or a file that does not parse makes it fail.
 They also start the optional Documentation site workflow if a file in `site/**`, `docs/guide/**` or `.github/workflows/site.yml` changes.
 It runs the commands of the [documentation site](#documentation-site) and `npm audit`. The failure of one command makes it fail.
