@@ -128,6 +128,37 @@ function markCoveredLines(array &$lines, string $relative, array $hits): void
     }
 }
 
+/** @param list<int> $numbers */
+function lineRanges(array $numbers): string
+{
+    sort($numbers, SORT_NUMERIC);
+    $ranges = [];
+    $start = null;
+    foreach ($numbers as $index => $number) {
+        $start ??= $number;
+        if (($numbers[$index + 1] ?? null) === $number + 1) {
+            continue;
+        }
+
+        $ranges[] = $start === $number ? (string) $start : "$start-$number";
+        $start = null;
+    }
+
+    return implode(', ', $ranges);
+}
+
+/** @param array<string, array<int, bool>> $lines */
+function printUncoveredLines(array $lines): void
+{
+    ksort($lines, SORT_STRING);
+    foreach ($lines as $path => $file) {
+        $missing = array_keys($file, false, true);
+        if ($missing !== []) {
+            printf("Uncovered: %s: %s\n", $path, lineRanges($missing));
+        }
+    }
+}
+
 /**
  * Tells whether the coverage must reach the reference. COVERAGE_REFERENCE is
  * measure by default, or enforce.
@@ -161,6 +192,7 @@ try {
     }
 
     printf("%d / %d executable lines covered (%.8f%%).\n", $covered, $executable, 100 * $covered / $executable);
+    printUncoveredLines($lines);
     if ($covered * REFERENCE_EXECUTABLE_LINES < $executable * REFERENCE_COVERED_LINES) {
         $below = sprintf('Coverage is below %d / %d.', REFERENCE_COVERED_LINES, REFERENCE_EXECUTABLE_LINES);
         if ($enforce) {
