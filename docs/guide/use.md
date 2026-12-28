@@ -110,7 +110,7 @@ Add the diagram restore-flow.png to the Restore procedure page in the Operations
 ```
 
 - The book or shelf shows the file as its cover image. You need permission to edit the book or shelf. The file must be a JPEG, PNG, GIF, WebP, or AVIF image.
-- Cover images have the same size limits as [attached files](#attach-files-and-links). BookStack refuses a larger file and keeps the current cover.
+- The client cannot send a cover image above one of two limits: the limit of the module, 1,048,576 bytes, and the upload limit of BookStack. These are the limits of [attached files](#attach-files-and-links). The module also refuses an image that BookStack cannot read, for example an incomplete file. In each case, the book or shelf keeps its current cover.
 - The client puts the image in the page content. BookStack saves it in the image gallery of the page. Your role needs permission to create images.
 - Without permission to create images, BookStack saves the page without the image and gives no error. BookStack also removes an image above its upload limit from the page. After the change, open the page and check the image.
 
