@@ -17,29 +17,31 @@ final class MetadataController
 {
     public function protectedResource(): JsonResponse
     {
-        return response()->json([
-            'resource' => Endpoints::resource(),
-            'authorization_servers' => [Endpoints::issuer()],
-            'scopes_supported' => array_keys(Scopes::DESCRIPTIONS),
-            'bearer_methods_supported' => ['header'],
-        ]);
+        $metadata = [];
+        $metadata['resource'] = Endpoints::resource();
+        $metadata['authorization_servers'] = [Endpoints::issuer()];
+        $metadata['scopes_supported'] = array_keys(Scopes::DESCRIPTIONS);
+        $metadata['bearer_methods_supported'] = ['header'];
+
+        return response()->json($metadata);
     }
 
     public function authorizationServer(): JsonResponse
     {
-        return response()->json([
-            'issuer' => Endpoints::issuer(),
-            'authorization_endpoint' => Endpoints::authorization(),
-            'token_endpoint' => Endpoints::token(),
-            'revocation_endpoint' => Endpoints::revocation(),
-            'response_types_supported' => ['code'],
-            'grant_types_supported' => ['authorization_code', 'refresh_token'],
-            'code_challenge_methods_supported' => ['S256'],
-            'token_endpoint_auth_methods_supported' => ['none'],
-            'revocation_endpoint_auth_methods_supported' => ['none'],
-            'scopes_supported' => array_keys(Scopes::DESCRIPTIONS),
-            'client_id_metadata_document_supported' => true,
-            'authorization_response_iss_parameter_supported' => true,
-        ]);
+        $metadata = [];
+        $metadata['issuer'] = Endpoints::issuer();
+        $metadata['authorization_endpoint'] = Endpoints::authorization();
+        $metadata['token_endpoint'] = Endpoints::token();
+        $metadata['revocation_endpoint'] = Endpoints::revocation();
+        $metadata['response_types_supported'] = ['code'];
+        $metadata['grant_types_supported'] = ['authorization_code', 'refresh_token'];
+        $metadata['code_challenge_methods_supported'] = ['S256'];
+        $metadata['token_endpoint_auth_methods_supported'] = ['none'];
+        $metadata['revocation_endpoint_auth_methods_supported'] = ['none'];
+        $metadata['scopes_supported'] = array_keys(Scopes::DESCRIPTIONS);
+        $metadata['client_id_metadata_document_supported'] = true;
+        $metadata['authorization_response_iss_parameter_supported'] = true;
+
+        return response()->json($metadata);
     }
 }

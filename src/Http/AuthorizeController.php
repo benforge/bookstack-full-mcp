@@ -47,15 +47,16 @@ final class AuthorizeController
         $user = $request->user();
         $fields = ['authorization' => $key];
 
-        return response()->view('bookstack-full-mcp::consent', [
-            'clientName' => $client->getName(),
-            'clientId' => $client->getIdentifier(),
-            'userName' => self::userName($user),
-            'scopes' => array_intersect_key(McpScopes::DESCRIPTIONS, array_flip(Scopes::names($authorization->getScopes()))),
-            'action' => Endpoints::authorization(),
-            'approve' => $fields + ['decision' => 'approve'],
-            'deny' => $fields + ['decision' => 'deny'],
-        ]);
+        $consent = [];
+        $consent['clientName'] = $client->getName();
+        $consent['clientId'] = $client->getIdentifier();
+        $consent['userName'] = self::userName($user);
+        $consent['scopes'] = array_intersect_key(McpScopes::DESCRIPTIONS, array_flip(Scopes::names($authorization->getScopes())));
+        $consent['action'] = Endpoints::authorization();
+        $consent['approve'] = $fields + ['decision' => 'approve'];
+        $consent['deny'] = $fields + ['decision' => 'deny'];
+
+        return response()->view('bookstack-full-mcp::consent', $consent);
     }
 
     public function decide(Request $request, AuthorizationServer $server, ResourceContext $context): Response
