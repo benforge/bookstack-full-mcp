@@ -203,16 +203,21 @@ The warnings omit tokens and their fingerprints.
 
 Use this section when you remove a person from your identity provider only.
 BookStack updates the roles of an LDAP, OIDC, or SAML account only when the person signs in. See [BookStack group sync](https://www.bookstackapp.com/docs/admin/oidc-auth/#group-sync).
-An MCP client does not sign in again: the module renews its tokens.
+An MCP client does not sign in again: while its refresh token is valid, the module renews its tokens.
 Thus, the MCP access of the person stays until you do one of these actions in BookStack:
 
 - **Delete the account.** The module deletes all the authorizations, codes, and tokens of the account. The other accounts keep theirs.
-  If the module cannot delete them, BookStack deletes the account all the same, and the module writes this error in the BookStack log, with the account ID: `OAuth grants of a deleted BookStack account were not deleted.`
+  If the module cannot delete them, BookStack deletes the account all the same, and the module writes this error with the account ID: `OAuth grants of a deleted BookStack account were not deleted.`
+  The error goes to the BookStack log, or to the PHP error log if the BookStack log cannot write.
   The module refuses all MCP requests and token renewals of a deleted account.
 - **Remove from the account each role that gives the Access system API permission.** The module refuses the MCP requests and the token renewals of the account.
-  The authorizations stay. They work again if the account gets this permission again.
-- **[Revoke the authorizations](#revoke-authorizations) of the account.** The account keeps its roles.
-  To connect again, a client needs a new consent, and thus a sign-in to BookStack.
+  The authorizations stay. If the account gets this permission again, its clients can use again their tokens that have not expired and are not revoked.
+  An expired or revoked token stays refused.
+
+To [revoke the authorizations](#revoke-authorizations) of the account is not sufficient.
+The command revokes the authorizations and the unused codes that exist, but the account keeps its roles.
+If the person is still signed in to BookStack, a client of the person gets the consent page again, without a new sign-in, and the person can approve it.
+To keep the access removed, remove each role that gives the Access system API permission, or delete the account.
 
 ## Delete expired data
 
