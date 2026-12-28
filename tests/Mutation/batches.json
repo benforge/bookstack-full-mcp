@@ -51,7 +51,7 @@
             "name": "oauth-client-metadata",
             "domain": "oauth",
             "mode": 0,
-            "min": 91.17,
+            "min": 99.13,
             "files": [
                 "src/OAuth/ClientMetadata.php",
                 "src/OAuth/ClientMetadataDocument.php",
