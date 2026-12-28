@@ -44,7 +44,7 @@ it('checks the item types in each list argument', function (): void {
     $page = catalogToolForSchema('pages_update')->toArray()['inputSchema'];
 
     expect(CatalogArguments::refusal(['id' => 1, 'books' => [2, 3]], $shelf))->toBeNull()
-        ->and(CatalogArguments::refusal(['id' => 1, 'books' => [2, '3']], $shelf))->toContain('"books"')
+        ->and(CatalogArguments::refusal(['id' => 1, 'books' => [2, '3']], $shelf))->toBe('The "books" argument must be of type array with the items or properties of its schema.')
         ->and(CatalogArguments::refusal(['id' => 1, 'tags' => [(object) ['name' => 'Guide']]], $page))->toBeNull()
-        ->and(CatalogArguments::refusal(['id' => 1, 'tags' => [(object) ['value' => 'Guide']]], $page))->toContain('"tags"');
+        ->and(CatalogArguments::refusal(['id' => 1, 'tags' => [(object) ['value' => 'Guide']]], $page))->toBe('The "tags" argument must be of type array with the items or properties of its schema.');
 });
