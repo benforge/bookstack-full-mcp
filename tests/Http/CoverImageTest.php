@@ -22,6 +22,9 @@ use BookStackFullMcp\Tests\Http\Support\Png;
 /** FILE_UPLOAD_SIZE_LIMIT=1 of the test instance: BookStack accepts an image of 1000 KB. */
 const HTTP_COVER_UPLOAD_LIMIT = 1024000;
 
+/** The refusal of the module for a file that the image processing of BookStack cannot decode. */
+const HTTP_COVER_UNREADABLE = 'BookStack cannot read the file as an image. Send a complete JPEG, PNG, GIF, WebP or AVIF file.';
+
 /** The type of the cover images of each resource in the images table. */
 const HTTP_COVER_TYPES = ['books' => 'cover_book', 'shelves' => 'cover_bookshelf'];
 
@@ -245,11 +248,12 @@ function expectCoverError(array $result, string $text, string $case): void
 
 /**
  * Sends a refused cover through MCP and REST, to create a book or shelf and
- * to update the twins.
+ * to update the twins. The MCP result gives the refusal of REST, or the
+ * text of the module when it refuses the file first.
  *
  * @param array{mcp: int, rest: int} $ids
  */
-function expectRefusedCover(string $token, string $resource, array $ids, string $name, string $fileName, string $bytes, string $case): void
+function expectRefusedCover(string $token, string $resource, array $ids, string $name, string $fileName, string $bytes, string $case, ?string $text = null): void
 {
     $file = httpCoverFile($fileName, $bytes);
     $created = httpCoverCall($token, $resource, 'create', ['name' => $name, 'image' => $file]);
@@ -260,7 +264,7 @@ function expectRefusedCover(string $token, string $resource, array $ids, string 
     foreach ([[$created, $restCreate], [$updated, $restUpdate]] as [$mcp, $rest]) {
         expect($rest->status)->toBe(422, $case . ': ' . $rest->body)
             ->and(Json::get($rest->json(), 'error.validation.image'))->toBeArray($case);
-        expectCoverError($mcp, httpCoverRefusal($rest), $case);
+        expectCoverError($mcp, $text ?? httpCoverRefusal($rest), $case);
     }
 }
 
@@ -275,12 +279,12 @@ it('refuses a cover that is not an accepted image or that is above a limit, as R
     $name = 'Refused cover ' . $suffix;
 
     foreach ([
-        'a text file' => ['notes.txt', 'Plain text, not an image.'],
-        'a text file with an image name' => ['cover.png', 'Plain text, not an image.'],
-        'an SVG image' => ['cover.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>'],
-        'an image above the upload limit of BookStack' => ['large.png', Png::ofSize(HTTP_COVER_UPLOAD_LIMIT + 1000)],
-    ] as $case => [$fileName, $bytes]) {
-        expectRefusedCover($token, $resource, $ids, $name, $fileName, $bytes, $case);
+        'a text file' => ['notes.txt', 'Plain text, not an image.', HTTP_COVER_UNREADABLE],
+        'a text file with an image name' => ['cover.png', 'Plain text, not an image.', HTTP_COVER_UNREADABLE],
+        'an SVG image' => ['cover.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>', HTTP_COVER_UNREADABLE],
+        'an image above the upload limit of BookStack' => ['large.png', Png::ofSize(HTTP_COVER_UPLOAD_LIMIT + 1000), null],
+    ] as $case => [$fileName, $bytes, $text]) {
+        expectRefusedCover($token, $resource, $ids, $name, $fileName, $bytes, $case, $text);
     }
 
     $limit = 'The file has 1048577 bytes. The limit is 1048576 bytes.';
@@ -292,4 +296,80 @@ it('refuses a cover that is not an accepted image or that is above a limit, as R
     expect($before())->toBe($state)
         ->and(count(Database::rows('images')))->toBe($images)
         ->and(Json::get($fixtures->nativeReadAs('writer', $resource . '?' . http_build_query(['filter' => ['name' => $name]]))->json(), 'total'))->toBe(0);
+})->with(['books', 'shelves']);
+
+/**
+ * The start of a PNG file: the signature and the header, without the image
+ * data. BookStack accepts the file type, but cannot decode the image.
+ */
+function httpCoverIncompletePng(): string
+{
+    return substr(Png::random(), 0, 33);
+}
+
+/**
+ * A grey PNG image of 900 x 600 pixels, with uncompressed image data.
+ * BookStack resizes a cover of this width. The resized copy is smaller than
+ * the file, so BookStack stores the copy.
+ */
+function httpCoverLargePng(): string
+{
+    $row = "\0";
+    for ($x = 0; $x < 900; ++$x) {
+        $row .= chr(intdiv($x * 255, 899));
+    }
+
+    $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+    $data = gzcompress(str_repeat($row, 600), 0);
+
+    return "\x89PNG\r\n\x1a\n"
+        . $chunk('IHDR', pack('NNCCCCC', 900, 600, 8, 0, 0, 0, 0))
+        . $chunk('IDAT', is_string($data) ? $data : '')
+        . $chunk('IEND', '');
+}
+
+/**
+ * The SHA-256 of the stored cover file of a book or shelf.
+ */
+function httpCoverHash(string $resource, int $id): ?string
+{
+    $file = httpCoverStoredFile($resource, $id);
+
+    return is_string($file) && is_file($file) ? hash_file('sha256', $file) : null;
+}
+
+it('refuses an image that BookStack cannot decode before any change', function (string $resource): void {
+    $fixtures = Fixtures::get();
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $suffix = bin2hex(random_bytes(4));
+    $id = Json::int(httpCoverData(httpCoverCall($token, $resource, 'create', ['name' => 'Kept cover ' . $suffix, 'image' => httpCoverFile('cover.png', Png::random())])), 'id');
+    $links = ['tags' => [['name' => 'Kind', 'value' => 'Kept']]] + ($resource === 'shelves' ? ['books' => [$fixtures->bookId()]] : []);
+    expect($fixtures->nativeAs('writer', 'PUT', $resource . '/' . $id, $links)->status)->toBe(200);
+    $state = static fn (): array => [httpCoverEntity($resource, $id), httpCoverRows($resource, $id), httpCoverHash($resource, $id)];
+    $before = $state();
+    $images = count(Database::rows('images'));
+    $name = 'Unreadable cover ' . $suffix;
+    $file = httpCoverFile('cover.png', httpCoverIncompletePng());
+
+    $updated = httpCoverCall($token, $resource, 'update', ['id' => $id, 'name' => $name, 'image' => $file]);
+    $created = httpCoverCall($token, $resource, 'create', ['name' => $name, 'image' => $file]);
+
+    expect($state())->toBe($before)
+        ->and($before[2])->toBeString()
+        ->and(Json::array($before[0], 'tags'))->not->toBe([])
+        ->and(count(Database::rows('images')))->toBe($images)
+        ->and(Json::get($fixtures->nativeReadAs('writer', $resource . '?' . http_build_query(['filter' => ['name' => $name]]))->json(), 'total'))->toBe(0);
+    expectCoverError($updated, HTTP_COVER_UNREADABLE, 'update');
+    expectCoverError($created, HTTP_COVER_UNREADABLE, 'create');
+})->with(['books', 'shelves']);
+
+it('stores the same resized cover as REST for a large image', function (string $resource): void {
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $bytes = httpCoverLargePng();
+    $ids = httpCoverCreateTwins($token, $resource, bin2hex(random_bytes(4)), $bytes);
+    $hashes = array_map(static fn (int $id): ?string => httpCoverHash($resource, $id), $ids);
+
+    expect($hashes['mcp'])->toBeString()
+        ->and($hashes['mcp'])->toBe($hashes['rest'])
+        ->and($hashes['mcp'])->not->toBe(hash('sha256', $bytes));
 })->with(['books', 'shelves']);
