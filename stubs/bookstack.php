@@ -207,13 +207,6 @@ namespace BookStack\Activity\Models {
     }
 }
 
-namespace BookStack\Facades {
-    /**
-     * @method static void add(string $type, string|\BookStack\Activity\Models\Loggable $detail = '')
-     */
-    class Activity extends \Illuminate\Support\Facades\Facade {}
-}
-
 namespace BookStack\Theming {
     class ThemeEvents
     {
@@ -225,7 +218,18 @@ namespace BookStack\Theming {
 }
 
 namespace BookStack\Facades {
+    use BookStack\Activity\Models\Loggable;
     use Symfony\Component\Console\Command\Command;
+
+    /**
+     * The facade of BookStack\Activity\Tools\ActivityLogger.
+     */
+    class Activity
+    {
+        public static function add(string $type, string|Loggable $detail = ''): void
+        {
+        }
+    }
 
     /**
      * The facade of BookStack\Theming\ThemeService. The host declares these
