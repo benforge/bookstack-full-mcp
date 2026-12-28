@@ -7,8 +7,8 @@ trap 'find "$work" -depth -delete' EXIT
 mkdir "$work/src" "$work/http-0" "$work/http-1"
 
 fixture() {
-    local mode1=$1
-    python3 - "$work" "$mode1" <<'PY'
+    local scenario=$1
+    python3 - "$work" "$scenario" <<'PY'
 import hashlib
 import json
 from pathlib import Path
@@ -16,20 +16,39 @@ import sys
 import xml.etree.ElementTree as ET
 
 work = Path(sys.argv[1])
-source = work / "src" / "Example.php"
-source.write_text("<?php\n" + "echo 'probe';\n" * 1293)
+scenario = sys.argv[2]
+if scenario in ("partial", "complete"):
+    # Give each report one exclusive hit. Keep the files and lines out of order.
+    files = {"Example.php": [6, 3, 5, 2, 4], "Auth/Token.php": [12, 14, 13, 15, 20]}
+    unit_hits = {3}
+    http_hits = ([4], [15])
+else:
+    files = {"Example.php": range(2, 1295)}
+    unit_hits = range(2, 1198)
+    http_hits = ([2, 1198], [2, int(scenario)])
 
 root = ET.Element("coverage")
 project = ET.SubElement(root, "project")
-file = ET.SubElement(project, "file", name=str(source))
-for number in range(2, 1295):
-    ET.SubElement(file, "line", type="stmt", num=str(number), count=str(int(number < 1198)))
-ET.ElementTree(root).write(work / "unit.xml")
+reports = [{}, {}]
+for path, numbers in files.items():
+    source = work / "src" / path
+    source.parent.mkdir(exist_ok=True)
+    source.write_text("<?php\n" + "".join(
+        "echo 'probe';\n" if n in numbers else "\n" for n in range(2, max(numbers) + 1)
+    ))
+    file = ET.SubElement(project, "file", name=str(source))
+    for number in numbers:
+        hit = scenario == "complete" or number in unit_hits
+        ET.SubElement(file, "line", type="stmt", num=str(number), count=str(int(hit)))
+    for report, hits in zip(reports, http_hits):
+        report[path] = {
+            "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+            "lines": [n for n in hits if n in numbers],
+        }
 
-for mode, lines in enumerate(([2, 1198], [2, int(sys.argv[2])])):
-    (work / f"http-{mode}" / "http-fixture").write_text(json.dumps({
-        "Example.php": {"sha256": hashlib.sha256(source.read_bytes()).hexdigest(), "lines": lines},
-    }))
+ET.ElementTree(root).write(work / "unit.xml")
+for mode, report in enumerate(reports):
+    (work / f"http-{mode}" / "http-fixture").write_text(json.dumps(report))
 PY
 }
 
@@ -60,3 +79,18 @@ expect_result - 2 'Missing HTTP coverage for route cache mode 1'
 fixture 1199
 printf '\n// stale coverage witness\n' >> "$work/src/Example.php"
 expect_result - 2 'HTTP coverage source differs: Example.php'
+
+fixture partial
+expect_result measure 0 '3 / 10 executable lines covered'
+diff -u - "$work/output" <<'EXPECTED'
+3 / 10 executable lines covered (30.00000000%).
+Uncovered: Auth/Token.php: 12-14, 20
+Uncovered: Example.php: 2, 5-6
+Coverage is below 1198 / 1293. Set COVERAGE_REFERENCE=enforce to make this check fail.
+EXPECTED
+
+fixture complete
+expect_result measure 0 '10 / 10 executable lines covered'
+diff -u - "$work/output" <<'EXPECTED'
+10 / 10 executable lines covered (100.00000000%).
+EXPECTED
