@@ -95,6 +95,7 @@
     },
     "require-dev": {
         "ext-pdo": "*",
+        "ext-posix": "*",
         "ext-zip": "*",
         "ext-zlib": "*",
         "larastan/larastan": "^3.16",
