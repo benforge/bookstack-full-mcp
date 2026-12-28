@@ -178,14 +178,6 @@ final readonly class GrantStore
         return $row;
     }
 
-    /**
-     * @return StoredGrant|null null when the token is unknown, used, revoked or expired
-     */
-    public function usableRefreshToken(string $token): ?StoredGrant
-    {
-        return self::usable(DB::table(Schema::REFRESH_TOKENS)->where('fingerprint', Fingerprint::of($token))->first());
-    }
-
     public function revoke(string $token, ?string $clientId, bool $refreshFirst): void
     {
         AuthorizationRevocation::forToken($token, $clientId, $refreshFirst);

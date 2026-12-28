@@ -7,6 +7,7 @@ namespace BookStackFullMcp\OAuth\League;
 use BookStackFullMcp\OAuth\ClientResolver;
 use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Repositories\ClientRepositoryInterface;
+use LogicException;
 
 /**
  * Public clients only: preregistered in the settings, or identified by CIMD.
@@ -22,10 +23,12 @@ final readonly class ClientRepository implements ClientRepositoryInterface
         return $metadata === null ? null : new ClientEntity($metadata);
     }
 
+    /**
+     * League checks a client secret only for a confidential client, and each
+     * client of the module is public. A call is a programming error.
+     */
     public function validateClient(string $clientIdentifier, ?string $clientSecret, ?string $grantType): bool
     {
-        return $clientSecret === null
-            && in_array($grantType, ['authorization_code', 'refresh_token'], true)
-            && $this->resolver->resolve($clientIdentifier) !== null;
+        throw new LogicException('The module has public clients only, so no client secret is checked.');
     }
 }
