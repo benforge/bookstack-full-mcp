@@ -12,6 +12,8 @@
         <testsuite name="rights-authenticate">
             <file>tests/Http/DiscoveryTest.php</file>
             <file>tests/Http/BookStackPathTest.php</file>
+            <file>tests/Http/McpAuthenticateTest.php</file>
+            <file>tests/Http/McpProfilesTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>
         </testsuite>
         <testsuite name="rights-routing">

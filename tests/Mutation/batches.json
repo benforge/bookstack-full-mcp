@@ -30,7 +30,7 @@
             "name": "rights-authenticate",
             "domain": "rights",
             "mode": 1,
-            "min": 91.26,
+            "min": 100.00,
             "files": ["src/Http/McpAuthenticate.php", "src/BookStack/AccountAccess.php"]
         },
         {
