@@ -10,6 +10,10 @@ namespace BookStack\Permissions {
     enum Permission: string
     {
         case AccessApi = 'access-api';
+        case BookCreateAll = 'book-create-all';
+        case BookUpdate = 'book-update';
+        case BookshelfCreateAll = 'bookshelf-create-all';
+        case BookshelfUpdate = 'bookshelf-update';
     }
 }
 
@@ -43,6 +47,8 @@ namespace BookStack\Users\Models {
         }
     }
 
+    interface OwnableInterface {}
+
     /** @property int $id */
     class Role extends Model implements \BookStack\Activity\Models\Loggable
     {
@@ -57,7 +63,7 @@ namespace BookStack\Entities\Models {
     use BookStack\App\Model;
 
     /** @property int $id */
-    abstract class Entity extends Model
+    abstract class Entity extends Model implements \BookStack\Users\Models\OwnableInterface
     {
         public function getUrl(string $path = ''): string
         {
@@ -66,6 +72,8 @@ namespace BookStack\Entities\Models {
     }
 
     class Book extends Entity {}
+
+    class Bookshelf extends Entity {}
 
     class Chapter extends Entity {}
 
@@ -120,6 +128,7 @@ namespace BookStack\Uploads {
 
 namespace BookStack\Entities\Queries {
     use BookStack\Entities\Models\Book;
+    use BookStack\Entities\Models\Bookshelf;
     use BookStack\Entities\Models\Chapter;
     use BookStack\Entities\Models\Page;
 
@@ -134,7 +143,20 @@ namespace BookStack\Entities\Queries {
 
     class BookQueries
     {
+        public function findVisibleById(int $id): ?Book
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+
         public function findVisibleByIdOrFail(int $id): Book
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+    }
+
+    class BookshelfQueries
+    {
+        public function findVisibleById(int $id): ?Bookshelf
         {
             throw new \LogicException('The BookStack host provides this method.');
         }
@@ -301,5 +323,13 @@ namespace BookStack\Http {
     {
         /** @return array<string, array<string, list<string|\Stringable|\Illuminate\Validation\Rules\Password>>> */
         abstract public function getValidationRules(): array;
+    }
+}
+
+namespace {
+    /** The helper of app/App/helpers.php that the controllers use for their rights checks. */
+    function userCan(string|\BookStack\Permissions\Permission $permission, (\BookStack\App\Model&\BookStack\Users\Models\OwnableInterface)|null $ownable = null): bool
+    {
+        return false;
     }
 }

@@ -10,6 +10,7 @@ use BookStack\Http\Middleware\TrimStrings;
 use BookStackFullMcp\Tools\Export;
 use BookStackFullMcp\Tools\Operation;
 use BookStackFullMcp\Tools\PageAction;
+use Closure;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -43,8 +44,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * A file argument goes to the route as an uploaded file, from a temporary
  * file that is deleted after the call. The other arguments stay in the JSON
  * body, so that null and empty lists keep their meaning next to a file.
- * The gateway checks that BookStack can decode a book or shelf cover before
- * the call starts. The gallery routes validate their own image uploads.
+ * Before the route, as the account of the call, the gateway checks that
+ * BookStack can decode a book or shelf cover (CoverImage). The gallery routes
+ * validate their own image uploads.
  */
 final readonly class RoutingGateway implements BookStackGateway
 {
@@ -65,15 +67,12 @@ final readonly class RoutingGateway implements BookStackGateway
             }
         }
 
-        if (isset($uploads[CoverImage::ARGUMENT]) && CoverImage::appliesTo($operation)) {
-            CoverImage::verify($this->app, $uploads[CoverImage::ARGUMENT]);
-        }
-
         return FileUpload::withTemporaryFiles($uploads, fn (array $files): GatewayResult => $this->dispatch(
             $this->internalRequest($operation, array_diff_key($arguments, $uploads), $files),
             $operation,
             $identity,
             $this->routingContext(),
+            CoverImage::check($this->app, $operation, $arguments),
         ));
     }
 
@@ -91,7 +90,10 @@ final readonly class RoutingGateway implements BookStackGateway
         return new BookStackRoutingContext($outer, $auth, $events, $router);
     }
 
-    private function dispatch(Request $inner, Operation $operation, Identity $identity, BookStackRoutingContext $context): GatewayResult
+    /**
+     * @param (Closure(AuthManager): void)|null $beforeRoute runs as the account of the call, before the route
+     */
+    private function dispatch(Request $inner, Operation $operation, Identity $identity, BookStackRoutingContext $context, ?Closure $beforeRoute): GatewayResult
     {
         $guard = $context->auth->guard('api');
 
@@ -108,6 +110,7 @@ final readonly class RoutingGateway implements BookStackGateway
 
         try {
             $guard->setUser($identity->user);
+            $beforeRoute?->__invoke($context->auth);
             $response = $internalRouter->dispatch($inner);
             $body = $response->getStatusCode() === 200 ? $this->boundedBody($response, $operation, $inner) : null;
 
