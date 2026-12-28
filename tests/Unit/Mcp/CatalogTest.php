@@ -86,5 +86,6 @@ it('publishes the read and write scopes with a description', function (): void {
 
 it('tells the client which images it can read by URL', function (): void {
     expect(Catalog::find('bookstack_images_read_data_for_url')?->description)
-        ->toContain('gallery', 'drawing', 'cover', 'avatar', 'logo');
+        ->toContain('gallery', 'drawing', 'cover', 'avatar')
+        ->not->toMatch('/logo/i');
 });
