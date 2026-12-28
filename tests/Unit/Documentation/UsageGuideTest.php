@@ -39,7 +39,8 @@ it('explains gallery images, drawings, the transfer limit and permanent deletion
 it('explains which image URLs work and shows how to read one before adding a drawing', function (): void {
     $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
     $images = explode('## Export', explode('## Use images and drawings', $guide)[1])[0];
-    expect(strtolower($images))->toContain('page', 'book', 'shelf', 'cover', 'avatar', 'logo')
+    expect(strtolower($images))->toContain('page', 'book', 'shelf', 'cover', 'avatar')
+        ->not->toContain('logo')
         ->toMatch('/show .*https:\/\/.*\/uploads\/images\//')
         ->toMatch('/[^\n]+\.\n\n```text\nadd network/');
 });
