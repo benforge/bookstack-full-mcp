@@ -80,9 +80,11 @@ final class Server extends McpServer
         $arguments = $this->arguments;
         $this->tools = array_map(static fn (CatalogEntry $entry): CatalogTool => new CatalogTool($entry, $registry, $arguments), $entries);
 
-        // Keep every tool on the first page for clients that do not follow nextCursor.
-        $this->maxPaginationLength = count($entries);
-        $this->defaultPaginationLength = count($entries);
+        // Some clients do not follow nextCursor. Raise the Laravel MCP limit
+        // when the catalog needs more than one tools/list page.
+        $catalogSize = count($entries);
+        $this->maxPaginationLength = max($this->maxPaginationLength, $catalogSize);
+        $this->defaultPaginationLength = min(max($this->defaultPaginationLength, $catalogSize), $this->maxPaginationLength);
     }
 
     public static function serve(Request $request): Response

@@ -1,0 +1,163 @@
+name: BookStack API watch
+
+on:
+  schedule:
+    - cron: '17 5 * * 2'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable BookStack tag to compare (leave empty for all newer stable tags)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    name: Find stable BookStack tags
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tags: ${{ steps.list.outputs.tags }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        env:
+          TAG: ${{ inputs.tag }}
+        run: python3 scripts/bookstack-watch.py tags
+
+  compare:
+    name: Compare BookStack ${{ matrix.tag }}
+    needs: discover
+    if: needs.discover.outputs.tags != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CACHE_ONLY: 'false'
+      # A fixed folder out of the Composer home. setup-php writes auth.json with the token in the
+      # Composer home, functions set_composer_auth_helper and update_auth_json of
+      # https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/src/scripts/tools/add_tools.sh
+      COMPOSER_CACHE_DIR: ~/.cache/composer
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: ${{ fromJSON(needs.discover.outputs.tags) }}
+        # Read the host cache for this PHP version and dependency resolution.
+        php: ['8.5']
+        resolution: [locked]
+    defaults:
+      run:
+        shell: bash
+
+    services:
+      mysql:
+        image: mysql:8.4.13
+        # These values are fixtures for the disposable database.
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-fixture
+          MYSQL_DATABASE: bookstack_ci
+          MYSQL_USER: bookstack_ci
+          MYSQL_PASSWORD: ci-db-fixture
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: bookstack-full-mcp
+          persist-credentials: false
+
+      - name: Set up PHP 8.5 for BookStack
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, dom, mbstring, pdo_mysql, simplexml, tokenizer, xml, xmlwriter, zip
+          coverage: none
+          tools: composer:2.11.4
+
+      # Cache Composer Dependencies, README of setup-php:
+      # https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/README.md#cache-composer-dependencies
+      # Dependency caching reference, section Best practices for using caches securely: anyone who
+      # can open a pull request can read the caches of the base branch, and GitHub does not sign or
+      # verify them. Each job restores the archives of public packages, and only main saves them.
+      # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#best-practices-for-using-caches-securely
+      - name: Locate the Composer cache of package archives
+        id: composer-cache
+        working-directory: bookstack-full-mcp
+        run: |
+          dir=$(composer config cache-files-dir)
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Composer cache of package archives
+        id: composer-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-bookstack-e3198608d9f6c797ab31fec8b3fa38821ed45f33-${{ hashFiles('bookstack-full-mcp/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-
+          lookup-only: ${{ env.CACHE_ONLY == 'true' }}
+
+      # The restore tries the primary key, then the restore key. It searches the current branch, then
+      # main. A pull request can also restore the caches of its base branch. Sections Cache key
+      # matching and Restrictions for accessing a cache of
+      # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
+      # The check accepts a package archive if one of two conditions is true: a Composer install of
+      # the job installed its package, or the list that this step writes has its path and its SHA-256.
+      - name: List the restored files of the Composer cache
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
+        working-directory: bookstack-full-mcp
+        env:
+          COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
+        run: scripts/check-composer-cache.sh --list "$COMPOSER_CACHE_FILES"
+
+      - name: Fetch the stable release from Codeberg
+        env:
+          TAG: ${{ matrix.tag }}
+        run: |
+          curl --fail --show-error --location --max-time 120 \
+            "https://codeberg.org/bookstack/bookstack/archive/$TAG.tar.gz" -o bookstack.tar.gz
+          mkdir bookstack
+          tar -xzf bookstack.tar.gz --strip-components=1 -C bookstack
+          test "$(cat bookstack/version)" = "$TAG"
+
+      - name: Install BookStack in the job database
+        working-directory: bookstack
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.mysql.ports[3306] }}
+          DB_DATABASE: bookstack_ci
+          DB_USERNAME: bookstack_ci
+          DB_PASSWORD: ci-db-fixture
+        run: |
+          cp .env.example .env
+          composer install --no-dev --prefer-dist --no-interaction --no-progress
+          php artisan key:generate --force
+          php artisan migrate --force
+          php ../bookstack-full-mcp/scripts/bookstack-inventory.php . > "$RUNNER_TEMP/api.json"
+
+      # The check accepts a package archive if a Composer install of the job installed its
+      # <vendor>/<package>, or if the list of the restored files has its path and its SHA-256. In the
+      # two cases, the archive must be a ZIP that unzip -t accepts, and the check refuses a module ZIP
+      # and any other file. unzip -t extracts each file in memory and compares its CRC, sections
+      # OPTIONS and DIAGNOSTICS of
+      # https://manpages.ubuntu.com/manpages/noble/en/man1/unzip.1.html
+      - name: Check the Composer cache of package archives
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
+        working-directory: bookstack-full-mcp
+        env:
+          COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
+        run: scripts/check-composer-cache.sh "$COMPOSER_CACHE_FILES"
+
+      - name: Report API changes
+        working-directory: bookstack-full-mcp
+        run: |
+          python3 scripts/bookstack-watch.py compare tests/Fixtures/bookstack-api.json \
+            "$RUNNER_TEMP/api.json" | tee -a "$GITHUB_STEP_SUMMARY"

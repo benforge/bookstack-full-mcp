@@ -223,12 +223,57 @@ jobs:
           DB_USERNAME: bookstack_ci
           DB_PASSWORD: ci-db-fixture
         run: |
-          work=$(mktemp -d "$RUNNER_TEMP/composer-harness.XXXXXX")
+          work="$RUNNER_TEMP/composer-harness"
+          mkdir "$work"
           git archive HEAD | tar -xf - -C "$work"
           cd "$work"
           export PATH="$RUNNER_TEMP/standalone-checks/bin:$PATH"
           scripts/ci-composer.sh harness
           composer check -v
+
+      # The probes of the checks with a host or a test environment, CONTRIBUTING.md. They change files of the
+      # disposable copy of the harness, then restore them. On the server, they took 2 s, 2 s, 24 s and 17 s.
+      - name: Check that the harness rejects its probes in the disposable copy
+        if: env.CACHE_ONLY != 'true'
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          cd "$RUNNER_TEMP/composer-harness"
+          bash tests/Integration/http-harness.sh
+          bash tests/Integration/architecture-harness.sh
+          bash tests/Integration/script-analysis.sh
+          bash tests/Integration/php-harness.sh
+
+      # The failure of one HTTP mode stops the run and removes the worker instances and databases. It took 115 s on
+      # the server, so only the shortest harness job runs it.
+      - name: Check the cleanup of the HTTP workers after a failed mode
+        if: matrix.resolution == 'latest' && env.CACHE_ONLY != 'true'
+        env:
+          HTTP_TEST_BOOKSTACK: ${{ runner.temp }}/bookstack
+          HTTP_TEST_WORK: ${{ runner.temp }}
+          TMPDIR: ${{ runner.temp }}
+          HTTP_TEST_PROCESSES: '2'
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.mysql.ports['3306'] }}
+          DB_DATABASE: bookstack_ci
+          DB_USERNAME: bookstack_ci
+          DB_PASSWORD: ci-db-fixture
+        run: |
+          cd "$RUNNER_TEMP/composer-harness"
+          bash tests/Integration/parallel-http.sh failure
+
+      # These checks need the Git repository of the checkout and the locked host. On the server, they took 3 s and
+      # 12 s with a warm Composer cache.
+      - name: Check the provenance of the release ZIP and the provisioning of a worktree
+        if: matrix.resolution == 'locked' && env.CACHE_ONLY != 'true'
+        env:
+          HTTP_TEST_BOOKSTACK: ${{ runner.temp }}/bookstack
+          HTTP_TEST_WORK: ${{ runner.temp }}
+        run: |
+          python3 -I tests/Integration/release-provenance.py
+          git worktree add --detach "$RUNNER_TEMP/provision-worktree" HEAD
+          cd "$RUNNER_TEMP/provision-worktree"
+          bash tests/Integration/provision-worktree.sh
 
       - &lock-file
         name: Check that the repository lock file did not change

@@ -32,6 +32,9 @@ DOCUMENTATION_CHANGE = ("README.md",)
 # The changes outside the paths that the audit watches.
 UNWATCHED_CHANGES = (SOURCE_CHANGE, DOCUMENTATION_CHANGE)
 NIGHTLY = "23 2 * * *"
+WATCH_CRON = "17 5 * * 2"
+WATCH_PLAN = {"Find stable BookStack tags"}
+WATCH = WATCH_PLAN | {"Compare BookStack v27.01"}
 WEEKLY = "41 3 * * 1"
 
 COMPOSER = {f"Composer harness (PHP 8.5, {resolution})" for resolution in ("locked", "lowest", "latest")}
@@ -52,6 +55,23 @@ def mutation_checks(batches):
 # This check runs only when a change touches a watched path. It is not a required status check.
 ZIZMOR = {"Security audit of the workflows and the Dependabot configuration"}
 WATCHED_PATHS = [".github/workflows/**", ".github/dependabot.yml"]
+# The site check runs only when a change touches the site, the guide or its workflow. It is not a required status check.
+SITE = {"Build and test the documentation site"}
+SITE_PATHS = ["site/**", "docs/guide/**", ".github/workflows/site.yml"]
+SITE_CHANGES = (("site/index.md",), ("docs/guide/install.md",), (".github/workflows/site.yml",))
+SITE_COMMANDS = ["npm ci", "npm audit", "npm run build", "npx playwright install --with-deps chromium", "npm test"]
+# The checks of CONTRIBUTING.md that need a host or a test environment, each as one command line of a step.
+HOST_CHECKS = {
+    "bash tests/Integration/architecture-harness.sh",
+    "bash tests/Integration/http-harness.sh",
+    "bash tests/Integration/script-analysis.sh",
+    "bash tests/Integration/php-harness.sh",
+    "bash tests/Integration/parallel-http.sh success",
+    "bash tests/Integration/parallel-http.sh failure",
+    "bash tests/Integration/run-installed.sh",
+    "python3 -I tests/Integration/release-provenance.py",
+    "bash tests/Integration/provision-worktree.sh",
+}
 LATEST = {"Select the latest official suite release"}
 # The workflows of the required status checks, with their schedules.
 SCHEDULES = {"bookstack.yml": [NIGHTLY], "composer.yml": [NIGHTLY], "conformance.yml": [WEEKLY]}
@@ -103,6 +123,7 @@ class Event:
     cron: str = ""
     inputs: dict = field(default_factory=dict)
     successful_workflows: tuple = ()
+    tags: tuple = ("v27.01",)
 
 
 def load(path):
@@ -250,6 +271,42 @@ def checks(event):
     return {name for workflow in workflows().values()
             for key, job in running_jobs(workflow, event).items() if key != "previous"
             for name in job["checks"]}
+
+
+def matrix_values(job):
+    """Gives the matrix values of each job of a matrix, in the order of check_names."""
+    matrix = job.get("strategy", {}).get("matrix", {})
+    if any(not isinstance(values, list) for values in matrix.values()):
+        raise AssertionError("The model gives the commands of jobs with literal matrices only.")
+    return [dict(zip(matrix, values)) for values in itertools.product(*matrix.values())]
+
+
+def command_lines(step):
+    """Gives the lines of a run step without indentation.
+
+    The runner runs a step with bash -e, or with -eo pipefail for shell: bash, section defaults.run.shell of
+    https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
+    Thus each of these lines is a command whose failure fails the step, and so the job.
+    """
+    if "shell" in step or "set +e" in step["run"] or "continue-on-error" in step:
+        raise AssertionError(f"The model does not know this step: {step.get('name')}")
+    return [line for line in step["run"].splitlines() if line and not line[0].isspace()]
+
+
+def commands_by_check(event, commands):
+    """Gives, for each check that runs for the event, the given commands that its steps run, in order."""
+    found = {}
+    for workflow in workflows().values():
+        for key, job in running_jobs(workflow, event).items():
+            steps = [step for step in workflow["jobs"][key]["steps"]
+                     if "run" in step and set(step["run"].splitlines()) & set(commands)]
+            context = {**context_of(event, workflow), "env.CACHE_ONLY": None,
+                       **{f"env.{name}": value for name, value in job["env"].items()}}
+            for name, matrix in zip(job["checks"], matrix_values(workflow["jobs"][key])):
+                values = {**context, **{f"matrix.{variable}": value for variable, value in matrix.items()}}
+                found[name] = [line for step in steps if evaluate(step.get("if", "success()"), values, [])
+                               for line in command_lines(step) if line in commands]
+    return found
 
 
 class CandidateBranchPush(TestCase):
@@ -431,7 +488,8 @@ class RequiredWorkflowEvents(TestCase):
     def test_runs_on_its_schedules_only(self):
         schedules = {name: [entry["cron"] for entry in workflow["on"].get("schedule", [])]
                      for name, workflow in workflows().items()}
-        self.assertEqual({name: crons for name, crons in schedules.items() if crons}, SCHEDULES)
+        self.assertEqual({name: crons for name, crons in schedules.items() if crons},
+                         {**SCHEDULES, "bookstack-watch.yml": [WATCH_CRON]})
 
 
 class Audit(TestCase):
@@ -441,7 +499,73 @@ class Audit(TestCase):
         self.assertEqual(events["push"], {"branches": ["main", "DEV-*"], "paths": WATCHED_PATHS})
 
 
+# A push to main without a previous success runs all the checks, as a push to a candidate branch or a pull request.
+FULL_RUNS = (Event("push", CANDIDATE, SOURCE_CHANGE), Event("push", MAIN, SOURCE_CHANGE),
+             Event("pull_request", "refs/pull/1/merge", SOURCE_CHANGE))
+
+
+class HostChecks(TestCase):
+    """A required job runs each check that needs a host or a test environment."""
+
+    def test_runs_each_check_in_a_required_job(self):
+        for event in FULL_RUNS:
+            with self.subTest(event=event):
+                found = commands_by_check(event, HOST_CHECKS)
+                self.assertEqual({line for name in REQUIRED for line in found.get(name, [])}, HOST_CHECKS)
+                self.assertEqual({line for name, lines in found.items() if name not in REQUIRED for line in lines}, set())
+
+    def test_reuses_a_previous_success_on_main(self):
+        event = Event("push", MAIN, SOURCE_CHANGE,
+                      successful_workflows=tuple(workflow["name"] for workflow in workflows().values()))
+        self.assertEqual({line for lines in commands_by_check(event, HOST_CHECKS).values() for line in lines}, set())
+
+
+class Site(TestCase):
+    """A change of the site or the guide installs, audits, builds and tests the site. It is not a required check."""
+
+    def test_push_and_pull_request_watch_the_same_paths(self):
+        events = workflows()["site.yml"]["on"]
+        self.assertEqual(events["pull_request"], {"paths": SITE_PATHS})
+        self.assertEqual(events["push"], {"branches": ["main", "DEV-*"], "paths": SITE_PATHS})
+
+    def test_runs_the_site_check_for_a_change_of_the_site_or_the_guide(self):
+        for files in SITE_CHANGES:
+            for event in (Event("push", CANDIDATE, files), Event("push", MAIN, files),
+                          Event("pull_request", "refs/pull/1/merge", files)):
+                with self.subTest(event=event):
+                    expected = REQUIRED | SITE | (ZIZMOR if files[0].startswith(".github/") else set())
+                    self.assertEqual(checks(event), expected)
+
+    def test_installs_audits_builds_and_tests_the_site_in_order(self):
+        for files in SITE_CHANGES:
+            with self.subTest(files=files):
+                found = commands_by_check(Event("push", CANDIDATE, files), SITE_COMMANDS)
+                self.assertEqual(found[next(iter(SITE))], SITE_COMMANDS)
+        job = workflows()["site.yml"]["jobs"]["site"]
+        self.assertEqual(job.get("defaults"), {"run": {"working-directory": "site"}})
+        self.assertFalse([step for step in job["steps"] if "working-directory" in step])
+
+    def test_reuses_a_previous_success_on_main(self):
+        event = Event("push", MAIN, SITE_CHANGES[0], successful_workflows=(workflows()["site.yml"]["name"],))
+        self.assertEqual(checks(event), REQUIRED)
+        self.assertIn("site", running_jobs(workflows()["site.yml"], Event("push", MAIN, SITE_CHANGES[0])))
+
+
 class Schedule(TestCase):
+    def test_watch_runs_weekly_and_manually_only(self):
+        workflow = workflows()["bookstack-watch.yml"]
+        self.assertEqual(set(workflow["on"]), {"schedule", "workflow_dispatch"})
+        tag = workflow["on"]["workflow_dispatch"]["inputs"]["tag"]
+        self.assertEqual(tag["type"], "string")
+        self.assertEqual(tag["required"], "false")
+        step = next(s for s in workflow["jobs"]["discover"]["steps"] if s.get("id") == "list")
+        self.assertEqual(step["env"]["TAG"], "${{ inputs.tag }}")
+        self.assertEqual(step["run"], "python3 scripts/bookstack-watch.py tags")
+        self.assertEqual(checks(Event("schedule", cron=WATCH_CRON)), WATCH)
+        self.assertEqual(checks(Event("schedule", cron=WATCH_CRON, tags=())), WATCH_PLAN)
+        self.assertEqual(checks(Event("schedule", cron=WATCH_CRON, tags=("v27.01", "v27.02"))),
+                         WATCH | {"Compare BookStack v27.02"})
+
     def test_runs_the_composer_and_host_matrices_and_all_the_mutation_batches_each_night(self):
         self.assertEqual(checks(Event("schedule", cron=NIGHTLY)), COMPOSER | HOST | PLAN | mutation_checks(BATCHES))
 
@@ -456,7 +580,7 @@ class ManualRun(TestCase):
     def test_runs_the_pinned_suite_on_any_branch(self):
         for ref in (MAIN, CANDIDATE):
             with self.subTest(ref=ref):
-                self.assertEqual(checks(Event("workflow_dispatch", ref)), REQUIRED)
+                self.assertEqual(checks(Event("workflow_dispatch", ref)), REQUIRED | WATCH)
 
     def test_selects_the_latest_suite_on_main_only(self):
         conformance = workflows()["conformance.yml"]
@@ -509,7 +633,9 @@ def job_outputs(job, env, event, workflow_name):
         if not match:
             raise AssertionError(f"The model knows job outputs from one step output only: {value}")
         step = next(step for step in job["steps"] if step.get("id") == match[1].split(".")[1])
-        if step["run"].strip() == "bash scripts/ci-previous-success.sh":
+        if step["run"].strip() == "python3 scripts/bookstack-watch.py tags":
+            outputs[name] = json.dumps(event.tags)
+        elif step["run"].strip() == "bash scripts/ci-previous-success.sh":
             outputs[name] = "true" if workflow_name in event.successful_workflows and event.ref == MAIN else "false"
         else:
             outputs[name] = step_outputs(job, value, event, {k: v for k, v in env.items() if isinstance(v, str)})[match[1]]
@@ -517,13 +643,13 @@ def job_outputs(job, env, event, workflow_name):
 
 
 def cache_steps(workflow, key, event, hit):
-    """Gives the steps after a successful lookup, with the latest matrix resolution."""
+    """Gives the steps after a successful lookup, with the latest matrix resolution and PHP 8.5."""
     job = workflow["jobs"][key]
     env = running_jobs(workflow, event)[key]["env"]
     context = {**context_of(event, workflow), **{f"env.{name}": val for name, val in env.items()},
                "env.CACHE_ONLY": env.get("CACHE_ONLY", ""),
                "steps.composer-restore.outputs.cache-hit": hit, "steps.main-ref.outputs.exact": "true",
-               "matrix.resolution": "latest"}
+               "matrix.resolution": "latest", "matrix.php": "8.5"}
     return [step for step in job["steps"] if evaluate(step.get("if", "success()"), context, [])]
 
 
@@ -775,10 +901,11 @@ class RequiredChecks(TestCase):
         self.assertEqual(len(REQUIRED), 12)
         # The context of the nightly run gives the matrix of all the mutation batches.
         nightly = running_jobs(workflows()["composer.yml"], Event("schedule", cron=NIGHTLY))
-        context = {"needs.batches.outputs.batches": nightly["batches"]["outputs"]["batches"]}
+        context = {"needs.discover.outputs.tags": json.dumps(["v27.01"]),
+                   "needs.batches.outputs.batches": nightly["batches"]["outputs"]["batches"]}
         names = [name for workflow in workflows().values() for key, job in workflow["jobs"].items()
                  if key != "previous" for name in check_names(key, job, context)]
-        self.assertEqual(sorted(set(names) - LATEST), sorted(REQUIRED | ZIZMOR | PLAN | mutation_checks(BATCHES)))
+        self.assertEqual(sorted(set(names) - LATEST), sorted(REQUIRED | WATCH | ZIZMOR | SITE | PLAN | mutation_checks(BATCHES)))
         self.assertEqual(len(names), len(set(names)))
 
 

@@ -28,6 +28,37 @@ Rename the Restore checklist page in the Operations book to Restore procedure.
 
 BookStack saves the new page in the chapter or changes the existing page. To create a page or chapter, you need permission to view its parent and create that type of item there. To create a book or a shelf, your role needs permission to create books or shelves. To modify an item, you need permission to view and edit it. If a change times out, check BookStack before you ask again.
 
+## Read or change part of a page
+
+Ask for the outline of a long page to see its headings without the page text.
+
+```text
+Show the outline of Restore checklist. Read only the Setup section.
+```
+
+The outline omits headings inside another block, such as a list, a table, or a quote. A section includes its subsections. If two headings have the same title, tell the client which one to use.
+
+```text
+Append "Check the backup date." to Restore checklist.
+```
+
+```text
+Replace the Setup section in Restore checklist with "Connect the spare drive." Keep the heading.
+```
+
+```text
+In Restore checklist, replace "seven daily copies" with "ten daily copies".
+```
+
+BookStack records a summary of each change. The text to replace must occur exactly once. Use the same capital letters.
+If the page has Markdown source, include the Markdown formatting in the text to find. Use Markdown for the new text.
+If the page contains only HTML, select text with the same formatting throughout. Use plain text even if BookStack shows the Markdown editor.
+On an empty page, use Markdown in the Markdown editor and plain text in the visual editor.
+Keep all page includes. The client cannot change them with these requests.
+
+If the page changed since the last read, the client stops. Ask it to read the page again before you retry.
+BookStack can still accept another edit between the last check and the save.
+
 ## Discuss a page in comments
 
 ```text
