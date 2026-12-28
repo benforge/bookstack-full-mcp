@@ -142,6 +142,7 @@ function httpDeletionLogSize(string $path): int
 /**
  * The context of each failure entry of a log, after a byte offset.
  *
+ * @param non-empty-string $marker
  * @param list<string> $secrets the codes and the tokens, which the log must not contain
  * @return list<mixed>
  */

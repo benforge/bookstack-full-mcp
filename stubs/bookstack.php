@@ -42,6 +42,15 @@ namespace BookStack\Users\Models {
             return false;
         }
     }
+
+    /** @property int $id */
+    class Role extends Model implements \BookStack\Activity\Models\Loggable
+    {
+        public function logDescriptor(): string
+        {
+            return '';
+        }
+    }
 }
 
 namespace BookStack\Entities\Models {
@@ -189,6 +198,20 @@ namespace BookStack\Activity {
     {
         const USER_DELETE = 'user_delete';
     }
+}
+
+namespace BookStack\Activity\Models {
+    interface Loggable
+    {
+        public function logDescriptor(): string;
+    }
+}
+
+namespace BookStack\Facades {
+    /**
+     * @method static void add(string $type, string|\BookStack\Activity\Models\Loggable $detail = '')
+     */
+    class Activity extends \Illuminate\Support\Facades\Facade {}
 }
 
 namespace BookStack\Theming {
