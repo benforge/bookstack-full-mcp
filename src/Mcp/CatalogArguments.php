@@ -77,19 +77,18 @@ final class CatalogArguments
         }
 
         if (is_array($value)) {
-            return self::matchesItems($value, $schema['items'] ?? null);
+            return self::matchesItems($value, self::schemaArray($schema['items']));
         }
 
         return !$value instanceof stdClass || self::matchesProperties(get_object_vars($value), $schema);
     }
 
-    /** @param array<array-key, mixed> $values */
-    private static function matchesItems(array $values, mixed $schema): bool
+    /**
+     * @param array<array-key, mixed> $values
+     * @param array<array-key, mixed> $schema
+     */
+    private static function matchesItems(array $values, array $schema): bool
     {
-        if (!is_array($schema)) {
-            return true;
-        }
-
         foreach ($values as $item) {
             if (!self::matches($item, $schema)) {
                 return false;
