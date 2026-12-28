@@ -32,7 +32,7 @@ it('has 50 unique milestone routes including all 11 page and search routes from 
     ];
 
     expect(array_unique($routes))->toHaveCount(50)
-        ->and($routes)->toHaveCount(50)
+        ->and($routes)->toHaveCount(55)
         ->and(array_diff($original, $routes))->toBe([])
         ->and(array_diff($routes, $original))->toHaveCount(39);
 });

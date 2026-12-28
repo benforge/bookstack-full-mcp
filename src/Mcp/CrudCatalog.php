@@ -6,6 +6,7 @@ namespace BookStackFullMcp\Mcp;
 
 use BookStackFullMcp\OAuth\Scopes;
 use BookStackFullMcp\Tools\Operation;
+use BookStackFullMcp\Tools\PageAction;
 use Closure;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
@@ -82,6 +83,22 @@ final readonly class CrudCatalog
         );
     }
 
+    /** @param Closure(JsonSchema): array<string, Type> $fields */
+    public function pagePart(PageAction $action, string $title, string $description, Closure $fields): CatalogEntry
+    {
+        $read = $action->reads();
+
+        return new CatalogEntry(
+            $this->operation($action->value, $read ? 'GET' : 'PUT', true, $action),
+            $title,
+            $description,
+            $read ? Scopes::READ : Scopes::WRITE,
+            readOnly: $read,
+            destructive: !$read,
+            schema: fn (JsonSchema $schema): array => [...$this->id($schema), ...$fields($schema)],
+        );
+    }
+
     public function delete(string $description): CatalogEntry
     {
         return new CatalogEntry(
@@ -107,8 +124,8 @@ final readonly class CrudCatalog
         return ['id' => $schema->integer()->description('The ' . $this->entity . ' ID.')->required()];
     }
 
-    private function operation(string $action, string $method, bool $withId = false): Operation
+    private function operation(string $action, string $method, bool $withId = false, ?PageAction $pageAction = null): Operation
     {
-        return new Operation('bookstack_' . $this->path . '_' . $action, $method, $this->path . ($withId ? '/{id}' : ''));
+        return new Operation('bookstack_' . $this->path . '_' . $action, $method, $this->path . ($withId ? '/{id}' : ''), pageAction: $pageAction);
     }
 }

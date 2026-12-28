@@ -8,6 +8,7 @@ use BookStack\Api\ApiTokenGuard;
 use BookStack\Http\Middleware\TrimStrings;
 use BookStackFullMcp\Tools\Export;
 use BookStackFullMcp\Tools\Operation;
+use BookStackFullMcp\Tools\PageAction;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -49,6 +50,10 @@ final readonly class RoutingGateway implements BookStackGateway
 
     public function send(Operation $operation, array $arguments): GatewayResult
     {
+        if ($operation->pageAction instanceof PageAction) {
+            return (new PageParts($this))->call($operation->pageAction, $arguments);
+        }
+
         $identity = $this->app->make(Identity::class);
         $uploads = [];
 

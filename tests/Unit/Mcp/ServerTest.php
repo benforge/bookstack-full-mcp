@@ -9,7 +9,7 @@ use Illuminate\Container\Container;
 use Illuminate\Http\Request;
 use Laravel\Mcp\Server\Transport\HttpTransport;
 
-it('gives the whole catalog on the first tools/list page and keeps the page limit of Laravel MCP', function (): void {
+it('gives the whole catalog on the first tools/list page by raising the Laravel MCP page limit', function (): void {
     $container = Container::getInstance();
     $container->instance(RoutingGateway::class, new RoutingGateway($container));
 
@@ -21,9 +21,9 @@ it('gives the whole catalog on the first tools/list page and keeps the page limi
         $container->forgetInstance(RoutingGateway::class);
     }
 
-    expect(count(Catalog::entries()))->toBe(50)
-        ->and($context->defaultPaginationLength)->toBe(50)
-        ->and($context->perPage())->toBe(50)
-        ->and($context->maxPaginationLength)->toBe(50)
-        ->and($context->perPage(100))->toBe(50);
+    expect(count(Catalog::entries()))->toBe(55)
+        ->and($context->defaultPaginationLength)->toBe(55)
+        ->and($context->perPage())->toBe(55)
+        ->and($context->maxPaginationLength)->toBe(55)
+        ->and($context->perPage(100))->toBe(55);
 });
