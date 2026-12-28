@@ -196,7 +196,9 @@ The BookStack log records two types of warning:
 - An administrator revokes an account's grants. The warning records the account ID and both counts. If the command specifies a client, it also records the client ID.
 - The module revokes an active authorization because its client presents again a replaced refresh token. See [Delete expired data](#delete-expired-data). The warning records the account ID, client ID, and authorization count for the revoked authorization.
 
-For client IDs that are URLs, the warnings record only the origin and path. For other IDs, they record the full ID.
+The command compares the exact value of `--client` with the client IDs of the account.
+The warnings record at most the first 2,048 characters of the client ID.
+For a client ID that is a URL, they record at most the first 2,048 characters of its origin and path.
 The warnings omit tokens and their fingerprints.
 
 ## Remove the access of a person
