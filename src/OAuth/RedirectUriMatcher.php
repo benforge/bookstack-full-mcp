@@ -25,7 +25,7 @@ namespace BookStackFullMcp\OAuth;
 final class RedirectUriMatcher
 {
     /**
-     * @param list<string> $registered
+     * @param array<string> $registered
      */
     public static function matches(string $requested, array $registered, bool $native): bool
     {
@@ -48,7 +48,7 @@ final class RedirectUriMatcher
 
     /**
      * @param array{string, string} $loopback
-     * @param list<string> $registered
+     * @param array<string> $registered
      */
     private static function matchesLoopback(array $loopback, array $registered): bool
     {
