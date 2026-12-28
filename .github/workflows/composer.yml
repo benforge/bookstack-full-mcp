@@ -11,7 +11,6 @@ on:
     - cron: '23 2 * * *'
   # The inputs of a manual run, section on.workflow_dispatch.inputs of
   # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onworkflow_dispatchinputs
-  # A choice input is a string, and its default must be one of its options.
   workflow_dispatch:
     inputs:
       mutation:
@@ -19,11 +18,6 @@ on:
         type: string
         required: false
         default: ''
-      coverage:
-        description: Fail when the line coverage is below the reference (enforce)
-        type: choice
-        options: [measure, enforce]
-        default: measure
 
 permissions:
   contents: read
@@ -64,9 +58,6 @@ jobs:
     timeout-minutes: 15
     env:
       CACHE_ONLY: ${{ needs.previous.outputs.reuse }}
-      # case() gives the value of the first true predicate, section case of
-      # https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#case
-      COVERAGE_REFERENCE: ${{ case(github.event_name == 'workflow_dispatch', inputs.coverage, 'measure') }}
       # A fixed folder out of the Composer home. setup-php writes auth.json with the token in the
       # Composer home, functions set_composer_auth_helper and update_auth_json of
       # https://github.com/shivammathur/setup-php/blob/c91f2a269170e088f7ac26baf75b2ed61772ce8a/src/scripts/tools/add_tools.sh

@@ -8,3 +8,4 @@ export TMPDIR="$work"
 for check in marker-harness source-bounds coverage-harness check-policy harness-lock; do
     bash "tests/Integration/$check.sh"
 done
+python3 tests/Integration/coverage-http.py

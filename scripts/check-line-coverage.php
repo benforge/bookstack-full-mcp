@@ -7,9 +7,6 @@ use SebastianBergmann\CodeCoverage\StaticAnalysis\ParsingSourceAnalyser;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
-const REFERENCE_COVERED_LINES = 1198;
-const REFERENCE_EXECUTABLE_LINES = 1293;
-
 /**
  * @return array<string, array<int, bool>> Executable lines and their unit hits.
  */
@@ -196,24 +193,10 @@ function printUncoveredLines(array $lines): void
     }
 }
 
-/**
- * Tells whether the coverage must reach the reference. COVERAGE_REFERENCE is
- * measure by default, or enforce.
- */
-function enforcesReference(): bool
-{
-    return match (getenv('COVERAGE_REFERENCE')) {
-        false, '', 'measure' => false,
-        'enforce' => true,
-        default => throw new RuntimeException('Set COVERAGE_REFERENCE to measure or enforce.'),
-    };
-}
-
 $reports = $argv[1] ?? '';
 $source = realpath($argv[2] ?? dirname(__DIR__) . '/src');
 
 try {
-    $enforce = enforcesReference();
     if (! is_dir($reports) || $source === false || ! is_dir($source)) {
         throw new RuntimeException('A coverage report directory and a source directory are required.');
     }
@@ -229,14 +212,8 @@ try {
 
     printf("%d / %d executable lines covered (%.8f%%).\n", $covered, $executable, 100 * $covered / $executable);
     printUncoveredLines($lines);
-    if ($covered * REFERENCE_EXECUTABLE_LINES < $executable * REFERENCE_COVERED_LINES) {
-        $below = sprintf('Coverage is below %d / %d.', REFERENCE_COVERED_LINES, REFERENCE_EXECUTABLE_LINES);
-        if ($enforce) {
-            fwrite(STDERR, $below . "\n");
-            exit(1);
-        }
-
-        printf("%s Set COVERAGE_REFERENCE=enforce to make this check fail.\n", $below);
+    if ($covered !== $executable) {
+        exit(1);
     }
 } catch (RuntimeException | JsonException $exception) {
     fwrite(STDERR, $exception->getMessage() . "\n");

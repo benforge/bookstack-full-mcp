@@ -150,8 +150,8 @@ The check combines coverage from both suites using the branch map from `php-code
 When an HTTP request runs one line of a multiline branch, the check counts all executable lines in that branch as covered.
 After the totals for covered and executable lines, the check lists uncovered lines by file.
 Paths are relative to `src/`. For example, `Uncovered: OAuth/Token.php: 12-14, 20` means that no test ran lines 12 through 14 or line 20.
-The check fails if a report is missing.
-Set `COVERAGE_REFERENCE` to `enforce` to make it also fail below the [coverage reference](scripts/check-line-coverage.php). The default value is `measure`.
+CI requires 100% line coverage of `src/` on pushes and manual runs.
+It fails if any executable line remains uncovered or if a report is missing.
 Enable PCOV on the PHP executables that run Pest and BookStack.
 
 1. Install BookStack in a separate folder with `composer install --no-dev`.
@@ -208,11 +208,10 @@ A first job checks the batch manifest and gives the batches of the run.
 Then one job runs each batch in each resolution, `locked`, `lowest` and `latest`, and gives the 4 CPUs of the runner to the batch.
 At most 11 mutation jobs run at the same time. With the 3 Composer jobs and the 6 host jobs of the nightly run, the run stays within the limit of 20 jobs at the same time for the account.
 
-The `coverage` input of a manual run sets `COVERAGE_REFERENCE`. Set it to `enforce` to make the jobs fail below the coverage reference.
-For example, this command runs the `oauth-schema` batch on the branch `BRANCH`, and fails below the coverage reference:
+To run the `oauth-schema` batch on the branch `BRANCH`, use this command.
 
 ```sh
-gh workflow run composer.yml --ref BRANCH -f mutation=oauth-schema -f coverage=enforce
+gh workflow run composer.yml --ref BRANCH -f mutation=oauth-schema
 ```
 
 The [Composer](.github/workflows/composer.yml), [BookStack host](.github/workflows/bookstack.yml),
@@ -222,7 +221,7 @@ The mutation job limit includes setup time. The batch limit applies only to the 
 
 ### Checks with a host or a test environment
 
-`composer check` runs the guard probes in `tests/Integration/marker-harness.sh`, `tests/Integration/source-bounds.sh`, `tests/Integration/coverage-harness.sh`, `tests/Integration/check-policy.sh` and `tests/Integration/harness-lock.sh`.
+`composer check` runs the guard probes in `tests/Integration/marker-harness.sh`, `tests/Integration/source-bounds.sh`, `tests/Integration/coverage-harness.sh`, `tests/Integration/coverage-http.py`, `tests/Integration/check-policy.sh` and `tests/Integration/harness-lock.sh`.
 Each item of this list gives the CI job that runs its checks. A failure of one of these checks makes the job fail.
 On a push to `main` of a commit with a successful run, the job skips them, as its other checks.
 
