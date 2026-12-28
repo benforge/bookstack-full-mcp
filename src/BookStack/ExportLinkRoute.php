@@ -24,11 +24,8 @@ final readonly class ExportLinkRoute
     {
         $route = clone $native;
         $route->flushController();
-        $route->setAction([
-            'middleware' => $native->gatherMiddleware(),
-            'excluded_middleware' => $native->excludedMiddleware(),
-            'uses' => static fn (string $id): Response => self::link($app, (int) $id, $export),
-        ]);
+        $link = static fn (string $id): Response => self::link($app, (int) $id, $export);
+        $route->setAction(['middleware' => $native->gatherMiddleware(), 'excluded_middleware' => $native->excludedMiddleware(), 'uses' => $link]);
 
         return $route;
     }

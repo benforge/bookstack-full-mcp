@@ -12,7 +12,6 @@ use BookStackFullMcp\Tools\Operation;
 use BookStackFullMcp\Tools\PageAction;
 use Closure;
 use Illuminate\Auth\AuthManager;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Container\Container;
 use Illuminate\Http\Request;
@@ -20,7 +19,6 @@ use Illuminate\Routing\Route;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Facade;
-use InvalidArgumentException;
 use LogicException;
 use Illuminate\Http\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
@@ -38,8 +36,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *   the BookStack router matches and the same middleware, so the current
  *   route and request of the BookStack router do not change;
  * - the container gets back its request and route after the call;
- * - the "api" guard gets back its previous user, and the default guard comes
- *   back. No guard is created again, so no request rebinding callback is added.
+ * - the "api" guard forgets the account, and the default guard comes back.
+ *   No guard is created again, so no request rebinding callback is added.
+ *
+ * The module calls the gateway only from its MCP route. The router of
+ * BookStack has bound that route, and no middleware of the route gives the
+ * "api" guard an account.
  *
  * A file argument goes to the route as an uploaded file, from a temporary
  * file that is deleted after the call. The other arguments stay in the JSON
@@ -67,27 +69,21 @@ final readonly class RoutingGateway implements BookStackGateway
             }
         }
 
-        return FileUpload::withTemporaryFiles($uploads, fn (array $files): GatewayResult => $this->dispatch(
-            $this->internalRequest($operation, array_diff_key($arguments, $uploads), $files),
-            $operation,
-            $identity,
-            $this->routingContext(),
-            CoverImage::check($this->app, $operation, $arguments),
-        ));
+        $beforeRoute = CoverImage::check($this->app, $operation, $arguments);
+
+        return FileUpload::withTemporaryFiles($uploads, function (array $files) use ($operation, $arguments, $uploads, $identity, $beforeRoute): GatewayResult {
+            $request = $this->internalRequest($operation, array_diff_key($arguments, $uploads), $files);
+
+            return $this->dispatch($request, $operation, $identity, $this->routingContext(), $beforeRoute);
+        });
     }
 
     private function routingContext(): BookStackRoutingContext
     {
-        $outer = $this->resolveHostBinding('request');
-        $auth = $this->resolveHostBinding('auth');
-        $events = $this->resolveHostBinding('events');
-        $router = $this->resolveHostBinding('router');
+        // The host can replace these bindings at runtime. Laravel binds each class to the alias of its service.
+        $app = $this->app;
 
-        if (!$outer instanceof Request || !$auth instanceof AuthManager || !$events instanceof Dispatcher || !$router instanceof Router) {
-            throw new LogicException('The BookStack application is not ready for an internal call.');
-        }
-
-        return new BookStackRoutingContext($outer, $auth, $events, $router);
+        return new BookStackRoutingContext($app->make(Request::class), $app->make(AuthManager::class), $app->make(Dispatcher::class), $app->make(Router::class));
     }
 
     /**
@@ -102,8 +98,7 @@ final readonly class RoutingGateway implements BookStackGateway
         }
 
         $defaultGuard = $context->auth->getDefaultDriver();
-        $previousUser = $guard->hasUser() ? $guard->user() : null;
-        $previousRoute = $this->app->bound(Route::class) ? $this->app->make(Route::class) : null;
+        $previousRoute = $this->app->make(Route::class);
         $internalRouter = $this->routerFor($inner, $context, $operation->export);
 
         $this->useRequest($inner);
@@ -118,7 +113,7 @@ final readonly class RoutingGateway implements BookStackGateway
                 return new GatewayResult(200, $body);
             }
         } finally {
-            $this->restoreContext($context, $guard, $defaultGuard, $previousUser, $previousRoute);
+            $this->restoreContext($context, $guard, $defaultGuard, $previousRoute);
         }
 
         return self::result($response);
@@ -148,34 +143,12 @@ final readonly class RoutingGateway implements BookStackGateway
         };
     }
 
-    private function restoreContext(
-        BookStackRoutingContext $context,
-        ApiTokenGuard $guard,
-        string $defaultGuard,
-        ?Authenticatable $previousUser,
-        ?Route $previousRoute,
-    ): void {
-        if ($previousUser === null) {
-            $guard->forgetUser();
-        } else {
-            $guard->setUser($previousUser);
-        }
-
-        $context->auth->shouldUse($defaultGuard);
-
-        if ($previousRoute === null) {
-            $this->app->forgetInstance(Route::class);
-        } else {
-            $this->app->instance(Route::class, $previousRoute);
-        }
-
-        $this->useRequest($context->request);
-    }
-
-    private function resolveHostBinding(string $name): mixed
+    private function restoreContext(BookStackRoutingContext $context, ApiTokenGuard $guard, string $defaultGuard, Route $previousRoute): void
     {
-        // The host can replace these bindings at runtime.
-        return $this->app->make($name);
+        $guard->forgetUser();
+        $context->auth->shouldUse($defaultGuard);
+        $this->app->instance(Route::class, $previousRoute);
+        $this->useRequest($context->request);
     }
 
     /**
@@ -186,25 +159,13 @@ final readonly class RoutingGateway implements BookStackGateway
     {
         $path = self::bindRouteArguments($operation, $arguments);
 
-        $outer = $this->resolveHostBinding('request');
-        $remoteAddress = $outer instanceof Request ? $outer->server('REMOTE_ADDR', '127.0.0.1') : '127.0.0.1';
+        $remoteAddress = $this->app->make(Request::class)->server('REMOTE_ADDR', '127.0.0.1');
         $read = $operation->method === 'GET';
+        $server = ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json', 'REMOTE_ADDR' => is_string($remoteAddress) ? $remoteAddress : '127.0.0.1'];
 
         // Native REST query values arrive as strings.
         $query = $read && $arguments !== [] ? '?' . http_build_query($arguments) : '';
-        $request = Request::create(
-            '/api/' . $path . $query,
-            $operation->method,
-            [],
-            [],
-            $files,
-            [
-                'HTTP_ACCEPT' => 'application/json',
-                'CONTENT_TYPE' => 'application/json',
-                'REMOTE_ADDR' => is_string($remoteAddress) ? $remoteAddress : '127.0.0.1',
-            ],
-            $read ? null : json_encode($arguments, JSON_THROW_ON_ERROR),
-        );
+        $request = Request::create('/api/' . $path . $query, $operation->method, [], [], $files, $server, $read ? null : json_encode($arguments, JSON_THROW_ON_ERROR));
 
         // The global middleware of BookStack trims the query and the JSON body of each REST request.
         (new TrimStrings())->handle($request, static fn (): null => null);
@@ -212,26 +173,22 @@ final readonly class RoutingGateway implements BookStackGateway
         return $request;
     }
 
-    /** @param array<string, mixed> $arguments */
+    /**
+     * The argument check of each tool requires each route parameter as an
+     * integer. A parameter without a value stays in the path, and BookStack
+     * refuses the call.
+     *
+     * @param array<string, mixed> $arguments
+     */
     private static function bindRouteArguments(Operation $operation, array &$arguments): string
     {
         $path = $operation->path;
 
         foreach ($arguments as $name => $value) {
-            if (!str_contains($path, '{' . $name . '}')) {
-                continue;
+            if (str_contains($path, '{' . $name . '}') && (is_int($value) || is_string($value))) {
+                $path = str_replace('{' . $name . '}', rawurlencode((string) $value), $path);
+                unset($arguments[$name]);
             }
-
-            if (!is_int($value) && !is_string($value)) {
-                throw new InvalidArgumentException(sprintf('The "%s" argument must be an integer or a string.', $name));
-            }
-
-            $path = str_replace('{' . $name . '}', rawurlencode((string) $value), $path);
-            unset($arguments[$name]);
-        }
-
-        if (preg_match('/\{[^}]+\}/', $path) === 1) {
-            throw new InvalidArgumentException(sprintf('The route %s needs more arguments.', $operation->path));
         }
 
         return $path;
