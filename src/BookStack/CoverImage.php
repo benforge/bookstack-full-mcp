@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BookStackFullMcp\BookStack;
 
 use BookStack\Uploads\ImageResizer;
+use BookStackFullMcp\Tools\Operation;
 use Illuminate\Container\Container;
 use Throwable;
 
@@ -16,10 +17,19 @@ use Throwable;
  */
 final readonly class CoverImage
 {
-    /** The file argument of the book and shelf routes that holds the cover image. */
+    /** Gallery uploads use the same argument name as covers. */
     public const string ARGUMENT = 'image';
 
     public const string UNREADABLE = 'BookStack cannot read the file as an image. Send a complete JPEG, PNG, GIF, WebP or AVIF file.';
+
+    public static function appliesTo(Operation $operation): bool
+    {
+        return match ($operation->method) {
+            'POST' => in_array($operation->path, ['books', 'shelves'], true),
+            'PUT' => in_array($operation->path, ['books/{id}', 'shelves/{id}'], true),
+            default => false,
+        };
+    }
 
     /**
      * Resizes the image as BookStack resizes a new cover, and refuses the
