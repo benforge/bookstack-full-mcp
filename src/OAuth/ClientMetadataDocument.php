@@ -18,16 +18,13 @@ use Illuminate\Support\Str;
  */
 final class ClientMetadataDocument
 {
-    /** The length of the stored client identifiers. */
-    public const int LOG_LENGTH = 2048;
-
     public const string REDIRECT_URI_RULE = 'redirect_uris must be absolute HTTPS URIs; plain HTTP is allowed only on 127.0.0.1, [::1] or localhost, for a client in native_client_ids';
 
     /**
      * The origin and the path of a client identifier, for the log. The query,
      * the fragment and the user information can hold secrets, so they are left
      * out. An identifier that is not an absolute URL gives null. The result
-     * has at most LOG_LENGTH characters.
+     * has at most logLength() characters.
      */
     public static function originAndPath(string $clientId): ?string
     {
@@ -45,14 +42,20 @@ final class ClientMetadataDocument
         return $clientId === null ? null : (self::originAndPath($clientId) ?? self::bounded($clientId));
     }
 
+    /** The length of the stored client identifiers. */
+    public static function logLength(): int
+    {
+        return 2048;
+    }
+
     /**
-     * The first LOG_LENGTH characters of a client identifier, for the log. A
+     * The first logLength() characters of a client identifier, for the log. A
      * caller can give a longer identifier than the stored ones, for example
      * in a request or in an option of a console command.
      */
     public static function bounded(string $clientId): string
     {
-        return Str::substr($clientId, 0, self::LOG_LENGTH);
+        return Str::substr($clientId, 0, self::logLength());
     }
 
     /**
@@ -102,8 +105,8 @@ final class ClientMetadataDocument
 
         $name = self::clientName($document, $clientId);
 
-        self::requireSubset($document, 'grant_types', ['authorization_code'], ['authorization_code', 'refresh_token']);
-        self::requireSubset($document, 'response_types', ['code'], ['code']);
+        self::requireSubset($document, 'grant_types', ['authorization_code', 'refresh_token']);
+        self::requireSubset($document, 'response_types', ['code']);
 
         return new ClientMetadata($clientId, $name, self::redirectUris($document['redirect_uris'] ?? null, $native), $native);
     }
@@ -144,15 +147,18 @@ final class ClientMetadataDocument
     }
 
     /**
+     * Refuses a field that asks for a value outside the supported ones. A
+     * missing field asks for nothing more than the defaults, which are
+     * supported.
+     *
      * @param array<array-key, mixed> $document
-     * @param list<string> $default
      * @param list<string> $supported
      *
      * @throws InvalidClientMetadata
      */
-    private static function requireSubset(array $document, string $field, array $default, array $supported): void
+    private static function requireSubset(array $document, string $field, array $supported): void
     {
-        $values = $document[$field] ?? $default;
+        $values = $document[$field] ?? [];
 
         if (!is_array($values) || array_filter($values, static fn (mixed $value): bool => !in_array($value, $supported, true)) !== []) {
             throw InvalidClientMetadata::because($field . ' asks for more than ' . implode(' and ', $supported));
