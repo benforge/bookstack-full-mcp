@@ -12,8 +12,6 @@ use LogicException;
  */
 final class Endpoints
 {
-    private const array LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '::1'];
-
     /**
      * True when the issuer URL uses HTTPS, or plain HTTP on a loopback host.
      * An issuer in plain HTTP on another host sends the codes and the tokens
@@ -21,15 +19,22 @@ final class Endpoints
      */
     public static function isSecureIssuer(mixed $url): bool
     {
-        $parts = is_string($url) ? parse_url($url) : false;
-        $scheme = is_array($parts) ? strtolower($parts['scheme'] ?? '') : '';
-        $host = is_array($parts) ? strtolower(trim($parts['host'] ?? '', '[]')) : '';
+        if (!is_string($url)) {
+            return false;
+        }
 
+        $parts = parse_url($url);
+        if (!isset($parts['scheme'], $parts['host'])) {
+            return false;
+        }
+
+        $scheme = strtolower($parts['scheme']);
+        $host = strtolower(trim($parts['host'], '[]'));
         if ($host === '') {
             return false;
         }
 
-        return $scheme === 'https' || ($scheme === 'http' && in_array($host, self::LOOPBACK_HOSTS, true));
+        return $scheme === 'https' || ($scheme === 'http' && in_array($host, ['localhost', '127.0.0.1', '::1'], true));
     }
 
     public static function issuer(): string
