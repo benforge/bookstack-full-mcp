@@ -44,14 +44,14 @@ final class AccountDeletion
     /**
      * BookStack already deleted the account, so no exception leaves the
      * listener: it would change the response of BookStack into an error.
-     * When the BookStack log cannot write, the failure is not recorded.
+     * When the BookStack log cannot write, the failure is not recorded: the
+     * exception of the log is not reported either.
      */
     private static function logFailure(int $userId, Throwable $exception): void
     {
-        try {
-            Log::error(self::FAILURE, ['user_id' => $userId, 'exception' => $exception::class]);
-        } catch (Throwable) {
-            // The account is deleted all the same, without a record of the failure.
-        }
+        rescue(
+            static fn () => Log::error(self::FAILURE, ['user_id' => $userId, 'exception' => $exception::class]),
+            report: false,
+        );
     }
 }
