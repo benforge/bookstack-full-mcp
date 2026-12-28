@@ -12,6 +12,7 @@ use BookStackFullMcp\Tools\Operation;
 use BookStackFullMcp\Tools\PageAction;
 use Closure;
 use Illuminate\Auth\AuthManager;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Container\Container;
 use Illuminate\Http\Request;
@@ -36,12 +37,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *   the BookStack router matches and the same middleware, so the current
  *   route and request of the BookStack router do not change;
  * - the container gets back its request and route after the call;
- * - the "api" guard forgets the account, and the default guard comes back.
- *   No guard is created again, so no request rebinding callback is added.
+ * - the "api" guard gets back the account that it had before the call, for
+ *   example from a theme listener, or forgets the account of the call. The
+ *   default guard comes back. No guard is created again, so no request
+ *   rebinding callback is added.
  *
  * The module calls the gateway only from its MCP route. The router of
- * BookStack has bound that route, and no middleware of the route gives the
- * "api" guard an account.
+ * BookStack has bound that route.
  *
  * A file argument goes to the route as an uploaded file, from a temporary
  * file that is deleted after the call. The other arguments stay in the JSON
@@ -101,6 +103,8 @@ final readonly class RoutingGateway implements BookStackGateway
         }
 
         $defaultGuard = $context->auth->getDefaultDriver();
+        // hasUser() reads the account that the guard has, without an authentication.
+        $previousUser = $guard->hasUser() ? $guard->user() : null;
         $previousRoute = $this->app->make(Route::class);
         $internalRouter = $this->routerFor($inner, $context, $operation->export);
 
@@ -116,7 +120,7 @@ final readonly class RoutingGateway implements BookStackGateway
                 return new GatewayResult(200, $body);
             }
         } finally {
-            $this->restoreContext($context, $guard, $defaultGuard, $previousRoute);
+            $this->restoreContext($context, $guard, $defaultGuard, $previousUser, $previousRoute);
         }
 
         return self::result($response);
@@ -150,9 +154,15 @@ final readonly class RoutingGateway implements BookStackGateway
         BookStackRoutingContext $context,
         ApiTokenGuard $guard,
         string $defaultGuard,
+        ?Authenticatable $previousUser,
         Route $previousRoute,
     ): void {
-        $guard->forgetUser();
+        if ($previousUser === null) {
+            $guard->forgetUser();
+        } else {
+            $guard->setUser($previousUser);
+        }
+
         $context->auth->shouldUse($defaultGuard);
         $this->app->instance(Route::class, $previousRoute);
         $this->useRequest($context->request);
