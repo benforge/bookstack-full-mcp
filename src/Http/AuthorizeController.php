@@ -50,7 +50,7 @@ final class AuthorizeController
         $consent['clientName'] = $client->getName();
         $consent['clientId'] = $client->getIdentifier();
         $consent['userName'] = $user->name;
-        $consent['scopes'] = array_intersect_key(McpScopes::DESCRIPTIONS, array_flip(Scopes::names($authorization->getScopes())));
+        $consent['scopes'] = array_intersect_key(McpScopes::descriptions(), array_flip(Scopes::names($authorization->getScopes())));
         $consent['action'] = Endpoints::authorization();
         $consent['approve'] = $fields + ['decision' => 'approve'];
         $consent['deny'] = $fields + ['decision' => 'deny'];

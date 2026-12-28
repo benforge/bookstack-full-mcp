@@ -16,17 +16,17 @@ it('names on the consent page every item type, action and destination of a scope
     expect(ScopeReach::families($scope))->not->toBeEmpty("The catalog must have tools for {$scope}.");
 
     foreach ($words as $word) {
-        expect(Scopes::DESCRIPTIONS[$scope])->toMatch('/\b' . preg_quote($word, '/') . '\b/i', "The {$scope} description must name {$word}.");
+        expect(Scopes::descriptions()[$scope])->toMatch('/\b' . preg_quote($word, '/') . '\b/i', "The {$scope} description must name {$word}.");
     }
-})->with(array_keys(Scopes::DESCRIPTIONS));
+})->with(array_keys(Scopes::descriptions()));
 
 it('gives each action of a scope exactly its catalog item types in the first sentence of the consent text', function (string $scope): void {
-    expect(ScopeReach::errors($scope, Scopes::DESCRIPTIONS[$scope]))->toBe([]);
-})->with(array_keys(Scopes::DESCRIPTIONS));
+    expect(ScopeReach::errors($scope, Scopes::descriptions()[$scope]))->toBe([]);
+})->with(array_keys(Scopes::descriptions()));
 
 it('rejects a consent text that gives an action an item type that its catalog tools do not have', function (string $scope, string $search, string $replace, string ...$named): void {
-    $text = str_replace($search, $replace, Scopes::DESCRIPTIONS[$scope]);
-    expect($text)->not->toBe(Scopes::DESCRIPTIONS[$scope], "The {$scope} description must contain \"{$search}\".");
+    $text = str_replace($search, $replace, Scopes::descriptions()[$scope]);
+    expect($text)->not->toBe(Scopes::descriptions()[$scope], "The {$scope} description must contain \"{$search}\".");
 
     $naming = array_filter(
         ScopeReach::errors($scope, $text),
@@ -93,7 +93,7 @@ it('tells on the consent page what happens to the content of each deletion tool 
 
     // The sentences of the consent text that give the fate of a deleted item of this type,
     // for example "A deleted page goes to ..." or "BookStack permanently deletes comments."
-    $split = preg_split('/(?<=\.) /', Scopes::DESCRIPTIONS[$entry->scope]);
+    $split = preg_split('/(?<=\.) /', Scopes::descriptions()[$entry->scope]);
     $sentences = array_filter(
         is_array($split) ? $split : [],
         static fn (string $sentence): bool => preg_match('/\b(?:deleted\b.*\b' . preg_quote($item, '/') . '|deletes\b.*\b' . preg_quote($item, '/') . 's)\b/i', $sentence) === 1

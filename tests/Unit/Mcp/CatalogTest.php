@@ -79,7 +79,7 @@ it('finds a tool of the catalog and nothing else', function (): void {
 });
 
 it('publishes the read and write scopes with a description', function (): void {
-    expect(array_keys(Scopes::DESCRIPTIONS))->toBe(['mcp:read', 'mcp:write'])
+    expect(array_keys(Scopes::descriptions()))->toBe(['mcp:read', 'mcp:write'])
         ->and(Scopes::READ)->toBe('mcp:read')
         ->and(Scopes::WRITE)->toBe('mcp:write');
 });

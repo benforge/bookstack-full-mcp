@@ -20,7 +20,7 @@ final class MetadataController
         $metadata = [];
         $metadata['resource'] = Endpoints::resource();
         $metadata['authorization_servers'] = [Endpoints::issuer()];
-        $metadata['scopes_supported'] = array_keys(Scopes::DESCRIPTIONS);
+        $metadata['scopes_supported'] = array_keys(Scopes::descriptions());
         $metadata['bearer_methods_supported'] = ['header'];
 
         return response()->json($metadata);
@@ -38,7 +38,7 @@ final class MetadataController
         $metadata['code_challenge_methods_supported'] = ['S256'];
         $metadata['token_endpoint_auth_methods_supported'] = ['none'];
         $metadata['revocation_endpoint_auth_methods_supported'] = ['none'];
-        $metadata['scopes_supported'] = array_keys(Scopes::DESCRIPTIONS);
+        $metadata['scopes_supported'] = array_keys(Scopes::descriptions());
         $metadata['client_id_metadata_document_supported'] = true;
         $metadata['authorization_response_iss_parameter_supported'] = true;
 

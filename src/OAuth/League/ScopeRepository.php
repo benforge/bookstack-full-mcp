@@ -16,7 +16,7 @@ final class ScopeRepository implements ScopeRepositoryInterface
 {
     public function getScopeEntityByIdentifier(string $identifier): ?ScopeEntityInterface
     {
-        return array_key_exists($identifier, Scopes::DESCRIPTIONS) ? new ScopeEntity($identifier) : null;
+        return array_key_exists($identifier, Scopes::descriptions()) ? new ScopeEntity($identifier) : null;
     }
 
     public function finalizeScopes(

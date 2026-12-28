@@ -748,7 +748,7 @@ it('describes on the consent page each scope that the client asks for, and only 
 
     expect($page->status)->toBe(200);
 
-    foreach (Scopes::DESCRIPTIONS as $name => $description) {
+    foreach (Scopes::descriptions() as $name => $description) {
         $code = '<code>' . htmlspecialchars($name) . '</code>';
         if (in_array($name, $asked, true)) {
             expect($page->body)->toContain('<li>' . $code . ': ' . htmlspecialchars($description) . '</li>');

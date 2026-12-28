@@ -16,4 +16,4 @@ it('names every tool family of a scope in its sign-in description', function (st
     foreach ($families as $family) {
         expect($description)->toMatch('/\b' . preg_quote($family, '/') . '\b/i', "The {$scope} description must name {$family}.");
     }
-})->with(array_keys(Scopes::DESCRIPTIONS));
+})->with(array_keys(Scopes::descriptions()));
