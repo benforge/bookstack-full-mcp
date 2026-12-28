@@ -134,7 +134,8 @@ final class CatalogTool extends Tool
 
     /**
      * Decodes each file argument before the call, so that BookStack gets no
-     * request for a file that the module refuses.
+     * request for a file that the module refuses. A null file argument stays
+     * null: BookStack reads it as a request to remove the file.
      *
      * @param array<string, mixed> $arguments
      *
@@ -143,7 +144,7 @@ final class CatalogTool extends Tool
     private function withUploads(array $arguments): array
     {
         foreach ($this->entry->uploads as $name) {
-            if (array_key_exists($name, $arguments)) {
+            if (($arguments[$name] ?? null) !== null) {
                 $arguments[$name] = FileUpload::fromArgument($arguments[$name]);
             }
         }

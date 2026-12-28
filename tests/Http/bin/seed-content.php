@@ -78,6 +78,7 @@ $organizationPermissions = [
 ];
 
 $attachmentPermissions = ['attachment-create-all', 'attachment-update-all', 'attachment-delete-all'];
+// BookStack moves an image in base64 of a page to the gallery only for an account with the image-create-all right.
 $imagePermissions = ['image-create-all', 'image-update-all', 'image-delete-all'];
 $commentPermissions = ['comment-create-all', 'comment-update-all', 'comment-delete-all'];
 

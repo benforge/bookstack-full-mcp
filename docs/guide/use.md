@@ -126,6 +126,25 @@ Read the Last restore log attachment of the Restore procedure page in the Operat
 
 See [BookStack attachments](https://www.bookstackapp.com/docs/user/attachments/).
 
+## Add images
+
+```text
+Use the file team-logo.png as the cover image of the Operations book.
+```
+
+```text
+Remove the cover image of the Team guides shelf.
+```
+
+```text
+Add the diagram restore-flow.png to the Restore procedure page in the Operations book, after the first paragraph.
+```
+
+- The book or shelf shows the file as its cover image. You need permission to edit the book or shelf. The file must be a JPEG, PNG, GIF, WebP, or AVIF image.
+- The client cannot send a cover image above one of two limits: the limit of the module, 1,048,576 bytes, and the upload limit of BookStack. These are the limits of [attached files](#attach-files-and-links). The module also refuses an image that BookStack cannot read, for example an incomplete file. In each case, the book or shelf keeps its current cover.
+- The client puts the image in the page content. BookStack saves it in the image gallery of the page. Your role needs permission to create images.
+- Without permission to create images, BookStack saves the page without the image and gives no error. BookStack also removes an image above its upload limit from the page. After the change, open the page and check the image.
+
 ## Use images and drawings
 
 You can list the images on pages you can see and ask your client to show one.
@@ -156,7 +175,7 @@ Rename the network diagram to Recovery network. Replace its file with recovery.p
 ```
 
 Keep the same file extension when you replace the file. The image name can have up to 180 characters.
-Your client can send or read an image of up to 1,048,576 bytes. BookStack can set a lower upload limit.
+Your client can read an image of up to 1,048,576 bytes. Gallery uploads have the same limits as [cover images](#add-images).
 
 ```text
 Delete the Recovery network image from the gallery.
