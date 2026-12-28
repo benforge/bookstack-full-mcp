@@ -340,13 +340,24 @@ function httpCoverHash(string $resource, int $id): ?string
     return is_string($hash) ? $hash : null;
 }
 
+/**
+ * A book or shelf of the writer with a cover, a tag and, for a shelf, a book.
+ */
+function httpCoverKeptTarget(string $token, string $resource, string $suffix): int
+{
+    $fixtures = Fixtures::get();
+    $id = Json::int(httpCoverData(httpCoverCall($token, $resource, 'create', ['name' => 'Kept cover ' . $suffix, 'image' => httpCoverFile('cover.png', Png::random())])), 'id');
+    $links = ['tags' => [['name' => 'Kind', 'value' => 'Kept']]] + ($resource === 'shelves' ? ['books' => [$fixtures->bookId()]] : []);
+    expect($fixtures->nativeAs('writer', 'PUT', $resource . '/' . $id, $links)->status)->toBe(200);
+
+    return $id;
+}
+
 it('refuses an image that BookStack cannot decode before any change', function (string $resource): void {
     $fixtures = Fixtures::get();
     $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
     $suffix = bin2hex(random_bytes(4));
-    $id = Json::int(httpCoverData(httpCoverCall($token, $resource, 'create', ['name' => 'Kept cover ' . $suffix, 'image' => httpCoverFile('cover.png', Png::random())])), 'id');
-    $links = ['tags' => [['name' => 'Kind', 'value' => 'Kept']]] + ($resource === 'shelves' ? ['books' => [$fixtures->bookId()]] : []);
-    expect($fixtures->nativeAs('writer', 'PUT', $resource . '/' . $id, $links)->status)->toBe(200);
+    $id = httpCoverKeptTarget($token, $resource, $suffix);
     $state = static fn (): array => [httpCoverEntity($resource, $id), httpCoverRows($resource, $id), httpCoverHash($resource, $id)];
     $before = $state();
     $images = count(Database::rows('images'));
@@ -381,6 +392,26 @@ function httpCoverHiddenTarget(string $resource, string $suffix): int
     return $id;
 }
 
+/**
+ * Sends the same cover through MCP and REST as one account: to create a book
+ * or shelf without an id, else to update it.
+ *
+ * @return array{array<array-key, mixed>, HttpResponse}
+ */
+function httpCoverTwinCalls(string $token, string $account, string $resource, ?int $id, string $name, string $bytes): array
+{
+    $file = httpCoverFile('cover.png', $bytes);
+
+    if ($id === null) {
+        return [httpCoverCall($token, $resource, 'create', ['name' => $name, 'image' => $file]), httpCoverUpload($resource, ['name' => $name], 'cover.png', $bytes, $account)];
+    }
+
+    return [
+        httpCoverCall($token, $resource, 'update', ['id' => $id, 'name' => $name, 'image' => $file]),
+        httpCoverUpload($resource . '/' . $id, ['_method' => 'PUT', 'name' => $name], 'cover.png', $bytes, $account),
+    ];
+}
+
 /*
  * The refused calls of an account without the right to change the target,
  * or that does not see it. If the module decoded the cover, the result would
@@ -390,9 +421,7 @@ it('gives the refusal of REST for the rights and the visibility before it decode
     $fixtures = Fixtures::get();
     $suffix = bin2hex(random_bytes(4));
     $writer = OAuth::token('writer', OAuth::WRITE)->accessToken;
-    $visible = Json::int(httpCoverData(httpCoverCall($writer, $resource, 'create', ['name' => 'Kept cover ' . $suffix, 'image' => httpCoverFile('cover.png', Png::random())])), 'id');
-    $links = ['tags' => [['name' => 'Kind', 'value' => 'Kept']]] + ($resource === 'shelves' ? ['books' => [$fixtures->bookId()]] : []);
-    expect($fixtures->nativeAs('writer', 'PUT', $resource . '/' . $visible, $links)->status)->toBe(200);
+    $visible = httpCoverKeptTarget($writer, $resource, $suffix);
     $hidden = httpCoverHiddenTarget($resource, $suffix);
     $state = static fn (): array => [
         httpCoverEntity($resource, $visible), httpCoverRows($resource, $visible), httpCoverHash($resource, $visible),
@@ -404,15 +433,8 @@ it('gives the refusal of REST for the rights and the visibility before it decode
     $bytes = httpCoverIncompletePng();
     $token = $account === 'writer' ? $writer : OAuth::token($account, OAuth::WRITE)->accessToken;
 
-    if ($target === 'new') {
-        $mcp = httpCoverCall($token, $resource, 'create', ['name' => $name, 'image' => httpCoverFile('cover.png', $bytes)]);
-        $rest = httpCoverUpload($resource, ['name' => $name], 'cover.png', $bytes, $account);
-    } else {
-        $id = $target === 'visible' ? $visible : $hidden;
-        $mcp = httpCoverCall($token, $resource, 'update', ['id' => $id, 'name' => $name, 'image' => httpCoverFile('cover.png', $bytes)]);
-        $rest = httpCoverUpload($resource . '/' . $id, ['_method' => 'PUT', 'name' => $name], 'cover.png', $bytes, $account);
-    }
-
+    $id = ['visible' => $visible, 'hidden' => $hidden, 'new' => null][$target];
+    [$mcp, $rest] = httpCoverTwinCalls($token, $account, $resource, $id, $name, $bytes);
     expect($rest->status)->toBe($status, $rest->body);
     expectCoverError($mcp, httpCoverRefusal($rest), $target);
     expect($state())->toBe($before)
