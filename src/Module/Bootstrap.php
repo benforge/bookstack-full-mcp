@@ -39,19 +39,10 @@ use League\OAuth2\Server\AuthorizationServer;
  */
 final class Bootstrap
 {
-    private const array MCP_MIDDLEWARE = [
-        ValidateOrigin::class,
-        ReorderJsonAccept::class,
-        McpAuthenticate::class,
-        ValidateMcpHeaders::class,
-    ];
-
     public static function boot(Application $app, string $modulePath): void
     {
         $app->singleton(DataFolder::class, static fn (Application $app): DataFolder => new DataFolder($app->storagePath('bookstack-full-mcp')));
         $app->singleton(ResourceContext::class);
-        $app->singleton(GrantStore::class);
-        $app->singleton(ClientResolver::class);
         $app->singleton(AuthorizationServer::class, static fn (Application $app): AuthorizationServer => ServerFactory::make(
             $app->make(DataFolder::class),
             new ClientRepository($app->make(ClientResolver::class)),
@@ -64,7 +55,18 @@ final class Bootstrap
 
         Route::get('mcp', [McpController::class, 'notAllowed'])->middleware(ValidateOrigin::class);
         Route::delete('mcp', [McpController::class, 'notAllowed'])->middleware(ValidateOrigin::class);
-        Route::post('mcp', [McpController::class, 'post'])->middleware(self::MCP_MIDDLEWARE);
+        Route::post('mcp', [McpController::class, 'post'])->middleware(self::mcpMiddleware());
+    }
+
+    /**
+     * The middleware of the MCP endpoint. A method, not a class constant: a
+     * test runs the code of a method, so the mutation tests can test each item.
+     *
+     * @return list<class-string>
+     */
+    private static function mcpMiddleware(): array
+    {
+        return [ValidateOrigin::class, ReorderJsonAccept::class, McpAuthenticate::class, ValidateMcpHeaders::class];
     }
 
     /**

@@ -44,7 +44,7 @@
             "name": "rights-module",
             "domain": "rights",
             "mode": 0,
-            "min": 61.66,
+            "min": 100.00,
             "files": ["src/Module/Bootstrap.php", "src/Module/AccountDeletion.php"]
         },
         {

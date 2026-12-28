@@ -198,7 +198,7 @@ Running one mutant at a time keeps the load close to the initial run that sets t
 The time limit for each batch is 1.5 times the longest measured duration, rounded up to the next minute.
 
 - **1 CPU per mode**. The limit is 27 minutes. [Run 52093105817](https://github.com/benforge/bookstack-full-mcp/actions/runs/52093105817) took 1067 seconds for `oauth-authorize`.
-- **2 or more CPUs per mode, `rights-module`**. The limit is 14 minutes (840 seconds). With 4 CPUs per mode, [run 52261394722](https://github.com/benforge/bookstack-full-mcp/actions/runs/52261394722) took 542 seconds with the `lowest` dependencies.
+- **2 or more CPUs per mode, `rights-module`**. The limit is 16 minutes (960 seconds). With 4 CPUs per mode, [run 52266775384](https://github.com/benforge/bookstack-full-mcp/actions/runs/52266775384) took 614 seconds with the `locked` dependencies.
 - **2 or more CPUs per mode, all other batches**. The limit is 11 minutes (660 seconds). With 4 CPUs per mode, [run 52245404407](https://github.com/benforge/bookstack-full-mcp/actions/runs/52245404407) took 431 seconds for `oauth-grant-store` with the `latest` dependencies.
 
 ### Harness in CI

@@ -20,6 +20,11 @@
             <file>tests/Http/TokenLifecycleTest.php</file>
         </testsuite>
         <testsuite name="rights-module">
+            <file>tests/Http/McpEndpointMiddlewareTest.php</file>
+            <file>tests/Http/OAuthRouteMiddlewareTest.php</file>
+            <file>tests/Http/AccountActivityTest.php</file>
+            <file>tests/Http/AccountDeletionTest.php</file>
+            <file>tests/Http/ModuleRoutesTest.php</file>
             <file>tests/Http/DiscoveryTest.php</file>
             <file>tests/Http/BookStackPathTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>

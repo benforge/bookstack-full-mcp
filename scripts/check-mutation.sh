@@ -132,10 +132,10 @@ run_batch() {
     if [[ $name == rights-module ]]; then
         cpu_list=${cpu_list%%,*}
         batch_processes=1
-        # With 4 CPUs per mode, this batch took 542 s in the lowest resolution.
-        # https://github.com/benforge/bookstack-full-mcp/actions/runs/52261394722
-        # For 2 or more CPUs per mode, allow 14 minutes (840 s).
-        batch_limit=$((processes == 1 ? limit : 840))
+        # With 4 CPUs per mode, this batch took 614 s in the locked resolution.
+        # https://github.com/benforge/bookstack-full-mcp/actions/runs/52266775384
+        # For 2 or more CPUs per mode, allow 16 minutes (960 s).
+        batch_limit=$((processes == 1 ? limit : 960))
     fi
     printf '\nMutation batch %s, route cache mode %s, CPUs %s\n' "$name" "$HTTP_TEST_ROUTE_CACHE" "$cpu_list"
     SECONDS=0
