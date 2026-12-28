@@ -17,7 +17,7 @@ final class Scopes
     /**
      * The consent page description of each scope, by scope name.
      *
-     * @return array<string, string>
+     * @return array<self::READ|self::WRITE, non-empty-string>
      */
     public static function descriptions(): array
     {
