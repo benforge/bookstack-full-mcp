@@ -68,6 +68,15 @@ namespace BookStack\Uploads {
     use BookStack\App\Model;
     use Illuminate\Database\Eloquent\Builder;
 
+    class ImageService
+    {
+        public function saveNew(string $imageName, string $imageData, string $type, int $uploadedTo = 0): Image
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+    }
+
+    /** @property int $id */
     class Image extends Model
     {
         /** @return Builder<Image> */

@@ -10,6 +10,8 @@ use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\Multipart;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 
+const IMAGE_UNAVAILABLE = 'Image not found or your account cannot see the related page, book, or shelf.';
+
 // Two black PNG images, 2 by 2 and 5 by 2 pixels.
 const GALLERY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAC0lEQVQImWNgQAYAAA4AAbGa6gYAAAAASUVORK5CYII=';
 const GALLERY_REPLACEMENT = 'iVBORw0KGgoAAAANSUhEUgAAAAUAAAACCAIAAAAfCIEKAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAC0lEQVQImWNgwA8AACAAASxQOtYAAAAASUVORK5CYII=';
@@ -89,12 +91,66 @@ function expectGalleryBytes(string $token, array $image, string $bytes): void
         expect($rest->status)->toBe(200, $path)
             ->and(hash('sha256', $rest->body))->toBe(hash('sha256', $bytes));
         $result = galleryCall($token, $action, $input);
-        $data = base64_decode(Json::string($result, 'content.0.data'), true);
-        expect(Json::get($result, 'content.0.type'))->toBe('image')
-            ->and(Json::get($result, 'content.0.mimeType'))->toBe($rest->header('Content-Type'))
-            ->and(hash('sha256', (string) $data))->toBe(hash('sha256', $rest->body));
+        expectImageResponse($result, $rest);
     }
 }
+
+/** @param array<array-key, mixed> $result */
+function expectImageResponse(array $result, HttpResponse $rest): void
+{
+    expect(Json::get($result, 'content.0.type'))->toBe('image')
+        ->and(Json::get($result, 'content.0.mimeType'))->toBe($rest->header('Content-Type'));
+    $data = base64_decode(Json::string($result, 'content.0.data'), true);
+    expect(hash('sha256', (string) $data))->toBe(hash('sha256', $rest->body));
+}
+
+function galleryCover(string $resource): int
+{
+    $host = Fixtures::get();
+    $response = Multipart::send(
+        $host->baseUrl() . '/api/' . $resource,
+        $host->nativeHeaders('admin'),
+        ['name' => 'Cover ' . bin2hex(random_bytes(5))],
+        'cover.png',
+        galleryPng(),
+        'image',
+    );
+    expect($response->status)->toBe(200);
+
+    return Json::int($response->json(), 'id');
+}
+
+function expectImageUrl(string $url): void
+{
+    $input = ['url' => $url];
+    $rest = Fixtures::get()->nativeReadAs('writer', 'image-gallery/url/data?' . http_build_query($input));
+    expect($rest->status)->toBe(200)->and($rest->body)->not->toBeEmpty();
+    $token = OAuth::token('writer', OAuth::READ)->accessToken;
+    expectImageResponse(galleryCall($token, 'read_data_for_url', $input), $rest);
+}
+
+it('reads a visible cover by URL like REST', function (string $resource): void {
+    $id = galleryCover($resource);
+    $entity = Fixtures::get()->nativeReadAs('writer', "$resource/$id");
+    expectImageUrl(Json::string($entity->json(), 'cover.url'));
+})->with(['books', 'shelves']);
+
+it('reads an avatar or site logo by URL like REST', function (string $type): void {
+    $image = Database::rows('images', ['type' => $type, 'name' => $type === 'user' ? 'avatar.png' : 'logo.png']);
+    expectImageUrl(Json::string($image, '0.url'));
+})->with(['user', 'system']);
+
+it('refuses a hidden cover by URL without claiming a REST error', function (string $resource, string $type): void {
+    $host = Fixtures::get();
+    $id = galleryCover($resource);
+    $url = Json::string($host->nativeReadAs('admin', "$resource/$id")->json(), 'cover.url');
+    expect($host->nativeApi('PUT', "content-permissions/$type/$id", [
+        'fallback_permissions' => ['inheriting' => false, 'view' => false, 'create' => false, 'update' => false, 'delete' => false],
+    ])->status)->toBe(200);
+    expect($host->nativeReadAs('writer', "$resource/$id")->status)->toBe(404);
+    $token = OAuth::token('writer', OAuth::READ)->accessToken;
+    expectGalleryError(galleryCall($token, 'read_data_for_url', ['url' => $url]), IMAGE_UNAVAILABLE);
+})->with([['books', 'book'], ['shelves', 'bookshelf']]);
 
 it('matches the REST image cycle and replaces the file without changing the image ID', function (string $type): void {
     $host = Fixtures::get();
@@ -171,7 +227,7 @@ it('keeps both image reads private when the page is hidden', function (): void {
     expect($rest->status)->toBe(404);
     $token = OAuth::token('writer', OAuth::READ)->accessToken;
     foreach (galleryReads($image) as [$action, $input]) {
-        expectGalleryError(galleryCall($token, $action, $input), galleryError($rest));
+        expectGalleryError(galleryCall($token, $action, $input), $action === 'read_data' ? galleryError($rest) : IMAGE_UNAVAILABLE);
     }
 });
 

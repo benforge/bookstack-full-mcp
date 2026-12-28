@@ -83,3 +83,8 @@ it('publishes the read and write scopes with a description', function (): void {
         ->and(Scopes::READ)->toBe('mcp:read')
         ->and(Scopes::WRITE)->toBe('mcp:write');
 });
+
+it('tells the client which images it can read by URL', function (): void {
+    expect(Catalog::find('bookstack_images_read_data_for_url')?->description)
+        ->toContain('gallery', 'drawing', 'cover', 'avatar', 'logo');
+});

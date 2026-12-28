@@ -167,6 +167,13 @@ foreach (['book' => fixtureId($hiddenBook), 'chapter' => fixtureId($hiddenChapte
     ]);
 }
 
+// The REST API does not upload avatars or site logos.
+$app = bootBookStackFixture($instancePath);
+$images = $app->make(BookStack\Uploads\ImageService::class);
+$avatar = $images->saveNew('avatar.png', (string) file_get_contents($instancePath . '/public/user_avatar.png'), 'user');
+BookStack\Users\Models\User::query()->whereKey($users['writer']['id'])->update(['image_id' => $avatar->id]);
+$images->saveNew('logo.png', (string) file_get_contents($instancePath . '/public/logo.png'), 'system');
+
 $fixtures = [
     'base_url' => $baseUrl,
     'instance_path' => $instancePath,
