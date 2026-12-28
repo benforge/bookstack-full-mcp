@@ -33,6 +33,7 @@ jobs:
     name: Find a previous successful Composer run
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    # The lookup took 8 s in run 52163070127. Allow time for checkout and the API request.
     timeout-minutes: 2
     permissions:
       contents: read
@@ -59,7 +60,7 @@ jobs:
       matrix:
         resolution: [locked, lowest, latest]
     runs-on: ubuntu-24.04
-    # At least 1.5 times the measured job: 9 minutes and 20 seconds without mutation batch.
+    # Run 52118899237 took up to 9 min 20 s without mutation batches. Allow at least 1.5 times that duration.
     timeout-minutes: 15
     env:
       CACHE_ONLY: ${{ needs.previous.outputs.reuse }}
@@ -186,6 +187,12 @@ jobs:
           cd "$work"
           scripts/ci-composer.sh harness
 
+      - name: Build the module for the Composer cache
+        if: env.CACHE_ONLY == 'true' && steps.composer-restore.outputs.cache-hit != 'true'
+        env:
+          COMPOSER_RESOLUTION: locked
+        run: php scripts/build-module.php "$RUNNER_TEMP/bookstack" "$RUNNER_TEMP/cache-module" "$COMPOSER_RESOLUTION"
+
       - &grant
         name: Allow the test account to create worker databases
         if: env.CACHE_ONLY != 'true'
@@ -216,12 +223,57 @@ jobs:
           DB_USERNAME: bookstack_ci
           DB_PASSWORD: ci-db-fixture
         run: |
-          work=$(mktemp -d "$RUNNER_TEMP/composer-harness.XXXXXX")
+          work="$RUNNER_TEMP/composer-harness"
+          mkdir "$work"
           git archive HEAD | tar -xf - -C "$work"
           cd "$work"
           export PATH="$RUNNER_TEMP/standalone-checks/bin:$PATH"
           scripts/ci-composer.sh harness
           composer check -v
+
+      # The probes of the checks with a host or a test environment, CONTRIBUTING.md. They change files of the
+      # disposable copy of the harness, then restore them. On the server, they took 2 s, 2 s, 24 s and 17 s.
+      - name: Check that the harness rejects its probes in the disposable copy
+        if: env.CACHE_ONLY != 'true'
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          cd "$RUNNER_TEMP/composer-harness"
+          bash tests/Integration/http-harness.sh
+          bash tests/Integration/architecture-harness.sh
+          bash tests/Integration/script-analysis.sh
+          bash tests/Integration/php-harness.sh
+
+      # The failure of one HTTP mode stops the run and removes the worker instances and databases. It took 115 s on
+      # the server, so only the shortest harness job runs it.
+      - name: Check the cleanup of the HTTP workers after a failed mode
+        if: matrix.resolution == 'latest' && env.CACHE_ONLY != 'true'
+        env:
+          HTTP_TEST_BOOKSTACK: ${{ runner.temp }}/bookstack
+          HTTP_TEST_WORK: ${{ runner.temp }}
+          TMPDIR: ${{ runner.temp }}
+          HTTP_TEST_PROCESSES: '2'
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.mysql.ports['3306'] }}
+          DB_DATABASE: bookstack_ci
+          DB_USERNAME: bookstack_ci
+          DB_PASSWORD: ci-db-fixture
+        run: |
+          cd "$RUNNER_TEMP/composer-harness"
+          bash tests/Integration/parallel-http.sh failure
+
+      # These checks need the Git repository of the checkout and the locked host. On the server, they took 3 s and
+      # 12 s with a warm Composer cache.
+      - name: Check the provenance of the release ZIP and the provisioning of a worktree
+        if: matrix.resolution == 'locked' && env.CACHE_ONLY != 'true'
+        env:
+          HTTP_TEST_BOOKSTACK: ${{ runner.temp }}/bookstack
+          HTTP_TEST_WORK: ${{ runner.temp }}
+        run: |
+          python3 -I tests/Integration/release-provenance.py
+          git worktree add --detach "$RUNNER_TEMP/provision-worktree" HEAD
+          cd "$RUNNER_TEMP/provision-worktree"
+          bash tests/Integration/provision-worktree.sh
 
       - &lock-file
         name: Check that the repository lock file did not change
@@ -279,8 +331,8 @@ jobs:
     name: Mutation batches of the run
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mutation != '')
     runs-on: ubuntu-24.04
-    # At least 1.5 times the measured steps: up to 11 seconds for the set up, the checkout and
-    # setup-php of a Composer job.
+    # The original estimate used 11 s of setup from a Composer job. The full manifest check
+    # took 7 s in run 52162706404. Keep the 5 min allowance for runner and PHP setup.
     timeout-minutes: 5
     env:
       MUTATION_BATCHES: ${{ case(github.event_name == 'schedule', 'all', inputs.mutation) }}
@@ -306,9 +358,10 @@ jobs:
 
   mutation:
     name: Mutation batch ${{ matrix.batch }} (PHP 8.5, ${{ matrix.resolution }})
-    needs: batches
-    # An input with spaces only gives no batch.
-    if: needs.batches.outputs.batches != '[]'
+    # The shared MySQL image reads the output of previous. That job skips nightly and manual runs.
+    needs: [previous, batches]
+    # Require a successful manifest check and a nonempty list even when previous skips.
+    if: ${{ !cancelled() && needs.batches.result == 'success' && needs.batches.outputs.batches != '[]' }}
     # strategy can use the github, needs, vars and inputs contexts, and timeout-minutes can also use
     # strategy and matrix, section Context availability of
     # https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability
@@ -325,8 +378,9 @@ jobs:
         batch: ${{ fromJSON(needs.batches.outputs.batches) }}
         resolution: [locked, lowest, latest]
     runs-on: ubuntu-24.04
-    # At least 1.5 times the measured job: up to 8 minutes until the first batch in a Composer job, and
-    # 1067 seconds for the longest batch, oauth-authorize, with 1 CPU.
+    # Estimate 8 min before the first batch. Add 1067 s for oauth-authorize on 1 CPU
+    # from run 52093105817. The 40 min limit allows a little more than 1.5 times the estimate.
+    # With 4 CPUs, the longest complete mutation job in run 52125489409 took 7 min 42 s.
     timeout-minutes: 40
     env:
       COMPOSER_CACHE_DIR: ~/.cache/composer

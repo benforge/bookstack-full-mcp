@@ -42,7 +42,8 @@ In the pull request, give the full SHA of the commit, each command that you ran,
 
 ## Checks
 
-`composer check` runs the commands in the `check` script in `composer.json`.
+`composer check` runs the commands in the `check-steps` script in `composer.json`.
+`composer check`, `composer coverage`, `composer mutation` and `scripts/check-http.sh` take the repository lock `harness.lock` in the Git common folder themselves: one of these commands runs at a time in all the worktrees, and a command waits at most 7 minutes, then stops with exit code 75.
 Pest runs the unit tests, the PHP and security presets, and the module architecture tests.
 PHPStan uses Larastan and a Testbench application with the BookStack user model from the stubs.
 Rector checks the PHP target and the selected Laravel rules.
@@ -76,6 +77,7 @@ composer check-standalone
 
 You can also run each file on its own.
 
+- `tests/Integration/bookstack-watch.py`
 - `tests/Integration/bookstack-workflow.py`
 - `tests/Integration/ci-security.py`
 - `tests/Integration/ci-triggers.py`
@@ -91,8 +93,21 @@ You can also run each file on its own.
 
 `tests/Integration/ci-security.py` runs zizmor. Put `zizmor` on `PATH`, or set `ZIZMOR` to its path.
 A candidate branch is a branch whose name matches the pattern `DEV-*`. The `*` does not match `/`, so a push to `DEV-1/change` starts no workflow.
-In CI, the `zizmor` workflow audits the workflows and the Dependabot configuration when a pull request, a push to `main` or a push to a candidate branch changes them. A finding or a file that does not parse makes it fail.
-The Composer, BookStack host and MCP conformance workflows run on each pull request and each push to `main` or to a candidate branch. Their 12 jobs are the required status checks of `main`. The `zizmor` job is not a required check, because it runs only when a change touches `.github/workflows/**` or `.github/dependabot.yml`.
+Pull requests and pushes to `main` or a candidate branch start the Composer, BookStack host and MCP conformance workflows.
+Their 12 jobs are the required status checks of `main`.
+These events also start the optional `zizmor` workflow if a file in `.github/workflows/**` or `.github/dependabot.yml` changes.
+It audits the workflows and the Dependabot configuration. A finding or a file that does not parse makes it fail.
+They also start the optional Documentation site workflow if a file in `site/**`, `docs/guide/**` or `.github/workflows/site.yml` changes.
+It runs the commands of the [documentation site](#documentation-site) and `npm audit`. The failure of one command makes it fail.
+
+On a push to `main`, each workflow first looks for a successful push or pull request run of that workflow on the same commit.
+If the lookup fails or finds no match, the workflow runs its full checks.
+If it finds a match, the workflow skips the checks. The `zizmor` and Documentation site workflows stop there.
+Each required job looks up its Composer cache key. If the key is missing, the job installs dependencies and builds the module.
+It checks the package archives before it saves the cache.
+
+Read the **BookStack API watch** report in the job log or the run summary in GitHub Actions.
+To update the baseline, run `php scripts/bookstack-inventory.php BOOKSTACK_PATH > tests/Fixtures/bookstack-api.json` on a clean BookStack installation.
 
 - [MCP conformance](docs/conformance.md) tells how CI runs the official MCP conformance suite.
 - [Release ZIP](docs/release-zip.md) tells how CI builds and tests the module ZIP.
@@ -158,6 +173,7 @@ It uses the settings of the [HTTP checks](#http-checks-of-the-installed-module).
 [tests/Mutation/batches.json](tests/Mutation/batches.json) divides the code into batches. Each batch has its route cache mode and its minimum score.
 Each PHP file of the two domains is in exactly one batch. `composer mutation` checks this before the first batch.
 The check fails when a batch is below its minimum score, when the report of a batch is missing, or when a mutant times out.
+When a batch score increases, raise its minimum to the score rounded down to two decimal places.
 Pest counts a mutant that times out as killed in the score, so the check refuses it.
 
 To run some batches only, give their names:
@@ -175,7 +191,7 @@ The time limit for each batch is 1.5 times the longest measured duration, rounde
 
 ### Harness in CI
 
-Each Composer job runs `composer check`. Each BookStack host job runs the HTTP checks of the two route cache modes at the same time.
+In a full run, each Composer job runs `composer check`. Each BookStack host job runs the HTTP checks of the two route cache modes at the same time.
 These jobs set `HTTP_TEST_PROCESSES` to 2, so that the four Pest workers use the 4 CPUs of the runner.
 
 The mutation batches run in their own jobs of the Composer workflow:
@@ -195,18 +211,24 @@ For example, this command runs the `oauth-schema` batch on the branch `BRANCH`, 
 gh workflow run composer.yml --ref BRANCH -f mutation=oauth-schema -f coverage=enforce
 ```
 
-The `timeout-minutes` value of each job is at least 1.5 times the measured duration of its kind of job: 15 minutes for a Composer job, 20 for a host job, 5 for the manifest check and 40 for a mutation job.
+The [Composer](.github/workflows/composer.yml), [BookStack host](.github/workflows/bookstack.yml),
+[MCP conformance](.github/workflows/conformance.yml) and [zizmor](.github/workflows/zizmor.yml) workflows
+give the measurement or estimate for each job’s `timeout-minutes` limit.
+The mutation job limit includes setup time. The batch limit applies only to the batch.
 
 ### Checks with a host or a test environment
 
-- `tests/Integration/architecture-harness.sh` and `tests/Integration/http-harness.sh` need a disposable copy with Composer dependencies and a private `TMPDIR`.
-- `composer check` runs the guard probes in `tests/Integration/marker-harness.sh`, `tests/Integration/source-bounds.sh`, `tests/Integration/coverage-harness.sh` and `tests/Integration/check-policy.sh`.
-- `tests/Integration/script-analysis.sh` checks the analysis scope in a disposable copy with Composer dependencies and a private `TMPDIR`.
-- `tests/Integration/php-harness.sh` needs a disposable copy with Composer dependencies and a private `TMPDIR`.
-- Run `tests/Integration/parallel-http.sh success` and `tests/Integration/parallel-http.sh failure` on the HTTP test bench to check worker isolation and cleanup.
-- `tests/Integration/run-installed.sh` needs the BookStack folder and the test database of the [HTTP checks](#http-checks-of-the-installed-module). Its header lists its settings.
-- `tests/Integration/release-provenance.py` needs the BookStack folder of the HTTP checks in `HTTP_TEST_BOOKSTACK`. Its header lists its settings.
-- `tests/Integration/provision-worktree.sh` runs `composer install` in a Git worktree without a `vendor` folder. Run it from the root of such a worktree.
+`composer check` runs the guard probes in `tests/Integration/marker-harness.sh`, `tests/Integration/source-bounds.sh`, `tests/Integration/coverage-harness.sh`, `tests/Integration/check-policy.sh` and `tests/Integration/harness-lock.sh`.
+Each item of this list gives the CI job that runs its checks. A failure of one of these checks makes the job fail.
+On a push to `main` of a commit with a successful run, the job skips them, as its other checks.
+
+- `tests/Integration/architecture-harness.sh` and `tests/Integration/http-harness.sh` need a disposable copy with Composer dependencies and a private `TMPDIR`. Each Composer harness job runs them in its copy.
+- `tests/Integration/script-analysis.sh` checks the analysis scope in a disposable copy with Composer dependencies and a private `TMPDIR`. Each Composer harness job runs it in its copy.
+- `tests/Integration/php-harness.sh` needs a disposable copy with Composer dependencies and a private `TMPDIR`. Each Composer harness job runs it in its copy.
+- Run `tests/Integration/parallel-http.sh success` and `tests/Integration/parallel-http.sh failure` on the HTTP test bench to check worker isolation and cleanup. The success case needs PCOV. The `BookStack host (PHP 8.5, locked)` job runs it. The `Composer harness (PHP 8.5, latest)` job runs the failure case.
+- `tests/Integration/run-installed.sh` needs the BookStack folder and the test database of the [HTTP checks](#http-checks-of-the-installed-module). Its header lists its settings. The `BookStack host (PHP 8.4, locked)` job runs it.
+- `tests/Integration/release-provenance.py` needs the BookStack folder of the HTTP checks in `HTTP_TEST_BOOKSTACK`. Its header lists its settings. The `Composer harness (PHP 8.5, locked)` job runs it.
+- `tests/Integration/provision-worktree.sh` runs `composer install` in a Git worktree without a `vendor` folder. Run it from the root of such a worktree. The `Composer harness (PHP 8.5, locked)` job runs it in a new worktree of its checkout.
 
 ## Report a bug
 

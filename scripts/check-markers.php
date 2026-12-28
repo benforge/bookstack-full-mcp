@@ -99,7 +99,7 @@ function isNamedCall(Node $node): bool
  * @param array<Node> $nodes
  * @return iterable<string>
  */
-function phpCalls(NodeFinder $finder, array $nodes, string $path): iterable
+function phpCalls(NodeFinder $finder, array $nodes, string $path, bool $mutationConfig): iterable
 {
     foreach ($finder->find($nodes, static fn (Node $node): bool => $node instanceof Expr\MethodCall || $node instanceof Expr\StaticCall || $node instanceof Expr\NullsafeMethodCall) as $call) {
         if (! isNamedCall($call)) {
@@ -107,6 +107,10 @@ function phpCalls(NodeFinder $finder, array $nodes, string $path): iterable
         }
 
         $name = $call->name->toLowerString();
+        if ($mutationConfig && isMutationFilter($name, count($call->args))) {
+            yield "$path:{$call->name->getStartLine()} mutation scope ($call->name)";
+        }
+
         $label = callMarker($name, $path);
         if ($label !== null) {
             yield "$path:{$call->getStartLine()} $label ($name)";
@@ -166,7 +170,9 @@ function phpMarkers(string $source, string $path): iterable
 
     $nodes = (new ParserFactory())->createForNewestSupportedVersion()->parse($source) ?? [];
     $finder = new NodeFinder();
-    yield from phpCalls($finder, $nodes, $path);
+    $mutationConfig = isMutationConfig($path) || preg_match('~(?:->|::)\s*(?:mutate|mutation|globalConfiguration|testConfiguration)\b|Pest\\\\Mutate\b~i', $source) === 1;
+    yield from phpCalls($finder, $nodes, $path, $mutationConfig);
+    yield from mutationTargets($finder, $nodes, $path);
     if ($path === 'phpinsights.php') {
         yield from insightsPolicy($finder, $nodes);
     }
@@ -234,18 +240,28 @@ function configurationMarkers(string $source, string $path): iterable
             throw new RuntimeException("Cannot parse $path.");
         }
 
-        foreach (phpunitExclusions($document) as $exclusion) {
-            yield "$path: targeted PHPUnit exclusion ({$exclusion->getName()})";
-        }
+        yield from phpunitMarkers($document, $path);
     }
 }
 
-/** @return array<SimpleXMLElement> */
-function phpunitExclusions(SimpleXMLElement $document): array
+/** @return iterable<string> */
+function phpunitMarkers(SimpleXMLElement $document, string $path): iterable
 {
-    $nodes = $document->xpath('//exclude');
+    $mutation = $path === 'phpunit.mutation.xml';
+    $nodes = $document->xpath($mutation ? '//exclude | //source/include/*' : '//exclude');
+    if (! is_array($nodes)) {
+        throw new RuntimeException("Cannot read the source scope in $path.");
+    }
 
-    return is_array($nodes) ? $nodes : [];
+    foreach ($nodes as $node) {
+        if ($node->getName() === 'directory' && in_array(trim((string) $node), ['src', 'src/', './src', './src/'], true) && count($node->attributes() ?? []) === 0) {
+            continue;
+        }
+
+        $line = dom_import_simplexml($node)->getLineNo();
+        $label = $mutation ? 'mutation scope' : 'targeted PHPUnit exclusion';
+        yield "$path:$line $label ({$node->getName()})";
+    }
 }
 
 /**
@@ -262,6 +278,51 @@ function failureOverrides(string $source, string $path): iterable
     }
 }
 
+/**
+ * @param array<Node> $nodes
+ * @return iterable<string>
+ */
+function mutationTargets(NodeFinder $finder, array $nodes, string $path): iterable
+{
+    foreach ($finder->findInstanceOf($nodes, Expr\FuncCall::class) as $call) {
+        if ($call->name instanceof Node\Name && strtolower($call->name->getLast()) === 'mutates') {
+            yield "$path:{$call->getStartLine()} mutation scope (mutates)";
+        }
+    }
+}
+
+function isMutationFilter(string $name, int $arguments): bool
+{
+    // Pest also accepts the zero-mutation override as the second argument of min().
+    return ($name === 'min' && $arguments > 1) || in_array($name, [
+        'coveredonly', 'ignore', 'except', 'mutator', 'mutators', 'class', 'mutationid', 'ignoreminscoreonzeromutations', 'path',
+    ], true);
+}
+
+function isMutationConfig(string $path): bool
+{
+    return preg_match('~(?:^|/)\.?(?:phpunit\.mutation|pest|mutate|mutation)(?:[.-][^/]*)?$~i', $path) === 1;
+}
+
+/** @return iterable<string> */
+function mutationMarkers(string $source, string $path): iterable
+{
+    // The plugin also accepts the singular mutator and the short id option.
+    $pattern = '-{2}(?:covered-only|ignore-min-score-on-zero-mutations|ignore|except|mutators?|class|mutation-id|id)(?![\w-])';
+    if (isMutationConfig($path)) {
+        $pattern .= '|(?<![\w-])(?:pest[_-]mutate[_-])?'
+            . '(?:covered[_-]?only|paths[_-]to[_-]ignore|ignore|except|excluded[_-]mutators|mutators?|class(?:es)?|mutation[_-]?id'
+            . '|ignore[_-]?min[_-]?score[_-]?on[_-]?zero[_-]?mutations)(?=["\x27]|\s*[:=>])';
+    }
+
+    foreach (explode("\n", $source) as $index => $line) {
+        preg_match_all("~$pattern~i", $line, $matches);
+        foreach ($matches[0] as $option) {
+            yield "$path:" . ($index + 1) . " mutation scope ($option)";
+        }
+    }
+}
+
 /** @return iterable<string> */
 function fileMarkers(string $root, string $path): iterable
 {
@@ -273,11 +334,12 @@ function fileMarkers(string $root, string $path): iterable
         yield "$path: analysis baseline";
     }
 
-    if (preg_match('~\.(?:php|sh|neon|ya?ml|xml|json|py)(?:\.dist)?$~', $path) !== 1) {
+    if (! str_starts_with($path, 'scripts/') && preg_match('~\.(?:php|sh|bash|neon|ya?ml|xml|json|py|js)(?:\.dist)?$~', $path) !== 1) {
         return;
     }
 
     $source = policySource("$root/$path");
+    yield from mutationMarkers($source, $path);
     yield from failureOverrides($source, $path);
     if (preg_match('~\.(?:json|py)$~', $path) === 1) {
         return;

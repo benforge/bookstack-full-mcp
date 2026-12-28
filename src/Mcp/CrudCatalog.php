@@ -6,6 +6,7 @@ namespace BookStackFullMcp\Mcp;
 
 use BookStackFullMcp\OAuth\Scopes;
 use BookStackFullMcp\Tools\Operation;
+use BookStackFullMcp\Tools\PageAction;
 use Closure;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
@@ -37,7 +38,7 @@ final readonly class CrudCatalog
     {
         return new CatalogEntry(
             $this->operation('read', 'GET', true),
-            'Read a ' . $this->entity,
+            'Read ' . $this->named(),
             $description,
             Scopes::READ,
             readOnly: true,
@@ -46,30 +47,54 @@ final readonly class CrudCatalog
         );
     }
 
-    /** @param Closure(JsonSchema): array<string, Type> $fields */
-    public function create(string $description, Closure $fields): CatalogEntry
+    /**
+     * @param Closure(JsonSchema): array<string, Type> $fields
+     * @param list<string> $uploads
+     */
+    public function create(string $description, Closure $fields, array $uploads = []): CatalogEntry
     {
         return new CatalogEntry(
             $this->operation('create', 'POST'),
-            'Create a ' . $this->entity,
+            'Create ' . $this->named(),
             $description,
             Scopes::WRITE,
             readOnly: false,
             destructive: false,
             schema: $fields,
+            uploads: $uploads,
         );
     }
 
-    /** @param Closure(JsonSchema): array<string, Type> $fields */
-    public function update(string $description, Closure $fields): CatalogEntry
+    /**
+     * @param Closure(JsonSchema): array<string, Type> $fields
+     * @param list<string> $uploads
+     */
+    public function update(string $description, Closure $fields, array $uploads = []): CatalogEntry
     {
         return new CatalogEntry(
             $this->operation('update', 'PUT', true),
-            'Update a ' . $this->entity,
+            'Update ' . $this->named(),
             $description,
             Scopes::WRITE,
             readOnly: false,
             destructive: true,
+            schema: fn (JsonSchema $schema): array => [...$this->id($schema), ...$fields($schema)],
+            uploads: $uploads,
+        );
+    }
+
+    /** @param Closure(JsonSchema): array<string, Type> $fields */
+    public function pagePart(PageAction $action, string $title, string $description, Closure $fields): CatalogEntry
+    {
+        $read = $action->reads();
+
+        return new CatalogEntry(
+            $this->operation($action->value, $read ? 'GET' : 'PUT', true, $action),
+            $title,
+            $description,
+            $read ? Scopes::READ : Scopes::WRITE,
+            readOnly: $read,
+            destructive: !$read,
             schema: fn (JsonSchema $schema): array => [...$this->id($schema), ...$fields($schema)],
         );
     }
@@ -78,7 +103,7 @@ final readonly class CrudCatalog
     {
         return new CatalogEntry(
             $this->operation('delete', 'DELETE', true),
-            'Delete a ' . $this->entity,
+            'Delete ' . $this->named(),
             $description,
             Scopes::WRITE,
             readOnly: false,
@@ -87,14 +112,20 @@ final readonly class CrudCatalog
         );
     }
 
+    /** The entity with its indefinite article, for example "an attachment". */
+    private function named(): string
+    {
+        return (in_array($this->entity[0], ['a', 'e', 'i', 'o', 'u'], true) ? 'an ' : 'a ') . $this->entity;
+    }
+
     /** @return array<string, Type> */
     private function id(JsonSchema $schema): array
     {
         return ['id' => $schema->integer()->description('The ' . $this->entity . ' ID.')->required()];
     }
 
-    private function operation(string $action, string $method, bool $withId = false): Operation
+    private function operation(string $action, string $method, bool $withId = false, ?PageAction $pageAction = null): Operation
     {
-        return new Operation('bookstack_' . $this->path . '_' . $action, $method, $this->path . ($withId ? '/{id}' : ''));
+        return new Operation('bookstack_' . $this->path . '_' . $action, $method, $this->path . ($withId ? '/{id}' : ''), pageAction: $pageAction);
     }
 }

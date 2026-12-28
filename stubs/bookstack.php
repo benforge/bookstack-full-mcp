@@ -64,6 +64,28 @@ namespace BookStack\Entities\Models {
     class Page extends Entity {}
 }
 
+namespace BookStack\Uploads {
+    use BookStack\App\Model;
+    use Illuminate\Database\Eloquent\Builder;
+
+    class Attachment extends Model
+    {
+        /** @return Builder<Attachment> */
+        public static function visible(): Builder
+        {
+            return self::query();
+        }
+    }
+
+    class AttachmentService
+    {
+        public function getAttachmentFileSize(Attachment $attachment): int
+        {
+            return 0;
+        }
+    }
+}
+
 namespace BookStack\Entities\Queries {
     use BookStack\Entities\Models\Book;
     use BookStack\Entities\Models\Chapter;
@@ -187,5 +209,30 @@ namespace BookStack\Facades {
         public static function registerCommand(Command $command): void
         {
         }
+    }
+}
+
+namespace BookStack\Util {
+    class HtmlDocument
+    {
+        public function __construct(string $partialHtml = '', int $loadOptions = 0) {}
+
+        /** @return \DOMNodeList<\DOMNode> */
+        public function getBodyChildren(): \DOMNodeList {}
+
+        /** @return \DOMNodeList<\DOMNode> */
+        public function queryXPath(string $expression): \DOMNodeList {}
+
+        public function getBodyInnerHtml(): string {}
+
+        public function getNodeOuterHtml(\DOMNode $node): string {}
+    }
+}
+
+namespace BookStack\Http {
+    abstract class ApiController
+    {
+        /** @return array<string, array<string, list<string|\Stringable|\Illuminate\Validation\Rules\Password>>> */
+        abstract public function getValidationRules(): array;
     }
 }

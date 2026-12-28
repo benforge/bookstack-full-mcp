@@ -1,6 +1,6 @@
 # Use BookStack from your client
 
-Ask your connected client to find, change, organize, export, or delete content in BookStack. Use the names you see in BookStack. If two items have the same name, also give the book or chapter name.
+Ask your connected client to find, change, organize, export, attach, or delete content in BookStack. Use the names you see in BookStack. If two items have the same name, also give the book or chapter name.
 
 Your BookStack role needs **Access system API**. BookStack also checks the permissions of your account on each item. For changes, [give the client write access](connect.md#give-write-access). See [BookStack roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-permissions/).
 
@@ -28,6 +28,63 @@ Rename the Restore checklist page in the Operations book to Restore procedure.
 
 BookStack saves the new page in the chapter or changes the existing page. To create a page or chapter, you need permission to view its parent and create that type of item there. To create a book or a shelf, your role needs permission to create books or shelves. To modify an item, you need permission to view and edit it. If a change times out, check BookStack before you ask again.
 
+## Read or change part of a page
+
+Ask for the outline of a long page to see its headings without the page text.
+
+```text
+Show the outline of Restore checklist. Read only the Setup section.
+```
+
+The outline omits headings inside another block, such as a list, a table, or a quote. A section includes its subsections. If two headings have the same title, tell the client which one to use.
+
+```text
+Append "Check the backup date." to Restore checklist.
+```
+
+```text
+Replace the Setup section in Restore checklist with "Connect the spare drive." Keep the heading.
+```
+
+```text
+In Restore checklist, replace "seven daily copies" with "ten daily copies".
+```
+
+BookStack records a summary of each change. The text to replace must occur exactly once. Use the same capital letters.
+If the page has Markdown source, include the Markdown formatting in the text to find. Use Markdown for the new text.
+If the page contains only HTML, select text with the same formatting throughout. Use plain text even if BookStack shows the Markdown editor.
+On an empty page, use Markdown in the Markdown editor and plain text in the visual editor.
+Keep all page includes. The client cannot change them with these requests.
+
+If the page changed since the last read, the client stops. Ask it to read the page again before you retry.
+BookStack can still accept another edit between the last check and the save.
+
+## Discuss a page in comments
+
+```text
+List the comments on the Restore procedure page. Read the question about backups and its replies.
+```
+
+```text
+Add a comment to the Restore procedure page asking when we last tested the backup.
+```
+
+```text
+Reply to the comment about backups with "We tested the backup on Monday."
+```
+
+```text
+Change Monday to Tuesday in my reply.
+```
+
+```text
+Archive the comment that started the discussion about backups.
+```
+
+You can read comments only on pages you can see. You need permission to create comments to post a question or reply.
+You need permission to edit a comment to change its text, archive it, or restore it.
+You can archive and restore only the first comment in a discussion. You cannot archive a reply.
+
 ## Organize
 
 ```text
@@ -45,6 +102,29 @@ Set the Topic tag on the Restore procedure page in the Operations book to Recove
 - A page or chapter moves with its content. You need permission to update and delete the item. You also need permission to view the destination and create that type of item there.
 - The book appears on the shelf. You need permission to edit the shelf and view the book. BookStack preserves links to books you cannot view.
 - The page gets the requested tag value. You need permission to edit the page. Tell your client which tags to keep when you change tags. See [BookStack tags](https://www.bookstackapp.com/docs/user/tags/).
+
+## Attach files and links
+
+```text
+Attach the file restore-log.txt to the Restore procedure page in the Operations book. Call it Last restore log.
+```
+
+```text
+Attach a link to https://status.example.com to the Restore procedure page in the Operations book. Call it Service status.
+```
+
+```text
+Read the Last restore log attachment of the Restore procedure page in the Operations book.
+```
+
+- The page shows the file or the link in its attachments. To read an attachment, you need permission to view its page. To attach, change, or delete an attachment, you need permission to view and edit the page. Your role also needs the matching permission for attachments.
+- The client can send a file of up to 1,048,576 bytes that is also within the upload limit of BookStack. Your BookStack administrator sets this limit, and it can be lower. BookStack applies the same limit when you attach a file in the page.
+- For a file above 1,048,576 bytes that is within the BookStack limit, open the page in BookStack and attach the file there. For a file above the BookStack limit, make the file smaller.
+- The client can read files of up to 1,048,576 bytes. For a larger attached file, open the page in BookStack and download the file there.
+- BookStack refuses links that are not safe to open, for example a link that runs a script.
+- To move an attachment to another page, you also need permission to view and edit that page.
+
+See [BookStack attachments](https://www.bookstackapp.com/docs/user/attachments/).
 
 ## Export
 
@@ -78,4 +158,10 @@ HTML, plain text, and Markdown come back as text. The client can receive up to 1
 Delete the Backup rotation page from the Draft procedures chapter of the Operations book.
 ```
 
-You need permission to view and delete the item. BookStack sends it to the recycle bin. When you delete a book or chapter, its contents go with it. When you delete a shelf, its books remain available. See [BookStack recycle bin](https://www.bookstackapp.com/docs/admin/other-config/#recycle-bin-lifetime).
+```text
+Delete my reply about the backup test on the Restore procedure page.
+```
+
+You need permission to view and delete the item. **BookStack permanently deletes comments and replies.**
+
+BookStack sends deleted pages, chapters, books, and shelves to the recycle bin. When you delete a book or chapter, its contents go with it. When you delete a shelf, its books remain available. When you delete an attachment, BookStack removes it and its file permanently. It does not go to the recycle bin. See [BookStack recycle bin](https://www.bookstackapp.com/docs/admin/other-config/#recycle-bin-lifetime).
