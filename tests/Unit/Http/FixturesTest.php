@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\Http\Support\Fixtures;
+
 /*
  * scripts/run-parallel.sh and scripts/check-mutation.sh start one BookStack
  * instance for each Pest worker token from 1 to HTTP_TEST_PROCESSES, and
@@ -42,7 +44,7 @@ function removeWorkerFixtures(string $folder): void
  */
 function workerInstance(string $folder, array $environment): string
 {
-    $code = 'require $argv[1]; try { echo BookStackFullMcp\Tests\Http\Support\Fixtures::get()->instancePath(); } catch (RuntimeException $exception) { echo $exception->getMessage(); }';
+    $code = 'require $argv[1]; try { echo ' . Fixtures::class . '::get()->instancePath(); } catch (RuntimeException $exception) { echo $exception->getMessage(); }';
     $command = [PHP_BINARY, '-r', $code, dirname(__DIR__, 3) . '/vendor/autoload.php'];
     $environment = ['PATH' => (string) getenv('PATH'), 'HTTP_TEST_FIXTURES_DIR' => $folder, ...$environment];
     $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $environment);
