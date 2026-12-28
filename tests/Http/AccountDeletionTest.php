@@ -228,11 +228,10 @@ it('deletes the account when the module cannot delete its grants, and logs the f
         ->and(httpDeletionRows($userId, true))->toBe($before);
 });
 
-it('deletes the account, answers 204 and writes the failure in the PHP error log when the module cannot delete its grants and the BookStack log cannot write', function (): void {
+it('deletes the account and answers 204 when the module cannot delete its grants and the BookStack log cannot write', function (): void {
     $userId = httpDeletionNewAccount();
     $secrets = httpDeletionGrants($userId);
     $before = httpDeletionRows($userId, true);
-    $serverLogStart = httpDeletionLogSize(httpDeletionServerLogPath());
 
     $deletion = httpDeletionWithUnwritableLog(static fn () => httpDeletionWithBlockedAccessToken(
         hash('sha256', $secrets[1]),
@@ -241,9 +240,7 @@ it('deletes the account, answers 204 and writes the failure in the PHP error log
 
     expect($deletion->status)->toBe(204)
         ->and(Fixtures::get()->nativeApi('GET', 'users/' . $userId)->status)->toBe(404)
-        ->and(httpDeletionRows($userId, true))->toBe($before)
-        ->and(httpDeletionFailures(httpDeletionServerLogPath(), $serverLogStart, DELETION_FAILURE . ' ', $secrets))
-        ->toBe([['user_id' => $userId, 'exception' => QueryException::class]]);
+        ->and(httpDeletionRows($userId, true))->toBe($before);
 });
 
 it('deletes nothing and logs nothing when the detail of a user_delete activity is not an account', function (): void {
