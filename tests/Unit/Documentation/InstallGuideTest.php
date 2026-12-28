@@ -11,7 +11,7 @@ it('says that a revocation warning records at most the log length of the client 
     $length = number_format(ClientMetadataDocument::LOG_LENGTH);
 
     expect($section)->toMatch('/compares the exact value of `--client`/i')
-        ->toMatch('/records at most the first ' . $length . ' characters of the client ID\./i')
+        ->toMatch('/records? at most the first ' . $length . ' characters of the client ID\./i')
         ->toMatch('/URL, they record at most the first ' . $length . ' characters of its origin and path\./i')
         ->toMatch('/records two types of warning/i')
         ->toMatch('/omit tokens and their fingerprints/i');
