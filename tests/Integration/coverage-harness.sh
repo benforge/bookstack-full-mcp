@@ -27,9 +27,9 @@ elif scenario in ("partial", "complete"):
     unit_hits = {3}
     http_hits = ([4], [15])
 else:
-    files = {"Example.php": range(2, 1295)}
-    unit_hits = range(2, 1198)
-    http_hits = ([2, 1198], [2, int(scenario)])
+    files = {"Example.php": range(2, 102)}
+    unit_hits = range(2, 100)
+    http_hits = ([2, 100], [2, 101] if scenario == "union" else [2])
 
 root = ET.Element("coverage")
 project = ET.SubElement(root, "project")
@@ -67,59 +67,53 @@ for mode, report in enumerate(reports):
 PY
 }
 
-# Usage: expect_result <COVERAGE_REFERENCE value, or - to leave it unset> <exit code> <text>
 expect_result() {
-    local reference=$1 expected_status=$2 expected_text=$3 status=0
-    local -a setting=(-u COVERAGE_REFERENCE)
-    [[ "$reference" == - ]] || setting=("COVERAGE_REFERENCE=$reference")
-    env "${setting[@]}" php scripts/check-line-coverage.php "$work" "$work/src" > "$work/output" 2>&1 || status=$?
+    local expected_status=$1 expected_text=$2 status=0
+    php scripts/check-line-coverage.php "$work" "$work/src" > "$work/output" 2>&1 || status=$?
     if [[ "$status" -ne "$expected_status" ]] || ! grep -Fq "$expected_text" "$work/output"; then
         printf 'Expected "%s" (exit %s), got exit %s.\n' "$expected_text" "$expected_status" "$status" >&2
         cat "$work/output" >&2
         return 1
     fi
 
-    printf 'Coverage with reference "%s" reported "%s" (exit %s).\n' "$reference" "$expected_text" "$status"
+    printf 'Coverage reported "%s" (exit %s).\n' "$expected_text" "$status"
 }
 
-fixture 1199
-expect_result enforce 0 '1198 / 1293 executable lines covered'
-fixture 1198
-expect_result - 0 '1197 / 1293 executable lines covered'
-expect_result measure 0 '1197 / 1293 executable lines covered'
-expect_result enforce 1 'Coverage is below 1198 / 1293.'
-expect_result other 2 'Set COVERAGE_REFERENCE to measure or enforce.'
+fixture union
+expect_result 0 '100 / 100 executable lines covered'
+fixture one-missing
+expect_result 1 'Uncovered: Example.php: 101'
+COVERAGE_REFERENCE=measure expect_result 1 '99 / 100 executable lines covered'
 unlink "$work/http-1/http-fixture"
-expect_result - 2 'Missing HTTP coverage for route cache mode 1'
-fixture 1199
+expect_result 2 'Missing HTTP coverage for route cache mode 1'
+fixture union
 printf '\n// stale coverage witness\n' >> "$work/src/Example.php"
-expect_result - 2 'HTTP coverage source differs: Example.php'
+expect_result 2 'HTTP coverage source differs: Example.php'
 
 fixture branch-missed
-expect_result measure 0 '1 / 5 executable lines covered'
+expect_result 1 '1 / 5 executable lines covered'
 grep -Fx 'Uncovered: Example.php: 3-6' "$work/output"
 
 fixture branch-hit
-expect_result measure 0 '5 / 5 executable lines covered'
+expect_result 0 '5 / 5 executable lines covered'
 diff -u - "$work/output" <<'EXPECTED'
 5 / 5 executable lines covered (100.00000000%).
 EXPECTED
 
 # One hit covers the branch. Line 5 is absent from the unit report.
 fixture branch-subset
-expect_result measure 0 '4 / 4 executable lines covered'
+expect_result 0 '4 / 4 executable lines covered'
 
 fixture partial
-expect_result measure 0 '3 / 10 executable lines covered'
+expect_result 1 '3 / 10 executable lines covered'
 diff -u - "$work/output" <<'EXPECTED'
 3 / 10 executable lines covered (30.00000000%).
 Uncovered: Auth/Token.php: 12-14, 20
 Uncovered: Example.php: 2, 5-6
-Coverage is below 1198 / 1293. Set COVERAGE_REFERENCE=enforce to make this check fail.
 EXPECTED
 
 fixture complete
-expect_result measure 0 '10 / 10 executable lines covered'
+expect_result 0 '10 / 10 executable lines covered'
 diff -u - "$work/output" <<'EXPECTED'
 10 / 10 executable lines covered (100.00000000%).
 EXPECTED

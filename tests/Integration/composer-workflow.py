@@ -61,7 +61,6 @@ if mutation.get("services") != job.get("services") or any("actions/cache/save@" 
 inputs = workflow["on"]["workflow_dispatch"]["inputs"]
 expected_inputs = {
     "mutation": {"type": "string", "required": "false", "default": ""},
-    "coverage": {"type": "choice", "options": ["measure", "enforce"], "default": "measure"},
 }
 for name, expected in expected_inputs.items():
     if {key: value for key, value in inputs.get(name, {}).items() if key != "description"} != expected:
@@ -72,8 +71,8 @@ for page in ("https://docs.github.com/en/actions/reference/workflows-and-actions
              "https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability"):
     if page not in workflow_path.read_text(encoding="utf-8"):
         raise SystemExit(f"Expected the workflow to cite {page}")
-if "COVERAGE_REFERENCE" not in job.get("env", {}) or "MUTATION_BATCHES" not in plan.get("env", {}):
-    raise SystemExit("Expected the coverage mode of the run in the harness jobs, and its batches in the manifest check.")
+if "MUTATION_BATCHES" not in plan.get("env", {}):
+    raise SystemExit("Expected the mutation batches in the manifest check.")
 http_env = full_check.get("env", {})
 http_variables = {"HTTP_TEST_BOOKSTACK", "HTTP_TEST_WORK", "DB_HOST", "DB_PORT",
                   "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD"}
@@ -117,7 +116,7 @@ standalone_checks = {
     "testbench-vendor.py",
 }
 environment_checks = {
-    "architecture-harness.sh", "check-policy.sh", "coverage-harness.sh", "harness-lock.sh", "http-harness.sh",
+    "architecture-harness.sh", "check-policy.sh", "coverage-harness.sh", "coverage-http.py", "harness-lock.sh", "http-harness.sh",
     "marker-harness.sh", "parallel-http.sh", "php-harness.sh", "provision-worktree.sh", "release-provenance.py",
     "run-installed.sh", "script-analysis.sh", "source-bounds.sh",
 }

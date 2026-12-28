@@ -1036,18 +1036,11 @@ class ComposerMutation(TestCase):
 
 
 class ComposerCoverage(TestCase):
-    def test_measures_the_coverage_without_the_reference_by_default(self):
+    def test_has_no_coverage_override(self):
         for event in (*NO_BATCH_EVENTS, Event("schedule", cron=NIGHTLY)):
             with self.subTest(event=event):
-                self.assertEqual(composer_job(event)["env"]["COVERAGE_REFERENCE"], "measure")
-
-    def test_enforces_the_reference_on_request(self):
-        inputs = workflows()["composer.yml"]["on"]["workflow_dispatch"]["inputs"]
-        self.assertEqual(inputs["coverage"]["options"], ["measure", "enforce"])
-        for ref in (MAIN, CANDIDATE):
-            with self.subTest(ref=ref):
-                job = composer_job(Event("workflow_dispatch", ref, inputs={"coverage": "enforce"}))
-                self.assertEqual(job["env"]["COVERAGE_REFERENCE"], "enforce")
+                self.assertNotIn("COVERAGE_REFERENCE", composer_job(event)["env"])
+        self.assertNotIn("coverage", workflows()["composer.yml"]["on"]["workflow_dispatch"]["inputs"])
 
 
 class TimeLimits(TestCase):
