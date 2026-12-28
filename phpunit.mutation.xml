@@ -113,9 +113,20 @@
             <file>tests/Http/TokenLifecycleTest.php</file>
             <file>tests/Http/OAuthRateLimitTest.php</file>
             <file>tests/Http/ClientMetadataCacheTest.php</file>
+            <file>tests/Http/ClientResolverTest.php</file>
+            <file>tests/Http/AuthorizeControllerTest.php</file>
+            <file>tests/Http/BookStackPathTest.php</file>
+            <file>tests/Http/RevokeControllerTest.php</file>
+            <file>tests/Http/TokenRequestGuardTest.php</file>
+            <file>tests/Http/AccountDeletionTest.php</file>
+            <file>tests/Http/GrantPurgeTest.php</file>
+            <file>tests/Http/CommentTest.php</file>
+            <file>tests/Http/UpgradeTest.php</file>
+            <file>tests/Http/ModuleTablesTest.php</file>
         </testsuite>
         <testsuite name="oauth-metadata-fetch">
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
+            <file>tests/Unit/OAuth/MetadataFetchInitTest.php</file>
             <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
             <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
             <file>tests/Unit/OAuth/MetadataTransferTest.php</file>
@@ -135,6 +146,16 @@
             <file>tests/Http/TokenLifecycleTest.php</file>
             <file>tests/Http/OAuthRateLimitTest.php</file>
             <file>tests/Http/ClientMetadataCacheTest.php</file>
+            <file>tests/Http/ClientResolverTest.php</file>
+            <file>tests/Http/AuthorizeControllerTest.php</file>
+            <file>tests/Http/BookStackPathTest.php</file>
+            <file>tests/Http/RevokeControllerTest.php</file>
+            <file>tests/Http/TokenRequestGuardTest.php</file>
+            <file>tests/Http/AccountDeletionTest.php</file>
+            <file>tests/Http/GrantPurgeTest.php</file>
+            <file>tests/Http/CommentTest.php</file>
+            <file>tests/Http/UpgradeTest.php</file>
+            <file>tests/Http/ModuleTablesTest.php</file>
         </testsuite>
         <testsuite name="oauth-league">
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
