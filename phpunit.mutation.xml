@@ -89,6 +89,8 @@
             <file>tests/Http/TokenLifecycleTest.php</file>
             <file>tests/Http/OAuthRateLimitTest.php</file>
             <file>tests/Http/ClientMetadataCacheTest.php</file>
+            <file>tests/Http/AccountDeletionTest.php</file>
+            <file>tests/Http/RevocationTest.php</file>
         </testsuite>
         <testsuite name="oauth-client-resolver">
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>

@@ -79,7 +79,7 @@
             "name": "oauth-revocation",
             "domain": "oauth",
             "mode": 0,
-            "min": 98.18,
+            "min": 100.00,
             "files": ["src/Console/RevokeCommand.php", "src/OAuth/AccountRevocationCounts.php", "src/OAuth/AuthorizationRevocation.php"]
         },
         {
