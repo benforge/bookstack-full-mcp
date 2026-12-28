@@ -13,9 +13,8 @@
 ### Content
 
 - Read the outline of a published page: its top-level headings, without the page text. Read one section of a page, with its subsections.
-- Append a paragraph to a published page, replace the body of a section and keep its heading, or replace a text that occurs exactly once on the page, with the same capital letters. Each change records a summary of up to 180 characters in the page history.
+- Append a paragraph to a published page, replace the body of a section and keep its heading, or replace a text that occurs exactly once on the page, with the same capital letters. Each change records a summary of up to 180 characters in the page history. See [Read or change part of a page](docs/guide/use.md#read-or-change-part-of-a-page).
 - In a page with Markdown source, the text to replace must match the source, Markdown formatting included. In a page with only HTML, the text must be in one HTML text node: for example, in `<p>Alpha <strong>Beta</strong></p>`, the module refuses to replace "Alpha Beta".
-- Refuse to replace a section of a page with Markdown source when its Markdown headings differ from its outline, for example when the page has a heading in raw HTML.
 - Stop a change of part of a page when the page changed after the last read. BookStack can still accept another edit between the last check and the save. Refuse a change to the page includes.
 - Accept images in base64 in the HTML or Markdown content of a page. BookStack moves each image to the image gallery of the page when the account has permission to create images. Without this permission, or for an image above the BookStack upload limit, BookStack removes the image from the page and gives no error.
 
