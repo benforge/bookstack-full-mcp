@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\OAuth;
 
+use CurlHandle;
+
 /**
  * Fetches a Client ID Metadata Document over HTTPS with the curl extension
  * of PHP.
@@ -29,11 +31,7 @@ final class MetadataFetch
     public static function document(string $url): string
     {
         $transfer = new MetadataTransfer(5120);
-        $handle = curl_init();
-
-        if ($handle === false || !curl_setopt_array($handle, self::options($url, $transfer))) {
-            throw MetadataTransfer::failure(CURLE_FAILED_INIT);
-        }
+        $handle = self::configure(curl_init(), $url, $transfer);
 
         curl_exec($handle);
 
@@ -67,5 +65,14 @@ final class MetadataFetch
             CURLOPT_HEADERFUNCTION => $transfer->header(...),
             CURLOPT_WRITEFUNCTION => $transfer->write(...),
         ];
+    }
+
+    private static function configure(CurlHandle|false $handle, string $url, MetadataTransfer $transfer): CurlHandle
+    {
+        if ($handle === false || !curl_setopt_array($handle, self::options($url, $transfer))) {
+            throw MetadataTransfer::failure(CURLE_FAILED_INIT);
+        }
+
+        return $handle;
     }
 }
