@@ -86,6 +86,7 @@ You can also run each file on its own.
 - `tests/Integration/conformance-runner.py`
 - `tests/Integration/conformance-workflow.py`
 - `tests/Integration/contributing.py`
+- `tests/Integration/integrate.py`
 - `tests/Integration/release-replay.py`
 - `tests/Integration/test-doubles.sh`
 - `tests/Integration/testbench-vendor.py`
