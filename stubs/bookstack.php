@@ -228,3 +228,11 @@ namespace BookStack\Util {
         public function getNodeOuterHtml(\DOMNode $node): string {}
     }
 }
+
+namespace BookStack\Http {
+    abstract class ApiController
+    {
+        /** @return array<string, array<string, list<string|\Stringable|\Illuminate\Validation\Rules\Password>>> */
+        abstract public function getValidationRules(): array;
+    }
+}

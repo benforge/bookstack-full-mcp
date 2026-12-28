@@ -1,0 +1,928 @@
+{
+    "version": "v26.12.1",
+    "routes": {
+        "DELETE /api/attachments/{id}": {
+            "action": "BookStack\\Uploads\\Controllers\\AttachmentApiController@delete",
+            "rules": []
+        },
+        "DELETE /api/books/{id}": {
+            "action": "BookStack\\Entities\\Controllers\\BookApiController@delete",
+            "rules": []
+        },
+        "DELETE /api/chapters/{id}": {
+            "action": "BookStack\\Entities\\Controllers\\ChapterApiController@delete",
+            "rules": []
+        },
+        "DELETE /api/comments/{id}": {
+            "action": "BookStack\\Activity\\Controllers\\CommentApiController@delete",
+            "rules": []
+        },
+        "DELETE /api/image-gallery/{id}": {
+            "action": "BookStack\\Uploads\\Controllers\\ImageGalleryApiController@delete",
+            "rules": []
+        },
+        "DELETE /api/imports/{id}": {
+            "action": "BookStack\\Exports\\Controllers\\ImportApiController@delete",
+            "rules": []
+        },
+        "DELETE /api/pages/{id}": {
+            "action": "BookStack\\Entities\\Controllers\\PageApiController@delete",
+            "rules": []
+        },
+        "DELETE /api/recycle-bin/{deletionId}": {
+            "action": "BookStack\\Entities\\Controllers\\RecycleBinApiController@destroy",
+            "rules": []
+        },
+        "DELETE /api/revisions/{id}": {
+            "action": "BookStack\\Entities\\Controllers\\PageRevisionApiController@delete",
+            "rules": []
+        },
+        "DELETE /api/roles/{id}": {
+            "action": "BookStack\\Users\\Controllers\\RoleApiController@delete",
+            "rules": []
+        },
+        "DELETE /api/shelves/{id}": {
+            "action": "BookStack\\Entities\\Controllers\\BookshelfApiController@delete",
+            "rules": []
+        },
+        "DELETE /api/users/{id}": {
+            "action": "BookStack\\Users\\Controllers\\UserApiController@delete",
+            "rules": {
+                "migrate_ownership_id": [
+                    "integer",
+                    "exists:users,id"
+                ]
+            }
+        },
+        "GET /api/attachments": {
+            "action": "BookStack\\Uploads\\Controllers\\AttachmentApiController@list",
+            "rules": []
+        },
+        "GET /api/attachments/{id}": {
+            "action": "BookStack\\Uploads\\Controllers\\AttachmentApiController@read",
+            "rules": []
+        },
+        "GET /api/audit-log": {
+            "action": "BookStack\\Activity\\Controllers\\AuditLogApiController@list",
+            "rules": []
+        },
+        "GET /api/books": {
+            "action": "BookStack\\Entities\\Controllers\\BookApiController@list",
+            "rules": []
+        },
+        "GET /api/books/{id}": {
+            "action": "BookStack\\Entities\\Controllers\\BookApiController@read",
+            "rules": []
+        },
+        "GET /api/books/{id}/export/html": {
+            "action": "BookStack\\Exports\\Controllers\\BookExportApiController@exportHtml",
+            "rules": []
+        },
+        "GET /api/books/{id}/export/markdown": {
+            "action": "BookStack\\Exports\\Controllers\\BookExportApiController@exportMarkdown",
+            "rules": []
+        },
+        "GET /api/books/{id}/export/pdf": {
+            "action": "BookStack\\Exports\\Controllers\\BookExportApiController@exportPdf",
+            "rules": []
+        },
+        "GET /api/books/{id}/export/plaintext": {
+            "action": "BookStack\\Exports\\Controllers\\BookExportApiController@exportPlainText",
+            "rules": []
+        },
+        "GET /api/books/{id}/export/zip": {
+            "action": "BookStack\\Exports\\Controllers\\BookExportApiController@exportZip",
+            "rules": []
+        },
+        "GET /api/chapters": {
+            "action": "BookStack\\Entities\\Controllers\\ChapterApiController@list",
+            "rules": []
+        },
+        "GET /api/chapters/{id}": {
+            "action": "BookStack\\Entities\\Controllers\\ChapterApiController@read",
+            "rules": []
+        },
+        "GET /api/chapters/{id}/export/html": {
+            "action": "BookStack\\Exports\\Controllers\\ChapterExportApiController@exportHtml",
+            "rules": []
+        },
+        "GET /api/chapters/{id}/export/markdown": {
+            "action": "BookStack\\Exports\\Controllers\\ChapterExportApiController@exportMarkdown",
+            "rules": []
+        },
+        "GET /api/chapters/{id}/export/pdf": {
+            "action": "BookStack\\Exports\\Controllers\\ChapterExportApiController@exportPdf",
+            "rules": []
+        },
+        "GET /api/chapters/{id}/export/plaintext": {
+            "action": "BookStack\\Exports\\Controllers\\ChapterExportApiController@exportPlainText",
+            "rules": []
+        },
+        "GET /api/chapters/{id}/export/zip": {
+            "action": "BookStack\\Exports\\Controllers\\ChapterExportApiController@exportZip",
+            "rules": []
+        },
+        "GET /api/comments": {
+            "action": "BookStack\\Activity\\Controllers\\CommentApiController@list",
+            "rules": []
+        },
+        "GET /api/comments/{id}": {
+            "action": "BookStack\\Activity\\Controllers\\CommentApiController@read",
+            "rules": []
+        },
+        "GET /api/content-permissions/{contentType}/{contentId}": {
+            "action": "BookStack\\Permissions\\ContentPermissionApiController@read",
+            "rules": []
+        },
+        "GET /api/docs.json": {
+            "action": "BookStack\\Api\\ApiDocsController@json",
+            "rules": []
+        },
+        "GET /api/image-gallery": {
+            "action": "BookStack\\Uploads\\Controllers\\ImageGalleryApiController@list",
+            "rules": []
+        },
+        "GET /api/image-gallery/url/data": {
+            "action": "BookStack\\Uploads\\Controllers\\ImageGalleryApiController@readDataForUrl",
+            "rules": {
+                "url": [
+                    "required",
+                    "string",
+                    "url"
+                ]
+            }
+        },
+        "GET /api/image-gallery/{id}": {
+            "action": "BookStack\\Uploads\\Controllers\\ImageGalleryApiController@read",
+            "rules": []
+        },
+        "GET /api/image-gallery/{id}/data": {
+            "action": "BookStack\\Uploads\\Controllers\\ImageGalleryApiController@readData",
+            "rules": []
+        },
+        "GET /api/imports": {
+            "action": "BookStack\\Exports\\Controllers\\ImportApiController@list",
+            "rules": []
+        },
+        "GET /api/imports/{id}": {
+            "action": "BookStack\\Exports\\Controllers\\ImportApiController@read",
+            "rules": []
+        },
+        "GET /api/pages": {
+            "action": "BookStack\\Entities\\Controllers\\PageApiController@list",
+            "rules": []
+        },
+        "GET /api/pages/{id}": {
+            "action": "BookStack\\Entities\\Controllers\\PageApiController@read",
+            "rules": []
+        },
+        "GET /api/pages/{id}/export/html": {
+            "action": "BookStack\\Exports\\Controllers\\PageExportApiController@exportHtml",
+            "rules": []
+        },
+        "GET /api/pages/{id}/export/markdown": {
+            "action": "BookStack\\Exports\\Controllers\\PageExportApiController@exportMarkdown",
+            "rules": []
+        },
+        "GET /api/pages/{id}/export/pdf": {
+            "action": "BookStack\\Exports\\Controllers\\PageExportApiController@exportPdf",
+            "rules": []
+        },
+        "GET /api/pages/{id}/export/plaintext": {
+            "action": "BookStack\\Exports\\Controllers\\PageExportApiController@exportPlainText",
+            "rules": []
+        },
+        "GET /api/pages/{id}/export/zip": {
+            "action": "BookStack\\Exports\\Controllers\\PageExportApiController@exportZip",
+            "rules": []
+        },
+        "GET /api/recycle-bin": {
+            "action": "BookStack\\Entities\\Controllers\\RecycleBinApiController@list",
+            "rules": []
+        },
+        "GET /api/revisions": {
+            "action": "BookStack\\Entities\\Controllers\\PageRevisionApiController@list",
+            "rules": []
+        },
+        "GET /api/revisions/{id}": {
+            "action": "BookStack\\Entities\\Controllers\\PageRevisionApiController@read",
+            "rules": []
+        },
+        "GET /api/revisions/{id}/changes": {
+            "action": "BookStack\\Entities\\Controllers\\PageRevisionApiController@changes",
+            "rules": []
+        },
+        "GET /api/roles": {
+            "action": "BookStack\\Users\\Controllers\\RoleApiController@list",
+            "rules": []
+        },
+        "GET /api/roles/{id}": {
+            "action": "BookStack\\Users\\Controllers\\RoleApiController@read",
+            "rules": []
+        },
+        "GET /api/search": {
+            "action": "BookStack\\Search\\SearchApiController@all",
+            "rules": {
+                "count": [
+                    "integer",
+                    "min:1",
+                    "max:100"
+                ],
+                "page": [
+                    "integer",
+                    "min:1"
+                ],
+                "query": [
+                    "required"
+                ]
+            }
+        },
+        "GET /api/search/book/{id}": {
+            "action": "BookStack\\Search\\SearchApiController@book",
+            "rules": {
+                "count": [
+                    "integer",
+                    "min:1",
+                    "max:100"
+                ],
+                "page": [
+                    "integer",
+                    "min:1"
+                ],
+                "query": [
+                    "required"
+                ]
+            }
+        },
+        "GET /api/search/chapter/{id}": {
+            "action": "BookStack\\Search\\SearchApiController@chapter",
+            "rules": {
+                "count": [
+                    "integer",
+                    "min:1",
+                    "max:100"
+                ],
+                "page": [
+                    "integer",
+                    "min:1"
+                ],
+                "query": [
+                    "required"
+                ]
+            }
+        },
+        "GET /api/shelves": {
+            "action": "BookStack\\Entities\\Controllers\\BookshelfApiController@list",
+            "rules": []
+        },
+        "GET /api/shelves/{id}": {
+            "action": "BookStack\\Entities\\Controllers\\BookshelfApiController@read",
+            "rules": []
+        },
+        "GET /api/system": {
+            "action": "BookStack\\App\\SystemApiController@read",
+            "rules": []
+        },
+        "GET /api/tags/names": {
+            "action": "BookStack\\Activity\\Controllers\\TagApiController@listNames",
+            "rules": []
+        },
+        "GET /api/tags/values-for-name": {
+            "action": "BookStack\\Activity\\Controllers\\TagApiController@listValues",
+            "rules": {
+                "name": [
+                    "required",
+                    "string"
+                ]
+            }
+        },
+        "GET /api/users": {
+            "action": "BookStack\\Users\\Controllers\\UserApiController@list",
+            "rules": []
+        },
+        "GET /api/users/{id}": {
+            "action": "BookStack\\Users\\Controllers\\UserApiController@read",
+            "rules": []
+        },
+        "POST /api/attachments": {
+            "action": "BookStack\\Uploads\\Controllers\\AttachmentApiController@create",
+            "rules": {
+                "file": [
+                    "required_without:link",
+                    "file",
+                    "max:50000"
+                ],
+                "link": [
+                    "required_without:file",
+                    "string",
+                    "min:1",
+                    "max:2000",
+                    "safe_url"
+                ],
+                "name": [
+                    "required",
+                    "string",
+                    "min:1",
+                    "max:255"
+                ],
+                "uploaded_to": [
+                    "required",
+                    "integer",
+                    "min:1"
+                ]
+            }
+        },
+        "POST /api/books": {
+            "action": "BookStack\\Entities\\Controllers\\BookApiController@create",
+            "rules": {
+                "default_template_id": [
+                    "nullable",
+                    "integer"
+                ],
+                "description": [
+                    "string",
+                    "max:1900"
+                ],
+                "description_html": [
+                    "string",
+                    "max:2000"
+                ],
+                "image": [
+                    "nullable",
+                    "image_extension",
+                    "mimes:jpeg,png,apng,gif,webp,avif",
+                    "max:50000"
+                ],
+                "name": [
+                    "required",
+                    "string",
+                    "max:255"
+                ],
+                "tags": [
+                    "array"
+                ]
+            }
+        },
+        "POST /api/chapters": {
+            "action": "BookStack\\Entities\\Controllers\\ChapterApiController@create",
+            "rules": {
+                "book_id": [
+                    "required",
+                    "integer"
+                ],
+                "default_template_id": [
+                    "nullable",
+                    "integer"
+                ],
+                "description": [
+                    "string",
+                    "max:1900"
+                ],
+                "description_html": [
+                    "string",
+                    "max:2000"
+                ],
+                "name": [
+                    "required",
+                    "string",
+                    "max:255"
+                ],
+                "priority": [
+                    "integer"
+                ],
+                "tags": [
+                    "array"
+                ]
+            }
+        },
+        "POST /api/comments": {
+            "action": "BookStack\\Activity\\Controllers\\CommentApiController@create",
+            "rules": {
+                "content_ref": [
+                    "string"
+                ],
+                "html": [
+                    "required",
+                    "string"
+                ],
+                "page_id": [
+                    "required",
+                    "integer"
+                ],
+                "reply_to": [
+                    "nullable",
+                    "integer"
+                ]
+            }
+        },
+        "POST /api/image-gallery": {
+            "action": "BookStack\\Uploads\\Controllers\\ImageGalleryApiController@create",
+            "rules": {
+                "image": [
+                    "required",
+                    "file",
+                    "image_extension",
+                    "mimes:jpeg,png,apng,gif,webp,avif",
+                    "max:50000"
+                ],
+                "name": [
+                    "string",
+                    "max:180"
+                ],
+                "type": [
+                    "required",
+                    "string",
+                    "in:gallery,drawio"
+                ],
+                "uploaded_to": [
+                    "required",
+                    "integer"
+                ]
+            }
+        },
+        "POST /api/imports": {
+            "action": "BookStack\\Exports\\Controllers\\ImportApiController@create",
+            "rules": {
+                "file": [
+                    "required",
+                    "file",
+                    "max:50000"
+                ]
+            }
+        },
+        "POST /api/imports/{id}": {
+            "action": "BookStack\\Exports\\Controllers\\ImportApiController@run",
+            "rules": {
+                "parent_id": [
+                    "int"
+                ],
+                "parent_type": [
+                    "string",
+                    "in:book,chapter"
+                ]
+            }
+        },
+        "POST /api/pages": {
+            "action": "BookStack\\Entities\\Controllers\\PageApiController@create",
+            "rules": {
+                "book_id": [
+                    "required_without:chapter_id",
+                    "integer"
+                ],
+                "changelog": [
+                    "string",
+                    "min:1",
+                    "max:180"
+                ],
+                "chapter_id": [
+                    "required_without:book_id",
+                    "integer"
+                ],
+                "html": [
+                    "required_without:markdown",
+                    "string"
+                ],
+                "markdown": [
+                    "required_without:html",
+                    "string"
+                ],
+                "name": [
+                    "required",
+                    "string",
+                    "max:255"
+                ],
+                "priority": [
+                    "integer"
+                ],
+                "tags": [
+                    "array"
+                ]
+            }
+        },
+        "POST /api/roles": {
+            "action": "BookStack\\Users\\Controllers\\RoleApiController@create",
+            "rules": {
+                "description": [
+                    "string",
+                    "max:180"
+                ],
+                "display_name": [
+                    "required",
+                    "string",
+                    "min:3",
+                    "max:180"
+                ],
+                "external_auth_id": [
+                    "string",
+                    "max:180"
+                ],
+                "mfa_enforced": [
+                    "boolean"
+                ],
+                "permissions": [
+                    "array"
+                ],
+                "permissions.*": [
+                    "string"
+                ]
+            }
+        },
+        "POST /api/shelves": {
+            "action": "BookStack\\Entities\\Controllers\\BookshelfApiController@create",
+            "rules": {
+                "books": [
+                    "array"
+                ],
+                "description": [
+                    "string",
+                    "max:1900"
+                ],
+                "description_html": [
+                    "string",
+                    "max:2000"
+                ],
+                "image": [
+                    "nullable",
+                    "image_extension",
+                    "mimes:jpeg,png,apng,gif,webp,avif",
+                    "max:50000"
+                ],
+                "name": [
+                    "required",
+                    "string",
+                    "max:255"
+                ],
+                "tags": [
+                    "array"
+                ]
+            }
+        },
+        "POST /api/users": {
+            "action": "BookStack\\Users\\Controllers\\UserApiController@create",
+            "rules": {
+                "email": [
+                    "required",
+                    "string",
+                    "email",
+                    "min:2",
+                    "unique:users,email,NULL,id"
+                ],
+                "external_auth_id": [
+                    "string"
+                ],
+                "language": [
+                    "string",
+                    "max:15",
+                    "alpha_dash"
+                ],
+                "name": [
+                    "required",
+                    "string",
+                    "min:1",
+                    "max:100"
+                ],
+                "password": [
+                    "string",
+                    {
+                        "password": {
+                            "min": 8,
+                            "max": null,
+                            "mixedCase": false,
+                            "letters": false,
+                            "numbers": false,
+                            "symbols": false,
+                            "uncompromised": false,
+                            "compromisedThreshold": 0,
+                            "customRules": []
+                        }
+                    }
+                ],
+                "roles": [
+                    "array"
+                ],
+                "roles.*": [
+                    "integer"
+                ],
+                "send_invite": [
+                    "boolean"
+                ]
+            }
+        },
+        "PUT /api/attachments/{id}": {
+            "action": "BookStack\\Uploads\\Controllers\\AttachmentApiController@update",
+            "rules": {
+                "file": [
+                    "file",
+                    "max:50000"
+                ],
+                "link": [
+                    "string",
+                    "min:1",
+                    "max:2000",
+                    "safe_url"
+                ],
+                "name": [
+                    "string",
+                    "min:1",
+                    "max:255"
+                ],
+                "uploaded_to": [
+                    "integer",
+                    "min:1"
+                ]
+            }
+        },
+        "PUT /api/books/{id}": {
+            "action": "BookStack\\Entities\\Controllers\\BookApiController@update",
+            "rules": {
+                "default_template_id": [
+                    "nullable",
+                    "integer"
+                ],
+                "description": [
+                    "string",
+                    "max:1900"
+                ],
+                "description_html": [
+                    "string",
+                    "max:2000"
+                ],
+                "image": [
+                    "nullable",
+                    "image_extension",
+                    "mimes:jpeg,png,apng,gif,webp,avif",
+                    "max:50000"
+                ],
+                "name": [
+                    "string",
+                    "min:1",
+                    "max:255"
+                ],
+                "tags": [
+                    "array"
+                ]
+            }
+        },
+        "PUT /api/chapters/{id}": {
+            "action": "BookStack\\Entities\\Controllers\\ChapterApiController@update",
+            "rules": {
+                "book_id": [
+                    "integer"
+                ],
+                "default_template_id": [
+                    "nullable",
+                    "integer"
+                ],
+                "description": [
+                    "string",
+                    "max:1900"
+                ],
+                "description_html": [
+                    "string",
+                    "max:2000"
+                ],
+                "name": [
+                    "string",
+                    "min:1",
+                    "max:255"
+                ],
+                "priority": [
+                    "integer"
+                ],
+                "tags": [
+                    "array"
+                ]
+            }
+        },
+        "PUT /api/comments/{id}": {
+            "action": "BookStack\\Activity\\Controllers\\CommentApiController@update",
+            "rules": {
+                "archived": [
+                    "boolean"
+                ],
+                "html": [
+                    "string"
+                ]
+            }
+        },
+        "PUT /api/content-permissions/{contentType}/{contentId}": {
+            "action": "BookStack\\Permissions\\ContentPermissionApiController@update",
+            "rules": {
+                "fallback_permissions": [
+                    "nullable"
+                ],
+                "fallback_permissions.create": [
+                    "required_if:fallback_permissions.inheriting,false",
+                    "boolean"
+                ],
+                "fallback_permissions.delete": [
+                    "required_if:fallback_permissions.inheriting,false",
+                    "boolean"
+                ],
+                "fallback_permissions.inheriting": [
+                    "required_with:fallback_permissions",
+                    "boolean"
+                ],
+                "fallback_permissions.update": [
+                    "required_if:fallback_permissions.inheriting,false",
+                    "boolean"
+                ],
+                "fallback_permissions.view": [
+                    "required_if:fallback_permissions.inheriting,false",
+                    "boolean"
+                ],
+                "owner_id": [
+                    "int"
+                ],
+                "role_permissions": [
+                    "array"
+                ],
+                "role_permissions.*.create": [
+                    "required",
+                    "boolean"
+                ],
+                "role_permissions.*.delete": [
+                    "required",
+                    "boolean"
+                ],
+                "role_permissions.*.role_id": [
+                    "required",
+                    "int",
+                    "exists:roles,id"
+                ],
+                "role_permissions.*.update": [
+                    "required",
+                    "boolean"
+                ],
+                "role_permissions.*.view": [
+                    "required",
+                    "boolean"
+                ]
+            }
+        },
+        "PUT /api/image-gallery/{id}": {
+            "action": "BookStack\\Uploads\\Controllers\\ImageGalleryApiController@update",
+            "rules": {
+                "image": [
+                    "file",
+                    "image_extension",
+                    "mimes:jpeg,png,apng,gif,webp,avif",
+                    "max:50000"
+                ],
+                "name": [
+                    "string",
+                    "max:180"
+                ]
+            }
+        },
+        "PUT /api/pages/{id}": {
+            "action": "BookStack\\Entities\\Controllers\\PageApiController@update",
+            "rules": {
+                "book_id": [
+                    "integer"
+                ],
+                "changelog": [
+                    "string",
+                    "min:1",
+                    "max:180"
+                ],
+                "chapter_id": [
+                    "integer"
+                ],
+                "html": [
+                    "string"
+                ],
+                "markdown": [
+                    "string"
+                ],
+                "name": [
+                    "string",
+                    "min:1",
+                    "max:255"
+                ],
+                "priority": [
+                    "integer"
+                ],
+                "tags": [
+                    "array"
+                ]
+            }
+        },
+        "PUT /api/recycle-bin/{deletionId}": {
+            "action": "BookStack\\Entities\\Controllers\\RecycleBinApiController@restore",
+            "rules": []
+        },
+        "PUT /api/revisions/{id}": {
+            "action": "BookStack\\Entities\\Controllers\\PageRevisionApiController@restore",
+            "rules": []
+        },
+        "PUT /api/roles/{id}": {
+            "action": "BookStack\\Users\\Controllers\\RoleApiController@update",
+            "rules": {
+                "description": [
+                    "string",
+                    "max:180"
+                ],
+                "display_name": [
+                    "string",
+                    "min:3",
+                    "max:180"
+                ],
+                "external_auth_id": [
+                    "string",
+                    "max:180"
+                ],
+                "mfa_enforced": [
+                    "boolean"
+                ],
+                "permissions": [
+                    "array"
+                ],
+                "permissions.*": [
+                    "string"
+                ]
+            }
+        },
+        "PUT /api/shelves/{id}": {
+            "action": "BookStack\\Entities\\Controllers\\BookshelfApiController@update",
+            "rules": {
+                "books": [
+                    "array"
+                ],
+                "description": [
+                    "string",
+                    "max:1900"
+                ],
+                "description_html": [
+                    "string",
+                    "max:2000"
+                ],
+                "image": [
+                    "nullable",
+                    "image_extension",
+                    "mimes:jpeg,png,apng,gif,webp,avif",
+                    "max:50000"
+                ],
+                "name": [
+                    "string",
+                    "min:1",
+                    "max:255"
+                ],
+                "tags": [
+                    "array"
+                ]
+            }
+        },
+        "PUT /api/users/{id}": {
+            "action": "BookStack\\Users\\Controllers\\UserApiController@update",
+            "rules": {
+                "email": [
+                    "string",
+                    "email",
+                    "min:2",
+                    "unique:users,email,NULL,id"
+                ],
+                "external_auth_id": [
+                    "string"
+                ],
+                "language": [
+                    "string",
+                    "max:15",
+                    "alpha_dash"
+                ],
+                "name": [
+                    "string",
+                    "min:1",
+                    "max:100"
+                ],
+                "password": [
+                    "string",
+                    {
+                        "password": {
+                            "min": 8,
+                            "max": null,
+                            "mixedCase": false,
+                            "letters": false,
+                            "numbers": false,
+                            "symbols": false,
+                            "uncompromised": false,
+                            "compromisedThreshold": 0,
+                            "customRules": []
+                        }
+                    }
+                ],
+                "roles": [
+                    "array"
+                ],
+                "roles.*": [
+                    "integer"
+                ]
+            }
+        }
+    },
+    "files": {
+        "app/Api/ApiTokenGuard.php": "54be139319570797d19727c926bb982ce8e714f7346ee16f9f6e0848fe50f468",
+        "app/Http/Middleware/ApiAuthenticate.php": "184e66009b202ce42263c84bfcf44f4f6d4298080bb6ebe365e929ffe62a020c",
+        "app/Users/UserRepo.php": "072656d66a070a7f11f2f45b0694b7f3f1cf1e8ea83f3a3224c6b19b6fe54771"
+    }
+}
