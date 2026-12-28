@@ -123,6 +123,8 @@ final readonly class RoutingGateway implements BookStackGateway
 
     /**
      * Read exports, images and attachments within the byte limit as the caller.
+     * Return null for any other response.
+     *
      * @return array<array-key, mixed>|string|ImageContent|null
      */
     private function boundedBody(Response $response, Operation $operation, Request $request): array|string|ImageContent|null
