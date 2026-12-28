@@ -155,7 +155,7 @@ List the images from the Restore procedure page. Show me the network diagram and
 
 Give your client an image URL from BookStack. For a gallery image or drawing, you need access to the page.
 For a book or shelf cover, you need access to the book or shelf.
-You can also use the URL of an uploaded avatar or site logo.
+You can also use the URL of an uploaded avatar.
 
 ```text
 Show me the book cover at https://books.example.com/uploads/images/cover_book/2026-01/recovery.png

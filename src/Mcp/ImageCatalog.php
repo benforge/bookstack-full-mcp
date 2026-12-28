@@ -78,7 +78,7 @@ final class ImageCatalog
             ),
             $byUrl ? 'Read an image by URL' : 'Read an image by ID',
             $byUrl
-                ? 'Read a visible gallery image, drawing, book or shelf cover, avatar, or site logo from BookStack, up to 1048576 bytes.'
+                ? 'Read a visible gallery image, drawing, book or shelf cover, or avatar from BookStack, up to 1048576 bytes.'
                 : 'Read a visible BookStack gallery image or drawing as image content, up to 1048576 bytes.',
             Scopes::READ,
             readOnly: true,
