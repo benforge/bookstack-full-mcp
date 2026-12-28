@@ -103,15 +103,13 @@ final readonly class PageSource
         $document = new HtmlDocument($this->html);
         $match = null;
         foreach ($document->queryXPath('//body//text()') as $node) {
-            if (!$node instanceof DOMText || !str_contains($node->data, $find)) {
-                continue;
-            }
+            if ($node instanceof DOMText && str_contains($node->data, $find)) {
+                if ($match !== null) {
+                    throw new DomainException('The text must occur exactly once.');
+                }
 
-            if ($match !== null) {
-                throw new DomainException('The text must occur exactly once.');
+                $match = $node;
             }
-
-            $match = $node;
         }
 
         if (!$match instanceof DOMText) {

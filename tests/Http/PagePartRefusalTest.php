@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+use BookStackFullMcp\Tests\Http\Support\Database;
+use BookStackFullMcp\Tests\Http\Support\Fixtures;
+use BookStackFullMcp\Tests\Http\Support\Json;
+use BookStackFullMcp\Tests\Http\Support\Mcp;
+use BookStackFullMcp\Tests\Http\Support\OAuth;
+
+/** Creates a page with one HTML or Markdown body and gives its ID. */
+function partRefusalPage(string $format, string $body): int
+{
+    $fixtures = Fixtures::get();
+    $created = $fixtures->nativeApi('POST', 'pages', [
+        'book_id' => $fixtures->bookId(), 'name' => 'Refusal ' . bin2hex(random_bytes(6)), $format => $body,
+    ]);
+    expect($created->status)->toBe(200, $created->body);
+
+    return Json::int($created->json(), 'id');
+}
+
+/**
+ * Calls a page part tool as the writer and gives the text of its refusal.
+ *
+ * @param array<string, mixed> $arguments
+ */
+function partRefusal(string $action, array $arguments, string $scope = OAuth::WRITE): string
+{
+    $reply = Mcp::result(Mcp::callTool(OAuth::token('writer', $scope)->accessToken, 'bookstack_pages_' . $action, $arguments));
+    expect(Json::get($reply, 'isError'))->toBeTrue();
+
+    return Json::string($reply, 'content.0.text');
+}
+
+/** @return array<string, mixed> */
+function partRefusalPageData(int $id): array
+{
+    return Database::rows('entity_page_data', ['page_id' => $id])[0];
+}
+
+it('gives the BookStack refusal when the page cannot be read', function (): void {
+    $rest = Fixtures::get()->nativeReadAs('writer', 'pages/999999999');
+    expect($rest->status)->toBe(404);
+
+    expect(partRefusal('outline', ['id' => 999999999], OAuth::READ))
+        ->toBe(sprintf('BookStack returned HTTP 404: %s', Json::string($rest->json(), 'error.message')));
+});
+
+it('refuses an edit with a blank change summary and keeps the page', function (): void {
+    $id = partRefusalPage('markdown', 'Old text');
+
+    expect(partRefusal('append', ['id' => $id, 'revision_count' => 1, 'changelog' => " \n ", 'content' => 'New text']))
+        ->toBe('Give a change summary.')
+        ->and(partRefusalPageData($id))->toMatchArray(['markdown' => 'Old text', 'revision_count' => 1]);
+});
+
+it('refuses an HTML text replacement unless one text node contains the text', function (string $find): void {
+    $html = '<p>Alpha one</p><p>Beta</p><p>Alpha two</p>';
+    $id = partRefusalPage('html', $html);
+    $before = partRefusalPageData($id);
+
+    expect(partRefusal('replace_text', [
+        'id' => $id, 'revision_count' => 1, 'changelog' => 'Refused', 'find' => $find, 'content' => 'New text',
+    ]))->toBe('The text must occur exactly once.')
+        ->and(partRefusalPageData($id))->toMatchArray(['html' => $before['html'], 'revision_count' => 1]);
+})->with(['in two text nodes' => ['Alpha'], 'in no text node' => ['Gamma']]);
+
+it('refuses a Markdown section edit when raw HTML adds a heading to the outline', function (string $markdown): void {
+    $id = partRefusalPage('markdown', $markdown);
+    $outline = Mcp::result(Mcp::callTool(OAuth::token('writer', OAuth::READ)->accessToken, 'bookstack_pages_outline', ['id' => $id]));
+    expect(array_column(Json::array($outline, 'structuredContent.headings'), 'title'))->toContain('Raw', 'Setup');
+
+    expect(partRefusal('replace_section', [
+        'id' => $id, 'revision_count' => 1, 'changelog' => 'Refused', 'section' => 'Setup', 'content' => 'New text',
+    ]))->toBe('The Markdown headings differ from the outline.')
+        ->and(partRefusalPageData($id))->toMatchArray(['markdown' => $markdown, 'revision_count' => 1]);
+})->with([
+    // The heading in raw HTML is not a block of the page body, so both lists have two headings.
+    'a raw heading of another level' => ["<h3>Raw</h3>\n\n<details>\n\n## Inner\n\n</details>\n\n## Setup\n\nOld text"],
+    'a raw heading after' => ["## Setup\n\nOld text\n\n<h2>Raw</h2>"],
+]);
+
+it('refuses to read parts of stored HTML that BookStack did not format', function (string $action, ?string $section): void {
+    // The test theme stores a self-closing line break for this marker, as a theme can.
+    $id = partRefusalPage('html', '<p>bsfm-http-unformatted-store<br>Line</p><h2>Setup</h2><p>Old text</p>');
+    expect(partRefusalPageData($id)['html'])->toContain('<br/>');
+
+    $arguments = $section === null ? ['id' => $id] : ['id' => $id, 'section' => $section];
+
+    expect(partRefusal($action, $arguments, OAuth::READ))->toBe('Cannot locate the stored blocks safely.');
+})->with(['outline' => ['outline', null], 'read_section' => ['read_section', 'Setup']]);
+
+it('gives the BookStack refusal when the page goes between the two reads of an edit', function (): void {
+    // The test theme deletes this marked page on the second internal read of the request.
+    $id = partRefusalPage('markdown', 'bsfm-http-concurrent-delete');
+
+    try {
+        expect(partRefusal('append', ['id' => $id, 'revision_count' => 1, 'changelog' => 'Refused', 'content' => 'New text']))
+            ->toStartWith('BookStack returned HTTP 404: ')
+            ->and(Database::rows('entities', ['id' => $id, 'type' => 'page'])[0]['deleted_at'])->not->toBeNull()
+            ->and(partRefusalPageData($id))->toMatchArray(['markdown' => 'bsfm-http-concurrent-delete', 'revision_count' => 1]);
+    } finally {
+        Database::pdo()->prepare('UPDATE `' . Fixtures::get()->database()['prefix'] . 'entities` SET deleted_at = NULL WHERE id = ? AND type = ?')
+            ->execute([$id, 'page']);
+    }
+});

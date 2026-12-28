@@ -99,10 +99,9 @@ final readonly class CoverImage
             return userCan($shelf ? Permission::BookshelfCreateAll : Permission::BookCreateAll);
         }
 
+        // The argument check of the tool requires the ID as an integer.
         $id = $arguments['id'] ?? null;
-        $entity = is_int($id) || is_string($id)
-            ? $app->make($shelf ? BookshelfQueries::class : BookQueries::class)->findVisibleById(intval($id))
-            : null;
+        $entity = is_int($id) || is_string($id) ? $app->make($shelf ? BookshelfQueries::class : BookQueries::class)->findVisibleById(intval($id)) : null;
 
         return $entity !== null && userCan($shelf ? Permission::BookshelfUpdate : Permission::BookUpdate, $entity);
     }

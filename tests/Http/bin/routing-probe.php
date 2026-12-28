@@ -10,7 +10,9 @@ declare(strict_types=1);
  * The probe boots the test instance once and dispatches an outer request to a
  * probe route. It reads a page with two accounts, streams a ZIP export, then
  * forces a failure after the router matches a page read. After each call it compares the
- * container, router and guard state with the state before the calls. It also
+ * container, router and guard state with the state before the calls. Then it
+ * reads the page again, with a failure and with success, while the "api" guard
+ * already has an account, and checks that the guard keeps this account. It also
  * counts the "request" rebinding callbacks of the container, so a callback
  * that each call adds would show. It prints the result as JSON.
  *
@@ -19,6 +21,7 @@ declare(strict_types=1);
  * Usage: php routing-probe.php <instance-path> <first-user-id> <second-user-id> <page-id>
  */
 
+use BookStack\Api\ApiTokenGuard;
 use BookStack\Users\Models\User;
 use BookStackFullMcp\BookStack\Identity;
 use BookStackFullMcp\BookStack\GatewayResult;
@@ -113,7 +116,6 @@ $router->get('__routing-probe', static function () use ($app, $auth, $state, $co
 
     $beforeUnknown = $control->matchedApiRoutes;
     $unknown = routingProbeUnknownTool($registry);
-
     $unknownDispatched = $control->matchedApiRoutes !== $beforeUnknown;
 
     $zip = routingProbeExportZip($app, $gateway, $accounts['writer'], $pageId);
@@ -130,6 +132,7 @@ $router->get('__routing-probe', static function () use ($app, $auth, $state, $co
         'zip' => $zip?->status,
         'error' => $error,
         'unchanged' => $unchanged,
+        'preset guard' => routingProbePresetGuard($app, $auth, $gateway, $operation, $pageId, $accounts, static fn (): bool => $control->failInternalCall = false),
     ]);
 });
 $router->getRoutes()->refreshNameLookups();
@@ -218,6 +221,40 @@ function routingProbeFailedRead(Application $app, RoutingGateway $gateway, User 
     $app->forgetInstance(Identity::class);
 
     return $error;
+}
+
+/**
+ * A theme listener can put an account on the "api" guard before the MCP
+ * controller runs. The probe puts the second account there, then reads the
+ * page as the writer, once with a failure and once with success. After each
+ * call, the guard must give back the same account object.
+ *
+ * @param array<string, User> $accounts
+ * @param Closure(): bool $passNextCalls stops the failure of the internal calls after the route matches
+ *
+ * @return array<string, bool|int>
+ */
+function routingProbePresetGuard(Application $app, AuthManager $auth, RoutingGateway $gateway, Operation $operation, int $pageId, array $accounts, Closure $passNextCalls): array
+{
+    $guard = $auth->guard('api');
+    if (!$guard instanceof ApiTokenGuard) {
+        throw new RuntimeException('The "api" guard is not the API token guard.');
+    }
+
+    $preset = $accounts['second'];
+    $guard->setUser($preset);
+    $kept = static fn (): bool => $guard->hasUser() && $guard->user() === $preset;
+
+    $error = routingProbeFailedRead($app, $gateway, $accounts['writer'], $operation, $pageId);
+    $afterError = $kept();
+    $passNextCalls();
+    $app->instance(Identity::class, new Identity($accounts['writer'], ['mcp:read']));
+    $status = $gateway->send($operation, ['id' => $pageId])->status;
+    $app->forgetInstance(Identity::class);
+    $afterRead = $kept();
+    $guard->forgetUser();
+
+    return ['error' => $error !== null, 'kept after error' => $afterError, 'read' => $status, 'kept after read' => $afterRead];
 }
 
 /** @return array<string, User> */

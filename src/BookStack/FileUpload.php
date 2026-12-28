@@ -72,14 +72,13 @@ final readonly class FileUpload
      */
     private function temporaryFile($handle): UploadedFile
     {
-        if (fwrite($handle, $this->content->bytes) !== strlen($this->content->bytes) || !fflush($handle)) {
+        // PHP can give a short count without a notice, for example after an interrupted write.
+        if (fwrite($handle, $this->content->bytes) !== strlen($this->content->bytes)) {
             throw new FileTransferFailed('The MCP server cannot write the temporary file.');
         }
 
-        $path = stream_get_meta_data($handle)['uri'] ?? null;
-        if (!is_string($path)) {
-            throw new FileTransferFailed('The MCP server cannot find the temporary file.');
-        }
+        // PHP gives the path of each tmpfile() stream. Symfony refuses an empty path as a missing file.
+        $path = stream_get_meta_data($handle)['uri'] ?? '';
 
         // The file did not come through a PHP upload, so it is a test file for Symfony.
         return new UploadedFile($path, $this->name, null, UPLOAD_ERR_OK, true);

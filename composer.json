@@ -94,7 +94,9 @@
         "markers": "@php scripts/check-markers.php"
     },
     "require-dev": {
+        "ext-pcntl": "*",
         "ext-pdo": "*",
+        "ext-posix": "*",
         "ext-zip": "*",
         "ext-zlib": "*",
         "larastan/larastan": "^3.16",

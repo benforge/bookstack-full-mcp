@@ -14,6 +14,8 @@ use League\CommonMark\Parser\MarkdownParser;
 
 final class MarkdownSection
 {
+    private const string UNLOCATED = 'Cannot locate the Markdown heading safely.';
+
     public static function replace(PageOutline $outline, string $source, string $selector, string $text): string
     {
         $positions = self::positions($source, $outline);
@@ -31,23 +33,9 @@ final class MarkdownSection
         $lines = preg_split('/\r\n|\n|\r/', $source, flags: PREG_SPLIT_OFFSET_CAPTURE);
         $positions = [];
         foreach (self::parser()->parse($source)->children() as $node) {
-            if (! $node instanceof Heading) {
-                continue;
+            if ($node instanceof Heading) {
+                $positions[] = self::position($node, $outline->headings[count($positions)] ?? null, $lines);
             }
-
-            $heading = $outline->headings[count($positions)] ?? null;
-            if (! $heading instanceof PageHeading || $heading->level !== $node->getLevel()) {
-                throw new DomainException('The Markdown headings differ from the outline.');
-            }
-
-            // CommonMark counts lines from one. Keep the original bytes and line endings.
-            $first = $lines[($node->getStartLine() ?? 0) - 1] ?? null;
-            $last = $lines[($node->getEndLine() ?? 0) - 1] ?? null;
-            if ($first === null || $last === null) {
-                throw new DomainException('Cannot locate the Markdown heading safely.');
-            }
-
-            $positions[] = new PageHeading($heading->id, $heading->title, $heading->level, $first[1], $last[1] + strlen($last[0]));
         }
 
         if (count($positions) !== count($outline->headings)) {
@@ -55,6 +43,20 @@ final class MarkdownSection
         }
 
         return $positions;
+    }
+
+    /** @param list<array{string, int<0, max>}>|false $lines */
+    private static function position(Heading $node, ?PageHeading $heading, array|false $lines): PageHeading
+    {
+        if ($heading === null || $heading->level !== $node->getLevel()) {
+            throw new DomainException('The Markdown headings differ from the outline.');
+        }
+
+        // CommonMark counts lines from one and splits them with the same expression. Keep the original bytes and line endings.
+        [, $start] = $lines[($node->getStartLine() ?? 0) - 1] ?? throw new DomainException(self::UNLOCATED);
+        [$text, $offset] = $lines[($node->getEndLine() ?? 0) - 1] ?? throw new DomainException(self::UNLOCATED);
+
+        return new PageHeading($heading->id, $heading->title, $heading->level, $start, $offset + strlen($text));
     }
 
     private static function parser(): MarkdownParser
