@@ -72,8 +72,11 @@ final readonly class FileUpload
      */
     private function temporaryFile($handle): UploadedFile
     {
-        // A write that fails or ends short raises a PHP notice, which BookStack turns into an exception.
-        fwrite($handle, $this->content->bytes);
+        // PHP can give a short count without a notice, for example after an interrupted write.
+        if (fwrite($handle, $this->content->bytes) !== strlen($this->content->bytes)) {
+            throw new FileTransferFailed('The MCP server cannot write the temporary file.');
+        }
+
         // PHP gives the path of each tmpfile() stream. Symfony refuses an empty path as a missing file.
         $path = stream_get_meta_data($handle)['uri'] ?? '';
 
