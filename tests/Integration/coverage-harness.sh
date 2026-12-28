@@ -17,7 +17,11 @@ import xml.etree.ElementTree as ET
 
 work = Path(sys.argv[1])
 scenario = sys.argv[2]
-if scenario in ("partial", "complete"):
+if scenario in ("branch-hit", "branch-missed"):
+    files = {"Example.php": range(2, 7)}
+    unit_hits = set()
+    http_hits = ([2], [4, 5] if scenario == "branch-hit" else [])
+elif scenario in ("partial", "complete"):
     # Give each report one exclusive hit. Keep the files and lines out of order.
     files = {"Example.php": [6, 3, 5, 2, 4], "Auth/Token.php": [12, 14, 13, 15, 20]}
     unit_hits = {3}
@@ -33,9 +37,18 @@ reports = [{}, {}]
 for path, numbers in files.items():
     source = work / "src" / path
     source.parent.mkdir(exist_ok=True)
-    source.write_text("<?php\n" + "".join(
-        "echo 'probe';\n" if n in numbers else "\n" for n in range(2, max(numbers) + 1)
-    ))
+    if scenario.startswith("branch-"):
+        source.write_text("""<?php
+$value = time();
+return [
+    abs($value),
+    strval($value),
+];
+""")
+    else:
+        source.write_text("<?php\n" + "".join(
+            "echo 'probe';\n" if n in numbers else "\n" for n in range(2, max(numbers) + 1)
+        ))
     file = ET.SubElement(project, "file", name=str(source))
     for number in numbers:
         hit = scenario == "complete" or number in unit_hits
@@ -79,6 +92,16 @@ expect_result - 2 'Missing HTTP coverage for route cache mode 1'
 fixture 1199
 printf '\n// stale coverage witness\n' >> "$work/src/Example.php"
 expect_result - 2 'HTTP coverage source differs: Example.php'
+
+fixture branch-missed
+expect_result measure 0 '1 / 5 executable lines covered'
+grep -Fx 'Uncovered: Example.php: 3-6' "$work/output"
+
+fixture branch-hit
+expect_result measure 0 '5 / 5 executable lines covered'
+diff -u - "$work/output" <<'EXPECTED'
+5 / 5 executable lines covered (100.00000000%).
+EXPECTED
 
 fixture partial
 expect_result measure 0 '3 / 10 executable lines covered'
