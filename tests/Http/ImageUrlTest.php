@@ -26,7 +26,10 @@ it('refuses a foreign image URL that BookStack resolves to a stored image', func
     expect($url)->toStartWith($base);
 
     // BookStack removes the dot segments of the path, so this URL of another host reads the stored file.
-    $input = ['url' => 'https://other.example.test/../../uploads/images/' . substr($url, strlen($base))];
+    // The URL also has the stored path at the end of a prefix as long as the base URL.
+    $prefix = '/../../uploads/images/';
+    $input = ['url' => 'https://' . str_repeat('a', strlen($base) - strlen('https://' . $prefix)) . $prefix . substr($url, strlen($base))];
+    expect(substr($input['url'], strlen($base)))->toBe(substr($url, strlen($base)));
     $rest = $host->nativeReadAs('writer', 'image-gallery/url/data?' . http_build_query($input));
     expect($rest->status)->toBe(200)
         ->and(hash('sha256', $rest->body))->toBe(hash('sha256', $png));

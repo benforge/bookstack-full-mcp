@@ -76,7 +76,8 @@ it('refuses a Markdown section edit when raw HTML adds a heading to the outline'
     ]))->toBe('The Markdown headings differ from the outline.')
         ->and(partRefusalPageData($id))->toMatchArray(['markdown' => $markdown, 'revision_count' => 1]);
 })->with([
-    'a raw heading of another level before' => ["<h3>Raw</h3>\n\n## Setup\n\nOld text"],
+    // The heading in raw HTML is not a block of the page body, so both lists have two headings.
+    'a raw heading of another level' => ["<h3>Raw</h3>\n\n<details>\n\n## Inner\n\n</details>\n\n## Setup\n\nOld text"],
     'a raw heading after' => ["## Setup\n\nOld text\n\n<h2>Raw</h2>"],
 ]);
 
