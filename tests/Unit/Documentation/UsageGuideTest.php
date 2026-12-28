@@ -28,7 +28,11 @@ it('shows how to set a cover image and add images to a page, with their limits',
     expect($guide)->toMatch('/^## .*image/im')
         ->toMatch('/cover image of the .* book/i')
         ->toMatch('/remove the cover image/i')
-        ->toMatch('/cover images have the same size limits as \[attached files\]\(#attach-files-and-links\)/i')
+        ->toMatch('/cannot send a cover image above one of two limits: the limit of the module, 1,048,576 bytes, and the upload limit of BookStack/i')
+        ->toMatch('/these are the limits of \[attached files\]\(#attach-files-and-links\)/i')
+        ->toMatch('/the module also refuses an image that BookStack cannot read/i')
+        ->toMatch('/the book or shelf keeps its current cover/i')
         ->toMatch('/permission to create images/i')
         ->toMatch('/removes an image above its upload limit/i');
+    expect($guide)->not->toMatch('/BookStack refuses a larger file/i');
 });
