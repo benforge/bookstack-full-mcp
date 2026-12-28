@@ -71,3 +71,20 @@ it('refuses a plain HTTP URL without a connection', function (): void {
     expect(stream_select($read, $write, $except, 0))->toBe(0);
     fclose($server);
 });
+
+it('refuses a URL that curl cannot take, without a connection', function (): void {
+    $server = stream_socket_server('tcp://127.0.0.1:0');
+    $address = $server === false ? false : stream_socket_get_name($server, false);
+    assert($server !== false && is_string($address));
+
+    // libcurl refuses a string option longer than 8 000 000 bytes.
+    expect(fn (): string => MetadataFetch::document("https://{$address}/" . str_repeat('a', 8_000_000)))
+        ->toThrow(InvalidClientMetadata::class, 'Invalid client metadata: the metadata document cannot be fetched.');
+
+    $read = [$server];
+    $write = null;
+    $except = null;
+
+    expect(stream_select($read, $write, $except, 0))->toBe(0);
+    fclose($server);
+});
