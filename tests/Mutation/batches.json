@@ -103,7 +103,7 @@
             "name": "oauth-league",
             "domain": "oauth",
             "mode": 1,
-            "min": 82.19,
+            "min": 100.00,
             "files": [
                 "src/OAuth/League/AccessTokenEntity.php",
                 "src/OAuth/League/AccessTokenRepository.php",
