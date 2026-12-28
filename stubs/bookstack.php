@@ -42,6 +42,15 @@ namespace BookStack\Users\Models {
             return false;
         }
     }
+
+    /** @property int $id */
+    class Role extends Model implements \BookStack\Activity\Models\Loggable
+    {
+        public function logDescriptor(): string
+        {
+            return '';
+        }
+    }
 }
 
 namespace BookStack\Entities\Models {
@@ -216,9 +225,24 @@ namespace BookStack\Api {
     }
 }
 
+namespace BookStack\Activity {
+    class ActivityType
+    {
+        const USER_DELETE = 'user_delete';
+    }
+}
+
+namespace BookStack\Activity\Models {
+    interface Loggable
+    {
+        public function logDescriptor(): string;
+    }
+}
+
 namespace BookStack\Theming {
     class ThemeEvents
     {
+        const ACTIVITY_LOGGED = 'activity_logged';
         const APP_BOOT = 'app_boot';
         const ROUTES_REGISTER_WEB_AUTH = 'routes_register_web_auth';
         const PAGE_CONTENT_PRE_STORE = 'page_content_pre_store';
@@ -226,7 +250,18 @@ namespace BookStack\Theming {
 }
 
 namespace BookStack\Facades {
+    use BookStack\Activity\Models\Loggable;
     use Symfony\Component\Console\Command\Command;
+
+    /**
+     * The facade of BookStack\Activity\Tools\ActivityLogger.
+     */
+    class Activity
+    {
+        public static function add(string $type, string|Loggable $detail = ''): void
+        {
+        }
+    }
 
     /**
      * The facade of BookStack\Theming\ThemeService. The host declares these
