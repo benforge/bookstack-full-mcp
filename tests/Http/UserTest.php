@@ -86,6 +86,10 @@ it('lists, creates, reads, updates and deletes an account as REST does for the s
     expect($statuses)->toBe([200, 200, 200, 200, 200, 204])
         ->and(Json::get($rest, 'list.1.total'))->toBe(1)
         ->and(Json::get($rest, 'state created.password'))->toBeTrue()
+        ->and(Json::get($rest, 'state created.language'))->toBe('fr')
+        ->and(Json::get($rest, 'state updated.language'))->toBe('de')
+        ->and(Json::get($rest, 'state updated.row.email'))->toBe('account-renamed@example.test')
+        ->and(Json::get($rest, 'state updated.rest.1.roles'))->toBe([['id' => Fixtures::get()->roleId('reviewer'), 'display_name' => 'HTTP Reviewer']])
         ->and(Json::get($rest, 'state deleted.rest.0'))->toBe(404)
         ->and($rest['owner of the page'])->toBe($migrate ? Accounts::idOf('admin@admin.com') : null)
         ->and($mcp)->toBe($rest);

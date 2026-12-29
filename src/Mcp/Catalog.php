@@ -41,6 +41,7 @@ final class Catalog
             ...RecycleBinCatalog::entries(),
             ...ContentPermissionCatalog::entries(),
             ...ImportCatalog::entries(),
+            ...UserCatalog::entries(),
             self::auditLogEntry(),
         ];
     }

@@ -28,6 +28,7 @@ final class ScopeReach
             'recycle-bin' => 'recycle bin items',
             'content-permissions' => 'content permissions',
             'audit-log' => 'audit log entries',
+            'users' => 'accounts',
             default => $route,
         };
     }
