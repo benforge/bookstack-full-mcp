@@ -4,6 +4,8 @@
             "src/Http/McpAuthenticate.php",
             "src/BookStack/AccountAccess.php",
             "src/BookStack/RoutingGateway.php",
+            "src/BookStack/CoverImage.php",
+            "src/BookStack/ImageContent.php",
             "src/Module/Bootstrap.php",
             "src/Module/AccountDeletion.php"
         ],
@@ -38,7 +40,7 @@
             "domain": "rights",
             "mode": 1,
             "min": 100.00,
-            "files": ["src/BookStack/RoutingGateway.php"]
+            "files": ["src/BookStack/RoutingGateway.php", "src/BookStack/CoverImage.php", "src/BookStack/ImageContent.php"]
         },
         {
             "name": "rights-module",
