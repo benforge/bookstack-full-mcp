@@ -395,6 +395,25 @@ class Integration(TestCase):
                 self.assertIn("required checks", self.invoke(command, status=2))
                 self.assertEqual(self.base, self.head("trunk"))
 
+    def test_33_explains_missing_workflows_on_non_candidate_branches(self):
+        self.jobs.clear()
+        for branch in ("topic", "DEV-1/change", "DEV-2"):
+            with self.subTest(branch=branch):
+                if branch != "topic":
+                    self.git("branch", branch)
+                error = self.invoke("ci", "--timeout", "1", branch=branch, status=75)
+                if branch == "DEV-2":
+                    self.assertNotIn("DEV-*", error)
+                else:
+                    self.assertIn(branch, error)
+                    self.assertIn("DEV-*", error)
+
+    def test_34_rejects_zero_timeout_before_any_push(self):
+        for command in ("check", "ci", "merge", "land"):
+            with self.subTest(command=command):
+                self.assertIn("timeout", self.invoke(command, "--timeout", "0", status=64))
+        self.assertEqual("", self.head())
+
 
 if __name__ == "__main__":
     main(verbosity=2)
