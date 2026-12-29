@@ -40,12 +40,13 @@ final readonly class FileBytes
 
     /**
      * The number of bytes of standard base64 with padding, from its length
-     * only, so that text far above the limit is not decoded.
+     * only, so that text far above the limit is not decoded. Only the last
+     * four characters are decoded, to refuse unused bits that are not zero.
      */
     private static function base64Size(string $base64): int
     {
         $length = strlen($base64);
-        if ($length % 4 !== 0 || preg_match('#\A[A-Za-z0-9+/]*={0,2}\z#', $base64) !== 1) {
+        if ($length % 4 !== 0 || preg_match('#\A[A-Za-z0-9+/]*={0,2}\z#', $base64) !== 1 || self::decode(substr($base64, -4)) === null) {
             throw new FileTransferFailed('The file content is not valid base64.');
         }
 
