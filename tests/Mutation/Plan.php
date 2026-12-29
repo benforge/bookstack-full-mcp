@@ -56,6 +56,7 @@ final readonly class Plan
                 static fn (Kill $kill): array => [
                     'slot' => $kill->slot,
                     'id' => $kill->id,
+                    'status' => $kill->status,
                     'file' => $kill->file,
                     'test' => $kill->test,
                 ],
@@ -112,9 +113,9 @@ final readonly class Plan
     {
         $test = array_key_exists('test', $row) ? $row['test'] : false;
 
-        return is_int($row['slot'] ?? null) && is_string($row['id'] ?? null)
+        return is_int($row['slot'] ?? null) && is_string($row['id'] ?? null) && is_int($row['status'] ?? null)
             && is_string($row['file'] ?? null) && (is_string($test) || $test === null)
-            ? new Kill($row['slot'], $row['id'], $row['file'], $test)
+            ? new Kill($row['slot'], $row['id'], $row['status'], $row['file'], $test)
             : null;
     }
 }

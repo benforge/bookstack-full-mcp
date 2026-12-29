@@ -23,4 +23,12 @@ final readonly class Record
         public ?string $journal,
     ) {
     }
+
+    /**
+     * The first failed test of the JUnit log of a process that exited with a code.
+     */
+    public function failure(): ?Failure
+    {
+        return $this->status === 0 || $this->journal === null ? null : Failure::first($this->journal);
+    }
 }

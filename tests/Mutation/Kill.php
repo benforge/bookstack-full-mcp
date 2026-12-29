@@ -11,6 +11,7 @@ final readonly class Kill
 {
     /**
      * @param string $id The record of the mutant process: it tells the mutants of one file apart.
+     * @param int $status The exit code of the mutant process.
      * @param string $file The mutated source file, relative to the repository.
      * @param ?string $test The killing test as "<class>::<name>", or null when
      *                      its log gives no class or no name to select it.
@@ -18,9 +19,32 @@ final readonly class Kill
     public function __construct(
         public int $slot,
         public string $id,
+        public int $status,
         public string $file,
         public ?string $test,
     ) {
+    }
+
+    /**
+     * What a record shows now: the slot, the exit code, the mutated file, and
+     * the failed test, if the JUnit log gives one with a class and a name.
+     *
+     * @param string $root The repository, to give the mutated file relative to it.
+     */
+    public static function observed(Record $record, string $root): self
+    {
+        $failure = $record->failure();
+        $prefix = rtrim($root, '/') . '/';
+
+        return new self(
+            (int) $record->slot,
+            $record->id,
+            $record->status,
+            str_starts_with($record->file, $prefix) ? substr($record->file, strlen($prefix)) : $record->file,
+            $failure === null || $failure->class === '' || $failure->name === ''
+                ? null
+                : "{$failure->class}::{$failure->name}",
+        );
     }
 
     /**
@@ -31,10 +55,26 @@ final readonly class Kill
         return "{$this->file} (record {$this->id})";
     }
 
-    public function same(self $other): bool
+    /**
+     * What differs from the planned kill, by field.
+     *
+     * @return array<string, string>
+     */
+    public function changes(self $planned): array
     {
-        return $this->slot === $other->slot && $this->id === $other->id
-            && $this->file === $other->file && $this->test === $other->test;
+        $changes = [];
+        foreach ([
+            'slot' => ['slot', $planned->slot, $this->slot],
+            'status' => ['exit code', $planned->status, $this->status],
+            'file' => ['mutated file', $planned->file, $this->file],
+            'test' => ['failed test', $planned->test ?? 'none', $this->test ?? 'none'],
+        ] as $field => [$label, $before, $now]) {
+            if ($before !== $now) {
+                $changes[$field] = "{$label} {$before}, now {$now}";
+            }
+        }
+
+        return $changes;
     }
 
     /**

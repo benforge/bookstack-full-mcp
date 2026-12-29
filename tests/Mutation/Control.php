@@ -73,7 +73,7 @@ final readonly class Control
             return [sprintf('Batch %s: the plan of the control run changed since the report check saved it (%s).', $batch, Plan::FILE)];
         }
 
-        $problems = $this->lost($batch, $plan->kills);
+        $problems = (new Drift($this->records, $this->root))->problems($batch, $plan->kills);
         $named = [];
         foreach ($plan->kills as $kill) {
             if ($kill->test === null) {
@@ -120,48 +120,6 @@ final readonly class Control
     }
 
     /**
-     * The kills of the plan that the records no longer give, and the kills that
-     * the records give and the plan does not: the process of the control run, or
-     * something else, changed or removed the evidence of the plan.
-     *
-     * @param list<Kill> $planned
-     *
-     * @return list<string>
-     */
-    private function lost(string $batch, array $planned): array
-    {
-        $current = [];
-        foreach ($this->kills() as $kill) {
-            $current[$kill->id] = $kill;
-        }
-
-        $problems = [];
-        foreach ($planned as $kill) {
-            if (! isset($current[$kill->id]) || ! $current[$kill->id]->same($kill)) {
-                $problems[] = sprintf(
-                    'Batch %s: the record or the JUnit log of the mutant %s in slot %d is missing or unreadable since the plan of the control run, so its killing test cannot be checked.',
-                    $batch,
-                    $kill->ref(),
-                    $kill->slot,
-                );
-            }
-
-            unset($current[$kill->id]);
-        }
-
-        foreach ($current as $kill) {
-            $problems[] = sprintf(
-                'Batch %s: the mutant %s in slot %d is not in the plan of the control run, so its killing test was not checked.',
-                $batch,
-                $kill->ref(),
-                $kill->slot,
-            );
-        }
-
-        return $problems;
-    }
-
-    /**
      * @param array<string, array<string, string>> $tests The references of the mutants that each test killed.
      *
      * @return list<string>
@@ -182,15 +140,18 @@ final readonly class Control
         }
 
         $problems = [];
+        $failed = false;
         foreach ($tests as $test => $files) {
             $problem = $this->testProblem($batch, $slot, $test, $this->sorted($files), $outcomes[$test] ?? null);
             if ($problem !== null) {
                 $problems[] = $problem;
             }
+
+            $failed = $failed || ($outcomes[$test] ?? null) === 'failed';
         }
 
-        return $problems === [] && $code !== 0
-            ? [$this->exitProblem($batch, $slot, $code, $killed)]
+        return $code !== 0 && ! $failed
+            ? [...$problems, $this->exitProblem($batch, $slot, $code, $killed)]
             : $problems;
     }
 
@@ -265,30 +226,11 @@ final readonly class Control
     {
         $kills = [];
         foreach ((new Records($this->records))->read() as $record) {
-            $failure = $record->status === 0 || $record->journal === null
-                ? null
-                : Failure::first($record->journal);
-            if ($failure !== null) {
-                $kills[] = new Kill(
-                    (int) $record->slot,
-                    $record->id,
-                    $this->relative($record->file),
-                    $failure->class === '' || $failure->name === ''
-                        ? null
-                        : "{$failure->class}::{$failure->name}",
-                );
+            if ($record->failure() !== null) {
+                $kills[] = Kill::observed($record, $this->root);
             }
         }
 
         return $kills;
-    }
-
-    private function relative(string $file): string
-    {
-        $prefix = rtrim($this->root, '/') . '/';
-
-        return str_starts_with($file, $prefix)
-            ? substr($file, strlen($prefix))
-            : $file;
     }
 }
