@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Tests\Mutation;
 
-use SimpleXMLElement;
+use DOMDocument;
+use DOMElement;
+use DOMXPath;
+use ErrorException;
 
 /**
  * The first failed test of a JUnit log that Pest wrote: the test, the class of
@@ -20,27 +23,59 @@ final readonly class Failure
         public string $test,
         public string $type,
         public string $origin,
-    ) {}
+    ) {
+    }
 
     public static function first(string $journal): ?self
     {
-        $previous = libxml_use_internal_errors(true);
-        $document = simplexml_load_string($journal);
-        libxml_clear_errors();
-        libxml_use_internal_errors($previous);
-        $failures = $document === false ? null : $document->xpath('//failure | //error');
-        $failure = is_array($failures) ? ($failures[0] ?? null) : null;
+        $document = self::document($journal);
+        if ($document === null) {
+            return null;
+        }
 
-        return $failure === null ? null : new self(self::test($failure), (string) $failure['type'], self::origin((string) $failure));
+        $failures = (new DOMXPath($document))->query('//failure | //error');
+        $failure = $failures === false ? null : $failures->item(0);
+
+        return $failure instanceof DOMElement
+            ? new self(
+                self::test($failure),
+                $failure->getAttribute('type'),
+                self::origin($failure->textContent),
+            )
+            : null;
     }
 
-    private static function test(SimpleXMLElement $failure): string
+    /**
+     * A log that is not XML, for example the output of a PHP fatal error, has
+     * no failed test.
+     */
+    private static function document(string $journal): ?DOMDocument
     {
-        $parents = $failure->xpath('..');
-        $parent = is_array($parents) ? ($parents[0] ?? null) : null;
-        foreach (['file', 'name'] as $attribute) {
-            if ($parent !== null && (string) $parent[$attribute] !== '') {
-                return (string) $parent[$attribute];
+        $document = new DOMDocument();
+        set_error_handler(static function (int $level, string $message): never {
+            throw new ErrorException($message, 0, $level);
+        });
+
+        try {
+            return $journal !== '' && $document->loadXML($journal)
+                ? $document
+                : null;
+        } catch (ErrorException) {
+            return null;
+        } finally {
+            restore_error_handler();
+        }
+    }
+
+    private static function test(DOMElement $failure): string
+    {
+        $parent = $failure->parentNode;
+        foreach (['file', 'name'] as $name) {
+            $attribute = $parent instanceof DOMElement
+                ? $parent->getAttribute($name)
+                : '';
+            if ($attribute !== '') {
+                return $attribute;
             }
         }
 
@@ -51,7 +86,8 @@ final readonly class Failure
     {
         $origin = 'an unknown location';
         foreach (array_reverse(explode("\n", $text)) as $line) {
-            if (preg_match('/^at (.+:\d+)$/', rtrim($line, "\r"), $match) !== 1) {
+            $at = preg_match('/^at (.+:\d+)$/', rtrim($line, "\r"), $match);
+            if ($at !== 1) {
                 break;
             }
 

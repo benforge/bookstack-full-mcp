@@ -290,10 +290,10 @@ it('refuses more CPUs for each route cache mode than the process can use', funct
 });
 
 /**
- * Stop at timeout, print its duration and write the records of the mutant processes instead of
- * starting Pest: escaped mutants exit with 0, killed mutants fail a test.
+ * The shell lines that write the records of the mutant processes: escaped mutants exit with 0,
+ * killed mutants fail a test.
  */
-function prepareBatchTimeoutProbe(string $root, string $report, int $escaped, int $killed): void
+function mutantRecordCommands(string $root, int $escaped, int $killed): string
 {
     $journal = '<testsuites><testcase name="it fails" file="tests/Http/OneTest.php::it fails"><failure type="PHPUnit\Framework\ExpectationFailedException">it fails' . "\n" . 'at tests/Http/OneTest.php:5</failure></testcase></testsuites>';
     $records = '';
@@ -302,6 +302,16 @@ function prepareBatchTimeoutProbe(string $root, string $report, int $escaped, in
         $records .= $status === 0 ? '' : sprintf("echo %s > \"\$BSFM_MUTATION_RECORDS/%d.xml\"\n", escapeshellarg($journal), $index);
     }
 
+    return $records;
+}
+
+/**
+ * Stop at timeout, print its duration and write the records of the mutant processes instead of
+ * starting Pest.
+ */
+function prepareBatchTimeoutProbe(string $root, string $report, int $escaped, int $killed): void
+{
+    $records = mutantRecordCommands($root, $escaped, $killed);
     file_put_contents("$root/timeout", '#!/bin/sh' . PHP_EOL . $records . 'echo "Timeout: $2 seconds $*"' . PHP_EOL . 'echo ' . escapeshellarg($report));
     chmod("$root/timeout", 0700);
     copy(MUTATION_ROOT . '/scripts/check-mutation-report.php', "$root/scripts/check-mutation-report.php");

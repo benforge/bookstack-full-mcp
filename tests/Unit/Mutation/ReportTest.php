@@ -2,9 +2,8 @@
 
 declare(strict_types=1);
 
-use BookStackFullMcp\Tests\Mutation\Report;
-
 use BookStackFullMcp\Tests\Http\Support\BenchError;
+use BookStackFullMcp\Tests\Mutation\Report;
 
 /*
  * scripts/check-mutation.sh gives the report of each batch and the records of
@@ -21,10 +20,10 @@ function mutationReport(string $mutations, int $processes = 2): string
         '  Mutating application files...',
         '  9 Mutations for 1 Files created',
         '',
-        "  Mutations: $mutations",
+        "  Mutations: {$mutations}",
         '  Score:     66.67%',
         '  Duration:  20.42s',
-        "  Parallel:  $processes processes",
+        "  Parallel:  {$processes} processes",
         '',
     ]);
 }
@@ -42,10 +41,10 @@ function mutationJournal(string $type, string $origin, string $test = 'tests/Htt
         <?xml version="1.0" encoding="UTF-8"?>
         <testsuites>
           <testsuite name="Tests\\Http\\RightsTest" file="tests/Http/RightsTest.php" tests="1" assertions="0" errors="1" failures="0" skipped="0" time="0.1">
-            <testcase name="it checks the rights" file="$test" class="Tests\\Http\\RightsTest" classname="Tests.Http.RightsTest" assertions="0" time="0.1">
-              <$element type="$type">it checks the rights$type: The message
-        at $origin
-        at tests/Http/RightsTest.php:12</$element>
+            <testcase name="it checks the rights" file="{$test}" class="Tests\\Http\\RightsTest" classname="Tests.Http.RightsTest" assertions="0" time="0.1">
+              <{$element} type="{$type}">it checks the rights{$type}: The message
+        at {$origin}
+        at tests/Http/RightsTest.php:12</{$element}>
             </testcase>
           </testsuite>
         </testsuites>
@@ -60,14 +59,15 @@ function mutationRecords(array $records): string
     $directory = sys_get_temp_dir() . '/bsfm-records-' . bin2hex(random_bytes(6));
     mkdir($directory);
     register_shutdown_function(static function () use ($directory): void {
-        array_map(unlink(...), glob("$directory/*") ?: []);
+        $files = glob("{$directory}/*");
+        array_map(unlink(...), $files === false ? [] : $files);
         rmdir($directory);
     });
     foreach ($records as $index => $record) {
         $fields = [$record['status'], $record['file'] ?? dirname(__DIR__, 3) . '/src/OAuth/Token.php', $record['token'] ?? '1'];
-        file_put_contents("$directory/$index.record", implode("\t", $fields) . "\n");
+        file_put_contents("{$directory}/{$index}.record", implode("\t", $fields) . "\n");
         if ($record['journal'] !== null) {
-            file_put_contents("$directory/$index.xml", $record['journal']);
+            file_put_contents("{$directory}/{$index}.xml", $record['journal']);
         }
     }
 
@@ -77,7 +77,7 @@ function mutationRecords(array $records): string
 /** Records of the mutants that tests killed and of the mutants that escaped. */
 function mutationRecordsOf(int $escaped, int $killed, string $kill = ''): string
 {
-    $kill = $kill === '' ? mutationJournal('PHPUnit\Framework\ExpectationFailedException', 'tests/Http/RightsTest.php:15') : $kill;
+    $kill = $kill === '' ? mutationJournal(\PHPUnit\Framework\ExpectationFailedException::class, 'tests/Http/RightsTest.php:15') : $kill;
 
     return mutationRecords([
         ...array_fill(0, $escaped, ['status' => 0, 'journal' => null]),
@@ -145,42 +145,40 @@ it('checks the report file of a batch', function (string $log, string $records, 
         mutationReport('9 tested'),
         mutationRecords(array_fill(0, 9, ['status' => 1, 'journal' => mutationJournal(BenchError::class, 'tests/Http/Support/Fixtures.php:31')])),
         1,
-        'Batch oauth-schema: the mutant of src/OAuth/Token.php was killed by a test bench error in slot 1, not by a test. '
-        . 'Test tests/Http/RightsTest.php::it checks the rights failed with BookStackFullMcp\Tests\Http\Support\BenchError at tests/Http/Support/Fixtures.php:31.',
+        'Batch oauth-schema: the mutant of src/OAuth/Token.php was killed by a test bench error in slot 1, not by a test. Test tests/Http/RightsTest.php::it checks the rights failed with BookStackFullMcp\Tests\Http\Support\BenchError at tests/Http/Support/Fixtures.php:31.',
     ],
 ]);
 
 it('refuses a mutant that a test bench error killed', function (): void {
     $records = mutationRecords([
-        ...array_fill(0, 100, ['status' => 1, 'journal' => mutationJournal('PHPUnit\Framework\ExpectationFailedException', 'tests/Http/RightsTest.php:15')]),
+        ...array_fill(0, 100, ['status' => 1, 'journal' => mutationJournal(\PHPUnit\Framework\ExpectationFailedException::class, 'tests/Http/RightsTest.php:15')]),
         ['status' => 2, 'journal' => mutationJournal(BenchError::class, 'tests/Http/Support/Fixtures.php:31'), 'file' => dirname(__DIR__, 3) . '/src/Auth/Authenticate.php', 'token' => '3'],
     ]);
 
     expect((new Report(mutationReport('101 tested'), $records))->problems('rights-authenticate', 2, 100.0))->toBe([
-        'Batch rights-authenticate: the mutant of src/Auth/Authenticate.php was killed by a test bench error in slot 3, not by a test. '
-        . 'Test tests/Http/RightsTest.php::it checks the rights failed with BookStackFullMcp\Tests\Http\Support\BenchError at tests/Http/Support/Fixtures.php:31.',
+        'Batch rights-authenticate: the mutant of src/Auth/Authenticate.php was killed by a test bench error in slot 3, not by a test. Test tests/Http/RightsTest.php::it checks the rights failed with BookStackFullMcp\Tests\Http\Support\BenchError at tests/Http/Support/Fixtures.php:31.',
     ]);
 });
 
 it('refuses a report that has other counts than its records', function (int $escaped, int $killed, string $mutations, string $problem): void {
     expect((new Report(mutationReport($mutations), mutationRecordsOf($escaped, $killed)))->problems('rights-authenticate', 2, 100.0))->toBe([$problem]);
 })->with([
-    'one record less than the tested mutants' => [0, 100, '101 tested', 'Batch rights-authenticate: the report counts 101 tested mutants, but 100 mutant processes exited with a non-zero code.'],
-    'one record more than the tested mutants' => [0, 102, '101 tested', 'Batch rights-authenticate: the report counts 101 tested mutants, but 102 mutant processes exited with a non-zero code.'],
-    'no record at all' => [0, 0, '101 tested', 'Batch rights-authenticate: the report counts 101 tested mutants, but 0 mutant processes exited with a non-zero code.'],
-    'one escape less than the untested mutants' => [2, 6, '3 untested, 6 tested', 'Batch rights-authenticate: the report counts 3 untested mutants, but 2 mutant processes exited with code 0.'],
-    'one escape more than the untested mutants' => [4, 6, '3 untested, 6 tested', 'Batch rights-authenticate: the report counts 3 untested mutants, but 4 mutant processes exited with code 0.'],
-    'an escape without untested mutants' => [1, 6, '6 tested', 'Batch rights-authenticate: the report counts 0 untested mutants, but 1 mutant processes exited with code 0.'],
+    'one record less than the tested mutants' => [0, 100, '101 tested', 'Batch rights-authenticate: the report counts 101 tested mutants, but 100 processes exited with a non-zero code.'],
+    'one record more than the tested mutants' => [0, 102, '101 tested', 'Batch rights-authenticate: the report counts 101 tested mutants, but 102 processes exited with a non-zero code.'],
+    'no record at all' => [0, 0, '101 tested', 'Batch rights-authenticate: the report counts 101 tested mutants, but 0 processes exited with a non-zero code.'],
+    'one escape less than the untested mutants' => [2, 6, '3 untested, 6 tested', 'Batch rights-authenticate: the report counts 3 untested mutants, but 2 processes exited with code 0.'],
+    'one escape more than the untested mutants' => [4, 6, '3 untested, 6 tested', 'Batch rights-authenticate: the report counts 3 untested mutants, but 4 processes exited with code 0.'],
+    'an escape without untested mutants' => [1, 6, '6 tested', 'Batch rights-authenticate: the report counts 0 untested mutants, but 1 processes exited with code 0.'],
 ]);
 
 it('refuses a mutant that exited with a code but did not fail a test', function (?string $journal, string $cause): void {
     $records = mutationRecords([
-        ['status' => 1, 'journal' => mutationJournal('PHPUnit\Framework\ExpectationFailedException', 'tests/Http/RightsTest.php:15')],
+        ['status' => 1, 'journal' => mutationJournal(\PHPUnit\Framework\ExpectationFailedException::class, 'tests/Http/RightsTest.php:15')],
         ['status' => 2, 'journal' => $journal, 'token' => '2'],
     ]);
 
     expect((new Report(mutationReport('2 tested'), $records))->problems('example', 2, 100.0))
-        ->toBe(["Batch example: the mutant of src/OAuth/Token.php exited with code 2 in slot 2 and $cause"]);
+        ->toBe(["Batch example: the mutant of src/OAuth/Token.php exited with code 2 in slot 2 and {$cause}"]);
 })->with([
     'no JUnit log' => [null, 'has no JUnit log.'],
     'an empty JUnit log' => ['', 'has a JUnit log with no failed test.'],
@@ -208,8 +206,8 @@ it('accepts the mutants that a test killed, whatever the exception', function (s
 
     expect((new Report(mutationReport('3 tested'), $records))->problems('rights-authenticate', 2, 100.0))->toBe([]);
 })->with([
-    'an invalid expectation in a test file' => ['Pest\Exceptions\InvalidExpectationValue', 'tests/Http/DiscoveryTest.php:52'],
-    'a failed expectation' => ['PHPUnit\Framework\ExpectationFailedException', 'tests/Http/McpProfilesTest.php:139'],
+    'an invalid expectation in a test file' => [\Pest\Exceptions\InvalidExpectationValue::class, 'tests/Http/DiscoveryTest.php:52'],
+    'a failed expectation' => [\PHPUnit\Framework\ExpectationFailedException::class, 'tests/Http/McpProfilesTest.php:139'],
     'a data error of the response reader' => ['RuntimeException', 'tests/Http/Support/Json.php:53'],
     'an error of the module' => ['TypeError', 'tests/Http/Support/Mcp.php:80'],
 ]);

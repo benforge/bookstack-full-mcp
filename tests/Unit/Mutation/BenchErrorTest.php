@@ -20,7 +20,7 @@ it('throws a bench error when the fixture file is missing', function (): void {
     try {
         expect(Fixtures::get(...))->toThrow(BenchError::class, 'Fixture file not found: /nonexistent-bsfm-fixtures/1.json');
     } finally {
-        putenv($previous === false ? 'HTTP_TEST_FIXTURES_DIR' : "HTTP_TEST_FIXTURES_DIR=$previous");
+        putenv($previous === false ? 'HTTP_TEST_FIXTURES_DIR' : "HTTP_TEST_FIXTURES_DIR={$previous}");
         putenv('TEST_TOKEN');
     }
 });
@@ -33,12 +33,12 @@ it('throws a bench error when the Pest worker has no token', function (): void {
     try {
         expect(FixtureFile::path(...))->toThrow(BenchError::class, 'The HTTP suite requires a Pest worker token.');
     } finally {
-        putenv($previous === false ? 'HTTP_TEST_FIXTURES_DIR' : "HTTP_TEST_FIXTURES_DIR=$previous");
+        putenv($previous === false ? 'HTTP_TEST_FIXTURES_DIR' : "HTTP_TEST_FIXTURES_DIR={$previous}");
     }
 });
 
 it('keeps the bench error out of the files whose conditions depend on the module', function (string $file): void {
-    expect(file_get_contents(dirname(__DIR__, 2) . "/Http/Support/$file"))->not->toContain('BenchError');
+    expect(file_get_contents(dirname(__DIR__, 2) . "/Http/Support/{$file}"))->not->toContain('BenchError');
 })->with([
     'the readers of JSON data' => 'Json.php',
     'the cache of the client metadata' => 'CimdCache.php',

@@ -19,5 +19,6 @@ final readonly class Record
         public string $file,
         public string $slot,
         public ?string $journal,
-    ) {}
+    ) {
+    }
 }

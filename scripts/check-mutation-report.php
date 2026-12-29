@@ -25,7 +25,8 @@ if (! is_dir($records)) {
     exit(1);
 }
 $content = is_file($log) ? file_get_contents($log) : false;
-$problems = (new Report($content === false ? '' : $content, $records))->problems($batch, (int) $processes, (float) $minimum);
+$report = new Report($content === false ? '' : $content, $records);
+$problems = $report->problems($batch, (int) $processes, (float) $minimum);
 foreach ($problems as $problem) {
     echo $problem . PHP_EOL;
 }

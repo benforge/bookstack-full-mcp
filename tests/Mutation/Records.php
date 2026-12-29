@@ -19,7 +19,9 @@ use UnexpectedValueException;
  */
 final readonly class Records
 {
-    public function __construct(private string $directory) {}
+    public function __construct(private string $directory)
+    {
+    }
 
     /**
      * @return list<string>
@@ -29,38 +31,60 @@ final readonly class Records
         try {
             $records = $this->read();
         } catch (UnexpectedValueException $unreadable) {
-            return ["Batch $batch: the mutation record {$unreadable->getMessage()} is unreadable."];
+            return [sprintf(
+                'Batch %s: the mutation record %s is unreadable.',
+                $batch,
+                $unreadable->getMessage(),
+            )];
         }
 
-        $escaped = count(array_filter($records, static fn (Record $record): bool => $record->status === 0));
-        $counts = $this->countProblems($batch, $untested, $tested, $escaped, count($records) - $escaped);
+        $counts = $this->countProblems($batch, $records, $untested, $tested);
         if ($counts !== []) {
             return $counts;
         }
 
-        $problems = [];
-        foreach ($records as $record) {
-            $problem = $this->problem($batch, $record);
-            if ($problem !== null) {
-                $problems[$problem] = $problem;
-            }
-        }
+        $problems = array_map(
+            fn (Record $record): ?string => $this->problem($batch, $record),
+            $records,
+        );
 
-        return array_values($problems);
+        return array_values(array_unique(array_filter(
+            $problems,
+            static fn (?string $problem): bool => $problem !== null,
+        )));
     }
 
     /**
+     * @param list<Record> $records
+     *
      * @return list<string>
      */
-    private function countProblems(string $batch, int $untested, int $tested, int $escaped, int $killed): array
-    {
+    private function countProblems(
+        string $batch,
+        array $records,
+        int $untested,
+        int $tested,
+    ): array {
+        $escaped = count(array_filter(
+            $records,
+            static fn (Record $record): bool => $record->status === 0,
+        ));
         $problems = [];
-        if ($escaped !== $untested) {
-            $problems[] = sprintf('Batch %s: the report counts %d untested mutants, but %d mutant processes exited with code 0.', $batch, $untested, $escaped);
-        }
-
-        if ($killed !== $tested) {
-            $problems[] = sprintf('Batch %s: the report counts %d tested mutants, but %d mutant processes exited with a non-zero code.', $batch, $tested, $killed);
+        foreach ([
+            ['untested', $untested, $escaped, 'code 0'],
+            ['tested', $tested, count($records) - $escaped, 'a non-zero code'],
+        ] as [$kind, $expected, $found, $code]) {
+            if ($expected !== $found) {
+                $problems[] = sprintf(
+                    'Batch %s: the report counts %d %s mutants, but %d '
+                    . 'processes exited with %s.',
+                    $batch,
+                    $expected,
+                    $kind,
+                    $found,
+                    $code,
+                );
+            }
         }
 
         return $problems;
@@ -72,27 +96,53 @@ final readonly class Records
             return null;
         }
 
-        $mutant = sprintf('Batch %s: the mutant of %s', $batch, $this->relative($record->file));
-        $ended = sprintf('exited with code %d in slot %s and', $record->status, $record->slot);
-        if ($record->journal === null) {
-            return "$mutant $ended has no JUnit log.";
-        }
+        $ended = sprintf(
+            'Batch %s: the mutant of %s exited with code %d in slot %s and',
+            $batch,
+            $this->relative($record->file),
+            $record->status,
+            $record->slot,
+        );
+        $failure = $record->journal === null
+            ? null
+            : Failure::first($record->journal);
 
-        $failure = Failure::first($record->journal);
-        if ($failure === null) {
-            return "$mutant $ended has a JUnit log with no failed test.";
-        }
+        return match (true) {
+            $record->journal === null => "{$ended} has no JUnit log.",
+            $failure === null => "{$ended} has a JUnit log with no failed test.",
+            $failure->type === BenchError::class => $this->benchMessage(
+                $batch,
+                $record,
+                $failure,
+            ),
+            default => null,
+        };
+    }
 
-        return $failure->type === BenchError::class
-            ? sprintf('%s was killed by a test bench error in slot %s, not by a test. Test %s failed with %s at %s.', $mutant, $record->slot, $failure->test, $failure->type, $failure->origin)
-            : null;
+    private function benchMessage(
+        string $batch,
+        Record $record,
+        Failure $failure,
+    ): string {
+        return sprintf(
+            'Batch %s: the mutant of %s was killed by a test bench error in '
+            . 'slot %s, not by a test. Test %s failed with %s at %s.',
+            $batch,
+            $this->relative($record->file),
+            $record->slot,
+            $failure->test,
+            $failure->type,
+            $failure->origin,
+        );
     }
 
     private function relative(string $file): string
     {
         $root = dirname(__DIR__, 2) . '/';
 
-        return str_starts_with($file, $root) ? substr($file, strlen($root)) : $file;
+        return str_starts_with($file, $root)
+            ? substr($file, strlen($root))
+            : $file;
     }
 
     /**
@@ -104,12 +154,18 @@ final readonly class Records
         $records = [];
         foreach ($paths === false ? [] : $paths as $path) {
             $content = (string) file_get_contents($path);
-            if (preg_match('/^(\d+)\t([^\t\n]+)\t(\d+)\n$/', $content, $fields) !== 1) {
+            $format = '/^(\d+)\t([^\t\n]+)\t(\d+)\n$/';
+            if (preg_match($format, $content, $fields) !== 1) {
                 throw new UnexpectedValueException(basename($path));
             }
 
             $journal = substr($path, 0, -strlen('.record')) . '.xml';
-            $records[] = new Record((int) $fields[1], $fields[2], $fields[3], is_file($journal) ? (string) file_get_contents($journal) : null);
+            $records[] = new Record(
+                (int) $fields[1],
+                $fields[2],
+                $fields[3],
+                is_file($journal) ? (string) file_get_contents($journal) : null,
+            );
         }
 
         return $records;

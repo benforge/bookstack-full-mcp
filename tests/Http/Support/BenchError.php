@@ -16,4 +16,6 @@ use RuntimeException;
  * it: scripts/check-mutation-report.php refuses a batch with a mutant that this
  * error stopped, because the same error would stop the code of origin too.
  */
-final class BenchError extends RuntimeException {}
+final class BenchError extends RuntimeException
+{
+}

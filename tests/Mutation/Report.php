@@ -16,7 +16,9 @@ final readonly class Report
     /**
      * @param string $records The folder with the records of the mutant processes of the batch.
      */
-    public function __construct(private string $log, private string $records) {}
+    public function __construct(private string $log, private string $records)
+    {
+    }
 
     /**
      * @return list<string>
@@ -24,30 +26,32 @@ final readonly class Report
     public function problems(string $batch, int $processes, float $minimum): array
     {
         $mutations = $this->line('Mutations: .*');
-        if ($mutations === null || $this->line('Score: .*') === null || $this->line("Parallel:  $processes processes") === null) {
-            return ["The mutation report of batch $batch is missing."];
+        if ($mutations === null || $this->line('Score: .*') === null || $this->line("Parallel:  {$processes} processes") === null) {
+            return ["The mutation report of batch {$batch} is missing."];
         }
 
         if (preg_match('/\b(\d+) timeout\b/', $mutations, $match) === 1) {
-            return ["Mutants that timed out in batch $batch: $match[1]."];
+            return ["Mutants that timed out in batch {$batch}: {$match[1]}."];
         }
 
         $counts = $this->counts($mutations);
-        if ($counts === null) {
-            return ["Invalid mutation counts for batch $batch."];
-        }
 
+        return $counts === null ? ["Invalid mutation counts for batch {$batch}."] : $this->countedProblems($batch, $counts, $minimum);
+    }
+
+    /**
+     * @param array{untested: int, uncovered: int, tested: int} $counts
+     *
+     * @return list<string>
+     */
+    private function countedProblems(string $batch, array $counts, float $minimum): array
+    {
         $recorded = (new Records($this->records))->problems($batch, $counts['untested'], $counts['tested']);
-        if ($recorded !== []) {
-            return $recorded;
-        }
-
         $score = $this->score($counts);
-        if ($score === null) {
-            return ["Invalid mutation counts for batch $batch."];
-        }
 
         return match (true) {
+            $recorded !== [] => $recorded,
+            $score === null => ["Invalid mutation counts for batch {$batch}."],
             $score > $minimum => [sprintf('Batch %s scored %.2f%%. Raise min from %.2f to %.2f in tests/Mutation/batches.json.', $batch, $score, $minimum, $score)],
             $score < $minimum => [sprintf('Batch %s scored %.2f%% below the minimum of %.2f%%.', $batch, $score, $minimum)],
             default => [],
@@ -79,6 +83,6 @@ final readonly class Report
 
     private function line(string $pattern): ?string
     {
-        return preg_match("/^  $pattern$/m", $this->log, $match) === 1 ? $match[0] : null;
+        return preg_match("/^  {$pattern}$/m", $this->log, $match) === 1 ? $match[0] : null;
     }
 }
