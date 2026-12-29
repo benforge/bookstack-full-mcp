@@ -45,7 +45,7 @@ function expectRoleRefusal(string $token, string $tool, array $args, HttpRespons
         ->and($result['content'])->toBe([['type' => 'text', 'text' => "BookStack returned HTTP $status: " . Json::string($rest->json(), 'error.message')]]);
 }
 
-/** @return array<string, array{string, array<string, mixed>}> */
+/** @return array<string, array{string, array{id?: int, display_name?: string, description?: string}}> */
 function roleCalls(int $id): array
 {
     return [

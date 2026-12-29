@@ -128,6 +128,6 @@ it('describes the role fields and the immediate effect of replacing permissions'
             ->and(Json::get($fields, 'permissions.items.type'))->toBe('string');
     }
 
-    expect(catalogToolForSchema('roles_update')->toArray()['description'])
+    expect(Json::string(catalogToolForSchema('roles_update')->toArray(), 'description'))
         ->toContain('permissions', 'replaces the full list', 'ignores unknown', 'immediately', 'every account', 'signed-in account');
 });
