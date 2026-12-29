@@ -30,7 +30,7 @@ use Throwable;
  */
 final readonly class CoverImage
 {
-    /** Gallery uploads use the same argument name as covers. */
+    /** The file argument that holds the cover image of a book or shelf. */
     public const string ARGUMENT = 'image';
 
     public const string UNREADABLE = 'BookStack cannot read the file as an image. Send a complete JPEG, PNG, GIF, WebP or AVIF file.';
@@ -68,6 +68,7 @@ final readonly class CoverImage
         return $response instanceof Response && $response->exception instanceof FileTransferFailed ? $response->exception : null;
     }
 
+    /** Whether the operation takes a cover: the create or the update of a book or shelf. */
     private static function appliesTo(Operation $operation): bool
     {
         return match ($operation->method) {
