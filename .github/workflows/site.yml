@@ -82,4 +82,6 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Test the site in the browser
+        env:
+          SITE_BUILT: "true"
         run: npm test
