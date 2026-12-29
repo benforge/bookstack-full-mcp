@@ -5,12 +5,13 @@ set -euo pipefail
 reuse=false
 shopt -u nocasematch
 if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ||
-      "$GITHUB_EVENT_NAME" == workflow_dispatch && -n "${MUTATION_BATCHES:-}" ]]; then
+      "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
     workflow_path=${GITHUB_WORKFLOW_REF%%@*}
     workflow=${workflow_path##*/}
     url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs"
     # The workflow endpoint limits the search to this workflow. The SHA and status
     # filters also keep the current run and unrelated commits out of the results.
+    # Wait for the push to pass before you start a manual mutation run.
     # https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
     if answer=$(curl --fail --silent --show-error --max-time 10 --get \
         --header "Authorization: Bearer $GH_TOKEN" \
