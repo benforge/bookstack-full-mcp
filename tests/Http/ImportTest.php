@@ -151,7 +151,8 @@ function importRunTwins(string $account, string $token, array $ids, array $paren
     $mcp = importData(importCall($token, 'run', ['id' => $ids[0]] + $parent));
     $rest = Fixtures::get()->nativeAs($account, 'POST', 'imports/' . $ids[1], $parent);
     expect($rest->status)->toBe(200, $rest->body);
-    $other = array_flip(['id', 'slug', 'created_at', 'updated_at', 'priority']);
+    // A page also gives its ID as page_id.
+    $other = array_flip(['id', 'page_id', 'slug', 'created_at', 'updated_at', 'priority']);
 
     expect(array_keys($mcp))->toBe(array_keys($rest->json()))
         ->and(array_diff_key($mcp, $other))->toBe(array_diff_key($rest->json(), $other))
