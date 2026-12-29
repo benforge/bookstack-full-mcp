@@ -415,7 +415,7 @@ it('applies the CPU limit, timeout and minimum for each batch', function (string
     ['rights-module', '1', '0', 1620, '1 untested, 1 tested', '50.00', 0, 1, 1],
     ['rights-module', '2', '0', 960, '1 untested, 1 tested', '50.00', 0, 1, 1],
     ['rights-module', '4', '0', 960, '1 untested, 1 tested', '50.00', 0, 1, 1],
-    ['rights-routing', '4', '0,1,2,3', 660, '1 untested, 1 tested', '50.00', 0, 1, 1],
+    ['rights-routing', '4', '0,1,2,3', 840, '1 untested, 1 tested', '50.00', 0, 1, 1],
     ['one', '1', '0', 1620, '1 untested, 1 tested', '50.00', 0, 1, 1],
     ['one', '2', '0,1', 660, '2 tested', '100.00', 1, 0, 2],
 ]);
