@@ -286,7 +286,11 @@ Run the import of the Recovery chapter into the Operations book.
 Run the import of the Restore procedure page into the Recovery chapter of the Operations book.
 ```
 
-- To run the import, you need permission to create the imported content: a book, or a chapter or page in the book or chapter that you choose. A chapter goes into a book. A page goes into a book or a chapter.
+- To run the import, you need permission to create each kind of content that the ZIP file holds. BookStack shows these permissions as **Create** for **Books**, **Chapters**, **Pages**, **Images** and **Attachments** in the asset permissions of a role. A chapter goes into a book. A page goes into a book or a chapter.
+  - To import a book, you need permission to create books. If the book has chapters, you also need permission to create chapters. If it has pages, you also need permission to create pages.
+  - To import a chapter, you need permission to create chapters in the book that you choose. If the chapter has pages, you also need permission to create pages in that book.
+  - To import a page, you need permission to create pages in the book or chapter that you choose.
+  - If a page in the ZIP file has images, you also need permission to create images. If a page in the ZIP file has attachments, you also need permission to create attachments.
 - BookStack adds the content, then removes the import.
 - If BookStack refuses the run because of the parent that you choose or your permissions, it adds nothing and keeps the import.
 - If the run fails for another reason, BookStack can have added the content and removed the import. Check the content and your pending imports before you try again. Another import of the same ZIP file adds a second copy of the content.

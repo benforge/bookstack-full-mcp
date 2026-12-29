@@ -10,8 +10,9 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 
 /**
  * The ZIP import tools exported by the BookStack API. BookStack requires the
- * permission to import content for each tool, and the permission to create
- * the imported content when the import runs.
+ * permission to import content for each tool. When the import runs, it also
+ * requires the permission to create each kind of content that the ZIP file
+ * holds: books, chapters, pages, and the images and attachments of pages.
  */
 final class ImportCatalog
 {
@@ -50,7 +51,7 @@ final class ImportCatalog
         return new CatalogEntry(
             new Operation('bookstack_imports_run', 'POST', 'imports/{id}'),
             'Run an import',
-            'Run one pending ZIP import with the rights of the signed-in account. BookStack adds the book, chapter or page with its contents, gives the new item, and removes the import and its ZIP file. A chapter import needs parent_type book. A page import needs parent_type book or chapter. Both need parent_id. This requires the permission to create the content in the parent.',
+            'Run one pending ZIP import with the rights of the signed-in account. BookStack adds the book, chapter or page with its contents, gives the new item, and removes the import and its ZIP file. A chapter import needs parent_type book. A page import needs parent_type book or chapter. Both need parent_id. This requires the permission to create each kind of content that the ZIP file holds: books, chapters and pages, and the images and attachments of its pages. A chapter or page needs the permission to create it in the parent.',
             Scopes::WRITE,
             readOnly: false,
             destructive: true,
