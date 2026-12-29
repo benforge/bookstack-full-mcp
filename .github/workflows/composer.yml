@@ -25,7 +25,9 @@ permissions:
 jobs:
   previous:
     name: Find a previous successful Composer run
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.mutation != '')
     runs-on: ubuntu-24.04
     # The lookup took 8 s in run 52163070127. Allow time for checkout and the API request.
     timeout-minutes: 2
@@ -42,12 +44,13 @@ jobs:
       - name: Look for a successful run on this commit
         id: lookup
         env:
+          MUTATION_BATCHES: ${{ inputs.mutation }}
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-previous-success.sh
 
   check:
     needs: previous
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || needs.previous.outputs.reuse != 'true') }}
     name: Composer harness (PHP 8.5, ${{ matrix.resolution }})
     strategy:
       fail-fast: false
@@ -70,7 +73,7 @@ jobs:
     # https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations
     services: &services
       mysql:
-        image: ${{ needs.previous.outputs.reuse != 'true' && 'mysql:8.4.13' || '' }}
+        image: ${{ (github.event_name != 'push' || needs.previous.outputs.reuse != 'true') && 'mysql:8.4.13' || '' }}
         # These values are fixtures for the disposable database.
         env:
           MYSQL_ROOT_PASSWORD: ci-root-fixture
@@ -348,7 +351,7 @@ jobs:
 
   mutation:
     name: Mutation batch ${{ matrix.batch }} (PHP 8.5, ${{ matrix.resolution }})
-    # The shared MySQL image reads the output of previous. That job skips nightly and manual runs.
+    # The shared MySQL image reads the output of previous. Only a push can skip MySQL.
     needs: [previous, batches]
     # Require a successful manifest check and a nonempty list even when previous skips.
     if: ${{ !cancelled() && needs.batches.result == 'success' && needs.batches.outputs.batches != '[]' }}
