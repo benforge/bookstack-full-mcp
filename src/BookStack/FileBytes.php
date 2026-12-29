@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\BookStack;
 
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
 /**
  * The bytes of one file that an MCP client sends to BookStack or reads from
  * it, within the byte limit of the text exports.
@@ -63,6 +65,27 @@ final readonly class FileBytes
         }
 
         return new self($bytes);
+    }
+
+    /**
+     * The content that a native streamed response sends. The output buffer
+     * level of the caller does not change, also when the stream fails.
+     */
+    public static function captured(StreamedResponse $response): string
+    {
+        // BookStack RangeSupportedStream removes the top buffer outside unit tests.
+        $level = ob_get_level();
+        ob_start();
+        ob_start();
+        try {
+            $response->sendContent();
+
+            return (string) ob_get_contents();
+        } finally {
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
+        }
     }
 
     /**

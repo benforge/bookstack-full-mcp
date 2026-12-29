@@ -82,23 +82,6 @@ final readonly class ImageContent
 
         $size = FileBytes::bounded((int) $length);
 
-        return new self(FileBytes::read(self::capture($response), $size), $mime);
-    }
-
-    private static function capture(StreamedResponse $response): string
-    {
-        // BookStack RangeSupportedStream removes the top buffer outside unit tests.
-        $level = ob_get_level();
-        ob_start();
-        ob_start();
-        try {
-            $response->sendContent();
-
-            return (string) ob_get_contents();
-        } finally {
-            while (ob_get_level() > $level) {
-                ob_end_clean();
-            }
-        }
+        return new self(FileBytes::read(FileBytes::captured($response), $size), $mime);
     }
 }

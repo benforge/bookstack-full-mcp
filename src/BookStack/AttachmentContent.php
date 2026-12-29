@@ -44,14 +44,7 @@ final readonly class AttachmentContent
     {
         FileBytes::bounded($declaredBytes);
 
-        ob_start();
-        try {
-            $response->sendContent();
-        } finally {
-            $body = (string) ob_get_clean();
-        }
-
-        $data = json_decode($body, true);
+        $data = json_decode(FileBytes::captured($response), true);
         $content = is_array($data) && !array_is_list($data) ? ($data['content'] ?? null) : null;
 
         if (!is_array($data) || !is_string($content)) {
