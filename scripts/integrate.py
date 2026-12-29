@@ -46,10 +46,12 @@ def arguments():
     parser.add_argument("--replace", metavar="OLD", type=str.lower,
                         help="Allow check or ci to replace the exact remote SHA.")
     parser.add_argument("--timeout", type=int, default=420, metavar="S",
-                        help="Limit the wait to S seconds (default 420).")
+                        help="Limit the command to S seconds (positive integer, default 420).")
     args = parser.parse_args()
-    if args.timeout < 0 or (args.replace is not None and args.command not in ("check", "ci")):
-        parser.error("Invalid timeout or replacement option.")
+    if args.timeout <= 0:
+        parser.error("Use a positive number of seconds for --timeout.")
+    if args.replace is not None and args.command not in ("check", "ci"):
+        parser.error("Invalid replacement option.")
     for value in (args.sha, args.replace):
         if value is not None and not re.fullmatch("[0-9a-f]{40}", value):
             raise Stop("A SHA must have 40 hexadecimal digits.")
@@ -265,7 +267,9 @@ def previous_audit(api, origin, sha):
     raise Stop(f"No successful zizmor.yml run for .github tree {tree}.")
 
 
-def proof(api, origin, sha, audit, wait):
+def proof(api, origin, args, audit, wait):
+    sha = args.sha
+    warn = not re.fullmatch(r"DEV-[^/]*", args.branch)
     required = required_checks(api)
     if audit:
         required.add((AUDIT, None))
@@ -288,6 +292,9 @@ def proof(api, origin, sha, audit, wait):
             break
         if not wait:
             raise Stop("Pending checks: " + ", ".join(sorted(pending)))
+        if warn and required.difference(jobs):
+            output(f"A push to {args.branch} starts no checks. Use a DEV-* branch without a slash.", sys.stderr)
+            warn = False
         time.sleep(5)
     lines = [job_line(job) for key, job in jobs.items() if key in required]
     if not audit:
@@ -327,7 +334,7 @@ def timeout(*args):
 def main():
     args = arguments()
     signal.signal(signal.SIGALRM, timeout)
-    signal.setitimer(signal.ITIMER_REAL, args.timeout or 420)
+    signal.setitimer(signal.ITIMER_REAL, args.timeout)
     os.environ.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
     origin = Origin()
     api = Api(args.repo or repo_name(origin.url))
@@ -347,9 +354,7 @@ def main():
         else:
             marker.unlink(missing_ok=True)
         origin.push(args.branch, args.sha, args.replace)
-    if not args.timeout:
-        timeout()
-    evidence = proof(api, origin, args.sha, candidate.audit, wait)
+    evidence = proof(api, origin, args, candidate.audit, wait)
     if wait:
         if origin.heads(args.branch).get(args.branch) != args.sha:
             raise Stop(f"Remote {args.branch} changed during CI.")
