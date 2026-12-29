@@ -39,6 +39,13 @@ class BookStackWatch(TestCase):
                     self.assertIn("Invalid stable tag", result.stderr)
                     self.assertFalse(output.exists())
 
+    def test_compare_installs_the_extensions_that_bookstack_requires(self):
+        workflow = ROOT / ".github/workflows/bookstack-watch.yml"
+        job = yaml.load(workflow.read_text(), Loader=yaml.BaseLoader)["jobs"]["compare"]
+        setup = next(s for s in job["steps"] if s.get("uses", "").startswith("shivammathur/setup-php@"))
+        extensions = {name.strip() for name in setup["with"]["extensions"].split(",")}
+        self.assertLessEqual({"fileinfo", "gd"}, extensions)
+
     def test_report_step_logs_the_summary_and_keeps_the_exit_code(self):
         workflow = ROOT / ".github/workflows/bookstack-watch.yml"
         job = yaml.load(workflow.read_text(), Loader=yaml.BaseLoader)["jobs"]["compare"]
