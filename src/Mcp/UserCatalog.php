@@ -19,7 +19,7 @@ final class UserCatalog
         $tools = new CrudCatalog('users', 'account', scope: Scopes::ADMIN);
 
         return [
-            $tools->listing('accounts', '{"email:like": "%@example.com"}', 'List BookStack accounts with their email addresses, external_auth_id, last activity time and avatar URL. ' . self::NEEDS . ' Filter or sort by id, name, slug, email, external_auth_id, created_at, updated_at or last_activity_at.'),
+            $tools->listing('accounts', '{"email:like": "%@example.com"}', 'List BookStack accounts with their email addresses, external_auth_id, last activity time and avatar URL. ' . self::NEEDS . ' Sort by id, name, slug, email, external_auth_id, created_at, updated_at or last_activity_at. Filter by id, name, slug, email, external_auth_id or updated_at.'),
             $tools->read('Read one BookStack account with its email address, external_auth_id, last activity time, avatar URL and roles. ' . self::NEEDS),
             $tools->create('Create a BookStack account. ' . self::NEEDS . ' BookStack never returns the password. With send_invite, BookStack emails an invitation.', static fn (JsonSchema $schema): array => [
                 'name' => $schema->string()->min(1)->max(100)->description('The account name.')->required(),
