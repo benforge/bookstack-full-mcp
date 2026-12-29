@@ -85,15 +85,16 @@ it('deletes orphan authorizations in batches of 1000 keys', function (): void {
             'client_id' => 'client',
             'user_id' => 42,
         ], range(1, 1001)));
-        $sizes = [];
-        $connection->listen(static function (QueryExecuted $query) use (&$sizes): void {
+        // The rows that stay after each delete statement give the size of each batch.
+        $remaining = [];
+        $connection->listen(static function (QueryExecuted $query) use ($connection, &$remaining): void {
             if (str_starts_with($query->sql, 'delete') && str_contains($query->sql, Schema::AUTHORIZATIONS)) {
-                $sizes[] = count($query->bindings);
+                $remaining[] = $connection->table(Schema::AUTHORIZATIONS)->count();
             }
         });
 
         expect(ExpiredGrants::purge()[Schema::AUTHORIZATIONS])->toBe(1001)
-            ->and($sizes)->toBe([1000, 1]);
+            ->and($remaining)->toBe([1, 0]);
     });
 });
 
