@@ -6,7 +6,7 @@ namespace BookStackFullMcp\BookStack;
 
 final readonly class PageSection
 {
-    public function __construct(private int $start, public int $end) {}
+    public function __construct(public int $start, public int $end) {}
 
     public function read(string $source): string
     {

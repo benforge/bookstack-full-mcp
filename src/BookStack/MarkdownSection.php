@@ -10,33 +10,82 @@ use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
 use League\CommonMark\Extension\CommonMark\Node\Block\Heading;
 use League\CommonMark\Extension\Table\TableExtension;
 use League\CommonMark\Extension\TaskList\TaskListExtension;
+use League\CommonMark\Node\Block\AbstractBlock;
+use League\CommonMark\Node\Block\Document;
 use League\CommonMark\Node\RawMarkupContainerInterface;
 use League\CommonMark\Parser\MarkdownParser;
+use League\CommonMark\Renderer\HtmlRenderer;
 
-final class MarkdownSection
+final readonly class MarkdownSection
 {
     private const string UNLOCATED = 'Cannot locate the Markdown heading safely.';
 
+    private Document $document;
+
+    /** @var list<array{string, int<0, max>}>|false */
+    private array|false $lines;
+
+    private function __construct(MarkdownParser $parser, string $source)
+    {
+        $this->document = $parser->parse($source);
+        $this->lines = preg_split('/\r\n|\n|\r/', $source, flags: PREG_SPLIT_OFFSET_CAPTURE);
+    }
+
     public static function replace(PageOutline $outline, string $source, string $selector, string $text): string
     {
-        $positions = self::positions($source, $outline);
+        $environment = self::environment();
+        $parser = new MarkdownParser($environment);
+        $renderer = new HtmlRenderer($environment);
+        $original = new self($parser, $source);
+        $positions = $original->positions($outline);
+        $original->checkRawHtml();
         $section = $outline->section($selector, $positions, strlen($source));
         $newline = str_contains($source, "\r\n") ? "\r\n" : "\n";
         $space = $newline . $newline;
         $suffix = $section->end === strlen($source) ? '' : $space;
 
-        return $section->replace($source, $space . $text . $suffix);
+        $changed = $section->replace($source, $space . $text . $suffix);
+        $candidate = new self($parser, $changed);
+        $newEnd = $section->end + strlen($changed) - strlen($source);
+        $outside = $original->outside($renderer, $section->start, $section->end);
+        if ($outside !== $candidate->outside($renderer, $section->start, $newEnd)) {
+            throw new DomainException('The new text would change the page outside the section.');
+        }
+
+        $candidate->checkRawHtml();
+
+        return $changed;
+    }
+
+    /** @return array{list<string>, list<string>} */
+    private function outside(HtmlRenderer $renderer, int $start, int $end): array
+    {
+        // Resolve references on the whole page. A definition can affect blocks on either side.
+        $before = [];
+        $after = [];
+        foreach ($this->document->children() as $node) {
+            if (!$node instanceof AbstractBlock) {
+                throw new DomainException(self::UNLOCATED);
+            }
+
+            $offset = $this->line($node->getStartLine())[1];
+            if ($offset < $start) {
+                $before[] = $renderer->renderNodes([$node]);
+            } elseif ($offset >= $end) {
+                $after[] = $renderer->renderNodes([$node]);
+            }
+        }
+
+        return [$before, $after];
     }
 
     /** @return list<PageHeading> */
-    private static function positions(string $source, PageOutline $outline): array
+    private function positions(PageOutline $outline): array
     {
-        $lines = preg_split('/\r\n|\n|\r/', $source, flags: PREG_SPLIT_OFFSET_CAPTURE);
         $positions = [];
-        $document = self::parser()->parse($source);
-        foreach ($document->children() as $node) {
+        foreach ($this->document->children() as $node) {
             if ($node instanceof Heading) {
-                $positions[] = self::position($node, $outline->headings[count($positions)] ?? null, $lines);
+                $positions[] = $this->position($node, $outline->headings[count($positions)] ?? null);
             }
         }
 
@@ -44,37 +93,45 @@ final class MarkdownSection
             throw new DomainException('The Markdown headings differ from the outline.');
         }
 
+        return $positions;
+    }
+
+    private function checkRawHtml(): void
+    {
         // Raw HTML can add one heading and hide another, even when both titles and levels match.
-        foreach ($document->iterator() as $node) {
+        foreach ($this->document->iterator() as $node) {
             if ($node instanceof RawMarkupContainerInterface) {
                 throw new DomainException('Cannot replace a section in Markdown that contains raw HTML.');
             }
         }
-
-        return $positions;
     }
 
-    /** @param list<array{string, int<0, max>}>|false $lines */
-    private static function position(Heading $node, ?PageHeading $heading, array|false $lines): PageHeading
+    /** @return array{string, int<0, max>} */
+    private function line(?int $number): array
+    {
+        // CommonMark counts lines from one. Keep the original bytes and line endings.
+        return $this->lines[($number ?? 0) - 1] ?? throw new DomainException(self::UNLOCATED);
+    }
+
+    private function position(Heading $node, ?PageHeading $heading): PageHeading
     {
         if ($heading === null || $heading->level !== $node->getLevel()) {
             throw new DomainException('The Markdown headings differ from the outline.');
         }
 
-        // CommonMark counts lines from one and splits them with the same expression. Keep the original bytes and line endings.
-        [, $start] = $lines[($node->getStartLine() ?? 0) - 1] ?? throw new DomainException(self::UNLOCATED);
-        [$text, $offset] = $lines[($node->getEndLine() ?? 0) - 1] ?? throw new DomainException(self::UNLOCATED);
+        [, $start] = $this->line($node->getStartLine());
+        [$text, $offset] = $this->line($node->getEndLine());
 
         return new PageHeading($heading->id, $heading->title, $heading->level, $start, $offset + strlen($text));
     }
 
-    private static function parser(): MarkdownParser
+    private static function environment(): Environment
     {
         $environment = new Environment();
         $environment->addExtension(new CommonMarkCoreExtension());
         $environment->addExtension(new TableExtension());
         $environment->addExtension(new TaskListExtension());
 
-        return new MarkdownParser($environment);
+        return $environment;
     }
 }
