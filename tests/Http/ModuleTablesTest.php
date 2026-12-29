@@ -41,6 +41,13 @@ function httpSavedModuleTablesState(): array
 
 function httpExpectSavedModuleTablesRoundTrip(): void
 {
+    // The saved copies of an earlier call, or of the mutation run, are the
+    // tables of the first install. Start from them, so that this check saves
+    // them again and does not replace them with the state of an earlier check.
+    if (Database::hasSavedModuleTables()) {
+        Database::restoreModuleTables();
+    }
+
     $saved = httpModuleTablesState();
     Database::saveModuleTables();
 
