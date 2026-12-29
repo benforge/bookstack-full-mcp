@@ -445,7 +445,7 @@ it('refuses a batch when a test that killed a mutant fails on the original code 
 it('refuses a batch whose control run leaves no log', function (): void {
     [$output, $status] = runControlledBatch('nothing');
 
-    expect($output)->toContain('Batch one: the control run of slot 1 has no readable JUnit log.')
+    expect($output)->toContain('Batch one: the control run of slot 1 has no readable JUnit log, so it does not check the tests that killed 2 mutants: src/OAuth/A.php (record 2), src/OAuth/A.php (record 3).')
         ->and($status)->toBe(1);
 });
 

@@ -178,23 +178,23 @@ it('refuses a test that does not run in the control run', function (string $outc
 })->with(['a skipped test' => 'skipped', 'a test that the filter did not select' => 'absent']);
 
 it('refuses a control run that fails closed: no log, an unreadable log, no exit code', function (?string $status, ?string $journal, string $problem): void {
-    $folder = controlFolder([controlMutant(1)], [1 => ['status' => $status, 'journal' => $journal]]);
+    $folder = controlFolder([controlMutant(1), controlMutant(1, 'src/OAuth/Scopes.php', 'it reads the scopes')], [1 => ['status' => $status, 'journal' => $journal]]);
 
     expect(controlProblems($folder))->toBe(['Batch oauth-token: ' . $problem]);
 })->with([
-    'no log' => ['0', null, 'the control run of slot 1 has no readable JUnit log.'],
-    'empty log' => ['0', '', 'the control run of slot 1 has no readable JUnit log.'],
-    'log that is not XML' => ['0', 'PHP Fatal error: out of memory', 'the control run of slot 1 has no readable JUnit log.'],
-    'no exit code' => [null, '<testsuites/>', 'the control run of slot 1 has no exit code.'],
-    'invalid exit code' => ['x', '<testsuites/>', 'the control run of slot 1 has no exit code.'],
+    'no log' => ['0', null, 'the control run of slot 1 has no readable JUnit log, so it does not check the tests that killed 2 mutants: src/OAuth/Scopes.php (record 1), src/OAuth/Token.php (record 0).'],
+    'empty log' => ['0', '', 'the control run of slot 1 has no readable JUnit log, so it does not check the tests that killed 2 mutants: src/OAuth/Scopes.php (record 1), src/OAuth/Token.php (record 0).'],
+    'log that is not XML' => ['0', 'PHP Fatal error: out of memory', 'the control run of slot 1 has no readable JUnit log, so it does not check the tests that killed 2 mutants: src/OAuth/Scopes.php (record 1), src/OAuth/Token.php (record 0).'],
+    'no exit code' => [null, '<testsuites/>', 'the control run of slot 1 has no exit code, so it does not check the tests that killed 2 mutants: src/OAuth/Scopes.php (record 1), src/OAuth/Token.php (record 0).'],
+    'invalid exit code' => ['x', '<testsuites/>', 'the control run of slot 1 has no exit code, so it does not check the tests that killed 2 mutants: src/OAuth/Scopes.php (record 1), src/OAuth/Token.php (record 0).'],
 ]);
 
 it('refuses a control run that exits with a code but has no failed test', function (): void {
     $journal = controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed']);
-    $folder = controlFolder([controlMutant(1)], [1 => ['status' => '124', 'journal' => $journal]]);
+    $folder = controlFolder([controlMutant(1), controlMutant(1)], [1 => ['status' => '124', 'journal' => $journal]]);
 
     expect(controlProblems($folder))->toBe([
-        'Batch oauth-token: the control run of slot 1 exited with code 124 and has no failed test among the tests that killed mutants.',
+        'Batch oauth-token: the control run of slot 1 exited with code 124 and has no failed test among the tests that killed 2 mutants: src/OAuth/Token.php (record 0), src/OAuth/Token.php (record 1).',
     ]);
 });
 
