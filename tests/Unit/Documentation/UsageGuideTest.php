@@ -137,8 +137,8 @@ it('warns that a permission change can remove your own access and explains how t
     $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
     $permissions = explode("\n## ", explode("\n## Read and change content permissions\n", $guide)[1] ?? '')[0];
     expect($permissions)->toContain('This includes your own access.')
-        ->toContain('If you ask the client to remove all role permissions, the fallback applies to every role.')
-        ->not->toMatch('/empty list/i');
+        ->toContain('If you ask the client to remove all role permissions, the fallback applies to every role.');
+    expect($permissions)->not->toMatch('/empty list/i');
 });
 
 it('says what a restore does when the parent is in the recycle bin', function (): void {
