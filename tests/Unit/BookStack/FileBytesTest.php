@@ -67,6 +67,16 @@ it('gives the size of padded base64 text above the limit, and refuses other text
         ->toThrow(FileTransferFailed::class, 'The file content is not valid base64.');
 });
 
+it('checks the unused bits of base64 text above the limit', function (string $end, string $message): void {
+    expect(fn (): FileBytes => FileBytes::fromBase64(str_repeat('QUJD', 349526) . $end))
+        ->toThrow(FileTransferFailed::class, $message);
+})->with([
+    'two padding signs' => ['YQ==', 'The file has 1048579 bytes. The limit is 1048576 bytes.'],
+    'two padding signs after unused bits that are not zero' => ['YR==', 'The file content is not valid base64.'],
+    'one padding sign' => ['YWI=', 'The file has 1048580 bytes. The limit is 1048576 bytes.'],
+    'one padding sign after unused bits that are not zero' => ['YWJ=', 'The file content is not valid base64.'],
+]);
+
 it('reads native file bytes that have the declared length', function (): void {
     $bytes = random_bytes(64);
 
