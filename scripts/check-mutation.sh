@@ -140,7 +140,7 @@ run_batch() {
     printf '\nMutation batch %s, route cache mode %s, CPUs %s\n' "$name" "$HTTP_TEST_ROUTE_CACHE" "$cpu_list"
     SECONDS=0
     timeout --kill-after=20s "$batch_limit" taskset --cpu-list "$cpu_list" "$pest_php" -d pcov.enabled=1 vendor/bin/pest \
-        -c phpunit.mutation.xml --colors=never --do-not-cache-result --mutate --parallel --no-cache \
+        -c phpunit.mutation.xml --colors=never --do-not-record-test-run-history --mutate --parallel --no-cache \
         "--testsuite=$name" "--path=$paths" "--min=$min" >"$log" 2>&1 || status=$?
     cat "$log"
     "$pest_php" scripts/check-mutation-report.php "$name" "$batch_processes" "$log" "$min" || status=1

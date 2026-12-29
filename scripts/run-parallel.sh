@@ -82,7 +82,7 @@ for mode in 0 1; do
         unset DB_DATABASE
         TIMEFORMAT="HTTP mode $mode: %R s (Pest)"
         time "$pest_php" vendor/bin/pest -c phpunit.http.xml --parallel "--processes=$processes" \
-            --do-not-cache-result --colors=never
+            --do-not-record-test-run-history --colors=never
     ) >"$reports/pest-$mode.log" 2>&1 &
     suites+=("$!")
 done
