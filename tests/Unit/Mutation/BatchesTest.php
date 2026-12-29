@@ -298,7 +298,7 @@ it('refuses more CPUs for each route cache mode than the process can use', funct
  */
 function mutantRecordCommands(string $root, int $escaped, int $killed): string
 {
-    $journal = '<testsuites><testcase name="it fails" file="tests/Http/OneTest.php::it fails"><failure type="' . ExpectationFailedException::class . '">it fails' . "\n" . 'at tests/Http/OneTest.php:5</failure></testcase></testsuites>';
+    $journal = '<testsuites><testcase name="it fails" file="tests/Http/OneTest.php::it fails" class="Tests\\Http\\OneTest"><failure type="' . ExpectationFailedException::class . '">it fails' . "\n" . 'at tests/Http/OneTest.php:5</failure></testcase></testsuites>';
     $records = '';
     foreach ([...array_fill(0, $escaped, 0), ...array_fill(0, $killed, 1)] as $index => $status) {
         $records .= sprintf("printf '%d\\t%s\\t1\\n' > \"\$BSFM_MUTATION_RECORDS/%d.record\"\n", $status, "$root/src/OAuth/A.php", $index);
@@ -309,15 +309,42 @@ function mutantRecordCommands(string $root, int $escaped, int $killed): string
 }
 
 /**
+ * The shell lines that answer a control run, which names its JUnit log: the test "it fails" passes,
+ * fails or does not run, as FAKE_CONTROL says: pass, fail, nothing.
+ */
+function controlRunCommands(): string
+{
+    return <<<'SH'
+        case "$*" in
+        *--log-junit*)
+            for argument in "$@"; do
+                [ "$previous" = --log-junit ] && journal=$argument
+                previous=$argument
+            done
+            echo "Control: $2 seconds $*"
+            outcome='<failure type="PHPUnit\Framework\ExpectationFailedException">it fails</failure>'
+            [ "$FAKE_CONTROL" = pass ] && outcome=''
+            [ "$FAKE_CONTROL" = nothing ] || echo "<testsuites><testcase name=\"it fails\" class=\"Tests\\Http\\OneTest\">$outcome</testcase></testsuites>" > "$journal"
+            [ "$FAKE_CONTROL" = pass ] && exit 0
+            exit 1
+            ;;
+        esac
+
+        SH . PHP_EOL;
+}
+
+/**
  * Stop at timeout, print its duration and write the records of the mutant processes instead of
  * starting Pest.
  */
 function prepareBatchTimeoutProbe(string $root, string $report, int $escaped, int $killed): void
 {
     $records = mutantRecordCommands($root, $escaped, $killed);
-    file_put_contents("$root/timeout", '#!/bin/sh' . PHP_EOL . $records . 'echo "Timeout: $2 seconds $*"' . PHP_EOL . 'echo ' . escapeshellarg($report));
+    file_put_contents("$root/timeout", '#!/bin/sh' . PHP_EOL . controlRunCommands() . $records . 'echo "Timeout: $2 seconds $*"' . PHP_EOL . 'echo ' . escapeshellarg($report));
     chmod("$root/timeout", 0700);
-    copy(MUTATION_ROOT . '/scripts/check-mutation-report.php', "$root/scripts/check-mutation-report.php");
+    foreach (['check-mutation-report', 'check-mutation-control'] as $script) {
+        copy(MUTATION_ROOT . "/scripts/$script.php", "$root/scripts/$script.php");
+    }
     foreach (['build-module', 'zip-folder'] as $script) {
         file_put_contents("$root/scripts/$script.php", '');
     }
@@ -344,6 +371,7 @@ it('applies the CPU limit, timeout and minimum for each batch', function (string
             'HTTP_TEST_WORK' => $root,
             'HTTP_TEST_BOOKSTACK' => $root,
             'HTTP_TEST_PROCESSES' => $processes,
+            'FAKE_CONTROL' => 'pass',
         ]);
         assert(is_resource($process));
         $output = stream_get_contents($pipes[1]);
@@ -366,3 +394,55 @@ it('applies the CPU limit, timeout and minimum for each batch', function (string
     ['one', '1', '0', 1620, '1 untested, 1 tested', '50.00', 0, 1, 1],
     ['one', '2', '0,1', 660, '2 tested', '100.00', 1, 0, 2],
 ]);
+
+/**
+ * Run the batch "one" with two mutants that the test "it fails" killed in slot 1. The control run of the
+ * stand-in for Pest ends as FAKE_CONTROL says.
+ *
+ * @return array{string, int} The output and the exit code.
+ */
+function runControlledBatch(string $control): array
+{
+    $root = oneModeMutationFixture();
+
+    try {
+        prepareBatchTimeoutProbe($root, "  Mutations: 2 tested\n  Score:     100.00%\n  Parallel:  1 processes", 0, 2);
+        $process = proc_open(['taskset', '--cpu-list', '0-3', 'bash', 'scripts/check-mutation.sh'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, [
+            'PATH' => "$root:" . (string) getenv('PATH'),
+            'HTTP_TEST_WORK' => $root,
+            'HTTP_TEST_BOOKSTACK' => $root,
+            'HTTP_TEST_PROCESSES' => '1',
+            'FAKE_CONTROL' => $control,
+        ]);
+        assert(is_resource($process));
+        $output = str_replace($root . '/', '', stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]));
+
+        return [$output, proc_close($process)];
+    } finally {
+        unlink("$root/vendor");
+        removeMutationFixture($root);
+    }
+}
+
+it('runs again, on the original code and in their slot, the tests that killed the mutants of a batch', function (): void {
+    [$output, $status] = runControlledBatch('pass');
+
+    expect($output)->toContain('Control: ', ' --testsuite=one ', ' taskset --cpu-list 0 ', '--filter=^Tests\\\\Http\\\\OneTest::it fails$')
+        ->and($output)->toContain('Batch one: Score: 100.00%, minimum 50.00 %, exit 0')
+        ->and($status)->toBe(0);
+});
+
+it('refuses a batch when a test that killed a mutant fails on the original code in its slot', function (): void {
+    [$output, $status] = runControlledBatch('fail');
+
+    expect($output)->toContain('Batch one: test Tests\Http\OneTest::it fails killed the mutant of src/OAuth/A.php in slot 1, but it fails on the original code in slot 1.')
+        ->and($output)->toContain('exit 1')
+        ->and($status)->toBe(1);
+});
+
+it('refuses a batch whose control run leaves no log', function (): void {
+    [$output, $status] = runControlledBatch('nothing');
+
+    expect($output)->toContain('Batch one: the control run of slot 1 has no readable JUnit log.')
+        ->and($status)->toBe(1);
+});

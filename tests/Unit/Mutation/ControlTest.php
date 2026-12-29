@@ -1,0 +1,198 @@
+<?php
+
+declare(strict_types=1);
+
+use BookStackFullMcp\Tests\Mutation\Control;
+
+/*
+ * After a mutation batch, scripts/check-mutation.sh runs again, on the original
+ * code and in the slot of the mutant, each test that killed a mutant. These
+ * tests use the records that scripts/coverage-php.sh writes for the mutant
+ * processes and the JUnit logs of the control runs: "control-<slot>.xml" and
+ * the exit code in "control-<slot>.status".
+ */
+
+const CONTROL_ROOT = '/repository';
+
+/**
+ * The JUnit log of a mutant process that a test killed.
+ */
+function controlKill(string $class, string $name): string
+{
+    return <<<XML
+        <?xml version="1.0" encoding="UTF-8"?>
+        <testsuites>
+          <testsuite name="{$class}">
+            <testcase name="it passes first" class="{$class}"/>
+            <testcase name="{$name}" file="tests/Http/X.php::{$name}" class="{$class}">
+              <failure type="PHPUnit\Framework\ExpectationFailedException">{$name}Failed asserting that false is true.
+        at tests/Http/X.php:12</failure>
+            </testcase>
+          </testsuite>
+        </testsuites>
+        XML;
+}
+
+/**
+ * The JUnit log of a control run.
+ *
+ * @param array<string, string> $outcomes Outcome of each test, "Class::name" first: passed, failed, error or skipped.
+ */
+function controlJournal(array $outcomes): string
+{
+    $cases = '';
+    foreach ($outcomes as $test => $outcome) {
+        [$class, $name] = explode('::', $test, 2);
+        $inside = match ($outcome) {
+            'failed' => '<failure type="PHPUnit\Framework\ExpectationFailedException">Failed asserting that false is true.</failure>',
+            'error' => '<error type="RuntimeException">Boom</error>',
+            'skipped' => '<skipped/>',
+            default => '',
+        };
+        $cases .= "<testcase name=\"{$name}\" class=\"{$class}\">{$inside}</testcase>";
+    }
+
+    return "<?xml version=\"1.0\"?><testsuites><testsuite name=\"x\">{$cases}</testsuite></testsuites>";
+}
+
+/**
+ * A folder with the records of mutant processes and the files of the control runs.
+ *
+ * @param list<array{status: int, file: string, slot: int, journal: ?string}> $mutants
+ * @param array<int, array{journal?: ?string, status?: ?string}> $controls Files of each slot: an absent or null entry writes no file.
+ */
+function controlFolder(array $mutants, array $controls = []): string
+{
+    $directory = sys_get_temp_dir() . '/bsfm-control-' . bin2hex(random_bytes(6));
+    mkdir($directory);
+    register_shutdown_function(static function () use ($directory): void {
+        $files = glob("{$directory}/*");
+        array_map(unlink(...), $files === false ? [] : $files);
+        rmdir($directory);
+    });
+    foreach ($mutants as $index => $mutant) {
+        file_put_contents("{$directory}/{$index}.record", sprintf("%d\t%s\t%d\n", $mutant['status'], CONTROL_ROOT . '/' . $mutant['file'], $mutant['slot']));
+        if ($mutant['journal'] !== null) {
+            file_put_contents("{$directory}/{$index}.xml", $mutant['journal']);
+        }
+    }
+
+    foreach ($controls as $slot => $files) {
+        foreach (['journal' => 'xml', 'status' => 'status'] as $key => $extension) {
+            if (($files[$key] ?? null) !== null) {
+                file_put_contents("{$directory}/control-{$slot}.{$extension}", $files[$key]);
+            }
+        }
+    }
+
+    return $directory;
+}
+
+/**
+ * @return array{status: int, file: string, slot: int, journal: ?string}
+ */
+function controlMutant(int $slot, string $file = 'src/OAuth/Token.php', string $name = 'it checks the token', ?int $status = 1): array
+{
+    $killed = $status !== 0;
+
+    return [
+        'status' => $status ?? 1,
+        'file' => $file,
+        'slot' => $slot,
+        'journal' => $killed ? controlKill('Tests\Http\TokenTest', $name) : null,
+    ];
+}
+
+it('plans one filter for each slot with the tests that killed a mutant there', function (): void {
+    $folder = controlFolder([
+        controlMutant(1, 'src/OAuth/Token.php', 'it checks the token'),
+        controlMutant(2, 'src/OAuth/Token.php', 'it checks the token'),
+        controlMutant(1, 'src/OAuth/Scopes.php', 'it checks the token'),
+        controlMutant(1, 'src/OAuth/Scopes.php', 'it reads (the) scopes'),
+        controlMutant(2, 'src/OAuth/Scopes.php', 'it escaped', 0),
+    ]);
+
+    expect((new Control($folder, CONTROL_ROOT))->filters())->toBe([
+        1 => '^Tests\\\\Http\\\\TokenTest::it checks the token$|^Tests\\\\Http\\\\TokenTest::it reads \\(the\\) scopes$',
+        2 => '^Tests\\\\Http\\\\TokenTest::it checks the token$',
+    ]);
+});
+
+it('plans nothing when no test killed a mutant', function (): void {
+    $folder = controlFolder([controlMutant(1, 'src/OAuth/Token.php', 'it escaped', 0)]);
+
+    expect((new Control($folder, CONTROL_ROOT))->filters())->toBe([])
+        ->and((new Control($folder, CONTROL_ROOT))->problems('oauth-token'))->toBe([]);
+});
+
+it('accepts a batch when each test that killed a mutant passes on the original code in its slot', function (): void {
+    $passed = ['status' => '0', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed'])];
+    $folder = controlFolder([controlMutant(1), controlMutant(2)], [1 => $passed, 2 => $passed]);
+
+    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token'))->toBe([]);
+});
+
+it('refuses a test that fails on the original code in one slot only, and names the test, the slot and the mutant', function (string $outcome): void {
+    $passed = ['status' => '0', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed'])];
+    $failed = ['status' => '1', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => $outcome])];
+    $folder = controlFolder([controlMutant(1), controlMutant(2), controlMutant(2, 'src/OAuth/Scopes.php')], [1 => $passed, 2 => $failed]);
+
+    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token'))->toBe([
+        'Batch oauth-token: test Tests\Http\TokenTest::it checks the token killed the mutants of src/OAuth/Token.php, src/OAuth/Scopes.php in slot 2, but it fails on the original code in slot 2.',
+    ]);
+})->with(['a failed expectation' => 'failed', 'an error' => 'error']);
+
+it('refuses a test that does not run in the control run', function (string $outcome): void {
+    $journal = $outcome === 'absent' ? ['Tests\Http\TokenTest::it is another test' => 'passed'] : ['Tests\Http\TokenTest::it checks the token' => $outcome];
+    $folder = controlFolder([controlMutant(1)], [1 => ['status' => '0', 'journal' => controlJournal($journal)]]);
+
+    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token'))->toBe([
+        'Batch oauth-token: the control run of slot 1 did not run test Tests\Http\TokenTest::it checks the token, which killed the mutant of src/OAuth/Token.php.',
+    ]);
+})->with(['a skipped test' => 'skipped', 'a test that the filter did not select' => 'absent']);
+
+it('refuses a control run that fails closed: no log, an unreadable log, no exit code', function (array $files, string $problem): void {
+    $folder = controlFolder([controlMutant(1)], [1 => $files]);
+
+    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token'))->toBe(['Batch oauth-token: ' . $problem]);
+})->with([
+    'no log' => [['status' => '0'], 'the control run of slot 1 has no readable JUnit log.'],
+    'empty log' => [['status' => '0', 'journal' => ''], 'the control run of slot 1 has no readable JUnit log.'],
+    'log that is not XML' => [['status' => '0', 'journal' => 'PHP Fatal error: out of memory'], 'the control run of slot 1 has no readable JUnit log.'],
+    'no exit code' => [['journal' => '<testsuites/>'], 'the control run of slot 1 has no exit code.'],
+    'invalid exit code' => [['status' => 'x', 'journal' => '<testsuites/>'], 'the control run of slot 1 has no exit code.'],
+]);
+
+it('refuses a control run that exits with a code but has no failed test', function (): void {
+    $journal = controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed']);
+    $folder = controlFolder([controlMutant(1)], [1 => ['status' => '124', 'journal' => $journal]]);
+
+    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token'))->toBe([
+        'Batch oauth-token: the control run of slot 1 exited with code 124 and has no failed test among the tests that killed mutants.',
+    ]);
+});
+
+it('refuses a mutant whose failed test has no class or no name', function (): void {
+    $journal = '<testsuites><testcase name="it fails"><failure type="X">it fails' . "\n" . 'at tests/Http/X.php:1</failure></testcase></testsuites>';
+    $folder = controlFolder([['status' => 1, 'file' => 'src/OAuth/Token.php', 'slot' => 1, 'journal' => $journal]]);
+
+    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token'))->toBe([
+        'Batch oauth-token: the failed test of the mutant of src/OAuth/Token.php in slot 1 has no class, so the control run cannot select it.',
+    ]);
+});
+
+it('plans and checks from the command line', function (): void {
+    $passed = ['status' => '0', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'failed'])];
+    $folder = controlFolder([controlMutant(3)], [3 => $passed]);
+    $run = static function (string ...$arguments): array {
+        exec(PHP_BINARY . ' scripts/check-mutation-control.php ' . implode(' ', array_map(escapeshellarg(...), $arguments)) . ' 2>&1', $lines, $code);
+
+        return [$code, implode(PHP_EOL, $lines)];
+    };
+
+    expect($run('plan', $folder))->toBe([0, "3\t^Tests\\\\Http\\\\TokenTest::it checks the token$"])
+        ->and($run('verify', 'oauth-token', $folder)[0])->toBe(1)
+        ->and($run('verify', 'oauth-token', $folder)[1])->toContain('Batch oauth-token: test Tests\Http\TokenTest::it checks the token killed the mutant of ')
+        ->and($run('plan', $folder . '-missing')[0])->toBe(1)
+        ->and($run('unknown', $folder)[0])->toBe(2);
+});
