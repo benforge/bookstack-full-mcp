@@ -806,14 +806,14 @@ it('rolls back the authorization and tokens when an access token update fails', 
 
 it('refuses unexchanged codes for all clients of a revoked account', function (): void {
     $fixtures = Fixtures::get();
-    $account = $fixtures->userId('owner');
+    $account = $fixtures->userId('revocation');
     $native = $fixtures->preregisteredClient();
     $web = $fixtures->webClient();
-    $expired = OAuth::code('owner', OAuth::READ, $native);
+    $expired = OAuth::code('revocation', OAuth::READ, $native);
     httpGrantState('expire-codes', (string) $account);
     $expiredRows = Database::rows('full_mcp_auth_codes', ['user_id' => $account, 'revoked' => 0]);
-    $first = OAuth::code('owner', OAuth::READ, $native);
-    $second = OAuth::code('owner', OAuth::READ, $web);
+    $first = OAuth::code('revocation', OAuth::READ, $native);
+    $second = OAuth::code('revocation', OAuth::READ, $web);
 
     expect(httpAdminRevoke((string) $account)[0])->toBe(0);
     $before = httpIssuedGrants($account);
@@ -841,8 +841,8 @@ it('refuses only the unexchanged code for the exact client and account selected'
 
 it('reports the authorization and unused code counts in the command and its warning', function (): void {
     $account = (string) Fixtures::get()->userId('owner');
-    expect(httpAdminRevoke($account)[0])->toBe(0);
     $client = Fixtures::get()->preregisteredClient();
+    expect(httpAdminRevoke($account, '--client=' . $client->id)[0])->toBe(0);
     $tokens = OAuth::issue('owner', OAuth::READ, $client);
     OAuth::code('owner', OAuth::READ, $client);
     OAuth::code('owner', OAuth::READ, $client);
@@ -937,15 +937,15 @@ it('stops only the selected account authorizations from the admin command', func
     $fixtures = Fixtures::get();
     $native = $fixtures->preregisteredClient();
     $variant = $fixtures->webClient();
-    $userId = $fixtures->userId('owner');
-    OAuth::code('owner', OAuth::READ, $native);
+    $userId = $fixtures->userId('revocation');
+    OAuth::code('revocation', OAuth::READ, $native);
     httpGrantState('expire-codes', (string) $userId);
-    $target = OAuth::issue('owner', OAuth::READ, $native);
-    $otherClient = OAuth::issue('owner', OAuth::READ, $variant);
+    $target = OAuth::issue('revocation', OAuth::READ, $native);
+    $otherClient = OAuth::issue('revocation', OAuth::READ, $variant);
     $otherUser = OAuth::issue('second', OAuth::READ, $native);
     $rows = Database::rows('full_mcp_authorizations', ['user_id' => $userId, 'revoked' => 0]);
     $selected = $filter ? array_filter($rows, static fn (array $row): bool => $row['client_id'] === $native->id) : $rows;
-    $args = $filter ? ['http-owner@example.test', '--client=' . $native->id] : [(string) $userId];
+    $args = $filter ? [$fixtures->email('revocation'), '--client=' . $native->id] : [(string) $userId];
     $logStart = strlen(httpOAuthLog());
     [$status, $output] = httpAdminRevoke(...$args);
 
@@ -967,7 +967,7 @@ it('stops only the selected account authorizations from the admin command', func
 
 it('revokes both account authorizations after a concurrent rotation inserts tokens', function (): void {
     $fixtures = Fixtures::get();
-    $account = $fixtures->userId('owner');
+    $account = $fixtures->userId('revocation');
     expect(httpAdminRevoke((string) $account)[0])->toBe(0);
 
     // Put these two IDs next to each other, after the generated hexadecimal IDs.
