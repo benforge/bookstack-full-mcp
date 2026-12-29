@@ -71,7 +71,8 @@ it('lists and reads the same roles and members as REST', function (): void {
         ->and(Json::int($role, 'users.0.id'))->toBe($fixtures->userId('rolemember'));
 });
 
-/** @param array<array-key, mixed> $role
+/**
+ * @param array<array-key, mixed> $role
  * @return array<array-key, mixed>
  */
 function roleFields(array $role): array
@@ -129,7 +130,8 @@ it('attributes each role action to the same account as REST in the audit tool', 
     expect($fixtures->nativeAs('rolemanager', 'DELETE', 'roles/' . $nativeId)->status)->toBe(204);
 
     foreach ([$id, $nativeId] as $roleId) {
-        $query = ['filter' => ['loggable_id' => $roleId, 'type:like' => 'role_%'], 'sort' => 'id'];
+        // BookStack stores the role ID and name in detail. Only content has a loggable_id.
+        $query = ['filter' => ['detail' => "($roleId) Role audit"], 'sort' => 'id'];
         $log = Mcp::result(Mcp::callTool($token, 'bookstack_audit_log_list', $query));
         $events = Json::array($log, 'structuredContent.data');
         expect(array_column($events, 'type'))->toBe(['role_create', 'role_update', 'role_delete'])
