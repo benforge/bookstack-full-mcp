@@ -98,6 +98,10 @@ foreach ([
     // of one role on the destination book, and of the other on the source book.
     'source' => ['HTTP Source', [...$contentPermissions, ...$chapterPermissions]],
     'destination' => ['HTTP Destination', [...$contentPermissions, ...$chapterPermissions]],
+    // Views revisions, and edits and deletes pages. The page of the HTTP Writer role stays hidden.
+    'historian' => ['HTTP Historian', [...$contentPermissions, 'revision-view-all']],
+    // Views revisions, but cannot edit or delete a page.
+    'reviewer' => ['HTTP Reviewer', [...$viewPermissions, 'revision-view-all']],
 ] as $key => [$name, $permissions]) {
     $roles[$key] = fixtureId(api($baseUrl, $adminToken, 'POST', 'roles', [
         'display_name' => $name,
@@ -219,4 +223,4 @@ $umask = umask(0077);
 file_put_contents($output, json_encode($fixtures, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 umask($umask);
 
-echo 'Seeded 10 roles, 10 accounts, 3 books, 2 chapters and 6 pages. Fixtures written to a private file.' . PHP_EOL;
+echo 'Seeded 12 roles, 12 accounts, 3 books, 2 chapters and 6 pages. Fixtures written to a private file.' . PHP_EOL;

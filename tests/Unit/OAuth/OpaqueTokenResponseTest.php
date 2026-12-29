@@ -47,7 +47,8 @@ function opaqueTokenResponse(?string $refreshToken): ResponseInterface
             $responseType->setRefreshToken($refresh);
         }
 
-        $response = $responseType->generateHttpResponse(new Response());
+        // League passes a new response. Another status proves that the response sets 200.
+        $response = $responseType->generateHttpResponse(new Response(500));
 
         if (time() === $started) {
             return $response;
