@@ -12,6 +12,12 @@ final readonly class FileBytes
 {
     public const int MAX_BYTES = ExportTransfer::MAX_BYTES;
 
+    /**
+     * The length of the base64 text of MAX_BYTES bytes: 4 × ⌈MAX_BYTES / 3⌉.
+     * Longer base64 text always gives more than MAX_BYTES bytes.
+     */
+    private const int MAX_BASE64 = 1398104;
+
     private function __construct(public string $bytes) {}
 
     /**
@@ -20,10 +26,28 @@ final readonly class FileBytes
      */
     public static function fromBase64(string $base64): self
     {
+        if (strlen($base64) > self::MAX_BASE64) {
+            self::bounded(self::base64Size($base64));
+        }
+
         $bytes = self::decode($base64) ?? throw new FileTransferFailed('The file content is not valid base64.');
         self::bounded(strlen($bytes));
 
         return new self($bytes);
+    }
+
+    /**
+     * The number of bytes of standard base64 with padding, from its length
+     * only, so that text far above the limit is not decoded.
+     */
+    private static function base64Size(string $base64): int
+    {
+        $length = strlen($base64);
+        if ($length % 4 !== 0 || preg_match('#\A[A-Za-z0-9+/]*={0,2}\z#', $base64) !== 1) {
+            throw new FileTransferFailed('The file content is not valid base64.');
+        }
+
+        return intdiv($length, 4) * 3 - substr_count(substr($base64, -2), '=');
     }
 
     /**
