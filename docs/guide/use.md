@@ -100,7 +100,7 @@ Delete the oldest revision of the Restore procedure page.
 ```
 
 Your role needs the **View** permission for **Revisions**. You also need permission to view the page. BookStack lists only the revisions of pages you can see.
-The client compares a revision with the previous revision of the same page.
+The client compares a revision with the previous revision of the same page that still exists. If there is none, for example for the first revision, or when the earlier revisions are deleted, it compares with empty content.
 
 To restore a revision, you also need permission to edit the page. BookStack replaces the name and content of the page with the revision and adds a new revision to the page history.
 
