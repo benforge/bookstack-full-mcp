@@ -386,6 +386,15 @@ class Integration(TestCase):
         self.assertIn("DEV-83", self.invoke("ci", status=2))
         self.assertEqual("", self.head())
 
+    def test_32_refuses_empty_rules_even_with_an_audit(self):
+        self.rules.clear()
+        self.sha = self.commit(".github/workflows/new.yml")
+        self.jobs.append(job(AUDIT, 14))
+        for command in ("ci", "land"):
+            with self.subTest(command=command):
+                self.assertIn("required checks", self.invoke(command, status=2))
+                self.assertEqual(self.base, self.head("trunk"))
+
 
 if __name__ == "__main__":
     main(verbosity=2)
