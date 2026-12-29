@@ -1,6 +1,6 @@
 # Use BookStack from your client
 
-Ask your connected client to find, change, organize, export, import, attach, or delete content in BookStack. Use the names you see in BookStack. If two items have the same name, also give the book or chapter name.
+Ask your connected client to find, change, organize, export, import, attach, delete, restore, or purge content in BookStack. Use the names you see in BookStack. If two items have the same name, also give the book or chapter name.
 
 Your BookStack role needs **Access system API**. BookStack also checks the permissions of your account on each item. For changes, [give the client write access](connect.md#give-write-access). See [BookStack roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-permissions/).
 
@@ -39,7 +39,7 @@ Show the outline of Restore checklist. Read only the Setup section.
 The outline omits headings inside another block, such as a list, a table, or a quote. A section includes its subsections. If two headings have the same title, tell the client which one to use.
 
 After you edit a Markdown page, ask the client to read the outline again before it selects a section.
-A link that pointed to one heading can now point to another heading with the same title.
+A link that pointed to one heading can now point to another heading whose title starts with the same words.
 
 ```text
 Append "Check the backup date." to Restore checklist.
@@ -60,6 +60,8 @@ For example, an unclosed code block or HTML comment can hide the next heading fr
 The client also refuses to append a link definition if the added text changes how existing Markdown appears.
 For example, adding a link definition can turn text in an earlier section into a link.
 If the client refuses the change, the page and its revision number stay the same.
+
+If you append an item to a list on a Markdown page, BookStack can show the whole list with more space between the items.
 
 ```text
 In Restore checklist, replace "seven daily copies" with "ten daily copies".
@@ -294,7 +296,7 @@ Run the import of the Restore procedure page into the Recovery chapter of the Op
 - BookStack adds the content, then removes the import.
 - If BookStack refuses the run because of the parent that you choose or your permissions, it adds nothing and keeps the import.
 - If the run fails for another reason, BookStack can have added the content and removed the import. Check the content and your pending imports before you try again. Another import of the same ZIP file adds a second copy of the content.
-- You see only your own imports. With **Manage app settings**, you also see the imports of other accounts.
+- You see only your own imports. With **Manage app settings**, you also see, run, and delete the imports of other accounts.
 - The client can send a ZIP file of up to 1,048,576 bytes that is also within the upload limit of BookStack. Your BookStack administrator sets this limit, and it can be lower. Images and attachments make a ZIP file large.
 - For a ZIP file above 1,048,576 bytes that is within the upload limit of BookStack, open **Books** in BookStack, select **Import**, and upload the file there.
 - BookStack refuses a ZIP file above its upload limit. Make the ZIP file smaller, for example with an export of one chapter instead of the full book, or ask your BookStack administrator to increase the limit.
@@ -324,9 +326,9 @@ Let the Support role view the Operations book. Keep all other permissions as the
 ```
 
 You can also change the owner or ask BookStack to inherit permissions again.
-**A change to a book or chapter can remove access to its pages.**
-Ask the client to keep the roles you still need when it replaces the list.
-An empty list removes all role overrides on that item. The fallback then applies.
+**A change to a book or chapter can remove access to its pages.** This includes your own access.
+Ask the client to keep the roles you still need when it changes the role permissions.
+If you ask the client to remove all role permissions, the fallback applies to every role.
 
 ## Delete
 
@@ -357,6 +359,7 @@ Restore the Recovery chapter I deleted today from the Operations book.
 ```
 
 BookStack restores the chapter and its pages. If the book is also in the recycle bin, restore the book first.
+If you restore an item while its parent is in the recycle bin, BookStack restores nothing and removes the item from the recycle bin. The item stays deleted. When you restore the parent, BookStack also restores the deleted items inside it.
 
 **A purge permanently deletes the item and its contents.** You cannot restore them from the recycle bin.
 
