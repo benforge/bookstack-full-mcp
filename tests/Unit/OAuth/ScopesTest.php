@@ -118,3 +118,9 @@ it('explains import access, runs and permanent deletion on the consent page', fu
     expect(Scopes::descriptions()[Scopes::READ])->toContain('and imports')
         ->and(Scopes::descriptions()[Scopes::WRITE])->toContain('upload, run, and delete imports', 'adds its content to BookStack and removes the import', 'permanently deletes imports and their ZIP files');
 });
+
+it('explains who can change access and what an empty role list does', function (): void {
+    expect(Scopes::descriptions()[Scopes::READ])->toContain('read content permissions')
+        ->and(Scopes::descriptions()[Scopes::WRITE])->toContain('update content permissions', 'owner', 'remove access')
+        ->and(Catalog::find('bookstack_content_permissions_update')?->description)->toContain('remove access', 'pages', 'empty', 'role_permissions');
+});

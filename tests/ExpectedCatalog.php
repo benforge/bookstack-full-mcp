@@ -121,6 +121,8 @@ final class ExpectedCatalog
         ['tool' => 'bookstack_recycle_bin_list', 'route' => 'GET recycle-bin', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_recycle_bin_restore', 'route' => 'PUT recycle-bin/{deletionId}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
         ['tool' => 'bookstack_recycle_bin_purge', 'route' => 'DELETE recycle-bin/{deletionId}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_content_permissions_read', 'route' => 'GET content-permissions/{contentType}/{contentId}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_content_permissions_update', 'route' => 'PUT content-permissions/{contentType}/{contentId}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
         ['tool' => 'bookstack_imports_list', 'route' => 'GET imports', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_imports_read', 'route' => 'GET imports/{id}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_imports_create', 'route' => 'POST imports', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => false],

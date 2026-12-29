@@ -54,8 +54,8 @@ jobs:
       matrix:
         resolution: [locked, lowest, latest]
     runs-on: ubuntu-24.04
-    # Run 52118899237 took up to 9 min 20 s without mutation batches. Allow at least 1.5 times that duration.
-    timeout-minutes: 15
+    # Run 52445043217 took up to 12 min 10 s without mutation batches. Allow at least 1.5 times that duration.
+    timeout-minutes: 20
     env:
       CACHE_ONLY: ${{ needs.previous.outputs.reuse }}
       # A fixed folder out of the Composer home. setup-php writes auth.json with the token in the

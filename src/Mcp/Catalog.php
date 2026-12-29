@@ -39,6 +39,7 @@ final class Catalog
             self::searchEntry('chapter'),
             ...self::tagEntries(),
             ...RecycleBinCatalog::entries(),
+            ...ContentPermissionCatalog::entries(),
             ...ImportCatalog::entries(),
         ];
     }

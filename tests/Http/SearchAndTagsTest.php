@@ -40,12 +40,11 @@ function searchAndTagsRead(
     array $routeArguments = [],
 ): array {
     $native = Fixtures::get()->nativeReadAs($account, $path . '?' . http_build_query($query));
-    $mcp = Mcp::callTool($token, 'bookstack_' . $tool, $routeArguments + $query);
+    $result = Mcp::result(Mcp::callTool($token, 'bookstack_' . $tool, $routeArguments + $query));
 
     expect($native->status)->toBe(200)
-        ->and($mcp->status)->toBe(200)
-        ->and(Json::get($mcp->json(), 'result.isError'))->toBeFalse()
-        ->and(Json::get($mcp->json(), 'result.structuredContent'))->toBe($native->json());
+        ->and(Json::get($result, 'isError'))->toBeFalse()
+        ->and(Json::get($result, 'structuredContent'))->toBe($native->json());
 
     return $native->json();
 }
@@ -123,10 +122,9 @@ function expectInvalidSearchPages(Fixtures $fixtures, string $token, string $pat
     foreach ([['count' => 101], ['page' => 0]] as $invalid) {
         $query = ['query' => 'Scopefixture'] + $invalid;
         $native = $fixtures->nativeReadAs('reader', $path . '?' . http_build_query($query));
-        $mcp = Mcp::callTool($token, 'bookstack_' . $tool, ['id' => $id] + $query);
+        $result = Mcp::result(Mcp::callTool($token, 'bookstack_' . $tool, ['id' => $id] + $query));
         expect($native->status)->toBe(422)
-            ->and($mcp->status)->toBe(200)
-            ->and(Json::get($mcp->json(), 'result.isError'))->toBeTrue()
-            ->and(Json::string($mcp->json(), 'result.content.0.text'))->toContain('BookStack returned HTTP 422');
+            ->and(Json::get($result, 'isError'))->toBeTrue()
+            ->and(Json::string($result, 'content.0.text'))->toContain('BookStack returned HTTP 422');
     }
 }

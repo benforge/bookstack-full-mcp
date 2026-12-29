@@ -19,7 +19,7 @@ it('maps the page, chapter and book cycles and exports, the shelf, attachment, i
     expect($entries)->toBe(ExpectedCatalog::ENTRIES);
 });
 
-it('has 70 unique milestone routes including all 11 page and search routes from 0.1', function (): void {
+it('has 72 unique milestone routes including all 11 page and search routes from 0.1', function (): void {
     $routes = array_map(
         static fn (CatalogEntry $entry): string => $entry->operation->method . ' ' . $entry->operation->path,
         Catalog::entries(),
@@ -31,10 +31,10 @@ it('has 70 unique milestone routes including all 11 page and search routes from 
         'GET pages/{id}/export/plaintext', 'GET pages/{id}/export/zip',
     ];
 
-    expect(array_unique($routes))->toHaveCount(70)
-        ->and($routes)->toHaveCount(75)
+    expect(array_unique($routes))->toHaveCount(72)
+        ->and($routes)->toHaveCount(77)
         ->and(array_diff($original, $routes))->toBe([])
-        ->and(array_diff($routes, $original))->toHaveCount(59);
+        ->and(array_diff($routes, $original))->toHaveCount(61);
 });
 
 it('finds the search/book/{id} operation', function (): void {

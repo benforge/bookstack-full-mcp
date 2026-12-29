@@ -292,6 +292,29 @@ Delete the import of the Operations book.
 
 **BookStack permanently deletes the import and its ZIP file.** It does not go to the recycle bin. See [BookStack import](https://www.bookstackapp.com/docs/user/export-import/).
 
+## Read and change content permissions
+
+Read the permissions before you change them.
+
+```text
+Show me the owner and permissions set on the Operations book.
+```
+
+You must be able to view the shelf, book, chapter, or page and manage its permissions.
+Your role needs **Manage all book, chapter & page permissions** or, for items you own, **Manage permissions on own book, chapter & pages**.
+
+The client shows the owner, the permissions set for specific roles, and the fallback for other roles.
+When the item inherits permissions, the result does not show the inherited rights.
+
+```text
+Let the Support role view the Operations book. Keep all other permissions as they are.
+```
+
+You can also change the owner or ask BookStack to inherit permissions again.
+**A change to a book or chapter can remove access to its pages.**
+Ask the client to keep the roles you still need when it replaces the list.
+An empty list removes all role overrides on that item. The fallback then applies.
+
 ## Delete
 
 ```text
