@@ -64,11 +64,7 @@ final readonly class MarkdownSection
         $before = [];
         $after = [];
         foreach ($this->document->children() as $node) {
-            if (!$node instanceof AbstractBlock) {
-                throw new DomainException(self::UNLOCATED);
-            }
-
-            $offset = $this->line($node->getStartLine())[1];
+            [, $offset] = $this->line($node instanceof AbstractBlock ? $node->getStartLine() : null);
             if ($offset < $start) {
                 $before[] = $renderer->renderNodes([$node]);
             } elseif ($offset >= $end) {
