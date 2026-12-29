@@ -23,8 +23,8 @@
 
 ### Content
 
-- When an argument has the right type but is not one of its allowed values, list the allowed values in the refusal. This covers the type of a content permission, of a gallery image, and of the parent of an import. The tool returns only the first refusal that it finds, so a missing argument or an argument of the wrong type is refused first.
-- Name the missing field when an item of a list lacks a required field, for example the name of a tag. A missing required argument, for example the name of a page, is refused before a missing field.
+- When an argument has the right type but is not one of its allowed values, list the allowed values in the refusal. This covers the type of a content permission, of a gallery image, and of the parent of an import. The tool returns only the first refusal that it finds.
+- When the tool refuses an item of a list that lacks a required field, the refusal names this field, for example the name of a tag.
 - When the module cannot place a block of a Markdown page, say "block", not "heading", in the refusal.
 
 ### Images
