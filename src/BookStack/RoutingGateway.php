@@ -176,7 +176,9 @@ final readonly class RoutingGateway implements BookStackGateway
     {
         $path = self::bindRouteArguments($operation, $arguments);
 
-        $remoteAddress = $this->app->make(Request::class)->server('REMOTE_ADDR', '127.0.0.1');
+        // The global TrustProxies middleware does not run for the internal request.
+        // Use the address that it resolved for the outer request.
+        $remoteAddress = $this->app->make(Request::class)->ip();
         $read = $operation->method === 'GET';
 
         // Native REST query values arrive as strings.
@@ -190,7 +192,7 @@ final readonly class RoutingGateway implements BookStackGateway
             [
                 'HTTP_ACCEPT' => 'application/json',
                 'CONTENT_TYPE' => 'application/json',
-                'REMOTE_ADDR' => is_string($remoteAddress) ? $remoteAddress : '127.0.0.1',
+                'REMOTE_ADDR' => $remoteAddress ?? '127.0.0.1',
             ],
             $read ? null : json_encode($arguments, JSON_THROW_ON_ERROR),
         );
