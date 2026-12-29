@@ -23,10 +23,10 @@ features:
     details: Search all of BookStack or one book or chapter, then read the pages that you need.
     link: /docs/guide/use#find-and-read
   - title: Write and organize
-    details: Create, change, and delete pages, chapters, books, shelves, and comments. Move pages and chapters, set tags and cover images, attach files and links to pages, and manage the image gallery of pages.
+    details: Create, change, and delete pages, chapters, books, shelves, and comments. Move pages and chapters, set tags and cover images, attach files and links to pages, and manage the image gallery of pages. Review and restore page revisions, restore or purge recycle bin items, and change content permissions.
     link: /docs/guide/use#create-and-modify
-  - title: Export content
-    details: Get pages, chapters, and books as HTML, PDF, plain text, Markdown, or ZIP.
+  - title: Export and import content
+    details: Get pages, chapters, and books as HTML, PDF, plain text, Markdown, or ZIP. Add a book, chapter, or page from a portable ZIP export.
     link: /docs/guide/use#export
   - title: Keep your permissions
     details: Each call uses the BookStack account that signs in, with its roles and permissions. You approve the access that the client asks for.
