@@ -62,6 +62,16 @@ final class Database
     }
 
     /**
+     * The copies of saveModuleTables(), without the table prefix.
+     *
+     * @return list<string>
+     */
+    public static function savedModuleTables(): array
+    {
+        return self::tablesStartingWith(self::SAVED . self::MODULE_TABLES);
+    }
+
+    /**
      * Replaces the module tables with the copies of saveModuleTables(). A
      * module table without a copy is dropped.
      */
