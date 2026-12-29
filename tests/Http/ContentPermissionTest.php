@@ -118,11 +118,11 @@ it('preserves permissions on a native refusal', function (string $account, strin
         ->and(readBookPermissions($id))->toBe($before);
 })->with([['reader', 'book', 403], ['restrictions', 'book', 404], ['restrictions', 'unknown', 500]])->with(['read', 'update']);
 
-it('leaves invalid permission changes to BookStack validation', function (array $invalid): void {
+it('leaves invalid permission changes to BookStack validation', function (string $field, array $invalid): void {
     $fixtures = Fixtures::get();
     $id = permissionBook();
     $before = readBookPermissions($id);
-    $body = ['owner_id' => $fixtures->userId('writer')] + $invalid;
+    $body = ['owner_id' => $fixtures->userId('writer'), $field => $invalid];
     $rest = $fixtures->nativeAs('restrictions', 'PUT', 'content-permissions/book/' . $id, $body);
     expect($rest->status)->toBe(422);
     $token = OAuth::issue('restrictions', OAuth::WRITE)->accessToken;
@@ -132,8 +132,8 @@ it('leaves invalid permission changes to BookStack validation', function (array 
         ->and(Json::string($result, 'content.0.text'))->toBe('BookStack returned HTTP 422: ' . Json::string($rest->json(), 'error.message'))
         ->and(readBookPermissions($id))->toBe($before);
 })->with([
-    'unknown role' => [['role_permissions' => [['role_id' => 99999999] + permissionFlags(true)]]],
-    'missing fallback flags' => [['fallback_permissions' => ['inheriting' => false]]],
+    'unknown role' => ['role_permissions', [['role_id' => 99999999] + permissionFlags(true)]],
+    'missing fallback flags' => ['fallback_permissions', ['inheriting' => false]],
 ]);
 
 it('requires write consent before changing permissions', function (): void {
