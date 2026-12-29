@@ -18,7 +18,9 @@
         </testsuite>
         <testsuite name="rights-routing">
             <file>tests/Unit/BookStack/ImageContentTest.php</file>
+            <file>tests/Unit/BookStack/ImageRoutingTest.php</file>
             <file>tests/Http/RoutingGatewayTest.php</file>
+            <file>tests/Http/CoverRoutingTest.php</file>
             <file>tests/Http/ApiGuardTest.php</file>
             <file>tests/Http/SearchAndTagsTest.php</file>
             <file>tests/Http/AttachmentTest.php</file>
@@ -27,6 +29,7 @@
             <file>tests/Http/DiscoveryTest.php</file>
             <file>tests/Http/BookStackPathTest.php</file>
             <file>tests/Http/ImageUrlTest.php</file>
+            <file>tests/Http/ImagePathTest.php</file>
             <file>tests/Http/ImageGalleryTest.php</file>
             <file>tests/Http/CoverImageTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>
