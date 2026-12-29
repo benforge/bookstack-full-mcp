@@ -10,6 +10,7 @@ use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
 use League\CommonMark\Extension\CommonMark\Node\Block\Heading;
 use League\CommonMark\Extension\Table\TableExtension;
 use League\CommonMark\Extension\TaskList\TaskListExtension;
+use League\CommonMark\Node\RawMarkupContainerInterface;
 use League\CommonMark\Parser\MarkdownParser;
 
 final class MarkdownSection
@@ -32,7 +33,8 @@ final class MarkdownSection
     {
         $lines = preg_split('/\r\n|\n|\r/', $source, flags: PREG_SPLIT_OFFSET_CAPTURE);
         $positions = [];
-        foreach (self::parser()->parse($source)->children() as $node) {
+        $document = self::parser()->parse($source);
+        foreach ($document->children() as $node) {
             if ($node instanceof Heading) {
                 $positions[] = self::position($node, $outline->headings[count($positions)] ?? null, $lines);
             }
@@ -40,6 +42,13 @@ final class MarkdownSection
 
         if (count($positions) !== count($outline->headings)) {
             throw new DomainException('The Markdown headings differ from the outline.');
+        }
+
+        // Raw HTML can add one heading and hide another, even when both titles and levels match.
+        foreach ($document->iterator() as $node) {
+            if ($node instanceof RawMarkupContainerInterface) {
+                throw new DomainException('Cannot replace a section in Markdown that contains raw HTML.');
+            }
         }
 
         return $positions;

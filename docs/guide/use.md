@@ -46,6 +46,10 @@ Append "Check the backup date." to Restore checklist.
 Replace the Setup section in Restore checklist with "Connect the spare drive." Keep the heading.
 ```
 
+If a Markdown page contains raw HTML, the client cannot replace any section on that page.
+This includes HTML headings such as `<h2>Setup</h2>` and inline tags such as `<kbd>Enter</kbd>`.
+The page stays unchanged.
+
 ```text
 In Restore checklist, replace "seven daily copies" with "ten daily copies".
 ```
