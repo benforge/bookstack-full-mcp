@@ -33,3 +33,12 @@ it('refuses an edit without new text', function (string $content): void {
     expect(fn (): array => $source->edit(PageAction::Append, $content, '', ''))
         ->toThrow(DomainException::class, 'Give the new text.');
 })->with(['', " \n\t"]);
+
+it('refuses a read action as a page edit', function (PageAction $action, string $markdown): void {
+    $source = PageSource::from(new GatewayResult(200, [
+        'draft' => false, 'revision_count' => 1, 'raw_html' => '<p>One</p>', 'markdown' => $markdown,
+    ]));
+
+    expect(fn (): array => $source->edit($action, 'Two', '', ''))
+        ->toThrow(DomainException::class, 'Select a page edit.');
+})->with([PageAction::Outline, PageAction::ReadSection])->with(['Markdown' => 'One', 'HTML' => '']);
