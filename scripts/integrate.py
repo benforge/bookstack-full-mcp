@@ -308,8 +308,6 @@ def land(origin, default, args, candidate):
     report = f"- {default} `{candidate.base}` to `{sha}`"
     if not head:
         return report + f"\n- {branch} already absent"
-    if not ancestor(head, sha):
-        raise Stop(f"Remote {branch} is outside {default}.")
     origin.push(branch, "", head)
     if origin.heads(branch):
         raise Stop(f"Remote {branch} still exists.")
