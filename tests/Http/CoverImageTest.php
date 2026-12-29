@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
+use BookStackFullMcp\Tests\Http\Support\Http;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
 use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\Multipart;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 use BookStackFullMcp\Tests\Http\Support\Png;
+use BookStackFullMcp\Tests\Http\Support\Script;
 
 /*
  * The cover images of books and shelves. Each MCP call has a twin call
@@ -469,6 +471,36 @@ it('gives the refusal of REST for the rights and the visibility before it decode
     'update of a hidden target with the right' => ['writer', 'hidden', 404],
     'create without the right' => ['reader', 'new', 403],
 ]);
+
+/*
+ * BookStack counts each API request of a client address in its API limit
+ * before the route. The MCP call reaches the native route with the address
+ * of the MCP client. Above the limit, the module gives the refusal of the
+ * limit and does not decode the cover. If it decoded the cover, the result
+ * would be HTTP_COVER_UNREADABLE.
+ */
+it('gives the refusal of the BookStack API limit before it decodes a cover', function (string $resource): void {
+    $fixtures = Fixtures::get();
+    $address = Http::useNewSourceAddress();
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $id = httpCoverKeptTarget($token, $resource, bin2hex(random_bytes(4)));
+    $images = count(Database::rows('images'));
+    $limit = static fn (string $action): string => Script::run('api-limit.php', [$fixtures->instancePath(), $address, $action]);
+
+    $limit('fill');
+    try {
+        $calls = [httpCoverTwinCalls($token, 'writer', $resource, $id, 'Limited cover', httpCoverIncompletePng()), httpCoverTwinCalls($token, 'writer', $resource, null, 'Limited cover', httpCoverIncompletePng())];
+    } finally {
+        $limit('clear');
+    }
+
+    foreach ($calls as $case => [$mcp, $rest]) {
+        expect($rest->status)->toBe(429, $rest->body);
+        expectCoverError($mcp, httpCoverRefusal($rest), 'call ' . $case);
+    }
+
+    expect(count(Database::rows('images')))->toBe($images);
+})->with(['books', 'shelves']);
 
 it('stores the same resized cover as REST for a large image', function (string $resource): void {
     $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
