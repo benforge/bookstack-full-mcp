@@ -24,20 +24,12 @@ final readonly class Records
     }
 
     /**
+     * @param list<Record> $records The records that read() gave.
+     *
      * @return list<string>
      */
-    public function problems(string $batch, int $untested, int $tested): array
+    public function problems(string $batch, array $records, int $untested, int $tested): array
     {
-        try {
-            $records = $this->read();
-        } catch (UnexpectedValueException $unreadable) {
-            return [sprintf(
-                'Batch %s: the mutation record %s is unreadable.',
-                $batch,
-                $unreadable->getMessage(),
-            )];
-        }
-
         $counts = $this->countProblems($batch, $records, $untested, $tested);
         if ($counts !== []) {
             return $counts;
@@ -96,9 +88,7 @@ final readonly class Records
         $problems = [];
         $bench = [];
         foreach ($records as $record) {
-            $failure = $record->status === 0 || $record->journal === null
-                ? null
-                : Failure::first($record->journal);
+            $failure = $record->failure();
             if ($failure?->type === BenchError::class) {
                 $bench[$failure->origin][] = $failure;
             } elseif ($record->status !== 0 && $failure === null) {
@@ -160,20 +150,40 @@ final readonly class Records
 
     /**
      * @return list<Record>
+     *
+     * @throws UnexpectedValueException With the file name of the first record that is not readable.
      */
-    private function read(): array
+    public function read(): array
+    {
+        [$records, $unreadable] = $this->readEach();
+        if ($unreadable !== []) {
+            throw new UnexpectedValueException($unreadable[0]);
+        }
+
+        return $records;
+    }
+
+    /**
+     * Read each record that is readable and name the others.
+     *
+     * @return array{list<Record>, list<string>} The records, and the file names of the records that are not readable.
+     */
+    public function readEach(): array
     {
         $paths = glob($this->directory . '/*.record');
         $records = [];
+        $unreadable = [];
         foreach ($paths === false ? [] : $paths as $path) {
             $content = (string) file_get_contents($path);
-            $format = '/^(\d+)\t([^\t\n]+)\t(\d+)\n$/';
-            if (preg_match($format, $content, $fields) !== 1) {
-                throw new UnexpectedValueException(basename($path));
+            if (preg_match('/^(\d+)\t([^\t\n]+)\t(\d+)\n$/', $content, $fields) !== 1) {
+                $unreadable[] = basename($path);
+
+                continue;
             }
 
             $journal = substr($path, 0, -strlen('.record')) . '.xml';
             $records[] = new Record(
+                basename($path, '.record'),
                 (int) $fields[1],
                 $fields[2],
                 $fields[3],
@@ -181,6 +191,6 @@ final readonly class Records
             );
         }
 
-        return $records;
+        return [$records, $unreadable];
     }
 }

@@ -239,6 +239,78 @@ The check refuses a batch in each of these cases:
 The classes in `tests/Http/Support` throw `BenchError` for a test bench error, and only for this.
 Throw another exception when the condition depends on a response or on the data of the module, for example in `Json.php`.
 
+#### Control run on the original code
+
+A test can fail on a mutant for a reason that has no link with the mutant.
+For example, a slot is badly installed, the filtered tests depend on their order, or an earlier mutant left a state.
+The mutant process then counts as killed, and the score is too high.
+After a batch that passed the checks above, `scripts/check-mutation.sh` runs each test that killed a mutant again, on the original code, in the slot of the mutant.
+It starts one Pest process for each slot, with `--filter` on the tests that killed a mutant in this slot, on the CPU of the slot.
+It gives the pattern as its own argument (`--filter <pattern>`), not as `--filter=<pattern>`: the option parser of PHPUnit cuts the second form at the first equal sign, and a test name with `=` then gives an invalid pattern and no test runs.
+The processes of the slots run at the same time. `scripts/check-mutation-control.php` prints their plan and reads their results.
+A process leaves its JUnit log and its exit code in the records folder of the batch, as `control-<slot>.xml` and `control-<slot>.status`.
+A batch with no killed mutant has no control run.
+
+The plan comes from the report check, not from a second reading of the records.
+The report check reads the records and their JUnit logs once. It validates them, and it builds the plan from the same objects.
+When `scripts/check-mutation-report.php` accepts the report, it saves the killed mutants that the report counts in `control-plan.json`, in the records folder.
+The plan is an object with the list `kills`. Each kill has the slot, the record, the exit code, the mutated file and the failed test of one killed mutant.
+The report check refuses the batch if the number of records with an exit code other than 0 differs from the number of killed mutants that the report counts.
+A record or a JUnit log that changes or disappears after the report check cannot change or remove a kill of the plan.
+The plan step prints the filters of the saved plan and does not read the records again.
+`scripts/check-mutation.sh` keeps the SHA-256 digest of `control-plan.json` as a witness, and gives it to the final check.
+A batch with no killed mutant has a plan with an empty list of kills, and its final check passes.
+
+The final check compares the control runs with this plan, in both directions.
+A diagnostic names a mutant by its mutated file and its record, for example `src/OAuth/Schema.php (record aB3xK9pQ)`.
+The record is the name of its file in the records folder.
+Two mutants of the same file have two references. Only the runs of the same test in the same slot count once.
+
+The control run has two steps that print diagnostics: the plan step and the final check.
+The plan step is the `plan` action of `scripts/check-mutation-control.php`.
+It refuses the batch when the plan is missing, is not readable, or is not an object with a list of kills (for example `{}` or `[]`).
+It prints `The plan of the control run is missing or unreadable (control-plan.json).` on the error output.
+This message names no batch, no slot and no mutant. `scripts/check-mutation.sh` then prints `Control of batch <name>: exit 1`, with the batch name.
+
+The final check is the `verify` action. It prints one line for each problem. Each line starts with `Batch <name>:`.
+A line names the slot and the mutants, each with its file and its record, when the check can identify the mutants.
+The cases below say which lines do not name them.
+
+The final check refuses a batch in each of these cases.
+
+- The plan is missing, is not readable, or is not an object with a list of kills (for example `{}` or `[]`). The message names the batch and the file `control-plan.json`, and no slot and no mutant.
+- The digest of `control-plan.json` differs from the digest that the shell took right after the report check accepted the report. The message names the batch and the file, and no slot and no mutant.
+- A test that killed a mutant fails on the original code in its slot. The message names the test, the slot and the mutants that it killed.
+- A test does not run, or is skipped. The message names the test, the slot and the mutants that it killed.
+- A control run has no JUnit log, or its log is not readable, or its exit code is missing.
+  This includes a control run that the time limit stopped. The check fails closed.
+  The message names the slot and the mutants that the tests of this slot killed.
+- A control run exits with a code other than 0 and none of the tests that killed a mutant failed in it.
+  The message names the slot, the exit code and the same mutants.
+  This includes a control run that skipped a test or did not run it: the batch gets this message after the message of the test.
+- The JUnit log of a killed mutant gives no class or name for its failed test, so the control run cannot select it. The message names the mutant and its slot.
+- A control process exits with a code other than 0. The shell refuses the batch, also when the files of the control run look correct.
+- After the plan, the record or the JUnit log of a planned kill is missing or not readable. The message names the mutant and its slot, and says "missing or unreadable".
+  This is the case of a record that is missing or truncated, and of a JUnit log that is missing or is not XML.
+- After the plan, the record or the JUnit log of a planned kill is readable but different. The message names the mutant and its slot, and says "changed" with what changed in brackets.
+  The check compares the exit code, the mutated file, the slot and the failed test, for example `exit code 1, now 2`.
+  A JUnit log that is valid XML and has no failed test gives `its JUnit log has no failed test`.
+  A record whose exit code is 0 gives `exit code 1, now 0`.
+- After the plan, a record gives a killed mutant (an exit code other than 0) that the plan does not have. The message names the mutant and its slot.
+- After the plan, a record that is not readable is not in the plan. The message names the file of the record, and no slot and no mutant, because the check cannot read the mutant from it.
+- A control run left `control-<slot>.xml` or `control-<slot>.status` for a slot that has no planned test. The message names the slot, and no mutant, because the plan has no mutant for this slot.
+
+The checks of the evidence of the kills refuse the batch also when the control run passes, and also when it failed a test.
+
+The time limit of the batch covers all its phases: the mutants, the check of the report, the plan, the control run and the final check.
+The control run gets the time that the earlier phases left, and it has at least 1 second.
+Only the Pest processes run under `timeout`. After the final check, `scripts/check-mutation.sh` compares the whole duration of the batch with its limit.
+It prints `Batch <name>: took <seconds> s, over its limit of <limit> s.` and refuses the batch, before it prints the status of the batch.
+A batch that exceeds its limit is a refusal.
+The control run adds a few seconds to a batch, because it runs only the tests that killed a mutant, once for each slot, and not the mutants.
+On the local test bench it added 6 seconds to `oauth-schema` (76 mutants, 3 tests in each of 2 slots, 2 CPUs), and 5 seconds to `rights-authenticate` (101 mutants, 17 test runs in 2 slots, 2 CPUs), measured before the plan was saved.
+The line `Control of batch <name>: exit <code>, <seconds> s` gives the duration of each run.
+
 To run some batches only, give their names:
 
 ```sh

@@ -82,10 +82,56 @@ export HTTP_TEST_MODULE_ZIP="$reports/bookstack-full-mcp.zip"
 bench_start_workers "$modes" "$reports/coverage-@MODE@-@WORKER@"
 bench_wait_workers "$modes"
 
+# Run again on the original code, each in its own slot, the tests that killed
+# the mutants of a batch. A test can fail on a mutant for a reason of its slot:
+# a slot that is badly installed, an order dependence in the filtered tests, or
+# a state that an earlier mutant left. The slots run at the same time, as the
+# mutant processes did. Each slot runs one Pest process on its own CPU of the
+# mode. The control must end in the time that the batch limit leaves.
+# scripts/check-mutation-report.php saves the plan when it accepts the report.
+# This script keeps the digest of the plan as a witness. scripts/check-mutation-control.php
+# prints the plan, then reads the logs and the exit codes that the runs leave in
+# the folder of the records, and refuses what is missing or differs from the plan.
+# Usage: run_control <batch> <records> <CPU list> <batch limit in seconds>
+# SECONDS counts from the start of the batch.
+run_control() {
+    local name=$1 records=$2 cpu_list=$3 left slot filter plan pid log digest failed=0
+    local -a cpus pids=() logs=()
+    IFS=, read -ra cpus <<<"$cpu_list"
+    digest=$(sha256sum "$records/control-plan.json") || return 1
+    digest=${digest%% *}
+    plan=$("$pest_php" scripts/check-mutation-control.php plan "$records") || return 1
+    left=$(($4 > SECONDS ? $4 - SECONDS : 1))
+    while IFS=$'\t' read -r slot filter; do
+        [[ -n $slot ]] || continue
+        logs+=("$records/control-$slot.log")
+        (
+            status=0
+            # Give the pattern as its own argument. With --filter=<pattern>, the
+            # parser of PHPUnit cuts the pattern at the first equal sign, and the
+            # pattern of a test name with "=" is no longer valid.
+            TEST_TOKEN=$slot timeout --kill-after=20s "$left" taskset --cpu-list "${cpus[slot - 1]:-$cpu_list}" "$pest_php" vendor/bin/pest \
+                -c phpunit.mutation.xml --colors=never --do-not-record-test-run-history \
+                "--testsuite=$name" --filter "$filter" --log-junit "$records/control-$slot.xml" >"$records/control-$slot.log" 2>&1 || status=$?
+            echo "$status" >"$records/control-$slot.status"
+            exit "$status"
+        ) &
+        pids+=("$!")
+    done <<<"$plan"
+    for pid in "${pids[@]}"; do
+        wait "$pid" || failed=1
+    done
+    for log in "${logs[@]}"; do
+        cat "$log"
+    done
+    "$pest_php" scripts/check-mutation-control.php verify "$name" "$records" "$digest" || failed=1
+    return "$failed"
+}
+
 # Run one batch and check its report. The plugin gives the exit code of the
 # minimum score. scripts/check-mutation-report.php finds the other problems.
 run_batch() {
-    local name=$1 min=$2 paths=$3 cpu_list=$4 log="$reports/batch-$1.log" status=0
+    local name=$1 min=$2 paths=$3 cpu_list=$4 log="$reports/batch-$1.log" status=0 control=0 control_start
     # The php of each mutant process records how the process ended here.
     local records="$reports/records/$1"
     local batch_processes=$processes batch_limit=$limit
@@ -107,6 +153,18 @@ run_batch() {
         "--testsuite=$name" "--path=$paths" "--min=$min" >"$log" 2>&1 || status=$?
     cat "$log"
     "$pest_php" scripts/check-mutation-report.php "$name" "$batch_processes" "$log" "$min" "$records" || status=1
+    if (( status == 0 )); then
+        printf '\nControl of batch %s, on the original code\n' "$name"
+        control_start=$SECONDS
+        run_control "$name" "$records" "$cpu_list" "$batch_limit" || control=1
+        printf 'Control of batch %s: exit %d, %d s\n' "$name" "$control" "$((SECONDS - control_start))"
+        status=$((status | control))
+    fi
+    # The limit covers all the phases of the batch, not only Pest.
+    if (( SECONDS > batch_limit )); then
+        printf 'Batch %s: took %d s, over its limit of %d s.\n' "$name" "$SECONDS" "$batch_limit"
+        status=1
+    fi
     printf 'Batch %s: %s, minimum %s %%, exit %d, %d s\n' "$name" \
         "$(grep -m1 '^  Score: ' "$log" | tr -s ' ' | sed 's/^ //')" "$min" "$status" "$SECONDS"
     return "$status"

@@ -3,7 +3,10 @@
 declare(strict_types=1);
 
 use BookStackFullMcp\Tests\Http\Support\BenchError;
+use BookStackFullMcp\Tests\Mutation\Control;
+use BookStackFullMcp\Tests\Mutation\Plan;
 use BookStackFullMcp\Tests\Mutation\Report;
+use BookStackFullMcp\Tests\Unit\Mutation\ReadHook;
 
 /*
  * scripts/check-mutation.sh gives the report of each batch and the records of
@@ -87,6 +90,49 @@ function mutationRecordsOf(int $escaped, int $killed, string $kill = ''): string
 
 it('accepts a complete report', function (): void {
     expect((new Report(mutationReport('3 untested, 6 tested'), mutationRecordsOf(3, 6)))->problems('oauth-schema', 2, 66.66))->toBe([]);
+});
+
+it('saves the killed mutants of an accepted report as the obligations of the control run', function (): void {
+    $records = mutationRecordsOf(1, 2);
+
+    expect((new Report(mutationReport('1 untested, 2 tested'), $records))->problems('oauth-schema', 2, 66.66))->toBe([])
+        ->and(Plan::load($records)->kills ?? [])->toHaveCount(2);
+});
+
+it('plans the killing tests that it validated, also when a record changes', function (): void {
+    $journal = mutationJournal('RuntimeException', 'tests/Http/RightsTest.php:15');
+    $changed = str_replace('the rights', 'another right', $journal);
+    $test = 'Tests\Http\RightsTest::it checks';
+    $report = static fn (string $in): Report => new Report(mutationReport('1 tested'), $in);
+    // Load the classes of the check, so that the hook sees only its reads.
+    $report(mutationRecords([['status' => 1, 'journal' => $journal]]))
+        ->problems('example', 2, 100.0);
+    $records = mutationRecords([['status' => 1, 'journal' => $journal]]);
+
+    // A second read of the log is the earliest change that the check can see.
+    $problems = ReadHook::rewriteAtSecondRead(
+        "{$records}/0.xml",
+        $changed,
+        static fn (): array => $report($records)->problems('example', 2, 100.0),
+    );
+    file_put_contents("{$records}/0.xml", $changed);
+    $final = (new Control($records, dirname(__DIR__, 3)))
+        ->problems('example', Plan::digest($records));
+
+    $planned = Plan::load($records)->kills[0]->test ?? null;
+
+    expect($problems)->toBe([])
+        ->and($planned)->toBe("{$test} the rights")
+        ->and(implode("\n", $final))->toContain(
+            "(failed test {$test} the rights, now {$test} another right)",
+        );
+});
+
+it('saves no obligation for a refused report', function (): void {
+    $records = mutationRecordsOf(1, 2);
+
+    expect((new Report(mutationReport('1 untested, 2 tested'), $records))->problems('oauth-schema', 2, 100.0))->not->toBe([])
+        ->and(Plan::load($records))->toBeNull();
 });
 
 it('compares the truncated score with the batch minimum', function (float $minimum, string $problem): void {

@@ -1,0 +1,236 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BookStackFullMcp\Tests\Mutation;
+
+/**
+ * The control run of one mutation batch.
+ *
+ * A test can fail on a mutant for a reason of its slot, not of the mutant: a
+ * slot that is badly installed, an order dependence in the filtered tests, or
+ * a state that an earlier mutant left. The batch runs again, on the original
+ * code and in the slot of the mutant, each test that killed a mutant. The
+ * report check saves these kills in a plan (see Plan). This class reads the
+ * result of the runs against this plan.
+ *
+ * scripts/check-mutation.sh writes the result of the run of slot N in the
+ * folder of the records of the batch: "control-N.xml", the JUnit log, and
+ * "control-N.status", the exit code. The control fails closed: a missing or
+ * unreadable file refuses the batch.
+ */
+final readonly class Control
+{
+    /**
+     * @param string $records The folder with the records of the mutant processes of the batch.
+     * @param string $root The repository, to give the mutated files relative to it.
+     */
+    public function __construct(private string $records, private string $root)
+    {
+    }
+
+    /**
+     * Save the kills that the control run must check, from the records that the
+     * report check read and validated. Do not read the records again: a record
+     * that changes after the validation then shows in the final check as a
+     * change, not in the plan.
+     *
+     * @param list<Record> $records
+     */
+    public function save(array $records): void
+    {
+        $kills = [];
+        foreach ($records as $record) {
+            if ($record->failure() !== null) {
+                $kills[] = Kill::observed($record, $this->root);
+            }
+        }
+
+        (new Plan($kills))->save($this->records);
+    }
+
+    /**
+     * @param string $digest The digest of the plan that the report check saved, from the process that started the control run.
+     *
+     * @return list<string>
+     */
+    public function problems(string $batch, string $digest): array
+    {
+        $plan = Plan::load($this->records);
+        if ($plan === null) {
+            return [sprintf('Batch %s: the plan of the control run is missing or unreadable (%s).', $batch, Plan::FILE)];
+        }
+
+        if (Plan::digest($this->records) !== $digest) {
+            return [sprintf('Batch %s: the plan of the control run changed since the report check saved it (%s).', $batch, Plan::FILE)];
+        }
+
+        return [
+            ...(new Drift($this->records, $this->root))->problems($batch, $plan->kills),
+            ...$this->slots($batch, $plan->kills),
+            ...$this->unplanned($batch, $plan),
+        ];
+    }
+
+    /**
+     * The problems of the control run of each slot that has a planned test.
+     *
+     * @param list<Kill> $kills
+     *
+     * @return list<string>
+     */
+    private function slots(string $batch, array $kills): array
+    {
+        $problems = [];
+        $named = [];
+        foreach ($kills as $kill) {
+            if ($kill->test === null) {
+                $problems[] = sprintf(
+                    'Batch %s: the failed test of the mutant %s in slot %d has no class or name, so the control run cannot select it.',
+                    $batch,
+                    $kill->ref(),
+                    $kill->slot,
+                );
+            } else {
+                $named[$kill->slot][$kill->test][$kill->ref()] = $kill->ref();
+            }
+        }
+
+        ksort($named);
+        foreach ($named as $slot => $tests) {
+            $problems = [...$problems, ...$this->slotProblems($batch, $slot, $tests)];
+        }
+
+        return $problems;
+    }
+
+    /**
+     * The control runs that left files for a slot that the plan does not give.
+     *
+     * @return list<string>
+     */
+    private function unplanned(string $batch, Plan $plan): array
+    {
+        $planned = array_map(static fn (Kill $kill): int => $kill->slot, $plan->kills);
+        $slots = [];
+        $paths = glob("{$this->records}/control-*");
+        foreach ($paths === false ? [] : $paths as $path) {
+            if (preg_match('/^control-(\d+)\.(?:xml|status)$/D', basename($path), $match) === 1 && ! in_array((int) $match[1], $planned, true)) {
+                $slots[(int) $match[1]] = (int) $match[1];
+            }
+        }
+
+        ksort($slots);
+
+        return array_values(array_map(
+            static fn (int $slot): string => sprintf('Batch %s: the control run of slot %d left files, but the plan has no test for this slot.', $batch, $slot),
+            $slots,
+        ));
+    }
+
+    /**
+     * @param array<string, array<string, string>> $tests The references of the mutants that each test killed.
+     *
+     * @return list<string>
+     */
+    private function slotProblems(string $batch, int $slot, array $tests): array
+    {
+        $outcomes = $this->outcomes($slot);
+        $code = $this->code($slot);
+        $killed = $this->killed(array_merge(...array_values($tests)));
+        if ($outcomes === null || $code === null) {
+            return [sprintf(
+                'Batch %s: the control run of slot %d has no %s, so it does not check the tests that killed %s.',
+                $batch,
+                $slot,
+                $outcomes === null ? 'readable JUnit log' : 'exit code',
+                $killed,
+            )];
+        }
+
+        $problems = [];
+        foreach ($tests as $test => $files) {
+            $problem = $this->testProblem($batch, $slot, $test, $this->sorted($files), $outcomes[$test] ?? null);
+            if ($problem !== null) {
+                $problems[] = $problem;
+            }
+        }
+
+        return $code !== 0 && ! $this->failed($tests, $outcomes)
+            ? [...$problems, $this->exitProblem($batch, $slot, $code, $killed)]
+            : $problems;
+    }
+
+    /**
+     * @param array<string, array<string, string>> $tests The tests that killed a mutant in the slot.
+     * @param array<string, string> $outcomes
+     */
+    private function failed(array $tests, array $outcomes): bool
+    {
+        return array_intersect(array_keys($tests), array_keys($outcomes, 'failed', true)) !== [];
+    }
+
+    private function exitProblem(string $batch, int $slot, int $code, string $killed): string
+    {
+        return sprintf(
+            'Batch %s: the control run of slot %d exited with code %d and has no failed test among the tests that killed %s.',
+            $batch,
+            $slot,
+            $code,
+            $killed,
+        );
+    }
+
+    /**
+     * @param array<string, string> $refs The references of mutants.
+     */
+    private function killed(array $refs): string
+    {
+        return sprintf('%d %s: %s', count($refs), count($refs) === 1 ? 'mutant' : 'mutants', implode(', ', $this->sorted($refs)));
+    }
+
+    /**
+     * @param array<string, string> $refs
+     *
+     * @return list<string>
+     */
+    private function sorted(array $refs): array
+    {
+        ksort($refs);
+
+        return array_values($refs);
+    }
+
+    /**
+     * @param list<string> $files The references of the mutants that the test killed.
+     */
+    private function testProblem(string $batch, int $slot, string $test, array $files, ?string $outcome): ?string
+    {
+        $count = sprintf('%d %s', count($files), count($files) === 1 ? 'mutant' : 'mutants');
+        $refs = implode(', ', $files);
+
+        return match ($outcome) {
+            'passed' => null,
+            'failed' => sprintf('Batch %s: test %s killed %s in slot %d: %s, but it fails on the original code in slot %d.', $batch, $test, $count, $slot, $refs, $slot),
+            default => sprintf('Batch %s: the control run of slot %d did not run test %s, which killed %s: %s.', $batch, $slot, $test, $count, $refs),
+        };
+    }
+
+    /**
+     * @return array<string, string>|null
+     */
+    private function outcomes(int $slot): ?array
+    {
+        $file = "{$this->records}/control-{$slot}.xml";
+
+        return is_file($file) ? Journal::outcomes((string) file_get_contents($file)) : null;
+    }
+
+    private function code(int $slot): ?int
+    {
+        $file = "{$this->records}/control-{$slot}.status";
+        $content = is_file($file) ? (string) file_get_contents($file) : '';
+
+        return preg_match('/^(\d+)\n?$/D', $content, $match) === 1 ? (int) $match[1] : null;
+    }
+}

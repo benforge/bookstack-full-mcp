@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Tests\Mutation;
 
-use DOMDocument;
 use DOMElement;
 use DOMXPath;
-use ErrorException;
 
 /**
  * The first failed test of a JUnit log that Pest wrote: the test, the class of
@@ -24,12 +22,14 @@ final readonly class Failure
         public string $test,
         public string $type,
         public string $origin,
+        public string $class,
+        public string $name,
     ) {
     }
 
     public static function first(string $journal): ?self
     {
-        $document = self::document($journal);
+        $document = Journal::document($journal);
         if ($document === null) {
             return null;
         }
@@ -42,39 +42,23 @@ final readonly class Failure
                 self::test($failure),
                 $failure->getAttribute('type'),
                 self::origin($failure->textContent),
+                self::attribute($failure, 'class'),
+                self::attribute($failure, 'name'),
             )
             : null;
     }
 
-    /**
-     * A log that is not XML, for example the output of a PHP fatal error, has
-     * no failed test.
-     */
-    private static function document(string $journal): ?DOMDocument
+    private static function attribute(DOMElement $failure, string $name): string
     {
-        $document = new DOMDocument();
-        set_error_handler(static function (int $level, string $message): never {
-            throw new ErrorException($message, 0, $level);
-        });
+        $parent = $failure->parentNode;
 
-        try {
-            return $journal !== '' && $document->loadXML($journal)
-                ? $document
-                : null;
-        } catch (ErrorException) {
-            return null;
-        } finally {
-            restore_error_handler();
-        }
+        return $parent instanceof DOMElement ? $parent->getAttribute($name) : '';
     }
 
     private static function test(DOMElement $failure): string
     {
-        $parent = $failure->parentNode;
         foreach (['file', 'name'] as $name) {
-            $attribute = $parent instanceof DOMElement
-                ? $parent->getAttribute($name)
-                : '';
+            $attribute = self::attribute($failure, $name);
             if ($attribute !== '') {
                 return $attribute;
             }
