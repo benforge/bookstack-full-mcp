@@ -81,6 +81,31 @@ it('refuses a Markdown section edit when raw HTML adds a heading to the outline'
     'a raw heading after' => ["## Setup\n\nOld text\n\n<h2>Raw</h2>"],
 ]);
 
+it('keeps the page when raw HTML hides a Markdown heading from the outline', function (string $title): void {
+    $markdown = "<h2>{$title}</h2>\n\n<details>\n\n## Inner\n\n</details>\n\n## Setup\n\nOld text";
+    $id = partRefusalPage('markdown', $markdown);
+    $outline = Mcp::result(Mcp::callTool(OAuth::token('writer', OAuth::READ)->accessToken, 'bookstack_pages_outline', ['id' => $id]));
+    expect(array_column(Json::array($outline, 'structuredContent.headings'), 'title'))->toBe([$title, 'Setup']);
+
+    $reply = Mcp::result(Mcp::callTool(OAuth::token('writer', OAuth::WRITE)->accessToken, 'bookstack_pages_replace_section', [
+        'id' => $id, 'revision_count' => 1, 'changelog' => 'Replace section', 'section' => $title, 'content' => 'New text',
+    ]));
+    $after = partRefusalPageData($id);
+    expect([$after['markdown'], $after['revision_count']])->toBe([$markdown, 1])
+        ->and(Json::get($reply, 'isError'))->toBeTrue()
+        ->and(Json::string($reply, 'content.0.text'))->toBe('Cannot replace a section in Markdown that contains raw HTML.');
+})->with(['Raw', 'Inner']);
+
+it('refuses a section edit on a Markdown page with inline HTML', function (): void {
+    $markdown = "## Setup\n\nUse <kbd>Enter</kbd>.";
+    $id = partRefusalPage('markdown', $markdown);
+
+    expect(partRefusal('replace_section', [
+        'id' => $id, 'revision_count' => 1, 'changelog' => 'Refused', 'section' => 'Setup', 'content' => 'New text',
+    ]))->toBe('Cannot replace a section in Markdown that contains raw HTML.')
+        ->and(partRefusalPageData($id))->toMatchArray(['markdown' => $markdown, 'revision_count' => 1]);
+});
+
 it('refuses to read parts of stored HTML that BookStack did not format', function (string $action, ?string $section): void {
     // The test theme stores a self-closing line break for this marker, as a theme can.
     $id = partRefusalPage('html', '<p>bsfm-http-unformatted-store<br>Line</p><h2>Setup</h2><p>Old text</p>');
