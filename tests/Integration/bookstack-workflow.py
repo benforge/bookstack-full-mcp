@@ -227,8 +227,9 @@ def run_http_step(step: dict, fail_mode: str) -> tuple[subprocess.CompletedProce
             (folder / name).write_text(content, encoding="utf-8")
             (folder / name).chmod(0o755)
         (folder / "scripts").mkdir()
-        (folder / "scripts/run-parallel.sh").write_bytes((ROOT / "scripts/run-parallel.sh").read_bytes())
-        (folder / "scripts/run-parallel.sh").chmod(0o755)
+        for name in ("run-parallel.sh", "bench-workers.sh"):
+            (folder / "scripts" / name).write_bytes((ROOT / "scripts" / name).read_bytes())
+            (folder / "scripts" / name).chmod(0o755)
         script = Path(work, "step.sh")
         script.write_text(step["run"], encoding="utf-8")
         env = {name: "fixture" for name in step.get("env", {})}
