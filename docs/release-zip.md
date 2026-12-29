@@ -81,8 +81,14 @@ It reads a page through MCP before and after the replacement.
 It checks that the settings, the encryption key and the grants stay, outside the module folder.
 `tests/Http/bin/data-loss-mutation.sh` shows that this check fails when the module data is lost.
 
-Each build is a different ZIP.
-The ZIP holds the file times of the build, and Composer resolves the module packages when the build runs.
+The ZIP holds only the paths and the contents of the built files.
+`scripts/zip-folder.php` gives each entry the time 1980-01-01 00:00:00 UTC in all time zones, and the mode 0644, or 0755 if the owner can execute the file.
+The output folder can be in a Git checkout: the build stops the Git search of Composer at the output folder.
+Thus two builds of one commit with the same module packages give the same ZIP.
+`tests/Integration/release-provenance.py` builds the ZIP of one commit three times and checks that the three ZIPs are the same.
+Two builds have different umasks and time zones, and the third build has its output folder in a Git checkout.
+
+Composer resolves the module packages when the build runs, so a new version of a package can change the ZIP.
 Thus the SHA-256 of a job can differ from the SHA-256 of another job or a local build.
 Compare the SHA-256 of a job only with the `Module ZIP:` line of the same job.
 
