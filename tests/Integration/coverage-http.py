@@ -1,4 +1,4 @@
-"""Check that PCOV sees a continue statement in the installed module."""
+"""Check that PCOV sees a continue statement in the installed module, with OPcache on."""
 
 from http.client import HTTPConnection
 import json
@@ -21,6 +21,7 @@ foreach ([1, 2] as $number) {
     }
     echo $number;
 }
+echo opcache_is_script_cached(__FILE__) ? ' cached' : ' not cached';
 """)
     env = dict(os.environ, HTTP_TEST_WORK=str(work), BSFM_HTTP_COVERAGE=str(work),
                BSFM_COVERAGE_PHP="php", BSFM_COVERAGE_COLLECTOR=str(Path("scripts/collect-http-coverage.php").resolve()))
@@ -41,8 +42,12 @@ foreach ([1, 2] as $number) {
             client = HTTPConnection("127.0.0.1", int(address[1]), timeout=5)
             client.request("GET", "/Loop.php")
             response = client.getresponse()
-            if response.status != 200 or response.read() != b"2":
+            body = response.read()
+            if response.status != 200 or not body.startswith(b"2"):
                 raise SystemExit(f"The loop did not skip 1. {log.read_text()}")
+            # Without OPcache, PHP compiles the module again for each request.
+            if body != b"2 cached":
+                raise SystemExit(f"Expected OPcache to cache the probe. Got {body!r}. {log.read_text()}")
             client.close()
             for _ in range(100):
                 if not list(work.glob("pending-*")) and list(work.glob("http-*")):
