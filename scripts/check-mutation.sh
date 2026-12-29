@@ -34,7 +34,7 @@ fi
 # https://github.com/benforge/bookstack-full-mcp/actions/runs/52093105817
 # With 4 CPUs per mode, oauth-grant-store took 431 s in the latest resolution.
 # https://github.com/benforge/bookstack-full-mcp/actions/runs/52245404407
-# With 2 or more CPUs per mode, only rights-module needs a longer limit.
+# With 2 or more CPUs per mode, rights-module and rights-routing need longer limits.
 limit=$((processes == 1 ? 1620 : 660))
 
 modes=$(cut -f2 <<<"$plan" | sort -u)
@@ -144,6 +144,11 @@ run_batch() {
         # https://github.com/benforge/bookstack-full-mcp/actions/runs/52266775384
         # For 2 or more CPUs per mode, allow 16 minutes (960 s).
         batch_limit=$((processes == 1 ? limit : 960))
+    elif [[ $name == rights-routing ]]; then
+        # With 4 CPUs per mode, this batch took 527 s in the locked resolution.
+        # https://github.com/benforge/bookstack-full-mcp/actions/runs/52558193494
+        # For 2 or more CPUs per mode, allow 14 minutes (840 s).
+        batch_limit=$((processes == 1 ? limit : 840))
     fi
     printf '\nMutation batch %s, route cache mode %s, CPUs %s\n' "$name" "$HTTP_TEST_ROUTE_CACHE" "$cpu_list"
     mkdir -p "$records"
