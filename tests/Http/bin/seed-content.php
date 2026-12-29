@@ -91,6 +91,8 @@ foreach ([
     'reader' => ['HTTP Reader', $viewPermissions],
     'recycler' => ['HTTP Recycler', [...$viewPermissions, 'settings-manage', 'restrictions-manage-all']],
     'settings' => ['HTTP Settings', [...$viewPermissions, 'settings-manage']],
+    'rolemanager' => ['HTTP Role Manager', ['access-api', 'user-roles-manage', 'settings-manage', 'users-manage']],
+    'rolemember' => ['HTTP Role Member', ['access-api', 'book-view-all']],
     'auditor' => ['HTTP Auditor', ['access-api', 'settings-manage', 'users-manage']],
     'restrictions' => ['HTTP Restrictions', [...$viewPermissions, 'restrictions-manage-all']],
     // Sees the content, creates pages, but updates and deletes only its own pages.
