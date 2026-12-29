@@ -213,6 +213,11 @@ const HTTP_EXPECTED_SCHEMAS = [
     'bookstack_shelves_update' => [['id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'image' => ['object', 'null'], 'books' => 'array'], ['id']],
     'bookstack_tags_names' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
     'bookstack_tags_values_for_name' => [['name' => 'string', 'count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], ['name']],
+    'bookstack_users_create' => [['name' => 'string', 'email' => 'string', 'external_auth_id' => 'string', 'language' => 'string', 'password' => 'string', 'roles' => 'array', 'send_invite' => 'boolean'], ['name', 'email']],
+    'bookstack_users_delete' => [['id' => 'integer', 'migrate_ownership_id' => 'integer'], ['id']],
+    'bookstack_users_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
+    'bookstack_users_read' => [['id' => 'integer'], ['id']],
+    'bookstack_users_update' => [['id' => 'integer', 'name' => 'string', 'email' => 'string', 'external_auth_id' => 'string', 'language' => 'string', 'password' => 'string', 'roles' => 'array'], ['id']],
 ];
 it('publishes the same closed schemas in each profile', function (string $profile): void {
     $token = OAuth::token('writer', OAuth::READ)->accessToken;

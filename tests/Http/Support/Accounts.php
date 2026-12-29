@@ -150,7 +150,7 @@ final class Accounts
             'rest' => self::entry([$read->status, $read->json()]),
             'row' => array_intersect_key($row, array_flip(['name', 'email', 'external_auth_id', 'slug'])),
             'password' => $password !== null && is_string($hash) && password_verify($password, $hash),
-            'language' => Database::rows('settings', ['setting_key' => 'user:' . $id . ':language'])[0]['setting_value'] ?? null,
+            'language' => Database::rows('settings', ['setting_key' => 'user:' . $id . ':language'])[0]['value'] ?? null,
             'roles' => array_column(Database::rows('role_user', ['user_id' => $id]), 'role_id'),
         ];
     }
