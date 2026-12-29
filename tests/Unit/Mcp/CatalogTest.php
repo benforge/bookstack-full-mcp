@@ -99,3 +99,11 @@ it('declares a gateway result for each step of a tool call', function (string $c
     [BookStackGateway::class, 'send'],
     [ToolRegistry::class, 'call'],
 ]);
+
+it('tells the client which headings appear in a page outline', function (): void {
+    expect(Catalog::find('bookstack_pages_outline')?->description)->toContain('levels 1 to 6', 'not nested');
+});
+
+it('warns the client that append refuses page includes', function (): void {
+    expect(Catalog::find('bookstack_pages_append')?->description)->toContain('Refuse', 'includes', '{{@');
+});
