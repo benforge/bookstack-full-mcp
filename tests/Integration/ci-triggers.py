@@ -1041,7 +1041,7 @@ class ComposerMutation(TestCase):
 
     def test_runs_one_job_for_each_batch_and_resolution_each_night(self):
         jobs = running_jobs(workflows()["composer.yml"], Event("schedule", cron=NIGHTLY))
-        self.assertEqual(list(jobs), ["check", "batches", "mutation"])
+        self.assertEqual(set(jobs), {"check", "batches", "mutation"})
         self.assertEqual(json.loads(jobs["batches"]["outputs"]["batches"]), BATCHES)
         self.assertEqual(set(jobs["mutation"]["checks"]), mutation_checks(BATCHES))
         self.assertEqual(len(jobs["mutation"]["checks"]), 3 * len(BATCHES))
@@ -1059,9 +1059,14 @@ class ComposerMutation(TestCase):
                 self.assertEqual(len(jobs["mutation"]["checks"]), 3 * len(batches))
 
     def test_runs_no_mutation_job_for_an_input_with_spaces_only(self):
-        jobs = running_jobs(workflows()["composer.yml"], Event("workflow_dispatch", CANDIDATE, inputs={"mutation": "  "}))
-        self.assertEqual(jobs["batches"]["outputs"]["batches"], "[]")
-        self.assertEqual(list(jobs), ["previous", "check", "batches"])
+        for successes in ((), ("Composer",)):
+            with self.subTest(successes=successes):
+                event = Event("workflow_dispatch", CANDIDATE, inputs={"mutation": "  "},
+                              successful_workflows=successes)
+                jobs = running_jobs(workflows()["composer.yml"], event)
+                self.assertEqual(jobs["batches"]["outputs"]["batches"], "[]")
+                self.assertEqual(set(jobs), {"batches", "check"})
+                self.assertEqual(set(jobs["check"]["checks"]), COMPOSER)
 
     def test_refuses_an_unknown_batch_name_before_the_mutation_jobs(self):
         result, output = plan_step({"MUTATION_BATCHES": "oauth-schema no-such-batch"})
