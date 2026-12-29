@@ -10,14 +10,15 @@ use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 
 /**
+ * @param array<array-key, mixed> $result
  * @return array<string, array{readOnlyHint: mixed, destructiveHint: mixed}>
  */
-function httpToolHints(HttpResponse $response): array
+function httpToolHints(array $result): array
 {
-    $tools = Json::get($response->json(), 'result.tools');
+    $tools = Json::array($result, 'tools');
     $hints = [];
 
-    foreach (is_array($tools) ? $tools : [] as $tool) {
+    foreach ($tools as $tool) {
         if (is_array($tool) && is_string($tool['name'] ?? null)) {
             $annotations = is_array($tool['annotations'] ?? null) ? $tool['annotations'] : [];
             $hints[$tool['name']] = [
@@ -68,28 +69,23 @@ it('negotiates the profile, ends the handshake, discovers the read tool and call
     $token = OAuth::token('writer', OAuth::READ)->accessToken;
     $page = $fixtures->pageId('shared');
 
-    $negotiation = httpNegotiate($token, $profile);
+    $negotiation = Mcp::result(httpNegotiate($token, $profile));
     $initialized = httpInitialized($token, $profile);
-    $tools = httpListTools($token, $profile);
-    $call = Mcp::callTool($token, 'bookstack_pages_read', ['id' => $page], $profile);
+    $tools = Mcp::result(httpListTools($token, $profile));
+    $call = Mcp::result(Mcp::callTool($token, 'bookstack_pages_read', ['id' => $page], $profile));
     $native = $fixtures->nativeReadAs('writer', 'pages/' . $page);
 
-    expect($negotiation->status)->toBe(200)
-        ->and($profile === Mcp::MODERN
-            ? Json::get($negotiation->json(), 'result.supportedVersions')
-            : Json::get($negotiation->json(), 'result.protocolVersion'))
+    expect(Json::get($negotiation, $profile === Mcp::MODERN ? 'supportedVersions' : 'protocolVersion'))
         ->toBe($profile === Mcp::MODERN ? [Mcp::MODERN] : $profile)
         // Streamable HTTP accepts a notification with 202 and no body.
         ->and($initialized === null ? null : [$initialized->status, $initialized->body])
         ->toBe($profile === Mcp::MODERN ? null : [202, ''])
-        ->and($tools->status)->toBe(200)
         ->and(httpToolHints($tools))->toBe(ExpectedCatalog::hints())
         // One page holds the whole catalog, also for a client that does not follow nextCursor.
-        ->and(Json::get($tools->json(), 'result.nextCursor'))->toBeNull()
-        ->and($call->status)->toBe(200)
-        ->and(Json::get($call->json(), 'result.isError'))->toBeFalse()
+        ->and(Json::get($tools, 'nextCursor'))->toBeNull()
+        ->and(Json::get($call, 'isError'))->toBeFalse()
         ->and($native->status)->toBe(200)
-        ->and(Json::get($call->json(), 'result.structuredContent'))->toBe($native->json());
+        ->and(Json::get($call, 'structuredContent'))->toBe($native->json());
 })->with('profiles');
 
 /**
@@ -106,24 +102,23 @@ function httpRequest(string $token, string $method, array $params, string $profi
 
 it('declares only the tools capability and refuses the methods of the other capabilities', function (string $profile): void {
     $token = OAuth::token('writer', OAuth::READ)->accessToken;
-    $negotiation = httpNegotiate($token, $profile);
+    $negotiation = Mcp::result(httpNegotiate($token, $profile));
     httpInitialized($token, $profile);
 
-    expect($negotiation->status)->toBe(200)
-        ->and(array_keys(Json::array($negotiation->json(), 'result.capabilities')))->toBe(['tools']);
+    expect(array_keys(Json::array($negotiation, 'capabilities')))->toBe(['tools']);
 
     // The methods of the prompts, resources and completions capabilities, which the module does not declare.
     expectUndeclaredMcpMethods($token, $profile);
 
     // The tools methods stay available.
-    expect(Json::array(httpListTools($token, $profile)->json(), 'result.tools'))->toHaveCount(count(ExpectedCatalog::ENTRIES));
+    expect(Json::array(Mcp::result(httpListTools($token, $profile)), 'tools'))->toHaveCount(count(ExpectedCatalog::ENTRIES));
 })->with('profiles');
 
 it('answers an unknown initialize version with a version it supports', function (): void {
     $response = Mcp::initialize(OAuth::token('writer', OAuth::READ)->accessToken, '2024-01-01');
 
-    expect($response->status)->toBe(200)
-        ->and(Json::get($response->json(), 'result.protocolVersion'))->toBe(Mcp::CURRENT);
+    $result = Mcp::result($response);
+    expect(Json::get($result, 'protocolVersion'))->toBe(Mcp::CURRENT);
 });
 
 it('refuses a modern request whose Mcp-Method header does not match the body', function (): void {
@@ -221,7 +216,6 @@ const HTTP_EXPECTED_SCHEMAS = [
 it('publishes the same closed schemas in each profile', function (string $profile): void {
     $token = OAuth::token('writer', OAuth::READ)->accessToken;
     $list = httpListTools($token, $profile);
-    expect($list->status)->toBe(200);
 
     $schemas = profileToolSchemas($list);
 
@@ -261,16 +255,15 @@ it('matches a filtered page list with sort, count and offset for both accounts',
         foreach ([0, 1] as $offset) {
             $arguments['offset'] = $offset;
             $native = $fixtures->nativeReadAs($account, 'pages?' . http_build_query($arguments));
-            $mcp = Mcp::callTool($token, 'bookstack_pages_list', $arguments, $profile);
+            $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_pages_list', $arguments, $profile));
             $expectedPage = $offset === 0 ? $firstPage : ($account === 'writer' ? 'shared' : null);
 
             expect($native->status)->toBe(200)
                 ->and(Json::get($native->json(), 'total'))->toBe($account === 'writer' ? 2 : 1)
                 ->and(Json::get($native->json(), 'data.0.id'))->toBe($expectedPage === null ? null : $fixtures->pageId($expectedPage))
                 ->and(Json::array($native->json(), 'data'))->toHaveCount($expectedPage === null ? 0 : 1)
-                ->and($mcp->status)->toBe(200)
-                ->and(Json::get($mcp->json(), 'result.isError'))->toBeFalse()
-                ->and(Json::get($mcp->json(), 'result.structuredContent'))->toBe($native->json());
+                ->and(Json::get($mcp, 'isError'))->toBeFalse()
+                ->and(Json::get($mcp, 'structuredContent'))->toBe($native->json());
         }
     }
 })->with('profiles');
@@ -304,9 +297,9 @@ it('refuses undeclared arguments and incorrect types in each profile', function 
 
     foreach ($cases as [$name, $arguments, $message]) {
         $response = Mcp::callTool($token, $name, $arguments, $profile);
-        expect($response->status)->toBe(200)
-            ->and(Json::get($response->json(), 'result.isError'))->toBeTrue()
-            ->and(Json::string($response->json(), 'result.content.0.text'))->toContain($message);
+        $result = Mcp::result($response);
+        expect(Json::get($result, 'isError'))->toBeTrue()
+            ->and(Json::string($result, 'content.0.text'))->toContain($message);
     }
 })->with('profiles');
 
@@ -322,9 +315,9 @@ it('refuses write arguments outside the closed schemas in each profile, before a
 
     foreach ($cases as [$tool, $arguments, $message]) {
         $response = Mcp::callTool($token, $tool, $arguments, $profile);
-        expect($response->status)->toBe(200)
-            ->and(Json::get($response->json(), 'result.isError'))->toBeTrue()
-            ->and(Json::string($response->json(), 'result.content.0.text'))->toContain($message)
+        $result = Mcp::result($response);
+        expect(Json::get($result, 'isError'))->toBeTrue()
+            ->and(Json::string($result, 'content.0.text'))->toContain($message)
             ->and($response->body)->not->toContain('BookStack returned');
     }
 
@@ -421,18 +414,17 @@ function expectProfileReadRights(Fixtures $fixtures, int $page, array $arguments
     foreach (['writer', 'second', 'writer'] as $account) {
         $token = OAuth::token($account, OAuth::READ)->accessToken;
         $nativeRead = $fixtures->nativeReadAs($account, 'pages/' . $page);
-        $read = Mcp::callTool($token, 'bookstack_pages_read', ['id' => $page], $profile);
+        $read = Mcp::result(Mcp::callTool($token, 'bookstack_pages_read', ['id' => $page], $profile));
         $visible = $account === 'writer';
 
         expect($nativeRead->status)->toBe($visible ? 200 : 404)
-            ->and($read->status)->toBe(200)
-            ->and(Json::get($read->json(), 'result.isError'))->toBe(!$visible);
+            ->and(Json::get($read, 'isError'))->toBe(!$visible);
 
         if ($visible) {
-            expect(Json::get($read->json(), 'result.structuredContent'))->toBe($nativeRead->json());
+            expect(Json::get($read, 'structuredContent'))->toBe($nativeRead->json());
         } else {
-            expect(Json::string($read->json(), 'result.content.0.text'))->toContain('BookStack returned HTTP 404')
-                ->and(Json::get($read->json(), 'result.structuredContent'))->toBeNull();
+            expect(Json::string($read, 'content.0.text'))->toContain('BookStack returned HTTP 404')
+                ->and(Json::get($read, 'structuredContent'))->toBeNull();
         }
 
         expectProfileSearchRights($fixtures, $account, $token, $arguments, $profile, $visible, $page);
@@ -508,7 +500,7 @@ function expectInvalidWritesLeaveContent(Fixtures $fixtures, int $page, int $cha
 function profileToolSchemas(HttpResponse $list): array
 {
     $schemas = [];
-    foreach (Json::array($list->json(), 'result.tools') as $tool) {
+    foreach (Json::array(Mcp::result($list), 'tools') as $tool) {
         expect($tool)->toBeArray();
         if (is_array($tool)) {
             $schemas[Json::string($tool, 'name')] = Json::array($tool, 'inputSchema');
@@ -524,14 +516,13 @@ function expectProfileSearchRights(Fixtures $fixtures, string $account, string $
     foreach ([1, 2] as $number) {
         $arguments['page'] = $number;
         $native = $fixtures->nativeReadAs($account, 'search?' . http_build_query($arguments));
-        $mcp = Mcp::callTool($token, 'bookstack_search', $arguments, $profile);
+        $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_search', $arguments, $profile));
 
         expect($native->status)->toBe(200)
             ->and(Json::get($native->json(), 'total'))->toBe($visible ? 1 : 0)
             ->and(Json::get($native->json(), 'data.0.id'))->toBe($visible && $number === 1 ? $page : null)
-            ->and($mcp->status)->toBe(200)
-            ->and(Json::get($mcp->json(), 'result.isError'))->toBeFalse()
-            ->and(Json::get($mcp->json(), 'result.structuredContent'))->toBe($native->json());
+            ->and(Json::get($mcp, 'isError'))->toBeFalse()
+            ->and(Json::get($mcp, 'structuredContent'))->toBe($native->json());
     }
 }
 

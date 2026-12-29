@@ -27,19 +27,17 @@ it('keeps the settings, the keys and the grants when the installer replaces the 
     $tokens = OAuth::issue('writer', OAuth::READ);
     $pending = OAuth::code('writer', OAuth::READ);
     $shared = Fixtures::get()->pageId('shared');
-    $readAfterInstall = Mcp::callTool($tokens->accessToken, 'bookstack_pages_read', ['id' => $shared]);
+    $readAfterInstall = Mcp::result(Mcp::callTool($tokens->accessToken, 'bookstack_pages_read', ['id' => $shared]));
 
     $output = Script::run('reinstall-module.sh', [Fixtures::get()->instancePath(), $installation->moduleZip()]);
 
-    $readAfterReplacement = Mcp::callTool($tokens->accessToken, 'bookstack_pages_read', ['id' => $shared]);
+    $readAfterReplacement = Mcp::result(Mcp::callTool($tokens->accessToken, 'bookstack_pages_read', ['id' => $shared]));
     $exchange = OAuth::exchange($pending['code'], $pending['verifier']);
 
     expectReplacedModuleFiles($installation, $output, $marker, $settings, $key);
-    expect($readAfterInstall->status)->toBe(200)
-        ->and(Json::get($readAfterInstall->json(), 'result.isError'))->toBeFalse()
-        ->and(Json::get($readAfterInstall->json(), 'result.structuredContent.id'))->toBe($shared)
-        ->and($readAfterReplacement->status)->toBe(200)
-        ->and(Json::get($readAfterReplacement->json(), 'result'))->toBe(Json::get($readAfterInstall->json(), 'result'))
+    expect(Json::get($readAfterInstall, 'isError'))->toBeFalse()
+        ->and(Json::get($readAfterInstall, 'structuredContent.id'))->toBe($shared)
+        ->and($readAfterReplacement)->toBe($readAfterInstall)
         ->and(Mcp::initialize($tokens->accessToken, Mcp::CURRENT)->status)->toBe(200)
         ->and(OAuth::refresh($tokens->refreshToken)->status)->toBe(200)
         ->and($exchange->status)->toBe(200);
