@@ -49,9 +49,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * A file argument goes to the route as an uploaded file, from a temporary
  * file that is deleted after the call. The other arguments stay in the JSON
  * body, so that null and empty lists keep their meaning next to a file.
- * Before the route, as the account of the call, the gateway checks that
- * BookStack can decode a book or shelf cover (CoverImage). The gallery routes
- * validate their own image uploads.
+ * After the middleware of the route, as the account of the call, the gateway
+ * checks that BookStack can decode a book or shelf cover (CoverImage). The
+ * gallery routes validate their own image uploads.
  */
 final readonly class RoutingGateway implements BookStackGateway
 {
@@ -93,9 +93,9 @@ final readonly class RoutingGateway implements BookStackGateway
     }
 
     /**
-     * @param (Closure(AuthManager): void)|null $beforeRoute runs as the account of the call, before the route
+     * @param (Closure(Request, Closure(Request): mixed): mixed)|null $coverCheck runs after the middleware of the route
      */
-    private function dispatch(Request $inner, Operation $operation, Identity $identity, BookStackRoutingContext $context, ?Closure $beforeRoute): GatewayResult
+    private function dispatch(Request $inner, Operation $operation, Identity $identity, BookStackRoutingContext $context, ?Closure $coverCheck): GatewayResult
     {
         $guard = $context->auth->guard('api');
 
@@ -106,14 +106,18 @@ final readonly class RoutingGateway implements BookStackGateway
         $defaultGuard = $context->auth->getDefaultDriver();
         $previousUser = $guard->hasUser() ? $guard->user() : null;
         $previousRoute = $this->app->make(Route::class);
-        $internalRouter = $this->routerFor($inner, $context, $operation->export);
+        $internalRouter = $this->routerFor($inner, $context, $operation->export, $coverCheck);
 
         $this->useRequest($inner);
 
         try {
             $guard->setUser($identity->user);
-            $beforeRoute?->__invoke($context->auth);
             $response = $internalRouter->dispatch($inner);
+            $refusal = CoverImage::refusal($response);
+            if ($refusal instanceof FileTransferFailed) {
+                throw $refusal;
+            }
+
             $body = $response->getStatusCode() === 200 ? $this->boundedBody($response, $operation, $inner) : null;
 
             if ($body !== null) {
@@ -225,13 +229,15 @@ final readonly class RoutingGateway implements BookStackGateway
     /**
      * A router that knows only the BookStack route of the request, with the
      * middleware groups, aliases and priority of the BookStack router.
+     *
+     * @param (Closure(Request, Closure(Request): mixed): mixed)|null $middleware runs after the middleware of the route
      */
-    private function routerFor(Request $request, BookStackRoutingContext $context, ?Export $export): Router
+    private function routerFor(Request $request, BookStackRoutingContext $context, ?Export $export, ?Closure $middleware): Router
     {
         $bookStack = $context->router;
         $route = $bookStack->getRoutes()->match($request);
         $routes = new RouteCollection();
-        $routes->add($export?->format->isFile() === true ? ExportLinkRoute::for($route, $export, $this->app) : $route);
+        $routes->add($export?->format->isFile() === true ? ExportLinkRoute::for($route, $export, $this->app) : self::withMiddleware($route, $middleware));
 
         $router = new Router($context->events, $this->app);
         $router->setRoutes($routes);
@@ -250,6 +256,27 @@ final readonly class RoutingGateway implements BookStackGateway
         }
 
         return $router;
+    }
+
+    /**
+     * A copy of the native route that runs the middleware after the
+     * middleware of the route, or the native route without a middleware. The
+     * route of the BookStack router does not change.
+     *
+     * @param (Closure(Request, Closure(Request): mixed): mixed)|null $middleware
+     */
+    private static function withMiddleware(Route $native, ?Closure $middleware): Route
+    {
+        if (!$middleware instanceof Closure) {
+            return $native;
+        }
+
+        $action = $native->getAction();
+        $route = clone $native;
+        $route->flushController();
+        $route->setAction(['middleware' => [...$native->gatherMiddleware(), $middleware]] + (is_array($action) ? $action : []));
+
+        return $route;
     }
 
     private function useRequest(Request $request): void
