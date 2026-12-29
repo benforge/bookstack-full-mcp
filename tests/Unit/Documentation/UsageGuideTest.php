@@ -166,6 +166,15 @@ it('shows how to manage accounts, with the BookStack right, the scope and the ef
         ->toContain('BookStack refuses to delete the last administrator, to remove its administrator role, or to delete the guest account.')
         ->toContain('BookStack does not refuse to delete your own account.')
         ->toContain('The password does not appear in a result, an error, or a log.')
-        ->toContain('The audit log shows your account as the author of each change.');
+        ->toContain('Check that the other account exists before you delete.')
+        ->toContain('If the client names an account that does not exist, BookStack still deletes the account, and the content has no owner, as if you had not named one.')
+        ->toContain('BookStack also refuses invalid data and a duplicate email address.')
+        ->toContain('After each of these refusals, nothing changes.')
+        ->toContain('Another error during an update can change the account.')
+        ->toContain('For example, if a role does not exist, BookStack can already have removed the previous roles of the account.')
+        ->toContain('It then shows an error and records nothing in the audit log.')
+        ->toContain('After an error, ask the client to show the roles of the account again.')
+        ->toContain('For each action that succeeds, the audit log shows your account as the author of the change.')
+        ->not->toContain('and nothing changes.');
     expect($guide)->toContain('(#manage-accounts)');
 });
