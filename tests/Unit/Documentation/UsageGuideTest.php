@@ -93,7 +93,7 @@ it('lists the rights to run an import for each kind of content that the ZIP file
     $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
     $import = explode("\n## ", explode("\n## Import content from a ZIP file\n", $guide)[1] ?? '')[0];
     expect($import)->toMatch('/\*\*Create\*\* for \*\*Books\*\*, \*\*Chapters\*\*, \*\*Pages\*\*, \*\*Images\*\* and \*\*Attachments\*\*/')
-        ->toMatch('/book[^\n]*permission to create books[^\n]*if the book has chapters[^\n]*permission to create chapters[^\n]*if it has pages[^\n]*permission to create pages/i')
+        ->toMatch('/book[^\n]*permission to create books[^\n]*if the book has chapters[^\n]*\*\*All\*\* for \*\*Create\*\* on \*\*Chapters\*\*[^\n]*if it has pages[^\n]*\*\*Own\*\* or \*\*All\*\* for \*\*Create\*\* on \*\*Pages\*\*/i')
         ->toMatch('/chapter[^\n]*permission to create chapters in the book that you choose[^\n]*if the chapter has pages[^\n]*permission to create pages in that book/i')
         ->toMatch('/page[^\n]*permission to create pages in the book or chapter that you choose/i')
         ->toMatch('/if a page in the ZIP file has images[^\n]*permission to create images/i')

@@ -107,7 +107,8 @@ it('tells the client which rights a run needs for each kind of content in the ZI
     expect(Catalog::find('bookstack_imports_run')?->description)
         ->toContain('permission to create each kind of content that the ZIP file holds')
         ->toContain('books', 'chapters', 'pages', 'images', 'attachments')
-        ->toContain('in the parent');
+        ->toContain('in the parent')
+        ->toContain('A book import needs All for Create on Chapters if the book has chapters, and Own or All for Create on Pages if the book has pages, directly or in its chapters.');
 });
 
 it('declares a gateway result for each step of a tool call', function (string $class, string $method): void {
