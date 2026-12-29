@@ -89,6 +89,17 @@ it('shows how to upload, check, run and delete a ZIP import, with the BookStack 
     expect($guide)->toContain('(#import-content-from-a-zip-file)');
 });
 
+it('lists the rights to run an import for each kind of content that the ZIP file holds', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $import = explode("\n## ", explode("\n## Import content from a ZIP file\n", $guide)[1] ?? '')[0];
+    expect($import)->toMatch('/\*\*Create\*\* for \*\*Books\*\*, \*\*Chapters\*\*, \*\*Pages\*\*, \*\*Images\*\* and \*\*Attachments\*\*/')
+        ->toMatch('/book[^\n]*permission to create books[^\n]*if the book has chapters[^\n]*permission to create chapters[^\n]*if it has pages[^\n]*permission to create pages/i')
+        ->toMatch('/chapter[^\n]*permission to create chapters in the book that you choose[^\n]*if the chapter has pages[^\n]*permission to create pages in that book/i')
+        ->toMatch('/page[^\n]*permission to create pages in the book or chapter that you choose/i')
+        ->toMatch('/if a page in the ZIP file has images[^\n]*permission to create images/i')
+        ->toMatch('/if a page in the ZIP file has attachments[^\n]*permission to create attachments/i');
+});
+
 it('promises an unchanged state only after a refused import run, and keeps the BookStack upload limit for a large ZIP', function (): void {
     $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
     $import = explode("\n## ", explode("\n## Import content from a ZIP file\n", $guide)[1] ?? '')[0];

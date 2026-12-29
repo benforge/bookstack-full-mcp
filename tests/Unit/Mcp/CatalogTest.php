@@ -103,6 +103,13 @@ it('tells the client the file limit of an import upload, the parent of a run and
         ->and(Catalog::find('bookstack_imports_delete')?->description)->toContain('permanently', 'ZIP file');
 });
 
+it('tells the client which rights a run needs for each kind of content in the ZIP file', function (): void {
+    expect(Catalog::find('bookstack_imports_run')?->description)
+        ->toContain('permission to create each kind of content that the ZIP file holds')
+        ->toContain('books', 'chapters', 'pages', 'images', 'attachments')
+        ->toContain('in the parent');
+});
+
 it('declares a gateway result for each step of a tool call', function (string $class, string $method): void {
     expect((string) (new ReflectionMethod($class, $method))->getReturnType())->toBe(GatewayResult::class);
 })->with([

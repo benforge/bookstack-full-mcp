@@ -330,6 +330,33 @@ it('refuses to run a page import without a parent, with a missing parent or with
         ->and(Database::rows('imports', ['id' => $other]))->toHaveCount(1);
 });
 
+/** The portable ZIP export of a page that has a link attachment, made by the admin. */
+function importZipOfPageWithAttachment(string $name): string
+{
+    $fixtures = Fixtures::get();
+    $destination = importDestination($name);
+    $page = Json::int($fixtures->nativeApi('POST', 'pages', ['chapter_id' => $destination['chapter'], 'name' => $name . ' page', 'markdown' => 'Text of ' . $name])->json(), 'id');
+    $attachment = $fixtures->nativeApi('POST', 'attachments', ['uploaded_to' => $page, 'name' => $name . ' link', 'link' => 'https://example.test/' . bin2hex(random_bytes(4))]);
+    expect($attachment->status)->toBe(200, $attachment->body);
+    $export = $fixtures->nativeApi('GET', 'pages/' . $page . '/export/zip');
+    expect($export->status)->toBe(200, $export->body);
+
+    return $export->body;
+}
+
+it('refuses to run a page import with an attachment without the permission to create attachments, as REST does', function (): void {
+    $name = 'Import attachment refusal ' . bin2hex(random_bytes(4));
+    $bytes = importZipOfPageWithAttachment($name);
+    $token = OAuth::token('importer', OAuth::WRITE)->accessToken;
+    $id = Json::int(importData(importCall($token, 'create', importFile('page.zip', $bytes))), 'id');
+    $destination = importDestination($name . ' destination');
+
+    expectImportRunRefusal('importer', $token, $id, ['parent_type' => 'chapter', 'parent_id' => $destination['chapter']], 500);
+    $rest = Fixtures::get()->nativeAs('importer', 'POST', 'imports/' . $id, ['parent_type' => 'chapter', 'parent_id' => $destination['chapter']]);
+    expect($rest->body)->toContain('You are lacking the required permission to create attachments.')
+        ->and(Database::rows('imports', ['id' => $id]))->toHaveCount(1);
+});
+
 it('refuses to upload, run or delete an import with a read token before BookStack', function (): void {
     $zips = importZips('Import with a read token ' . bin2hex(random_bytes(4)));
     $upload = importUpload('importer', 'book.zip', $zips['book']);
