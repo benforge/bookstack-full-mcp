@@ -108,8 +108,6 @@ final class CatalogTool extends Tool
             return Response::error($exception->getMessage());
         }
 
-        throw_unless($result instanceof GatewayResult, LogicException::class, 'The BookStack gateway returned no result.');
-
         if ($result->status >= 400) {
             return Response::error(sprintf('BookStack returned HTTP %d: %s', $result->status, $result->message()));
         }

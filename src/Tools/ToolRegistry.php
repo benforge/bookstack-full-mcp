@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BookStackFullMcp\Tools;
 
 use BookStackFullMcp\BookStack\BookStackGateway;
+use BookStackFullMcp\BookStack\GatewayResult;
 
 /**
  * Accepts only the tools of its catalog and sends them to BookStack.
@@ -34,7 +35,7 @@ final readonly class ToolRegistry
      *
      * @throws UnknownTool when the tool is not in the catalog
      */
-    public function call(string $toolName, array $arguments): mixed
+    public function call(string $toolName, array $arguments): GatewayResult
     {
         $operation = $this->operations[$toolName] ?? throw UnknownTool::named($toolName);
 

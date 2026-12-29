@@ -14,5 +14,5 @@ interface BookStackGateway
     /**
      * @param array<string, mixed> $arguments
      */
-    public function send(Operation $operation, array $arguments): mixed;
+    public function send(Operation $operation, array $arguments): GatewayResult;
 }
