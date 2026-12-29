@@ -160,6 +160,7 @@ it('refuses raw HTML in the replacement text of a Markdown section', function ()
 });
 
 it('keeps the Markdown and revision when a partial edit creates a base64 image', function (string $action, string $next, string $content, array $fields): void {
+    /** @var array{section?: string, find?: string} $fields */
     $markdown = "## Intro\n\n![x](old.png)\n\n## Next\n\n" . $next;
     $id = partRefusalPage('markdown', $markdown);
     $reply = Mcp::result(Mcp::callTool(OAuth::token('second', OAuth::WRITE)->accessToken, 'bookstack_pages_' . $action, $fields + [
