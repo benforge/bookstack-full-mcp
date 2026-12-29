@@ -5,6 +5,7 @@ declare(strict_types=1);
 use BookStackFullMcp\Mcp\Catalog;
 use BookStackFullMcp\Tests\Http\Support\Accounts;
 use BookStackFullMcp\Tests\Http\Support\AuditLog;
+use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\LogLines;
@@ -350,4 +351,108 @@ it('sorts by each field that the list description announces for a sort, as REST 
 
     expect($fields)->toContain('last_activity_at', 'created_at')
         ->and($answers)->toBe(array_fill_keys($fields, [200, 200]));
+});
+
+/**
+ * The number of audit log entries of each type that name the account.
+ *
+ * @return array<string, int>
+ */
+function accountLogEntries(int $id, string $name): array
+{
+    $count = static fn (string $type): int => count(Json::array(AuditLog::read(['filter' => ['type' => $type, 'detail' => '(' . $id . ') ' . $name]]), 'data'));
+
+    return ['user_create' => $count('user_create'), 'user_update' => $count('user_update')];
+}
+
+/**
+ * An update with a role that does not exist, on a dedicated account that has
+ * one role: the answer, the role links and the number of audit log entries
+ * of the account after the call.
+ *
+ * @return array<string, mixed>
+ */
+function accountRoleError(string $via): array
+{
+    $fixtures = Fixtures::get();
+    $made = $fixtures->nativeApi('POST', 'users', [
+        'name' => 'Role Error ' . $via,
+        'email' => 'role-error-' . $via . '@example.test',
+        'password' => 'Role-error-pass-1',
+        'roles' => [$fixtures->roleId('reader')],
+    ]);
+    $id = Json::int($made->json(), 'id');
+
+    try {
+        $answer = Accounts::caller($via, 'usermanager')('update', ['id' => $id, 'roles' => [999999]]);
+
+        return [
+            'status' => $answer[0],
+            'roles' => Accounts::state($id, null)['roles'],
+            'log' => accountLogEntries($id, 'Role Error ' . $via),
+        ];
+    } finally {
+        $fixtures->nativeApi('DELETE', 'users/' . $id);
+    }
+}
+
+it('answers an update with a role that does not exist as REST does, with the same roles left and no log entry', function (): void {
+    $rest = accountRoleError('rest');
+    $mcp = accountRoleError('mcp');
+
+    expect($rest['status'])->toBe(500)
+        ->and($rest['roles'])->toBe([])
+        ->and($rest['log'])->toBe(['user_create' => 1, 'user_update' => 0])
+        ->and($mcp)->toBe($rest);
+});
+
+it('refuses a creation with a role that does not exist as REST does and creates no account', function (): void {
+    $arguments = accountNew('role-error-create@example.test', 'Role Error Create');
+    $arguments['roles'] = [999999];
+    $before = Accounts::snapshot();
+    $rest = Accounts::rest('usermanager', 'create', $arguments);
+    expect($rest[0])->toBe(500)
+        ->and(Accounts::snapshot())->toBe($before);
+
+    $mcp = Accounts::mcp(Accounts::token('usermanager'), 'create', $arguments);
+    expect($mcp)->toBe($rest)
+        ->and(Accounts::snapshot())->toBe($before);
+});
+
+/**
+ * A deletion that names a recipient of the content that does not exist, on a
+ * dedicated account that owns a dedicated page.
+ *
+ * @return array<string, mixed>
+ */
+function accountDeletedForMissingRecipient(string $via): array
+{
+    $fixtures = Fixtures::get();
+    $call = Accounts::caller($via, 'usermanager');
+    $page = accountPage();
+    $id = 0;
+
+    try {
+        $id = Json::int($call('create', accountNew('missing-recipient-' . $via . '@example.test', 'Missing Recipient ' . $via))[1], 'id');
+        expect($fixtures->nativeApi('PUT', 'content-permissions/page/' . $page, ['owner_id' => $id])->status)->toBe(200);
+        $deleted = $call('delete', ['id' => $id, 'migrate_ownership_id' => 999999]);
+        $row = Database::rows('entities', ['id' => $page, 'type' => 'page'])[0] ?? [];
+
+        return [
+            'status' => $deleted[0],
+            'account' => $fixtures->nativeApi('GET', 'users/' . $id)->status,
+            'owned_by' => array_key_exists('owned_by', $row) ? $row['owned_by'] : '<no row>',
+            'owner' => Json::get($fixtures->nativeApi('GET', 'content-permissions/page/' . $page)->json(), 'owner'),
+        ];
+    } finally {
+        accountCleanUp($page, $id);
+    }
+}
+
+it('deletes the account and leaves the page without an owner when the recipient does not exist, as REST does', function (): void {
+    $rest = accountDeletedForMissingRecipient('rest');
+    $mcp = accountDeletedForMissingRecipient('mcp');
+
+    expect($rest)->toBe(['status' => 204, 'account' => 404, 'owned_by' => null, 'owner' => null])
+        ->and($mcp)->toBe($rest);
 });
