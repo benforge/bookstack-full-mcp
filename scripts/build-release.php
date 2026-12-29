@@ -12,7 +12,9 @@ declare(strict_types=1);
  *    tree never go into the ZIP. The scripts of these steps and composer.json
  *    also come from the commit.
  * 3. Builds the module folder with build-module.php and packs it with
- *    zip-folder.php.
+ *    zip-folder.php. Git searches no repository above the output folder, so
+ *    Composer gives the module the same root version in a Git checkout and
+ *    outside Git.
  * 4. Checks the ZIP with check-module-zip.php: the size limit of the BookStack
  *    installer, the module metadata, and no path of the build (repository,
  *    host and output folders).
@@ -97,6 +99,7 @@ $version = is_array($module) && is_string($module['version'] ?? null) ? $module[
 $zipName = sprintf('bookstack-full-mcp-%s.zip', $version);
 $zipFile = $output . '/' . $zipName;
 
+putenv('GIT_CEILING_DIRECTORIES=' . $output);
 run([PHP_BINARY, $source . '/scripts/build-module.php', $host, $build, $resolution]);
 run([PHP_BINARY, $source . '/scripts/zip-folder.php', $build, $zipFile]);
 
