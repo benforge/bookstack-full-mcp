@@ -49,7 +49,9 @@ final class AccountDeletion
      */
     private static function logFailure(int $userId, Throwable $exception): void
     {
-        $context = ['user_id' => $userId, 'exception' => $exception::class];
-        rescue(static fn () => Log::error(self::FAILURE, $context), report: false);
+        rescue(
+            static fn () => Log::error(self::FAILURE, ['user_id' => $userId, 'exception' => $exception::class]),
+            report: false,
+        );
     }
 }

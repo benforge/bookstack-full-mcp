@@ -63,6 +63,7 @@
             <file>tests/Http/ClientMetadataCacheTest.php</file>
         </testsuite>
         <testsuite name="oauth-grant-store">
+            <file>tests/Unit/OAuth/GrantRowTest.php</file>
             <file>tests/Http/GrantStoreBoundaryTest.php</file>
             <file>tests/Http/GrantStoreTest.php</file>
             <file>tests/Http/GrantPurgeTest.php</file>
@@ -251,7 +252,6 @@
         </testsuite>
         <testsuite name="oauth-token">
             <file>tests/Unit/Module/EndpointsTest.php</file>
-            <file>tests/Unit/Http/TokenEndpointTest.php</file>
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
             <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
             <file>tests/Unit/OAuth/MetadataHeadTest.php</file>

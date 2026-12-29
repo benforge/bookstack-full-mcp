@@ -143,7 +143,6 @@ Give your users the MCP URL: `BOOKSTACK_URL/mcp`. `BOOKSTACK_URL` is the value o
 
 The module accepts 30 OAuth requests per minute from each client address.
 This limit applies to the authorization, consent, token, and revocation requests together.
-Above it, the module answers HTTP 429 with a `Retry-After` header.
 The module counts the requests in the BookStack cache, with a lock for each address, so the count stays exact when several PHP workers serve requests at the same time.
 When the BookStack cache cannot save the count, the module always answers HTTP 429.
 If the cache reports this failure with an error, as the default file cache does, the module also writes the error to the BookStack log.

@@ -89,12 +89,19 @@ foreach ([
     'revocable' => ['HTTP Revocable', $contentPermissions],
     // Sees the content but cannot create, update or delete a page.
     'reader' => ['HTTP Reader', $viewPermissions],
+    'recycler' => ['HTTP Recycler', [...$viewPermissions, 'settings-manage', 'restrictions-manage-all']],
+    'settings' => ['HTTP Settings', [...$viewPermissions, 'settings-manage']],
+    'restrictions' => ['HTTP Restrictions', [...$viewPermissions, 'restrictions-manage-all']],
     // Sees the content, creates pages, but updates and deletes only its own pages.
     'owner' => ['HTTP Owner', [...$viewPermissions, 'page-create-all', 'page-update-own', 'page-delete-own', 'comment-create-all']],
     // Change pages and chapters everywhere. The move checks remove the rights
     // of one role on the destination book, and of the other on the source book.
     'source' => ['HTTP Source', [...$contentPermissions, ...$chapterPermissions]],
     'destination' => ['HTTP Destination', [...$contentPermissions, ...$chapterPermissions]],
+    // Views revisions, and edits and deletes pages. The page of the HTTP Writer role stays hidden.
+    'historian' => ['HTTP Historian', [...$contentPermissions, 'revision-view-all']],
+    // Views revisions, but cannot edit or delete a page.
+    'reviewer' => ['HTTP Reviewer', [...$viewPermissions, 'revision-view-all']],
 ] as $key => [$name, $permissions]) {
     $roles[$key] = fixtureId(api($baseUrl, $adminToken, 'POST', 'roles', [
         'display_name' => $name,
@@ -104,7 +111,9 @@ foreach ([
 }
 
 $users = [];
-foreach ($roles as $key => $roleId) {
+// Only TokenLifecycleTest can revoke all clients of this account.
+$reader = $roles['reader'] ?? throw new RuntimeException('Missing reader role.');
+foreach ($roles + ['revocation' => $reader] as $key => $roleId) {
     $password = bin2hex(random_bytes(12));
     $email = "http-$key@example.test";
     $user = api($baseUrl, $adminToken, 'POST', 'users', [
@@ -216,4 +225,4 @@ $umask = umask(0077);
 file_put_contents($output, json_encode($fixtures, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 umask($umask);
 
-echo 'Seeded 7 roles, 7 accounts, 3 books, 2 chapters and 6 pages. Fixtures written to a private file.' . PHP_EOL;
+echo 'Seeded 12 roles, 13 accounts, 3 books, 2 chapters and 6 pages. Fixtures written to a private file.' . PHP_EOL;
