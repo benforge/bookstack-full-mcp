@@ -161,8 +161,8 @@ final readonly class MarkdownSection
         $environment->addExtension(new CommonMarkCoreExtension());
         $environment->addExtension(new TableExtension());
         $environment->addExtension(new TaskListExtension());
-
         $environment->addExtension(new CustomStrikeThroughExtension());
+
         /** @var Environment|null $configured */
         $configured = Theme::dispatch(ThemeEvents::COMMONMARK_ENVIRONMENT_CONFIGURE, $environment);
         $environment = $configured ?? $environment;
