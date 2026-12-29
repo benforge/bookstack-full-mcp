@@ -245,7 +245,7 @@ php "$bin/seed-content.php" "http://127.0.0.1:$port" "$run/admin-token.json" "$r
     "https://127.0.0.1:$cimd_port" "$instance" "$run" "${HTTP_TEST_ROUTE_CACHE:-0}" "https://127.0.0.1:$untrusted_port" \
     "https://127.0.0.1:$slow_port"
 
-for account in writer second reader owner source destination historian reviewer recycler settings restrictions; do
+for account in writer second reader owner source destination historian reviewer recycler settings restrictions importer importview; do
     php "$bin/seed-token.php" "$instance" "$run/$account-token.json" "http-$account@example.test"
 done
 

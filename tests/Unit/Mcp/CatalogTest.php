@@ -19,7 +19,7 @@ it('maps the page, chapter and book cycles and exports, the shelf, attachment, i
     expect($entries)->toBe(ExpectedCatalog::ENTRIES);
 });
 
-it('has 65 unique milestone routes including all 11 page and search routes from 0.1', function (): void {
+it('has 70 unique milestone routes including all 11 page and search routes from 0.1', function (): void {
     $routes = array_map(
         static fn (CatalogEntry $entry): string => $entry->operation->method . ' ' . $entry->operation->path,
         Catalog::entries(),
@@ -31,10 +31,10 @@ it('has 65 unique milestone routes including all 11 page and search routes from 
         'GET pages/{id}/export/plaintext', 'GET pages/{id}/export/zip',
     ];
 
-    expect(array_unique($routes))->toHaveCount(65)
-        ->and($routes)->toHaveCount(70)
+    expect(array_unique($routes))->toHaveCount(70)
+        ->and($routes)->toHaveCount(75)
         ->and(array_diff($original, $routes))->toBe([])
-        ->and(array_diff($routes, $original))->toHaveCount(54);
+        ->and(array_diff($routes, $original))->toHaveCount(59);
 });
 
 it('finds the search/book/{id} operation', function (): void {
@@ -92,4 +92,10 @@ it('tells the client which images it can read by URL', function (): void {
 
 it('tells the client that a revision read gives raw_html and markdown as stored, without sanitization', function (): void {
     expect(Catalog::find('bookstack_revisions_read')?->description)->toContain('raw_html', 'markdown', 'as stored', 'not sanitized');
+});
+
+it('tells the client the file limit of an import upload, the parent of a run and what a run and a deletion remove', function (): void {
+    expect(Catalog::find('bookstack_imports_create')?->description)->toContain('portable ZIP', '1048576 bytes')
+        ->and(Catalog::find('bookstack_imports_run')?->description)->toContain('parent_type', 'parent_id', 'removes the import')
+        ->and(Catalog::find('bookstack_imports_delete')?->description)->toContain('permanently', 'ZIP file');
 });

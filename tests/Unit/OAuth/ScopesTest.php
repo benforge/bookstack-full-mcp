@@ -80,7 +80,7 @@ function catalogDeletions(): array
 it('has deletion tools that send the content to a destination and deletion tools that delete it permanently', function (): void {
     $permanent = array_filter(catalogDeletions(), static fn (CatalogEntry $entry): bool => str_contains($entry->description, 'permanently'));
 
-    expect(array_keys($permanent))->toBe(['bookstack_attachments_delete', 'bookstack_comments_delete', 'bookstack_images_delete', 'bookstack_revisions_delete', 'bookstack_recycle_bin_purge'])
+    expect(array_keys($permanent))->toBe(['bookstack_attachments_delete', 'bookstack_comments_delete', 'bookstack_images_delete', 'bookstack_revisions_delete', 'bookstack_recycle_bin_purge', 'bookstack_imports_delete'])
         ->and(count(catalogDeletions()))->toBeGreaterThan(count($permanent));
 });
 
@@ -112,4 +112,9 @@ it('explains recycle bin access and permanent deletion on the consent page', fun
     expect(Scopes::descriptions()[Scopes::READ])->toContain('recycle bin items')
         ->and(Scopes::descriptions()[Scopes::WRITE])->toContain('restore and purge recycle bin items', 'permanently deletes items and their contents')
         ->and(Catalog::find('bookstack_recycle_bin_purge')?->description)->toContain('permanently', 'contents');
+});
+
+it('explains import access, runs and permanent deletion on the consent page', function (): void {
+    expect(Scopes::descriptions()[Scopes::READ])->toContain('and imports')
+        ->and(Scopes::descriptions()[Scopes::WRITE])->toContain('upload, run, and delete imports', 'adds its content to BookStack and removes the import', 'permanently deletes imports and their ZIP files');
 });

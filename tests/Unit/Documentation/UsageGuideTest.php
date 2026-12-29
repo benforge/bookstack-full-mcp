@@ -74,3 +74,17 @@ it('shows how to list, compare, restore and delete page revisions, with the Book
         ->toMatch('/current revision/i');
     expect($guide)->toContain('(#review-the-history-of-a-page)');
 });
+
+it('shows how to upload, check, run and delete a ZIP import, with the BookStack rights and the size limits', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    expect($guide)->toContain("\n## Import content from a ZIP file\n");
+    $import = explode("\n## ", explode("\n## Import content from a ZIP file\n", $guide)[1] ?? '')[0];
+    expect($import)->toContain('**Portable ZIP**', '**Import content**', 'permission to create', '1,048,576 bytes', 'upload limit of BookStack')
+        ->toMatch('/upload .*ZIP file/i')
+        ->toMatch('/list .*imports/i')
+        ->toMatch('/run the import/i')
+        ->toMatch('/removes the import/i')
+        ->toMatch('/delete .*import/i')
+        ->toMatch('/permanently deletes the import/i');
+    expect($guide)->toContain('(#import-content-from-a-zip-file)');
+});
