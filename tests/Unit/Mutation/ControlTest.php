@@ -353,3 +353,83 @@ it('refuses a control run of a slot that the plan does not give', function (): v
         'Batch oauth-token: the control run of slot 5 left files, but the plan has no test for this slot.',
     ]);
 });
+
+/**
+ * A batch with one killed mutant, whose plan is saved and whose control run passes. $change alters the evidence after
+ * the plan.
+ *
+ * @return list<string> The problems that the final check gives.
+ */
+function controlChanged(Closure $change, string $outcome = 'passed'): array
+{
+    $folder = controlFolder([controlMutant(1)], [1 => ['status' => '0', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => $outcome])]]);
+    controlSave($folder);
+    $digest = controlDigest($folder);
+    $change($folder);
+
+    return (new Control($folder, CONTROL_ROOT))->problems('oauth-token', $digest);
+}
+
+it('refuses a record whose exit code changed after the plan, and says what changed', function (string $record, string $change): void {
+    $problems = controlChanged(fn (string $folder): int|false => file_put_contents("{$folder}/0.record", sprintf($record, CONTROL_ROOT)));
+
+    expect($problems)->toBe([
+        "Batch oauth-token: the record or the JUnit log of the mutant src/OAuth/Token.php (record 0) in slot 1 changed since the plan of the control run ({$change}), so its killing test cannot be trusted.",
+    ]);
+})->with([
+    'status 2' => ["2\t%s/src/OAuth/Token.php\t1\n", 'exit code 1, now 2'],
+    'status 0' => ["0\t%s/src/OAuth/Token.php\t1\n", 'exit code 1, now 0'],
+    'other file' => ["1\t%s/src/OAuth/Scopes.php\t1\n", 'mutated file src/OAuth/Token.php, now src/OAuth/Scopes.php'],
+    'other slot' => ["1\t%s/src/OAuth/Token.php\t2\n", 'slot 1, now 2'],
+]);
+
+it('refuses a journal that names another failed test, and tells it from a journal that is gone', function (): void {
+    $problems = controlChanged(fn (string $folder): int|false => file_put_contents("{$folder}/0.xml", controlKill('Tests\Http\TokenTest', 'it is another test')));
+
+    expect($problems)->toBe([
+        'Batch oauth-token: the record or the JUnit log of the mutant src/OAuth/Token.php (record 0) in slot 1 changed since the plan of the control run (failed test Tests\Http\TokenTest::it checks the token, now Tests\Http\TokenTest::it is another test), so its killing test cannot be trusted.',
+    ]);
+});
+
+it('refuses a journal that is valid XML and has no failed test, and says it changed', function (): void {
+    $problems = controlChanged(fn (string $folder): int|false => file_put_contents("{$folder}/0.xml", controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed'])));
+
+    expect($problems)->toBe([
+        'Batch oauth-token: the record or the JUnit log of the mutant src/OAuth/Token.php (record 0) in slot 1 changed since the plan of the control run (its JUnit log has no failed test), so its killing test cannot be trusted.',
+    ]);
+});
+
+it('names the batch, the source file and the slot of a record that is truncated after the plan', function (): void {
+    $folder = controlFolder([controlMutant(1)], [1 => ['status' => '0', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed'])]]);
+    controlSave($folder);
+    $digest = controlDigest($folder);
+    file_put_contents("{$folder}/0.record", '1\t');
+    exec(PHP_BINARY . ' scripts/check-mutation-control.php verify oauth-token ' . escapeshellarg($folder) . ' ' . $digest . ' 2>&1', $lines, $code);
+
+    expect($code)->toBe(1)
+        ->and($lines)->toBe(['Batch oauth-token: the record or the JUnit log of the mutant src/OAuth/Token.php (record 0) in slot 1 is missing or unreadable since the plan of the control run, so its killing test cannot be checked.']);
+});
+
+it('refuses a record that is truncated and is not in the plan, and names the batch', function (): void {
+    $folder = controlFolder([controlMutant(1)], [1 => ['status' => '0', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed'])]]);
+    controlSave($folder);
+    $digest = controlDigest($folder);
+    file_put_contents("{$folder}/7.record", '1');
+
+    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token', $digest))->toBe([
+        'Batch oauth-token: the mutation record 7.record is unreadable and is not in the plan of the control run.',
+    ]);
+});
+
+it('gives the exit code of a control run that exits with a code and skips or does not run the test', function (string $outcome): void {
+    $journal = $outcome === 'absent' ? ['Tests\Http\TokenTest::it is another test' => 'passed'] : ['Tests\Http\TokenTest::it checks the token' => $outcome];
+    $folder = controlFolder([controlMutant(1)], [1 => ['status' => '1', 'journal' => controlJournal($journal)]]);
+
+    expect(controlProblems($folder))->toBe([
+        'Batch oauth-token: the control run of slot 1 did not run test Tests\Http\TokenTest::it checks the token, which killed 1 mutant: src/OAuth/Token.php (record 0).',
+        'Batch oauth-token: the control run of slot 1 exited with code 1 and has no failed test among the tests that killed 1 mutant: src/OAuth/Token.php (record 0).',
+    ]);
+})->with([
+    'a skipped test' => 'skipped',
+    'a test that the filter did not select' => 'absent',
+]);
