@@ -82,6 +82,7 @@ You can also run each file on its own.
 
 - `tests/Integration/bookstack-watch.py`
 - `tests/Integration/bookstack-workflow.py`
+- `tests/Integration/build-failures.py`
 - `tests/Integration/ci-security.py`
 - `tests/Integration/ci-triggers.py`
 - `tests/Integration/composer-cache.py`
