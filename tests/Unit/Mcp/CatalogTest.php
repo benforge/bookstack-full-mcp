@@ -10,7 +10,7 @@ use BookStackFullMcp\OAuth\Scopes;
 use BookStackFullMcp\Tests\ExpectedCatalog;
 use BookStackFullMcp\Tools\ToolRegistry;
 
-it('maps the page, chapter and book cycles and exports, the shelf, attachment, image and comment cycles, the page revision tools and search tools to their native routes', function (): void {
+it('maps every tool of the catalog to its native route, scope and hints', function (): void {
     $entries = array_map(static fn (CatalogEntry $entry): array => [
         'tool' => $entry->operation->toolName,
         'route' => $entry->operation->method . ' ' . $entry->operation->path,
