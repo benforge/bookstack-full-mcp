@@ -35,7 +35,9 @@ final class Suites
                 $problems[] = "Test suite {$name} has no mutation batch.";
             }
 
-            if (! self::listsOnlyFiles($suite)) {
+            if ($suite->childElementCount === 0) {
+                $problems[] = "Test suite {$name} lists no file.";
+            } elseif (! self::listsOnlyFiles($suite)) {
                 $problems[] = "Test suite {$name} must list only files.";
             }
         }
@@ -51,7 +53,7 @@ final class Suites
             }
         }
 
-        return $suite->childElementCount > 0;
+        return true;
     }
 
     /**
