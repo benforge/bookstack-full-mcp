@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use BookStackFullMcp\Tests\Http\Support\BenchError;
+use BookStackFullMcp\Tests\Mutation\Control;
 use BookStackFullMcp\Tests\Mutation\Plan;
 use BookStackFullMcp\Tests\Mutation\Report;
 
@@ -86,6 +87,105 @@ function mutationRecordsOf(int $escaped, int $killed, string $kill = ''): string
     ]);
 }
 
+/**
+ * The "file" stream wrapper of PHP with a hook: it calls a function before each
+ * read of a file. A test uses it to change a file between two reads of it,
+ * without a named pipe or a second process.
+ */
+final class ReadHook
+{
+    /** @var resource|null */
+    public $context;
+
+    /** @var resource */
+    private $handle;
+
+    private static ?Closure $before = null;
+
+    /**
+     * @param Closure(string): void $before Called with the path of each file that is opened for reading.
+     * @param Closure(): mixed $run
+     */
+    public static function around(Closure $before, Closure $run): mixed
+    {
+        self::$before = $before;
+        stream_wrapper_unregister('file');
+        stream_wrapper_register('file', self::class);
+
+        try {
+            return $run();
+        } finally {
+            stream_wrapper_restore('file');
+            self::$before = null;
+        }
+    }
+
+    private static function real(Closure $call): mixed
+    {
+        stream_wrapper_restore('file');
+
+        try {
+            return $call();
+        } finally {
+            stream_wrapper_unregister('file');
+            stream_wrapper_register('file', self::class);
+        }
+    }
+
+    public function stream_open(string $path, string $mode): bool
+    {
+        if (str_starts_with($mode, 'r') && self::$before !== null) {
+            $before = self::$before;
+            self::real(static fn () => $before($path));
+        }
+
+        $handle = self::real(static fn () => fopen($path, $mode));
+        if ($handle === false) {
+            return false;
+        }
+
+        $this->handle = $handle;
+
+        return true;
+    }
+
+    public function stream_read(int $count): string|false
+    {
+        return fread($this->handle, $count);
+    }
+
+    public function stream_write(string $data): int|false
+    {
+        return fwrite($this->handle, $data);
+    }
+
+    public function stream_eof(): bool
+    {
+        return feof($this->handle);
+    }
+
+    /**
+     * @return array<int|string, int>|false
+     */
+    public function stream_stat(): array|false
+    {
+        return fstat($this->handle);
+    }
+
+    public function stream_close(): void
+    {
+        fclose($this->handle);
+    }
+
+    /**
+     * @return array<int|string, int>|false
+     */
+    public function url_stat(string $path): array|false
+    {
+        return self::real(static fn () => is_file($path) ? stat($path) : false);
+    }
+}
+
 it('accepts a complete report', function (): void {
     expect((new Report(mutationReport('3 untested, 6 tested'), mutationRecordsOf(3, 6)))->problems('oauth-schema', 2, 66.66))->toBe([]);
 });
@@ -95,6 +195,31 @@ it('saves the killed mutants of an accepted report as the obligations of the con
 
     expect((new Report(mutationReport('1 untested, 2 tested'), $records))->problems('oauth-schema', 2, 66.66))->toBe([])
         ->and(Plan::load($records)->kills ?? [])->toHaveCount(2);
+});
+
+it('plans the killing tests that it validated, also when a record changes after the validation', function (): void {
+    $journal = mutationJournal(\PHPUnit\Framework\ExpectationFailedException::class, 'tests/Http/RightsTest.php:15');
+    $changed = str_replace('it checks the rights', 'it checks another right', $journal);
+    // Load the classes of the check before the hook, so that it sees only the reads of the records.
+    (new Report(mutationReport('1 tested'), mutationRecords([['status' => 1, 'journal' => $journal]])))->problems('example', 2, 100.0);
+    $records = mutationRecords([['status' => 1, 'journal' => $journal]]);
+    $opens = 0;
+
+    // A second read of the log is the first change that a report check cannot see.
+    $problems = ReadHook::around(
+        static function (string $path) use ($records, $changed, &$opens): void {
+            if ($path === "{$records}/0.xml" && ++$opens === 2) {
+                file_put_contents($path, $changed);
+            }
+        },
+        static fn (): array => (new Report(mutationReport('1 tested'), $records))->problems('example', 2, 100.0),
+    );
+    file_put_contents("{$records}/0.xml", $changed);
+    $final = (new Control($records, dirname(__DIR__, 3)))->problems('example', Plan::digest($records));
+
+    expect($problems)->toBe([])
+        ->and(Plan::load($records)->kills[0]->test ?? null)->toBe('Tests\Http\RightsTest::it checks the rights')
+        ->and(implode("\n", $final))->toContain('changed since the plan of the control run (failed test Tests\Http\RightsTest::it checks the rights, now Tests\Http\RightsTest::it checks another right)');
 });
 
 it('saves no obligation for a refused report', function (): void {
