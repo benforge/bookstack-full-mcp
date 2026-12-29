@@ -51,13 +51,27 @@ final readonly class Control
     }
 
     /**
+     * Save the kills that the control run must check. Run it before the control
+     * run, when the records are complete.
+     */
+    public function save(): void
+    {
+        (new Plan($this->kills()))->save($this->records);
+    }
+
+    /**
      * @return list<string>
      */
     public function problems(string $batch): array
     {
-        $problems = [];
+        $plan = Plan::load($this->records);
+        if ($plan === null) {
+            return [sprintf('Batch %s: the plan of the control run is missing or unreadable (%s).', $batch, Plan::FILE)];
+        }
+
+        $problems = $this->lost($batch, $plan->kills);
         $named = [];
-        foreach ($this->kills() as $kill) {
+        foreach ($plan->kills as $kill) {
             if ($kill->test === null) {
                 $problems[] = sprintf(
                     'Batch %s: the failed test of the mutant %s in slot %d has no class or name, so the control run cannot select it.',
@@ -73,6 +87,36 @@ final readonly class Control
         ksort($named);
         foreach ($named as $slot => $tests) {
             $problems = [...$problems, ...$this->slotProblems($batch, $slot, $tests)];
+        }
+
+        return $problems;
+    }
+
+    /**
+     * The kills of the plan that the records no longer give: the process of
+     * the control run, or something else, changed or removed their evidence.
+     *
+     * @param list<Kill> $planned
+     *
+     * @return list<string>
+     */
+    private function lost(string $batch, array $planned): array
+    {
+        $current = [];
+        foreach ($this->kills() as $kill) {
+            $current[$kill->id] = $kill;
+        }
+
+        $problems = [];
+        foreach ($planned as $kill) {
+            if (! isset($current[$kill->id]) || ! $current[$kill->id]->same($kill)) {
+                $problems[] = sprintf(
+                    'Batch %s: the record or the JUnit log of the mutant %s in slot %d is missing or unreadable since the plan of the control run, so its killing test cannot be checked.',
+                    $batch,
+                    $kill->ref(),
+                    $kill->slot,
+                );
+            }
         }
 
         return $problems;

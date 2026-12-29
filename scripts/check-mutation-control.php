@@ -9,7 +9,8 @@ declare(strict_types=1);
  *        php scripts/check-mutation-control.php verify <batch> <records>
  * <records> is the folder with the records of the mutant processes of the batch.
  * "plan" prints one line for each slot that has a killing test, with a tab between
- * the slot and the --filter pattern of its tests. "verify" prints each problem
+ * the slot and the --filter pattern of its tests, and saves the plan in the
+ * folder. "verify" checks the control runs against the saved plan: it prints each problem
  * of the control runs and exits with 1 if there is one. Both exit with 1 when the
  * folder or a record is unreadable, and with 2 for a wrong command.
  */
@@ -33,6 +34,10 @@ if (! is_dir($records)) {
 
 try {
     $control = new Control($records, dirname(__DIR__));
+    if ($command === 'plan') {
+        $control->save();
+    }
+
     $lines = $command === 'plan'
         ? array_map(
             static fn (int $slot, string $filter): string => "{$slot}\t{$filter}",

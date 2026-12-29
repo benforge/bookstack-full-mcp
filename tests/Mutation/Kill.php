@@ -31,6 +31,12 @@ final readonly class Kill
         return "{$this->file} (record {$this->id})";
     }
 
+    public function same(self $other): bool
+    {
+        return $this->slot === $other->slot && $this->id === $other->id
+            && $this->file === $other->file && $this->test === $other->test;
+    }
+
     /**
      * The pattern for --filter that selects the test and no other.
      */
