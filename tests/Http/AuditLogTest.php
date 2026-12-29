@@ -40,6 +40,17 @@ it('shows admin consent and keeps all three scopes on refresh', function (): voi
         ->and($next->scope)->toBe($scope);
 });
 
+it('tells the two risks of administrative access on the consent page only when the client asks for it', function (): void {
+    $risks = ['give the Admin role to any account, including your own', 'lose its own right to manage accounts and roles'];
+    expect(OAuth::code('auditor', 'mcp:read mcp:admin')['consent'])->toContain(...$risks);
+
+    foreach (['mcp:read', 'mcp:read mcp:write'] as $scope) {
+        $consent = OAuth::code('auditor', $scope)['consent'];
+        expect($consent)->not->toContain($risks[0]);
+        expect($consent)->not->toContain($risks[1]);
+    }
+});
+
 it('cannot widen admin or content access on refresh', function (string $scope): void {
     $tokens = OAuth::issue('auditor', $scope);
     $response = OAuth::refresh($tokens->refreshToken, ['scope' => 'mcp:read mcp:write mcp:admin']);

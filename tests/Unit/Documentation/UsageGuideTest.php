@@ -178,3 +178,30 @@ it('shows how to manage accounts, with the BookStack right, the scope and the ef
     expect($accounts)->not->toContain('and nothing changes.');
     expect($guide)->toContain('(#manage-accounts)');
 });
+
+it('says which request BookStack refuses after the last role with Manage users is removed', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $accounts = explode("\n## ", explode("\n## Manage accounts\n", $guide)[1] ?? '')[0];
+    expect($accounts)->toContain('BookStack gives you the permissions of all your roles together.')
+        ->toContain('When no role of your account gives **Manage users**, BookStack refuses the next request to manage accounts.')
+        ->toContain('Other requests, for example to read content, still work.')
+        ->toContain('To suspend all MCP access, see [Stop access](connect.md#stop-access).')
+        ->toContain('If you remove from your own account the last role that gives you the **Manage users** permission, BookStack refuses the next request of the client to manage accounts.')
+        ->toContain('If another role of your account still gives it, nothing changes.');
+    expect($accounts)->not->toContain('If your role loses it');
+    expect($accounts)->not->toContain('the client shows no account data');
+    expect($accounts)->not->toContain('permission, the next request of the client is refused');
+});
+
+it('says that BookStack refuses a request to manage roles only when no role of the account gives the permission', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $roles = explode("\n## ", explode("\n## Manage roles\n", $guide)[1] ?? '')[0];
+    expect($roles)->toContain('If no role of your account gives **Manage roles & role permissions** after a change, BookStack refuses your next request to manage roles.');
+    expect($roles)->not->toContain('If you remove your own permission to manage roles');
+});
+
+it('says in the HTTP 429 row that accounts behind a proxy share its address only when APP_PROXIES lacks the proxy', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/troubleshoot.md');
+    expect($guide)->toContain('Behind a reverse proxy that is not in the `APP_PROXIES` line, all users share the address of the proxy. See [how to list the proxy](install.md#limit-the-oauth-requests).');
+    expect($guide)->not->toContain('Behind a reverse proxy, all users have the address of the proxy.');
+});

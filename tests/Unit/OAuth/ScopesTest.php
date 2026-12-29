@@ -137,9 +137,27 @@ it('explains the sensitive data and immediate permission changes covered by admi
         'email addresses',
         'read roles',
         'permanently deletes roles',
-        'create, change, and delete accounts and roles',
         'permissions of roles and accounts',
         'your own account',
         'immediately',
     );
+});
+
+it('tells that admin access can give the Admin role to any account and can remove your own right to manage accounts and roles', function (): void {
+    expect(Scopes::descriptions()['mcp:admin'])->toContain(
+        'It can give the Admin role to any account, including your own.',
+        'Your account can lose its own right to manage accounts and roles.',
+    );
+});
+
+it('gives each admin action of an item family in one sentence only', function (): void {
+    $text = Scopes::descriptions()['mcp:admin'];
+    $sentences = (array) preg_split('/(?<=\.) /', $text);
+
+    foreach (['create', 'update', 'delete'] as $action) {
+        $stating = array_filter($sentences, static fn (mixed $sentence): bool => is_string($sentence) && preg_match('/\b' . $action . '\b/', $sentence) === 1);
+        expect($stating)->toHaveCount(1, "The admin description must state {$action} in one sentence.");
+    }
+
+    expect($text)->not->toContain('create, change');
 });
