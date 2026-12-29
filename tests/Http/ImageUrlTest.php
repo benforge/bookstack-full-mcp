@@ -32,3 +32,13 @@ it('refuses a foreign image URL that BookStack resolves to a stored image', func
     expect(Json::get($reply, 'isError'))->toBeTrue()
         ->and(Json::get($reply, 'content'))->toBe([['type' => 'text', 'text' => 'Image not found or your account cannot see the related page, book, or shelf.']]);
 });
+
+it('refuses an image URL path that BookStack storage refuses above the image folder', function (): void {
+    $host = Fixtures::get();
+    $input = ['url' => $host->baseUrl() . '/uploads/images/gallery/../../../.env'];
+    expect($host->nativeReadAs('writer', 'image-gallery/url/data?' . http_build_query($input))->status)->not->toBe(200);
+
+    $reply = Mcp::result(Mcp::callTool(OAuth::token('writer', OAuth::READ)->accessToken, 'bookstack_images_read_data_for_url', $input));
+    expect(Json::get($reply, 'isError'))->toBeTrue()
+        ->and(Json::get($reply, 'content'))->toBe([['type' => 'text', 'text' => 'Image not found or your account cannot see the related page, book, or shelf.']]);
+});
