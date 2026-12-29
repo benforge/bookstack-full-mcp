@@ -64,6 +64,12 @@ If the page contains only HTML, select text with the same formatting throughout.
 On an empty page, use Markdown in the Markdown editor and plain text in the visual editor.
 Keep all page includes. The client cannot change them with these requests.
 
+Before it saves a partial change, the client checks the entire Markdown page with the change in place.
+If BookStack would treat any text as a base64 image, the client refuses the change.
+BookStack could otherwise replace the same text elsewhere on the page.
+Ask the client to [add the image to the page gallery](#use-images-and-drawings). Then use its URL in the Markdown.
+You can also ask the client to edit the whole page.
+
 If the page changed since the last read, the client stops. Ask it to read the page again before you retry.
 BookStack can still accept another edit between the last check and the save.
 

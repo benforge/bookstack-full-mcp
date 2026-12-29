@@ -78,12 +78,19 @@ final readonly class PageSource
 
     private function editMarkdown(string $source, PageAction $action, string $content, string $section, string $find): string
     {
-        return match ($action) {
+        $changed = match ($action) {
             PageAction::Append => $source === '' ? $content : $source . "\n\n" . $content,
             PageAction::ReplaceSection => MarkdownSection::replace(new PageOutline($this->html), $source, $section, $content),
             PageAction::ReplaceText => PageText::replace($source, $find, $content),
             default => throw new DomainException('Select a page edit.'),
         };
+
+        // BookStack replaces each matching image URI throughout the page, including in code blocks.
+        if (preg_match('/!\[.*?]\(.*?(data:image\/.{1,6};base64,)/', $changed) === 1) {
+            throw new DomainException('Cannot save a partial edit with a base64 image. Add the image to the page gallery and use its URL, or edit the whole page.');
+        }
+
+        return $changed;
     }
 
     private function editHtml(PageAction $action, string $content, string $section, string $find): string
