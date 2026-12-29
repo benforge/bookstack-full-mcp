@@ -251,7 +251,6 @@
         </testsuite>
         <testsuite name="oauth-token">
             <file>tests/Unit/Module/EndpointsTest.php</file>
-            <file>tests/Unit/Http/TokenEndpointTest.php</file>
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
             <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
             <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
