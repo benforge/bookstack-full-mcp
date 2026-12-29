@@ -145,7 +145,8 @@ def check_refusal(name: str, checkout: Path, host: str, output: Path) -> list[st
     if str(output) not in build.stderr or "GIT_CEILING_DIRECTORIES" not in build.stderr:
         errors.append(f"{name}: the build did not give the folder and the reason: {build.stderr.strip()[-500:]!r}")
     if output.exists():
-        errors.append(f"{name}: the build wrote {sorted(str(path) for path in output.rglob('*'))} in {output}.")
+        errors.append(f"{name}: the build wrote {sorted(path.name for path in output.iterdir())} in {output}.")
+        shutil.rmtree(output)
     return errors
 
 
@@ -173,7 +174,11 @@ def main() -> int:
             ("detached-worktree", worktree, work / "release-detached-worktree", {"tz": "America/New_York", "umask": 0o002}),
             ("output-in-checkout", clone, clone / "release-output", {"tz": "Europe/Paris", "umask": 0o022}),
         )
-        errors = []
+        # This case runs first: a later build writes its output folder in the clone.
+        errors = check_refusal("separator-in-output", clone, host, clone / "release-2026-12-29T04:00:00")
+        for error in errors:
+            print(error)
+        print(f"{'FAIL' if errors else 'PASS'} separator-in-output")
         hashes = {}
         for name, checkout, output, conditions in builds:
             found, hashes[name] = check_build(name, checkout, host, output, conditions)
@@ -181,11 +186,6 @@ def main() -> int:
                 print(error)
             print(f"{'FAIL' if found else 'PASS'} {name}")
             errors += found
-        found = check_refusal("separator-in-output", clone, host, clone / "release-2026-12-29T04:00:00")
-        for error in found:
-            print(error)
-        print(f"{'FAIL' if found else 'PASS'} separator-in-output")
-        errors += found
         if len(set(hashes.values())) != 1:
             errors.append(f"The builds of {sha} gave different ZIPs: {hashes}.")
             print(errors[-1])
