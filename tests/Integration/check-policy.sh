@@ -30,6 +30,12 @@ witness() {
     cp "$file" "$work/$file"
 }
 
+# The unit report includes the full path of the source file in an XML attribute.
+mkdir "$work/qa&dev"
+TMPDIR="$work/qa&dev" php "$work/scripts/check-policy.php" || failures=1
+witness scripts/check-line-coverage.php 's/if ($covered !== $executable)/if ($covered === 0)/' 'Coverage must require all executable lines'
+witness scripts/check-line-coverage.php 's|/unit.xml|/missing.xml|' 'Missing unit coverage report'
+
 witness phpstan.neon 's/level: 10/level: 5/' 'PHPStan level must be 10'
 witness scripts/check-source-bounds.php 's/MAX_METHOD_LINES = 30/MAX_METHOD_LINES = 300/' 'MAX_METHOD_LINES must be at most 30'
 witness scripts/check-line-coverage.php 's/if ($covered !== $executable)/if ($covered < $executable - 1)/' 'Coverage must require all executable lines'
