@@ -40,6 +40,11 @@ it('returns the same 32 hexadecimal digits that it stores for a new consent', fu
     });
 });
 
+function isGrantDelete(string $sql): bool
+{
+    return str_starts_with($sql, 'delete') && str_contains($sql, Schema::AUTHORIZATIONS);
+}
+
 it('deletes orphan authorizations in batches of 1000 keys', function (): void {
     checkGrantTransaction(static function (MySqlConnection $connection): void {
         $connection->table(Schema::AUTHORIZATIONS)->delete();
@@ -51,7 +56,7 @@ it('deletes orphan authorizations in batches of 1000 keys', function (): void {
         // The rows that stay after each delete statement give the size of each batch.
         $remaining = [];
         $connection->listen(static function (QueryExecuted $query) use ($connection, &$remaining): void {
-            if (str_starts_with($query->sql, 'delete') && str_contains($query->sql, Schema::AUTHORIZATIONS)) {
+            if (isGrantDelete($query->sql)) {
                 $remaining[] = $connection->table(Schema::AUTHORIZATIONS)->count();
             }
         });
@@ -78,4 +83,12 @@ it('purges the codes that expire at the time that Carbon gives', function (): vo
             Carbon::setTestNow();
         }
     });
+});
+
+it('recognizes a grant delete after whitespace in any SQL letter case', function (): void {
+    $table = Schema::AUTHORIZATIONS;
+
+    expect(isGrantDelete(" \n\tDeLeTe FROM `$table`"))->toBeTrue()
+        ->and(isGrantDelete("select * from `$table`"))->toBeFalse()
+        ->and(isGrantDelete('delete from other_table'))->toBeFalse();
 });
