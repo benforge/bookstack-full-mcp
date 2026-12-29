@@ -239,6 +239,32 @@ The check refuses a batch in each of these cases:
 The classes in `tests/Http/Support` throw `BenchError` for a test bench error, and only for this.
 Throw another exception when the condition depends on a response or on the data of the module, for example in `Json.php`.
 
+#### Control run on the original code
+
+A test can fail on a mutant for a reason that has no link with the mutant.
+For example, a slot is badly installed, the filtered tests depend on their order, or an earlier mutant left a state.
+The mutant process then counts as killed, and the score is too high.
+After a batch that passed the checks above, `scripts/check-mutation.sh` runs each test that killed a mutant again, on the original code, in the slot of the mutant.
+It starts one Pest process for each slot, with `--filter` on the tests that killed a mutant in this slot, on the CPU of the slot.
+The processes of the slots run at the same time. `scripts/check-mutation-control.php` plans them and reads their results.
+A process leaves its JUnit log and its exit code in the records folder of the batch, as `control-<slot>.xml` and `control-<slot>.status`.
+A batch with no killed mutant has no control run.
+
+The check refuses a batch in each of these cases. Each message names the batch, the slot and the mutated files.
+
+- A test that killed a mutant fails on the original code in its slot. The message names the test, the slot and the mutants that it killed.
+- A test does not run, or is skipped. The message names the test.
+- A control run has no JUnit log, or its log is not readable, or its exit code is missing.
+  This includes a control run that the time limit stopped. The check fails closed.
+- A control run exits with a code other than 0 and no test that killed a mutant failed in it.
+- The JUnit log of a killed mutant gives no class or name for its failed test, so the control run cannot select it.
+
+The control run counts in the time limit of the batch: it gets the time that the mutants left, and it has at least 1 second.
+A batch that exceeds its limit is a refusal.
+It adds a few seconds to a batch, because it runs only the tests that killed a mutant, once for each slot, and not the mutants.
+On the local test bench it added 5 seconds to `oauth-schema` (76 mutants, 3 tests, 1 CPU) and 5 seconds to `rights-authenticate` (101 mutants, 17 test runs in 2 slots, 2 CPUs).
+The line `Control of batch <name>: exit <code>, <seconds> s` gives the duration of each run.
+
 To run some batches only, give their names:
 
 ```sh
