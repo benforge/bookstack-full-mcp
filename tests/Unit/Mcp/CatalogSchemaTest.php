@@ -43,6 +43,11 @@ it('publishes the input fields and required arguments for each tool', function (
     ['pages_append', ['id', 'revision_count', 'changelog', 'content'], ['id', 'revision_count', 'changelog', 'content']],
     ['tags_names', ['count', 'offset', 'sort', 'filter'], []],
     ['audit_log_list', ['count', 'offset', 'sort', 'filter'], []],
+    ['users_list', ['count', 'offset', 'sort', 'filter'], []],
+    ['users_read', ['id'], ['id']],
+    ['users_create', ['name', 'email', 'external_auth_id', 'language', 'password', 'roles', 'send_invite'], ['name', 'email']],
+    ['users_update', ['id', 'name', 'email', 'external_auth_id', 'language', 'password', 'roles'], ['id']],
+    ['users_delete', ['id', 'migrate_ownership_id'], ['id']],
     ['tags_values_for_name', ['name', 'count', 'offset', 'sort', 'filter'], ['name']],
 ]);
 
