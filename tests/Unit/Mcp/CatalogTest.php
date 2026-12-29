@@ -133,7 +133,9 @@ it('warns the client that append refuses a link definition that changes the exis
 
 it('warns the client that appending a list item can make the whole list loose', function (): void {
     expect(Catalog::find('bookstack_pages_append')?->description)
-        ->toContain('list item', 'loose', 'paragraph');
+        ->toContain('list item', 'loose', 'more space between its items');
+    expect(Catalog::find('bookstack_pages_append')?->description)
+        ->not->toContain('each item in a paragraph');
 });
 
 it('tells the client what a restore does when the parent is still in the recycle bin', function (): void {

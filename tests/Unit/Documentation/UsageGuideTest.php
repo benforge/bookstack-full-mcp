@@ -137,7 +137,10 @@ it('warns that a permission change can remove your own access and explains how t
     $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
     $permissions = explode("\n## ", explode("\n## Read and change content permissions\n", $guide)[1] ?? '')[0];
     expect($permissions)->toContain('This includes your own access.')
-        ->toContain('If you ask the client to remove all role permissions, the fallback applies to every role.');
+        ->toContain('If you ask the client to remove all role permissions, BookStack removes the permissions that this item sets for specific roles.')
+        ->toContain('The other roles follow the fallback permissions of the item. Without fallback permissions, they follow the permissions that the item inherits, then the permissions of their role.')
+        ->toContain('The Admin role keeps its access.');
+    expect($permissions)->not->toContain('the fallback applies to every role');
     expect($permissions)->not->toMatch('/empty list/i');
 });
 
