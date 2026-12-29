@@ -7,7 +7,8 @@ declare(strict_types=1);
  *
  * Usage: php scripts/check-mutation-report.php <batch> <processes> <log> <minimum> <records>
  * <records> is the folder with the records of the mutant processes of the batch.
- * Print each problem of the report and exit 1 if there is one.
+ * Print each problem of the report and exit 1 if there is one. An accepted report
+ * saves the plan of the control run in the folder.
  */
 
 use BookStackFullMcp\Tests\Mutation\Report;
@@ -25,7 +26,7 @@ if (! is_dir($records)) {
     exit(1);
 }
 $content = is_file($log) ? file_get_contents($log) : false;
-$report = new Report($content === false ? '' : $content, $records);
+$report = new Report($content === false ? '' : $content, $records, dirname(__DIR__));
 $problems = $report->problems($batch, (int) $processes, (float) $minimum);
 foreach ($problems as $problem) {
     echo $problem . PHP_EOL;

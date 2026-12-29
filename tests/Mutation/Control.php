@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Tests\Mutation;
 
+use UnexpectedValueException;
+
 /**
  * The control run of one mutation batch.
  *
  * A test can fail on a mutant for a reason of its slot, not of the mutant: a
  * slot that is badly installed, an order dependence in the filtered tests, or
  * a state that an earlier mutant left. The batch runs again, on the original
- * code and in the slot of the mutant, each test that killed a mutant. This
- * class gives the filter of each slot and reads the result.
+ * code and in the slot of the mutant, each test that killed a mutant. The
+ * report check saves these kills in a plan (see Plan). This class reads the
+ * result of the runs against this plan.
  *
  * scripts/check-mutation.sh writes the result of the run of slot N in the
  * folder of the records of the batch: "control-N.xml", the JUnit log, and
@@ -29,34 +32,29 @@ final readonly class Control
     }
 
     /**
-     * The tests to run again, as a --filter pattern for each slot.
+     * Save the kills that the control run must check, from the records that the
+     * report check accepted. Refuse a batch whose records no longer give the
+     * killed mutants that the report counts.
      *
-     * @return array<int, string>
+     * @param int $tested The number of killed mutants that the report counts.
+     *
+     * @return list<string> The problems of the batch.
      */
-    public function filters(): array
+    public function save(string $batch, int $tested): array
     {
-        $filters = [];
-        foreach ($this->kills() as $kill) {
-            if ($kill->test !== null) {
-                $filters[$kill->slot][$kill->filter()] = $kill->filter();
-            }
+        try {
+            $kills = $this->kills();
+        } catch (UnexpectedValueException $unreadable) {
+            return [sprintf('Batch %s: the mutation record %s is unreadable.', $batch, $unreadable->getMessage())];
         }
 
-        ksort($filters);
+        if (count($kills) !== $tested) {
+            return [sprintf('Batch %s: the report counts %d killed mutants, but the records give %d killing tests.', $batch, $tested, count($kills))];
+        }
 
-        return array_map(
-            static fn (array $patterns): string => implode('|', $patterns),
-            $filters,
-        );
-    }
+        (new Plan($kills))->save($this->records);
 
-    /**
-     * Save the kills that the control run must check. Run it before the control
-     * run, when the records are complete.
-     */
-    public function save(): void
-    {
-        (new Plan($this->kills()))->save($this->records);
+        return [];
     }
 
     /**

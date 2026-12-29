@@ -24,6 +24,28 @@ final readonly class Plan
     {
     }
 
+    /**
+     * The tests to run again, as a --filter pattern for each slot.
+     *
+     * @return array<int, string>
+     */
+    public function filters(): array
+    {
+        $filters = [];
+        foreach ($this->kills as $kill) {
+            if ($kill->test !== null) {
+                $filters[$kill->slot][$kill->filter()] = $kill->filter();
+            }
+        }
+
+        ksort($filters);
+
+        return array_map(
+            static fn (array $patterns): string => implode('|', $patterns),
+            $filters,
+        );
+    }
+
     public function save(string $records): void
     {
         file_put_contents(

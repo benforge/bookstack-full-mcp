@@ -10,13 +10,17 @@ namespace BookStackFullMcp\Tests\Mutation;
  * Reject timeouts before comparing scores. Pest counts them as killed mutants.
  * It counts as killed each mutant process that exits with a code other than 0,
  * so check the records of the processes too: see Records.
+ *
+ * When the report is accepted, it also saves the killed mutants that its counts
+ * rely on as the plan of the control run, from the same records: see Control.
  */
 final readonly class Report
 {
     /**
      * @param string $records The folder with the records of the mutant processes of the batch.
+     * @param ?string $root The repository, to give the mutated files relative to it. The default is the repository of this class.
      */
-    public function __construct(private string $log, private string $records)
+    public function __construct(private string $log, private string $records, private ?string $root = null)
     {
     }
 
@@ -54,7 +58,7 @@ final readonly class Report
             $score === null => ["Invalid mutation counts for batch {$batch}."],
             $score > $minimum => [sprintf('Batch %s scored %.2f%%. Raise min from %.2f to %.2f in tests/Mutation/batches.json.', $batch, $score, $minimum, $score)],
             $score < $minimum => [sprintf('Batch %s scored %.2f%% below the minimum of %.2f%%.', $batch, $score, $minimum)],
-            default => [],
+            default => (new Control($this->records, $this->root ?? dirname(__DIR__, 2)))->save($batch, $counts['tested']),
         };
     }
 

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use BookStackFullMcp\Tests\Mutation\Control;
+use BookStackFullMcp\Tests\Mutation\Plan;
 
 /*
  * After a mutation batch, scripts/check-mutation.sh runs again, on the original
@@ -92,6 +93,19 @@ function controlFolder(array $mutants, array $controls = []): string
 }
 
 /**
+ * What the check of the report does when it accepts the report: save the plan from the records.
+ *
+ * @return list<string> The problems that the save gives.
+ */
+function controlSave(string $folder): array
+{
+    $files = glob("{$folder}/*.record");
+    $tested = count(array_filter($files === false ? [] : $files, static fn (string $file): bool => ! str_starts_with((string) file_get_contents($file), "0\t")));
+
+    return (new Control($folder, CONTROL_ROOT))->save('oauth-token', $tested);
+}
+
+/**
  * What "plan" and then "verify" give: the plan is saved from the records, as the plan command does,
  * and verify reads it.
  *
@@ -99,7 +113,7 @@ function controlFolder(array $mutants, array $controls = []): string
  */
 function controlProblems(string $folder): array
 {
-    (new Control($folder, CONTROL_ROOT))->save();
+    controlSave($folder);
 
     return (new Control($folder, CONTROL_ROOT))->problems('oauth-token');
 }
@@ -128,7 +142,8 @@ it('plans one filter for each slot with the tests that killed a mutant there', f
         controlMutant(2, 'src/OAuth/Scopes.php', 'it escaped', 0),
     ]);
 
-    expect((new Control($folder, CONTROL_ROOT))->filters())->toBe([
+    expect(controlSave($folder))->toBe([])
+        ->and(Plan::load($folder)?->filters())->toBe([
         1 => '^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$|^Tests\\\\Http\\\\TokenTest\\:\\:it reads \\(the\\) scopes$',
         2 => '^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$',
     ]);
@@ -137,8 +152,8 @@ it('plans one filter for each slot with the tests that killed a mutant there', f
 it('plans nothing when no test killed a mutant', function (): void {
     $folder = controlFolder([controlMutant(1, 'src/OAuth/Token.php', 'it escaped', 0)]);
 
-    expect((new Control($folder, CONTROL_ROOT))->filters())->toBe([])
-        ->and(controlProblems($folder))->toBe([]);
+    expect(controlProblems($folder))->toBe([])
+        ->and(Plan::load($folder)?->filters())->toBe([]);
 });
 
 it('accepts a batch when each test that killed a mutant passes on the original code in its slot', function (): void {
@@ -165,7 +180,7 @@ it('gives one reference for each mutant, also when the same test killed several 
     expect(controlProblems($folder))->toBe([
         'Batch oauth-token: test Tests\Http\TokenTest::it checks the token killed 3 mutants in slot 2: src/OAuth/Token.php (record 0), src/OAuth/Token.php (record 1), src/OAuth/Token.php (record 2), but it fails on the original code in slot 2.',
     ])
-        ->and((new Control($folder, CONTROL_ROOT))->filters())->toBe([2 => '^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$']);
+        ->and(Plan::load($folder)?->filters())->toBe([2 => '^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$']);
 });
 
 it('refuses a test that does not run in the control run', function (string $outcome): void {
@@ -216,7 +231,9 @@ it('plans and checks from the command line', function (): void {
         return [$code, implode(PHP_EOL, $lines)];
     };
 
-    expect($run('plan', $folder))->toBe([0, "3\t^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$"])
+    expect($run('plan', $folder)[0])->toBe(1)
+        ->and(controlSave($folder))->toBe([])
+        ->and($run('plan', $folder))->toBe([0, "3\t^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$"])
         ->and($run('verify', 'oauth-token', $folder)[0])->toBe(1)
         ->and($run('verify', 'oauth-token', $folder)[1])->toContain('Batch oauth-token: test Tests\Http\TokenTest::it checks the token killed 1 mutant in slot 3: ')
         ->and($run('plan', $folder . '-missing')[0])->toBe(1)
@@ -226,7 +243,7 @@ it('plans and checks from the command line', function (): void {
 it('refuses a batch whose evidence of a kill is gone after the plan, though the control run passes', function (Closure $lose): void {
     $passed = ['status' => '0', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed'])];
     $folder = controlFolder([controlMutant(1)], [1 => $passed]);
-    (new Control($folder, CONTROL_ROOT))->save();
+    controlSave($folder);
     $lose($folder);
 
     expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token'))->toBe([
@@ -242,7 +259,7 @@ it('refuses a batch whose evidence of a kill is gone after the plan, though the 
 it('refuses a batch whose control run failed a test, though the evidence of the kills is gone', function (): void {
     $failed = ['status' => '1', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'failed'])];
     $folder = controlFolder([controlMutant(1)], [1 => $failed]);
-    (new Control($folder, CONTROL_ROOT))->save();
+    controlSave($folder);
     unlink("{$folder}/0.xml");
 
     expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token'))->toContain(
@@ -271,7 +288,7 @@ it('refuses from the command line a batch whose journal of a killed mutant is go
         return [$code, implode(PHP_EOL, $lines)];
     };
 
-    $run('plan', $folder);
+    controlSave($folder);
     file_put_contents("{$folder}/0.xml", '<testsuites><testcase');
 
     expect($run('verify', 'oauth-token', $folder)[0])->toBe(1)

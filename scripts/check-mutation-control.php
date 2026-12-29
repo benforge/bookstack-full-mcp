@@ -8,14 +8,17 @@ declare(strict_types=1);
  * Usage: php scripts/check-mutation-control.php plan <records>
  *        php scripts/check-mutation-control.php verify <batch> <records>
  * <records> is the folder with the records of the mutant processes of the batch.
- * "plan" prints one line for each slot that has a killing test, with a tab between
- * the slot and the --filter pattern of its tests, and saves the plan in the
- * folder. "verify" checks the control runs against the saved plan: it prints each problem
- * of the control runs and exits with 1 if there is one. Both exit with 1 when the
- * folder or a record is unreadable, and with 2 for a wrong command.
+ * scripts/check-mutation-report.php saves the plan of the control run in this
+ * folder when it accepts the report. "plan" does not read the records again: it
+ * prints one line for each slot that has a killing test, with a tab between the
+ * slot and the --filter pattern of its tests. "verify" checks the control runs
+ * against the saved plan: it prints each problem of the control runs and exits
+ * with 1 if there is one. "plan" exits with 1 when the plan is missing or
+ * unreadable, and both exit with 2 for a wrong command.
  */
 
 use BookStackFullMcp\Tests\Mutation\Control;
+use BookStackFullMcp\Tests\Mutation\Plan;
 
 require __DIR__ . '/../vendor/autoload.php';
 
@@ -32,26 +35,23 @@ if (! is_dir($records)) {
     exit(1);
 }
 
-try {
-    $control = new Control($records, dirname(__DIR__));
-    if ($command === 'plan') {
-        $control->save();
+if ($command === 'plan') {
+    $plan = Plan::load($records);
+    if ($plan === null) {
+        fwrite(STDERR, 'The plan of the control run is missing or unreadable (' . Plan::FILE . ").\n");
+        exit(1);
     }
 
-    $lines = $command === 'plan'
-        ? array_map(
-            static fn (int $slot, string $filter): string => "{$slot}\t{$filter}",
-            array_keys($control->filters()),
-            $control->filters(),
-        )
-        : $control->problems($first);
-} catch (UnexpectedValueException $unreadable) {
-    fwrite(STDERR, "The mutation record {$unreadable->getMessage()} is unreadable.\n");
-    exit(1);
+    foreach ($plan->filters() as $slot => $filter) {
+        echo "{$slot}\t{$filter}" . PHP_EOL;
+    }
+
+    exit(0);
 }
 
-foreach ($lines as $line) {
-    echo $line . PHP_EOL;
+$problems = (new Control($records, dirname(__DIR__)))->problems($first);
+foreach ($problems as $problem) {
+    echo $problem . PHP_EOL;
 }
 
-exit($command === 'verify' && $lines !== [] ? 1 : 0);
+exit($problems === [] ? 0 : 1);
