@@ -9,6 +9,7 @@ use BookStackFullMcp\BookStack\FileTransferFailed;
 use BookStackFullMcp\BookStack\FileUpload;
 use BookStackFullMcp\BookStack\Identity;
 use BookStackFullMcp\BookStack\RoutingGateway;
+use BookStackFullMcp\Tests\Http\Probes\CoverResizer;
 use BookStackFullMcp\Tools\Operation;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
@@ -24,19 +25,7 @@ $outer = Request::create('/probe');
 $app->instance('request', $outer);
 $app->make(Kernel::class)->bootstrap();
 
-// The check discards the resized bytes. Record the settings and run the native decoder.
-final class CoverResizer extends ImageResizer
-{
-    /** @var list<array{?int, ?int, bool}> */
-    public array $settings = [];
-
-    public function resizeImageData(string $imageData, ?int $width, ?int $height, bool $keepRatio, ?string $format = null): string
-    {
-        $this->settings[] = [$width, $height, $keepRatio];
-
-        return parent::resizeImageData($imageData, $width, $height, $keepRatio, $format);
-    }
-}
+require_once __DIR__ . '/CoverResizer.php';
 
 $resizer = $app->make(CoverResizer::class);
 $app->instance(ImageResizer::class, $resizer);
