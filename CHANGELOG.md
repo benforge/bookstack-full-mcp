@@ -38,7 +38,7 @@
 - Run an import to add its content. BookStack adds the content, removes the import and its ZIP file, records the activity, and then gives the new item. If a step after the addition fails, for example the record of the activity, the content exists, the import can be gone, and the client gets an error and no item. Check the content before you run the import again, as [Import content from a ZIP file](docs/guide/use.md#import-content-from-a-zip-file) says. An imported chapter needs a book as its parent. An imported page needs a book or a chapter. A book has no parent.
 - Check the permissions of the account when the import runs. For a book, the account needs **All** for **Create** on **Books**. If the book has chapters, it needs **All** for **Create** on **Chapters**. If the book has pages, directly or in its chapters, it needs **Own** or **All** for **Create** on **Pages**.
 - For a chapter, the account needs **Create** on **Chapters** in the parent book. For a page, it needs **Create** on **Pages** in the parent book or chapter. A chapter with pages also needs **Create** on **Pages** in the parent book. Each is **All**, or **Own** for a parent that the account owns. Permissions set on the parent can override the permissions of the role.
-- For the images of the pages, the account needs **All** for **Create** on **Images**. For the attachments of the pages, it needs **All** for **Create** on **Attachments**. A ZIP file with images and no attachments needs only the first, and a ZIP file with attachments and no images needs only the second.
+- For the images of the pages, the account needs **All** for **Create** on **Images**. For the attachments of the pages, it needs **All** for **Create** on **Attachments**.
 - When BookStack refuses a run because of the ZIP data, the parent, or the permissions, it adds no content and keeps the import.
 - With **Manage app settings**, an account can also list, read, run, and delete the imports of other accounts. Without it, an account sees only its own imports.
 - BookStack permanently deletes an import and its ZIP file, and skips the recycle bin.
@@ -46,7 +46,7 @@
 ### Content
 
 - Refuse to append text to a Markdown page when the text adds a link definition that changes how the existing Markdown appears. For example, the definition can turn text in an earlier section into a link.
-- Check an append that changes the number of link definitions, and each section replacement, on a Markdown page with the Markdown rendering of BookStack, including its strikethrough, its list items, and the changes of a BookStack theme.
+- Check an append to a Markdown page that is not empty and that changes the number of link definitions, and each section replacement on a Markdown page, with the Markdown rendering of BookStack, including its strikethrough, its list items, and the changes of a BookStack theme.
 
 ### Attachments
 
