@@ -39,7 +39,8 @@ it('compares the truncated score with the batch minimum', function (float $minim
 ]);
 
 it('accepts an exact minimum without losing a hundredth', function (): void {
-    expect((new Report(mutationReport('71 untested, 29 tested')))->problems('example', 2, 29.0))->toBe([]);
+    // A float ratio gives 56.99 for 57 tested mutants out of 100.
+    expect((new Report(mutationReport('43 untested, 57 tested')))->problems('example', 2, 57.0))->toBe([]);
 });
 
 it('refuses unreliable mutant counts', function (string $counts): void {
