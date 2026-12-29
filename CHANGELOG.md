@@ -1,5 +1,67 @@
 # Changelog
 
+## v0.4.0
+
+### Sign-in and permissions
+
+- Show on the consent page that the client can read revisions and imports, compare revisions, list recycle bin items, and read content permissions. The write scope also says that the client can restore and delete revisions, upload, run, and delete imports, restore and purge recycle bin items, and update content permissions. It warns that BookStack permanently deletes revisions and imports, that a purge permanently deletes items and their contents, and that the client can change the owner and remove access to a book and its contents.
+- Keep the scopes of an authorization that a client got before this version. Its `mcp:read` access can use the read tools for revisions, imports, recycle bin items, and content permissions. Its `mcp:write` access can use the change tools for them. The client gets no new consent page, and BookStack still applies the permissions of the account to each call. To show the consent text again, [revoke the authorization](docs/guide/install.md#revoke-authorizations): the client then signs in again.
+
+### Page history
+
+- Add tools to list, read, compare, restore, and delete the revisions of a page. A list or a read gives only the revisions of pages that the account can see. A comparison is with the previous revision of the same page. See [Review the history of a page](docs/guide/use.md#review-the-history-of-a-page).
+- Require the **View** permission for **Revisions** for each revision tool, and the permission to see the page.
+- Restore a revision with the permission to edit the page. BookStack replaces the name and the content of the page with those of the revision, and adds a revision to the page history.
+- Delete a revision with the permission to delete the page. BookStack permanently deletes it and skips the recycle bin. BookStack refuses to delete the current revision of a page.
+- The permission to edit a page is **Update** for **Pages**, and the permission to delete it is **Delete** for **Pages**. Each is **All**, or **Own** for a page that the account owns. Permissions set on the page, or inherited from its book or chapter, can override the permissions of the role.
+- Give the HTML and the Markdown of a revision as BookStack stores them, not cleaned for display.
+
+### Recycle bin
+
+- Add tools to list the recycle bin, and to restore or purge one item. The list shows the items that someone deleted directly. An item that went to the recycle bin with its book or chapter is not in the list. See [Use the recycle bin](docs/guide/use.md#use-the-recycle-bin).
+- Require both **Manage app settings** and **Manage all book, chapter & page permissions**. **Manage permissions on own book, chapter & pages** is not enough.
+- Restore the pages of a restored chapter or book, and the chapters of a restored book. This includes the pages and chapters that someone deleted before the chapter or book.
+- When the book or chapter that holds the item is also in the recycle bin, a restore of the item restores nothing and removes its entry from the list. Restore the parent first.
+- Purge an item and its contents permanently. For each page, a purge also deletes its revisions, comments, and attached files. The images of the page gallery stay in BookStack. A purged shelf does not delete its books.
+
+### Content permissions
+
+- Add tools to read and update the permissions of a shelf, book, chapter, or page. A read gives the owner, the permissions that the item sets for specific roles, and the permissions for the other roles. It does not give inherited permissions. See [Read and change content permissions](docs/guide/use.md#read-and-change-content-permissions).
+- Require that the account can see the item, and that it has **Manage all book, chapter & page permissions**, or **Manage permissions on own book, chapter & pages** for an item that the account owns.
+- Change the owner, the permissions for specific roles, and the permissions for the other roles. A setting that the client leaves out stays as it is. A list of permissions for roles replaces the whole list, and an empty list removes all of them. BookStack ignores an owner ID that matches no account, and gives no error.
+- A change can remove access to a book, its chapters, and their pages.
+
+### Imports
+
+- Add tools to upload, list, read, run, and delete ZIP imports. An import holds a portable ZIP export of a book, chapter, or page. Each tool needs **Import content**. See [Import content from a ZIP file](docs/guide/use.md#import-content-from-a-zip-file).
+- Send a ZIP file of up to 1,048,576 bytes that is also within the BookStack upload limit, as for an attached file. BookStack checks the ZIP file when it uploads it and again when it runs the import.
+- Run an import to add its content. BookStack gives the new item, then removes the import and its ZIP file. An imported chapter needs a book as its parent. An imported page needs a book or a chapter. A book has no parent.
+- Check the permissions of the account when the import runs. For a book, the account needs **All** for **Create** on **Books**. If the book has chapters, it needs **All** for **Create** on **Chapters**. If the book has pages, directly or in its chapters, it needs **Own** or **All** for **Create** on **Pages**.
+- For a chapter, the account needs **Create** on **Chapters** in the parent book. For a page, it needs **Create** on **Pages** in the parent book or chapter. A chapter with pages also needs **Create** on **Pages** in the parent book. Each is **All**, or **Own** for a parent that the account owns. Permissions set on the parent can override the permissions of the role.
+- For the images and the attachments of the pages, the account needs **All** for **Create** on **Images** and on **Attachments**.
+- When BookStack refuses a run because of the ZIP data, the parent, or the permissions, it adds no content and keeps the import.
+- With **Manage app settings**, an account can also list, read, run, and delete the imports of other accounts. Without it, an account sees only its own imports.
+- BookStack permanently deletes an import and its ZIP file, and skips the recycle bin.
+
+### Content
+
+- Refuse to append text to a Markdown page when the text adds a link definition that changes how the existing Markdown appears. For example, the definition can turn text in an earlier section into a link.
+- Check an append or a section replacement on a Markdown page with the Markdown rendering of BookStack, including its strikethrough, its list items, and the changes of a BookStack theme.
+
+### Attachments
+
+- For each file that a client sends, refuse base64 text that is longer than the base64 text of 1,048,576 bytes without decoding it. The refusal gives the size and the limit. Above this length, text that is not complete base64 with padding gets the refusal for base64 that is not valid, not the size.
+
+### Images
+
+- When BookStack refuses a change of a book or shelf cover because of its API request limit, the client gets this refusal. The module does not decode the cover first, so the refusal comes also when the file is not a readable image.
+- Read an image by a BookStack URL whose path has `.` segments, empty segments, `..` segments, or the image folder twice, as BookStack does. For a URL whose `..` segments leave the image folder, the client gets the refusal of BookStack and the module reads no file.
+
+### Install and tests
+
+- Test BookStack v26.12.1 with PHP 8.3, 8.4, and 8.5, with and without the route cache.
+- Exercise MCP profiles 2026-07-28, 2025-11-25, and 2025-06-18 in the installed-module HTTP tests.
+
 ## v0.3.0
 
 ### Sign-in and permissions
