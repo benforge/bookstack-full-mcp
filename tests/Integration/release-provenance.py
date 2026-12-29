@@ -10,6 +10,13 @@ and release.json must give this name and the SHA-256 of the ZIP.
 The check runs in a new clone on a branch, then in a detached worktree of this
 clone. The repository of this check stays as it is.
 
+The builds of one SHA must give the same ZIP. The builds run at different
+times, with different umasks and time zones. A third build writes its output
+folder in the clone, so a Git checkout holds the Composer project of the build.
+
+Git reads GIT_CEILING_DIRECTORIES as a list separated by ":". The build must
+refuse an output folder whose path holds ":", before it writes any file.
+
 Environment:
   HTTP_TEST_BOOKSTACK  BookStack v26.12.1 with its production dependencies.
   HTTP_TEST_WORK       Parent of the disposable folder (default TMPDIR, else /tmp).
@@ -74,7 +81,8 @@ def check_release_files(name: str, checkout: Path, output: Path, release: dict) 
     return errors
 
 
-def check_build(name: str, checkout: Path, host: str, work: Path) -> list[str]:
+def check_build(name: str, checkout: Path, host: str, output: Path, conditions: dict) -> tuple[list[str], str]:
+    """Builds the release of the checkout and checks it. Gives the errors and the SHA-256 of the ZIP."""
     errors = []
     sha = git("rev-parse", "HEAD", cwd=checkout).strip()
 
@@ -82,15 +90,15 @@ def check_build(name: str, checkout: Path, host: str, work: Path) -> list[str]:
         (checkout / marker).write_text(MARKER_TEXT, encoding="utf-8")
         git("check-ignore", "--quiet", marker, cwd=checkout)
     if git("status", "--porcelain", cwd=checkout) != "":
-        return [f"{name}: expected a clean working tree with the ignored markers."]
+        return [f"{name}: expected a clean working tree with the ignored markers."], ""
 
-    output = work / f"release-{name}"
     build = subprocess.run(
         ["php", "scripts/build-release.php", host, str(output)],
         cwd=checkout, capture_output=True, text=True,
+        env={**os.environ, "TZ": conditions["tz"]}, umask=conditions["umask"],
     )
     if build.returncode != 0:
-        return [f"{name}: the build exited with {build.returncode}: {build.stderr.strip()[-500:]}"]
+        return [f"{name}: the build exited with {build.returncode}: {build.stderr.strip()[-500:]}"], ""
 
     release = json.loads((output / "release.json").read_text(encoding="utf-8"))
     if release["git_sha"] != sha:
@@ -98,7 +106,7 @@ def check_build(name: str, checkout: Path, host: str, work: Path) -> list[str]:
 
     found = check_release_files(name, checkout, output, release)
     if found:
-        return errors + found
+        return errors + found, ""
 
     with zipfile.ZipFile(output / release["zip"]) as archive:
         entries = {
@@ -123,6 +131,22 @@ def check_build(name: str, checkout: Path, host: str, work: Path) -> list[str]:
 
     if not errors:
         print(f"{name}: {release['zip']}, SHA-256 {release['zip_sha256']}, {len(expected)} source files match {sha}.")
+    return errors, release["zip_sha256"]
+
+
+def check_refusal(name: str, checkout: Path, host: str, output: Path) -> list[str]:
+    """The build refuses an output folder whose path holds the path separator, and writes nothing."""
+    build = subprocess.run(
+        ["php", "scripts/build-release.php", host, str(output)], cwd=checkout, capture_output=True, text=True,
+    )
+    errors = []
+    if build.returncode == 0:
+        errors.append(f"{name}: the build of {output} exited with 0, expected a refusal.")
+    if str(output) not in build.stderr or "GIT_CEILING_DIRECTORIES" not in build.stderr:
+        errors.append(f"{name}: the build did not give the folder and the reason: {build.stderr.strip()[-500:]!r}")
+    if output.exists():
+        errors.append(f"{name}: the build wrote {sorted(path.name for path in output.iterdir())} in {output}.")
+        shutil.rmtree(output)
     return errors
 
 
@@ -145,13 +169,26 @@ def main() -> int:
         worktree = work / "worktree"
         git("worktree", "add", "--quiet", "--detach", str(worktree), sha, cwd=clone)
 
-        errors = []
-        for name, checkout in (("checkout", clone), ("detached-worktree", worktree)):
-            found = check_build(name, checkout, host, work)
+        builds = (
+            ("checkout", clone, work / "release-checkout", {"tz": "UTC", "umask": 0o022}),
+            ("detached-worktree", worktree, work / "release-detached-worktree", {"tz": "America/New_York", "umask": 0o002}),
+            ("output-in-checkout", clone, clone / "release-output", {"tz": "Europe/Paris", "umask": 0o022}),
+        )
+        # This case runs first: a later build writes its output folder in the clone.
+        errors = check_refusal("separator-in-output", clone, host, clone / "release-2026-12-29T04:00:00")
+        for error in errors:
+            print(error)
+        print(f"{'FAIL' if errors else 'PASS'} separator-in-output")
+        hashes = {}
+        for name, checkout, output, conditions in builds:
+            found, hashes[name] = check_build(name, checkout, host, output, conditions)
             for error in found:
                 print(error)
             print(f"{'FAIL' if found else 'PASS'} {name}")
             errors += found
+        if len(set(hashes.values())) != 1:
+            errors.append(f"The builds of {sha} gave different ZIPs: {hashes}.")
+            print(errors[-1])
     finally:
         shutil.rmtree(work)
 
