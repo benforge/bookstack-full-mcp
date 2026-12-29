@@ -138,7 +138,8 @@ function importTwins(string $account, string $token, string $type, string $bytes
 
 /**
  * Runs an import by MCP and its twin by REST. Both give the same item, with
- * other IDs, slugs and dates. Neither import stays pending.
+ * other IDs, slugs, dates and positions: the twin comes after the item in
+ * the same parent. Neither import stays pending.
  *
  * @param array{int, int} $ids
  * @param array<string, int|string> $parent
@@ -150,7 +151,7 @@ function importRunTwins(string $account, string $token, array $ids, array $paren
     $mcp = importData(importCall($token, 'run', ['id' => $ids[0]] + $parent));
     $rest = Fixtures::get()->nativeAs($account, 'POST', 'imports/' . $ids[1], $parent);
     expect($rest->status)->toBe(200, $rest->body);
-    $other = array_flip(['id', 'slug', 'created_at', 'updated_at']);
+    $other = array_flip(['id', 'slug', 'created_at', 'updated_at', 'priority']);
 
     expect(array_keys($mcp))->toBe(array_keys($rest->json()))
         ->and(array_diff_key($mcp, $other))->toBe(array_diff_key($rest->json(), $other))
