@@ -10,8 +10,9 @@ and release.json must give this name and the SHA-256 of the ZIP.
 The check runs in a new clone on a branch, then in a detached worktree of this
 clone. The repository of this check stays as it is.
 
-The builds of one SHA must give the same ZIP. The two builds run at different
-times, with different umasks and time zones.
+The builds of one SHA must give the same ZIP. The builds run at different
+times, with different umasks and time zones. A third build writes its output
+folder in the clone, so a Git checkout holds the Composer project of the build.
 
 Environment:
   HTTP_TEST_BOOKSTACK  BookStack v26.12.1 with its production dependencies.
@@ -152,6 +153,7 @@ def main() -> int:
         builds = (
             ("checkout", clone, work / "release-checkout", {"tz": "UTC", "umask": 0o022}),
             ("detached-worktree", worktree, work / "release-detached-worktree", {"tz": "America/New_York", "umask": 0o002}),
+            ("output-in-checkout", clone, clone / "release-output", {"tz": "Europe/Paris", "umask": 0o022}),
         )
         errors = []
         hashes = {}
