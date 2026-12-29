@@ -406,7 +406,7 @@ Delete the account dana@example.com. Give the content that Dana owns to Sam Lee.
 You need the **Manage users** permission in BookStack.
 Give the client [administrative access](connect.md#give-administrative-access) (`mcp:admin`) with `mcp:read`.
 You can manage accounts without giving the client write access to content.
-BookStack checks your permission each time. If your role loses it, the next request is refused and the client shows no account data.
+BookStack checks your permission each time. BookStack gives you the permissions of all your roles together. When no role of your account gives **Manage users**, BookStack refuses the next request to manage accounts. Other requests, for example to read content, still work. To suspend all MCP access, see [Stop access](connect.md#stop-access).
 
 The client can list the accounts and show the name, email address, last activity, and avatar of each one.
 It can also show the roles of one account and the name that an external sign-in system gives to it.
@@ -416,7 +416,7 @@ To let the person choose their own password, ask the client to send an invitatio
 
 Role changes apply from the next request.
 **An update can give the administrator role to any account, including your own.**
-If you remove from your own account the role that gives you the **Manage users** permission, the next request of the client is refused.
+If you remove from your own account the last role that gives you the **Manage users** permission, BookStack refuses the next request of the client to manage accounts. If another role of your account still gives it, nothing changes.
 
 **BookStack permanently deletes the account.**
 Ask the client to give the content of the account to another account, or the content has no owner.
@@ -454,7 +454,7 @@ Let Support trainees view all pages too. Keep all their other permissions.
 ```
 
 Changes take effect immediately for every member, including you.
-If you remove your own permission to manage roles, BookStack refuses your next request to manage them.
+If no role of your account gives **Manage roles & role permissions** after a change, BookStack refuses your next request to manage roles.
 
 ```text
 Delete the Support trainees role.
