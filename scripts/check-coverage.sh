@@ -34,6 +34,7 @@ TMPDIR="$reports/unit-tmp" timeout --kill-after=20s 445s "$pest_php" -d pcov.ena
     --parallel "--processes=$((2 * processes))" --coverage-clover "$reports/unit.xml"
 
 TIMEFORMAT='HTTP modes, including setup and cleanup: %R s'
-time timeout --kill-after=20s 445s scripts/run-parallel.sh "$reports" "$pest_php" "$processes"
+# Run 52454548881 timed out after 445.056 s for both HTTP modes. Allow at least 1.5 times this lower bound.
+time timeout --kill-after=20s 720s scripts/run-parallel.sh "$reports" "$pest_php" "$processes"
 
 "$pest_php" scripts/check-line-coverage.php "$reports"
