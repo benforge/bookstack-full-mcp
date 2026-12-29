@@ -3,6 +3,8 @@ set -euo pipefail
 
 work=$(mktemp -d "${TMPDIR:?Set TMPDIR to a private directory on disk}/check-policy.XXXXXX")
 trap 'find "$work" -depth -delete' EXIT
+# The copies run outside Git, as in CI, also when TMPDIR is in a Git checkout.
+export GIT_CEILING_DIRECTORIES="$work"
 mkdir "$work/scripts"
 ln -s "$PWD/vendor" "$work/vendor"
 cp composer.json phpstan.neon phpinsights.php phpunit.xml phpunit.http.xml phpunit.mutation.xml "$work"
