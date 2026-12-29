@@ -21,9 +21,9 @@ it('gives the whole catalog on the first tools/list page by raising the Laravel 
         $container->forgetInstance(RoutingGateway::class);
     }
 
-    expect(count(Catalog::entries()))->toBe(62)
-        ->and($context->defaultPaginationLength)->toBe(62)
-        ->and($context->perPage())->toBe(62)
-        ->and($context->maxPaginationLength)->toBe(62)
-        ->and($context->perPage(100))->toBe(62);
+    expect(count(Catalog::entries()))->toBe(65)
+        ->and($context->defaultPaginationLength)->toBe(65)
+        ->and($context->perPage())->toBe(65)
+        ->and($context->maxPaginationLength)->toBe(65)
+        ->and($context->perPage(100))->toBe(65);
 });
