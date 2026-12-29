@@ -14,7 +14,9 @@ declare(strict_types=1);
  * 3. Builds the module folder with build-module.php and packs it with
  *    zip-folder.php. Git searches no repository above the output folder, so
  *    Composer gives the module the same root version in a Git checkout and
- *    outside Git.
+ *    outside Git. Git reads GIT_CEILING_DIRECTORIES as a list separated by
+ *    PATH_SEPARATOR, so the script refuses an output folder whose real path
+ *    holds this separator, before it writes a file.
  * 4. Checks the ZIP with check-module-zip.php: the size limit of the BookStack
  *    installer, the module metadata, and no path of the build (repository,
  *    host and output folders).
@@ -32,6 +34,21 @@ function fail(string $message): never
 {
     fwrite(STDERR, $message . "\n");
     exit(1);
+}
+
+/**
+ * Gives the real path that a folder gets when mkdir() makes it.
+ */
+function futurePath(string $path): string
+{
+    $missing = '';
+
+    while (! file_exists($path)) {
+        $missing = '/' . basename($path) . $missing;
+        $path = dirname($path);
+    }
+
+    return realpath($path) . $missing;
 }
 
 /**
@@ -77,6 +94,17 @@ if ($host === false || ! is_file($host . '/version')) {
 
 if (file_exists($output)) {
     fail("The output folder exists already: $output");
+}
+
+$ceiling = futurePath($output);
+
+if (str_contains($ceiling, PATH_SEPARATOR)) {
+    fail(sprintf(
+        'The real path of the output folder holds "%1$s": %2$s. Git reads GIT_CEILING_DIRECTORIES as a list separated by "%1$s",'
+        . ' so the build cannot stop the Git search of Composer at this folder. Use an output folder without "%1$s".',
+        PATH_SEPARATOR,
+        $ceiling,
+    ));
 }
 
 if (trim(run(['git', '-C', $repository, 'status', '--porcelain'])) !== '') {
