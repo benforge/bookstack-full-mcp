@@ -71,6 +71,7 @@
                 "src/Console/PurgeCommand.php",
                 "src/OAuth/ExpiredGrants.php",
                 "src/OAuth/Fingerprint.php",
+                "src/OAuth/GrantRow.php",
                 "src/OAuth/GrantStore.php",
                 "src/OAuth/StoredGrant.php"
             ]

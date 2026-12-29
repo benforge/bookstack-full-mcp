@@ -81,6 +81,31 @@ This includes copies in code blocks.
 If the page changed since the last read, the client stops. Ask it to read the page again before you retry.
 BookStack can still accept another edit between the last check and the save.
 
+## Review the history of a page
+
+```text
+List the revisions of the Restore procedure page.
+```
+
+```text
+Show me what changed in the last revision of the Restore procedure page.
+```
+
+```text
+Restore the Restore procedure page to the revision from Monday.
+```
+
+```text
+Delete the oldest revision of the Restore procedure page.
+```
+
+Your role needs the **View** permission for **Revisions**. You also need permission to view the page. BookStack lists only the revisions of pages you can see.
+The client compares a revision with the previous revision of the same page.
+
+To restore a revision, you also need permission to edit the page. BookStack replaces the name and content of the page with the revision and adds a new revision to the page history.
+
+To delete a revision, you also need permission to delete the page. **BookStack permanently deletes the revision.** It does not go to the recycle bin. BookStack does not delete the current revision of a page.
+
 ## Discuss a page in comments
 
 ```text
@@ -232,6 +257,29 @@ Export the Restore procedure page in the Operations book as Markdown.
 
 HTML, plain text, and Markdown come back as text. The client can receive up to 1,048,576 bytes per text export. For a larger text export, use **Export** in BookStack. See [BookStack export formats](https://www.bookstackapp.com/docs/user/export-import/#exporting).
 
+## Read and change content permissions
+
+Read the permissions before you change them.
+
+```text
+Show me the owner and permissions set on the Operations book.
+```
+
+You must be able to view the shelf, book, chapter, or page and manage its permissions.
+Your role needs **Manage all book, chapter & page permissions** or, for items you own, **Manage permissions on own book, chapter & pages**.
+
+The client shows the owner, the permissions set for specific roles, and the fallback for other roles.
+When the item inherits permissions, the result does not show the inherited rights.
+
+```text
+Let the Support role view the Operations book. Keep all other permissions as they are.
+```
+
+You can also change the owner or ask BookStack to inherit permissions again.
+**A change to a book or chapter can remove access to its pages.**
+Ask the client to keep the roles you still need when it replaces the list.
+An empty list removes all role overrides on that item. The fallback then applies.
+
 ## Delete
 
 ```text
@@ -244,4 +292,26 @@ Delete my reply about the backup test on the Restore procedure page.
 
 You need permission to view and delete the item. **BookStack permanently deletes comments and replies.**
 
-BookStack sends deleted pages, chapters, books, and shelves to the recycle bin. When you delete a book or chapter, its contents go with it. When you delete a shelf, its books remain available. When you delete an attachment, BookStack removes it and its file permanently. It does not go to the recycle bin. See [BookStack recycle bin](https://www.bookstackapp.com/docs/admin/other-config/#recycle-bin-lifetime).
+BookStack sends deleted pages, chapters, books, and shelves to the recycle bin. When you delete a book or chapter, its contents go with it. When you delete a shelf, its books remain available. When you delete an attachment, BookStack removes it and its file permanently. It does not go to the recycle bin. To delete a page revision, see [Review the history of a page](#review-the-history-of-a-page). See [BookStack recycle bin](https://www.bookstackapp.com/docs/admin/other-config/#recycle-bin-lifetime).
+
+## Use the recycle bin
+
+To list, restore, or purge items, your role needs both **Manage app settings** and **Manage all book, chapter & page permissions**.
+
+```text
+Show me the items in the recycle bin.
+```
+
+Check the item name and deletion date before you ask for a change.
+
+```text
+Restore the Recovery chapter I deleted today from the Operations book.
+```
+
+BookStack restores the chapter and its pages. If the book is also in the recycle bin, restore the book first.
+
+**A purge permanently deletes the item and its contents.** You cannot restore them from the recycle bin.
+
+```text
+Purge the Old procedures chapter I deleted yesterday from the Operations book.
+```

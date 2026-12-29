@@ -25,6 +25,12 @@ final class CatalogArguments
             return sprintf('The "%s" argument is required.', $missing);
         }
 
+        // Keep the request on the API route. BookStack handles unknown names.
+        $contentType = $arguments['contentType'] ?? null;
+        if (is_string($contentType) && preg_match('~^[^/\x00-\x1f]+$~D', $contentType) !== 1) {
+            return 'Use a single content type name.';
+        }
+
         foreach ($arguments as $name => $value) {
             $refusal = self::refuseArgument($name, $value, $properties[$name] ?? null);
             if ($refusal !== null) {

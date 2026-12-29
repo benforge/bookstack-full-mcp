@@ -70,14 +70,14 @@ The client opens the BookStack sign-in page in your browser.
 
 1. Check the BookStack address, then sign in.
 2. On the consent page, check the account, the client name, and the access that the client asks for:
-   - `mcp:read` lets the client list and read pages, chapters, books, shelves, attachments, images, and comments, export pages, chapters, and books, search content, and list tags.
-   - `mcp:write` also lets the client create, change, and delete pages, chapters, books, shelves, attachments, images, and comments, and move pages, chapters, and attachments. See [what a deletion removes](use.md#delete).
+   - `mcp:read` lets the client list and read pages, chapters, books, shelves, attachments, images, comments, and revisions, compare revisions, export pages, chapters, and books, search content, list tags and recycle bin items, and read content permissions.
+   - `mcp:write` also lets the client create, change, and delete pages, chapters, books, shelves, attachments, images, and comments, restore and delete revisions, and move pages, chapters, and attachments. It can also restore or permanently purge recycle bin items and [change content permissions and ownership](use.md#read-and-change-content-permissions). Restoring a revision replaces the page name and content. Deleting a revision is permanent. The client can change the owner and remove access to a book and its contents. See [what a deletion removes](use.md#delete) and [how to use the recycle bin](use.md#use-the-recycle-bin).
 3. Select **Approve** to give this access, or **Deny** to refuse it.
 
 ## Give write access
 
 When you ask for a change with read access only, the module refuses the call and asks the client for `mcp:write`.
-If your client supports this request, it opens the consent page again. Approve the new access only if you want the client to create, change, move, or delete content.
+If your client supports this request, it opens the consent page again. Approve the new access only if you want the client to create, change, move, delete, restore, or permanently purge content.
 
 With Codex CLI, sign in again with both scopes:
 

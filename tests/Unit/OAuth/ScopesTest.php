@@ -80,7 +80,7 @@ function catalogDeletions(): array
 it('has deletion tools that send the content to a destination and deletion tools that delete it permanently', function (): void {
     $permanent = array_filter(catalogDeletions(), static fn (CatalogEntry $entry): bool => str_contains($entry->description, 'permanently'));
 
-    expect(array_keys($permanent))->toBe(['bookstack_attachments_delete', 'bookstack_comments_delete', 'bookstack_images_delete'])
+    expect(array_keys($permanent))->toBe(['bookstack_attachments_delete', 'bookstack_comments_delete', 'bookstack_images_delete', 'bookstack_revisions_delete', 'bookstack_recycle_bin_purge'])
         ->and(count(catalogDeletions()))->toBeGreaterThan(count($permanent));
 });
 
@@ -107,3 +107,15 @@ it('tells on the consent page what happens to the content of each deletion tool 
         }
     }
 })->with(static fn (): array => catalogDeletions());
+
+it('explains recycle bin access and permanent deletion on the consent page', function (): void {
+    expect(Scopes::descriptions()[Scopes::READ])->toContain('recycle bin items')
+        ->and(Scopes::descriptions()[Scopes::WRITE])->toContain('restore and purge recycle bin items', 'permanently deletes items and their contents')
+        ->and(Catalog::find('bookstack_recycle_bin_purge')?->description)->toContain('permanently', 'contents');
+});
+
+it('explains who can change access and what an empty role list does', function (): void {
+    expect(Scopes::descriptions()[Scopes::READ])->toContain('read content permissions')
+        ->and(Scopes::descriptions()[Scopes::WRITE])->toContain('update content permissions', 'owner', 'remove access')
+        ->and(Catalog::find('bookstack_content_permissions_update')?->description)->toContain('remove access', 'pages', 'empty', 'role_permissions');
+});

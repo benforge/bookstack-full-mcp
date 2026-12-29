@@ -108,11 +108,21 @@ final class ExpectedCatalog
             'readOnlyHint' => true,
             'destructiveHint' => false,
         ],
+        ['tool' => 'bookstack_revisions_list', 'route' => 'GET revisions', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_revisions_read', 'route' => 'GET revisions/{id}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_revisions_changes', 'route' => 'GET revisions/{id}/changes', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_revisions_restore', 'route' => 'PUT revisions/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_revisions_delete', 'route' => 'DELETE revisions/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
         ['tool' => 'bookstack_search', 'route' => 'GET search', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_search_book', 'route' => 'GET search/book/{id}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_search_chapter', 'route' => 'GET search/chapter/{id}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_tags_names', 'route' => 'GET tags/names', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_tags_values_for_name', 'route' => 'GET tags/values-for-name', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_recycle_bin_list', 'route' => 'GET recycle-bin', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_recycle_bin_restore', 'route' => 'PUT recycle-bin/{deletionId}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_recycle_bin_purge', 'route' => 'DELETE recycle-bin/{deletionId}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_content_permissions_read', 'route' => 'GET content-permissions/{contentType}/{contentId}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_content_permissions_update', 'route' => 'PUT content-permissions/{contentType}/{contentId}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
     ];
 
     /** @return array<string, array{readOnlyHint: bool, destructiveHint: bool}> */

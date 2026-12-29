@@ -32,12 +32,11 @@ it('returns the native text export in a private tool result', function (string $
 
     $token = OAuth::token('writer', OAuth::READ)->accessToken;
     $mcp = Mcp::callTool($token, 'bookstack_pages_export_' . $format, ['id' => $page], Mcp::CODEX);
-    $result = $mcp->json();
-    expect($mcp->status)->toBe(200)
-        ->and(Json::get($result, 'result.isError'))->toBeFalse()
+    $result = Mcp::result($mcp);
+    expect(Json::get($result, 'isError'))->toBeFalse()
         ->and($mcp->header('Cache-Control'))->toContain('private', 'no-store');
 
-    $actual = Json::string($result, 'result.content.0.text');
+    $actual = Json::string($result, 'content.0.text');
     // BookStack assigns a fresh CSP nonce to each HTML response.
     $normalize = static fn (string $body): ?string => preg_replace('/(?<=&#039;nonce-)[A-Za-z0-9]+(?=&#039;)/', 'test', $body);
 
@@ -68,18 +67,17 @@ it('returns a link to the native export of a PDF or ZIP file, in text only', fun
     $page = $fixtures->pageId('writer_only');
     $token = OAuth::token('writer', OAuth::READ)->accessToken;
     $mcp = Mcp::callTool($token, 'bookstack_pages_export_' . $format, ['id' => $page], Mcp::CODEX);
-    $result = $mcp->json();
+    $result = Mcp::result($mcp);
 
-    expect($mcp->status)->toBe(200)
-        ->and($mcp->header('Cache-Control'))->toContain('private', 'no-store')
-        ->and(Json::get($result, 'result.isError'))->toBeFalse()
-        ->and(Json::get($result, 'result.structuredContent'))->toBeNull()
-        ->and(Json::array($result, 'result.content'))->toHaveCount(1)
-        ->and(Json::get($result, 'result.content.0.type'))->toBe('text')
+    expect($mcp->header('Cache-Control'))->toContain('private', 'no-store')
+        ->and(Json::get($result, 'isError'))->toBeFalse()
+        ->and(Json::get($result, 'structuredContent'))->toBeNull()
+        ->and(Json::array($result, 'content'))->toHaveCount(1)
+        ->and(Json::get($result, 'content.0.type'))->toBe('text')
         ->and($mcp->body)->not->toContain($token, 'base64');
 
     // The checks below use the link that the tool returns, not the expected one.
-    $text = Json::string($result, 'result.content.0.text');
+    $text = Json::string($result, 'content.0.text');
     expect(preg_match_all('~https?://\S+~', $text, $links))->toBe(1);
     $url = $links[0][0];
 
@@ -119,13 +117,13 @@ it('keeps the native refusal for a page hidden from an account that can export',
     $native = $fixtures->nativeReadAs('second', "pages/$page/export/$format");
     $token = OAuth::token('second', OAuth::READ)->accessToken;
     $mcp = Mcp::callTool($token, 'bookstack_pages_export_' . $format, ['id' => $page]);
-    $result = $mcp->json();
+    $result = Mcp::result($mcp);
 
     expect($native->status)->toBe(404)
-        ->and(Json::get($result, 'result.isError'))->toBeTrue()
-        ->and(Json::get($result, 'result.structuredContent'))->toBeNull()
-        ->and(Json::array($result, 'result.content'))->toHaveCount(1)
-        ->and(Json::string($result, 'result.content.0.text'))->toContain(Json::string($native->json(), 'error.message'))
+        ->and(Json::get($result, 'isError'))->toBeTrue()
+        ->and(Json::get($result, 'structuredContent'))->toBeNull()
+        ->and(Json::array($result, 'content'))->toHaveCount(1)
+        ->and(Json::string($result, 'content.0.text'))->toContain(Json::string($native->json(), 'error.message'))
         ->and($mcp->body)->not->toContain('Writer only test page', 'Visible to the HTTP Writer role only.', '/export/');
 })->with('page export formats');
 
@@ -141,11 +139,11 @@ it('gives no link for a draft page, which has no native web export', function (s
 
         $token = OAuth::token('writer', OAuth::READ)->accessToken;
         $mcp = Mcp::callTool($token, 'bookstack_pages_export_' . $format, ['id' => $draft]);
-        $result = $mcp->json();
+        $result = Mcp::result($mcp);
 
-        expect(Json::get($result, 'result.isError'))->toBeTrue()
-            ->and(Json::get($result, 'result.structuredContent'))->toBeNull()
-            ->and(Json::string($result, 'result.content.0.text'))->toBe('BookStack has no export link for this page.')
+        expect(Json::get($result, 'isError'))->toBeTrue()
+            ->and(Json::get($result, 'structuredContent'))->toBeNull()
+            ->and(Json::string($result, 'content.0.text'))->toBe('BookStack has no export link for this page.')
             ->and($mcp->body)->not->toContain('/export/', '/draft/');
     } finally {
         Script::run('new-draft.php', [$fixtures->instancePath(), 'destroy', (string) $draft]);
@@ -158,12 +156,12 @@ it('refuses an export when the account can see the page but has no export permis
     $native = $fixtures->nativeReadAs('reader', "pages/$page/export/zip");
     $token = OAuth::token('reader', OAuth::READ)->accessToken;
     $mcp = Mcp::callTool($token, 'bookstack_pages_export_zip', ['id' => $page]);
-    $result = $mcp->json();
+    $result = Mcp::result($mcp);
 
     expect($native->status)->toBe(403)
-        ->and(Json::get($result, 'result.isError'))->toBeTrue()
-        ->and(Json::get($result, 'result.structuredContent'))->toBeNull()
-        ->and(Json::string($result, 'result.content.0.text'))->toContain('BookStack returned HTTP 403')
+        ->and(Json::get($result, 'isError'))->toBeTrue()
+        ->and(Json::get($result, 'structuredContent'))->toBeNull()
+        ->and(Json::string($result, 'content.0.text'))->toContain('BookStack returned HTTP 403')
         ->and($mcp->body)->not->toContain('/export/');
 });
 
@@ -231,10 +229,10 @@ function expectPageExportLimit(Fixtures $fixtures, string $token, int $id, strin
             expect(strlen($native->body))->toBe($limit + $extraBytes);
         }
 
-        $mcp = Mcp::callTool($token, 'bookstack_pages_export_' . $format, ['id' => $id])->json();
-        expect(Json::get($mcp, 'result.isError'))->toBe(!$allowed)
-            ->and(Json::get($mcp, 'result.structuredContent'))->toBeNull();
-        $text = Json::string($mcp, 'result.content.0.text');
+        $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_pages_export_' . $format, ['id' => $id]));
+        expect(Json::get($mcp, 'isError'))->toBe(!$allowed)
+            ->and(Json::get($mcp, 'structuredContent'))->toBeNull();
+        $text = Json::string($mcp, 'content.0.text');
         if ($format === 'zip') {
             expect($text)->toEndWith("\n" . exportPageUrl($id, $format));
         } else {
