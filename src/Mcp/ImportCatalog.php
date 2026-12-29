@@ -51,7 +51,7 @@ final class ImportCatalog
         return new CatalogEntry(
             new Operation('bookstack_imports_run', 'POST', 'imports/{id}'),
             'Run an import',
-            'Run one pending ZIP import with the rights of the signed-in account. BookStack adds the book, chapter or page with its contents, gives the new item, and removes the import and its ZIP file. A chapter import needs parent_type book. A page import needs parent_type book or chapter. Both need parent_id. This requires the permission to create each kind of content that the ZIP file holds: books, chapters and pages, and the images and attachments of its pages. A chapter or page needs the permission to create it in the parent.',
+            'Run one pending ZIP import with the rights of the signed-in account. BookStack adds the book, chapter or page with its contents, gives the new item, and removes the import and its ZIP file. A chapter import needs parent_type book. A page import needs parent_type book or chapter. Both need parent_id. This requires the permission to create each kind of content that the ZIP file holds: books, chapters and pages, and the images and attachments of its pages. A chapter or page needs the permission to create it in the parent. A book import needs All for Create on Chapters if the book has chapters, and Own or All for Create on Pages if the book has pages, directly or in its chapters.',
             Scopes::WRITE,
             readOnly: false,
             destructive: true,
