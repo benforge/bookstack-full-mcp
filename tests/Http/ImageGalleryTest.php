@@ -135,6 +135,22 @@ it('reads a visible cover by URL like REST', function (string $resource): void {
     expectImageUrl(Json::string($entity->json(), 'cover.url'));
 })->with(['books', 'shelves']);
 
+/*
+ * BookStack storage normalizes the path of the URL before it reads the file:
+ * it removes "uploads/images/", empty and "." segments, and resolves "..".
+ */
+it('reads a gallery image by a URL path that BookStack storage normalizes, like REST', function (string $search, string $replace): void {
+    $url = Json::string(galleryStored(), 'url');
+    expect($url)->toStartWith(Fixtures::get()->baseUrl() . '/uploads/images/gallery/');
+
+    expectImageUrl(str_replace($search, $replace, $url));
+})->with([
+    'a dot segment' => ['/uploads/images/', '/uploads/images/./'],
+    'an empty segment' => ['/gallery/', '/gallery//'],
+    'a parent segment' => ['/gallery/', '/gallery/../gallery/'],
+    'the image folder again' => ['/uploads/images/', '/uploads/images/uploads/images/'],
+]);
+
 it('reads an avatar or site logo by URL like REST', function (string $type): void {
     $image = Database::rows('images', ['type' => $type, 'name' => $type === 'user' ? 'avatar.png' : 'logo.png']);
     expectImageUrl(Json::string($image, '0.url'));
@@ -229,6 +245,9 @@ it('keeps both image reads private when the page is hidden', function (): void {
     foreach (galleryReads($image) as [$action, $input]) {
         expectGalleryError(galleryCall($token, $action, $input), $action === 'read_data' ? galleryError($rest) : IMAGE_UNAVAILABLE);
     }
+
+    $dotted = str_replace('/uploads/images/', '/uploads/images/./', Json::string($image, 'url'));
+    expectGalleryError(galleryCall($token, 'read_data_for_url', ['url' => $dotted]), IMAGE_UNAVAILABLE);
 });
 
 it('reads exactly one MiB and refuses larger stored images on both routes', function (): void {
