@@ -14,6 +14,9 @@ The builds of one SHA must give the same ZIP. The builds run at different
 times, with different umasks and time zones. A third build writes its output
 folder in the clone, so a Git checkout holds the Composer project of the build.
 
+Git reads GIT_CEILING_DIRECTORIES as a list separated by ":". The build must
+refuse an output folder whose path holds ":", before it writes any file.
+
 Environment:
   HTTP_TEST_BOOKSTACK  BookStack v26.12.1 with its production dependencies.
   HTTP_TEST_WORK       Parent of the disposable folder (default TMPDIR, else /tmp).
@@ -131,6 +134,21 @@ def check_build(name: str, checkout: Path, host: str, output: Path, conditions: 
     return errors, release["zip_sha256"]
 
 
+def check_refusal(name: str, checkout: Path, host: str, output: Path) -> list[str]:
+    """The build refuses an output folder whose path holds the path separator, and writes nothing."""
+    build = subprocess.run(
+        ["php", "scripts/build-release.php", host, str(output)], cwd=checkout, capture_output=True, text=True,
+    )
+    errors = []
+    if build.returncode == 0:
+        errors.append(f"{name}: the build of {output} exited with 0, expected a refusal.")
+    if str(output) not in build.stderr or "GIT_CEILING_DIRECTORIES" not in build.stderr:
+        errors.append(f"{name}: the build did not give the folder and the reason: {build.stderr.strip()[-500:]!r}")
+    if output.exists():
+        errors.append(f"{name}: the build wrote {sorted(str(path) for path in output.rglob('*'))} in {output}.")
+    return errors
+
+
 def main() -> int:
     host = os.environ.get("HTTP_TEST_BOOKSTACK", "")
     if not Path(host, "version").is_file():
@@ -163,6 +181,11 @@ def main() -> int:
                 print(error)
             print(f"{'FAIL' if found else 'PASS'} {name}")
             errors += found
+        found = check_refusal("separator-in-output", clone, host, clone / "release-2026-12-29T04:00:00")
+        for error in found:
+            print(error)
+        print(f"{'FAIL' if found else 'PASS'} separator-in-output")
+        errors += found
         if len(set(hashes.values())) != 1:
             errors.append(f"The builds of {sha} gave different ZIPs: {hashes}.")
             print(errors[-1])
