@@ -181,9 +181,9 @@ class Candidate:
     tree: str | None
     audit: bool
 
-    def report(self, default, sha):
+    def report(self, default, sha, audit_job=False):
         state = f"merge needed, merge-tree clean `{self.tree}`" if self.tree else "ancestor, merge-tree unnecessary"
-        audit = "runs" if self.audit else "unchanged"
+        audit = "runs" if self.audit or audit_job else "unchanged"
         return f"## Candidate `{sha}`\n\n- {default} `{self.base}` ({state})\n- zizmor {audit}"
 
 
@@ -276,7 +276,7 @@ def proof(api, origin, args, audit, wait):
     while True:
         jobs = latest_jobs(api, sha, required | {(AUDIT, None)})
         # A separate checkout can see the audit job without the local push record.
-        if not wait and (AUDIT, None) in jobs:
+        if (AUDIT, None) in jobs:
             required.add((AUDIT, None))
         pending = []
         failures = []
@@ -297,9 +297,10 @@ def proof(api, origin, args, audit, wait):
             warn = False
         time.sleep(5)
     lines = [job_line(job) for key, job in jobs.items() if key in required]
-    if not audit:
+    has_audit = (AUDIT, None) in jobs
+    if not has_audit:
         lines.append(previous_audit(api, origin, sha))
-    return "\n".join(lines)
+    return "\n".join(lines), has_audit
 
 
 def land(origin, default, args, candidate):
@@ -341,9 +342,8 @@ def main():
     candidate = inspect(args, api, origin)
     if args.command == "merge":
         return merge(args.sha, candidate.base, candidate.tree)
-    report = candidate.report(api.default, args.sha)
     if args.command == "check":
-        return report
+        return candidate.report(api.default, args.sha)
 
     wait = args.command == "ci"
     if wait and candidate.head != args.sha:
@@ -354,13 +354,13 @@ def main():
         else:
             marker.unlink(missing_ok=True)
         origin.push(args.branch, args.sha, args.replace)
-    evidence = proof(api, origin, args, candidate.audit, wait)
+    evidence, has_audit = proof(api, origin, args, candidate.audit, wait)
     if wait:
         if origin.heads(args.branch).get(args.branch) != args.sha:
             raise Stop(f"Remote {args.branch} changed during CI.")
     else:
         evidence += "\n" + land(origin, api.default, args, candidate)
-    return report + "\n" + evidence
+    return candidate.report(api.default, args.sha, has_audit) + "\n" + evidence
 
 
 if __name__ == "__main__":
