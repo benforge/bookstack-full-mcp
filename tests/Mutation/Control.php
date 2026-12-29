@@ -131,12 +131,15 @@ final readonly class Control
     {
         $outcomes = $this->outcomes($slot);
         $code = $this->code($slot);
-        if ($outcomes === null) {
-            return [sprintf('Batch %s: the control run of slot %d has no readable JUnit log.', $batch, $slot)];
-        }
-
-        if ($code === null) {
-            return [sprintf('Batch %s: the control run of slot %d has no exit code.', $batch, $slot)];
+        $killed = $this->killed(array_merge(...array_values($tests)));
+        if ($outcomes === null || $code === null) {
+            return [sprintf(
+                'Batch %s: the control run of slot %d has no %s, so it does not check the tests that killed %s.',
+                $batch,
+                $slot,
+                $outcomes === null ? 'readable JUnit log' : 'exit code',
+                $killed,
+            )];
         }
 
         $problems = [];
@@ -148,18 +151,27 @@ final readonly class Control
         }
 
         return $problems === [] && $code !== 0
-            ? [$this->exitProblem($batch, $slot, $code)]
+            ? [$this->exitProblem($batch, $slot, $code, $killed)]
             : $problems;
     }
 
-    private function exitProblem(string $batch, int $slot, int $code): string
+    private function exitProblem(string $batch, int $slot, int $code, string $killed): string
     {
         return sprintf(
-            'Batch %s: the control run of slot %d exited with code %d and has no failed test among the tests that killed mutants.',
+            'Batch %s: the control run of slot %d exited with code %d and has no failed test among the tests that killed %s.',
             $batch,
             $slot,
             $code,
+            $killed,
         );
+    }
+
+    /**
+     * @param array<string, string> $refs The references of mutants.
+     */
+    private function killed(array $refs): string
+    {
+        return sprintf('%d %s: %s', count($refs), count($refs) === 1 ? 'mutant' : 'mutants', implode(', ', $this->sorted($refs)));
     }
 
     /**
