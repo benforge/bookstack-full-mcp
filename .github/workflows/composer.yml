@@ -57,6 +57,9 @@ jobs:
     # Run 52118899237 took up to 9 min 20 s without mutation batches. Allow at least 1.5 times that duration.
     timeout-minutes: 15
     env:
+      CHECK_COMMITS: >-
+        ${{ case(matrix.resolution == 'locked' && needs.previous.outputs.reuse != 'true' &&
+            (github.event_name == 'push' || github.event_name == 'pull_request'), 'true', 'false') }}
       CACHE_ONLY: ${{ needs.previous.outputs.reuse }}
       # A fixed folder out of the Composer home. setup-php writes auth.json with the token in the
       # Composer home, functions set_composer_auth_helper and update_auth_json of
@@ -88,9 +91,7 @@ jobs:
           persist-credentials: false
           # Depth 0 fetches the history of all branches, including the default branch.
           # https://github.com/actions/checkout#fetch-all-history-for-all-tags-and-branches
-          fetch-depth: >-
-            ${{ case(matrix.resolution == 'locked' && env.CACHE_ONLY != 'true' &&
-                (github.event_name == 'push' || github.event_name == 'pull_request'), 0, 1) }}
+          fetch-depth: ${{ case(env.CHECK_COMMITS == 'true', 0, 1) }}
 
       - &setup-php
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
@@ -138,9 +139,7 @@ jobs:
 
       # Use the checkout before the harness runs in an archive without Git history.
       - name: Check commit messages and identities
-        if: >-
-          matrix.resolution == 'locked' && env.CACHE_ONLY != 'true' &&
-          (github.event_name == 'push' || github.event_name == 'pull_request')
+        if: env.CHECK_COMMITS == 'true'
         run: python3 scripts/check-commits.py
 
       - name: Install the standalone check tools
