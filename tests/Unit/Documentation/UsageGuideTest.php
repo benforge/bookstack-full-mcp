@@ -174,7 +174,7 @@ it('shows how to manage accounts, with the BookStack right, the scope and the ef
         ->toContain('For example, if a role does not exist, BookStack can already have removed the previous roles of the account.')
         ->toContain('It then shows an error and records nothing in the audit log.')
         ->toContain('After an error, ask the client to show the roles of the account again.')
-        ->toContain('For each action that succeeds, the audit log shows your account as the author of the change.')
-        ->not->toContain('and nothing changes.');
+        ->toContain('For each action that succeeds, the audit log shows your account as the author of the change.');
+    expect($accounts)->not->toContain('and nothing changes.');
     expect($guide)->toContain('(#manage-accounts)');
 });

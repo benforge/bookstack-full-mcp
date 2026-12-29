@@ -313,7 +313,7 @@ it('refuses a token without mcp:admin before BookStack on each account tool', fu
  */
 function accountListFields(string $use): array
 {
-    $description = Catalog::find('bookstack_users_list')?->description ?? '';
+    $description = Catalog::find('bookstack_users_list')->description ?? '';
     $found = preg_match('/(?:' . $use . '|Filter or sort) by ([^.]+)\./', $description, $match);
     $names = $found === 1 ? preg_split('/,\s*(?:or\s+)?|\s+or\s+/', $match[1]) : false;
 
