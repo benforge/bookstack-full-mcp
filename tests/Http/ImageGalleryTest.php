@@ -228,6 +228,18 @@ it('refuses a foreign image URL like REST', function (): void {
     );
 });
 
+/*
+ * BookStack storage refuses a path above the image folder, so REST refuses
+ * the URL and the module reads no file.
+ */
+it('refuses an image URL path above the image folder like REST', function (): void {
+    $input = ['url' => Fixtures::get()->baseUrl() . '/uploads/images/gallery/../../../.env'];
+    $rest = Fixtures::get()->nativeReadAs('writer', 'image-gallery/url/data?' . http_build_query($input));
+    expect($rest->status)->not->toBe(200);
+    $token = OAuth::token('writer', OAuth::READ)->accessToken;
+    expectGalleryError(galleryCall($token, 'read_data_for_url', $input), galleryError($rest));
+});
+
 it('keeps both image reads private when the page is hidden', function (): void {
     $host = Fixtures::get();
     $page = $host->nativeApi('POST', 'pages', [
