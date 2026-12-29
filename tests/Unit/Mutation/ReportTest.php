@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use BookStackFullMcp\Tests\Http\Support\BenchError;
+use BookStackFullMcp\Tests\Mutation\Plan;
 use BookStackFullMcp\Tests\Mutation\Report;
 
 /*
@@ -87,6 +88,20 @@ function mutationRecordsOf(int $escaped, int $killed, string $kill = ''): string
 
 it('accepts a complete report', function (): void {
     expect((new Report(mutationReport('3 untested, 6 tested'), mutationRecordsOf(3, 6)))->problems('oauth-schema', 2, 66.66))->toBe([]);
+});
+
+it('saves the killed mutants of an accepted report as the obligations of the control run', function (): void {
+    $records = mutationRecordsOf(1, 2);
+
+    expect((new Report(mutationReport('1 untested, 2 tested'), $records))->problems('oauth-schema', 2, 66.66))->toBe([])
+        ->and(Plan::load($records)?->kills ?? [])->toHaveCount(2);
+});
+
+it('saves no obligation for a refused report', function (): void {
+    $records = mutationRecordsOf(1, 2);
+
+    expect((new Report(mutationReport('1 untested, 2 tested'), $records))->problems('oauth-schema', 2, 100.0))->not->toBe([])
+        ->and(Plan::load($records))->toBeNull();
 });
 
 it('compares the truncated score with the batch minimum', function (float $minimum, string $problem): void {

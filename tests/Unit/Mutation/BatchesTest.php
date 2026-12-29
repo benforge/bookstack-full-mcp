@@ -462,6 +462,18 @@ it('refuses a batch whose control run fails a test and loses the journals of the
         ->and($status)->toBe(1);
 });
 
+it('refuses a batch whose journals or records are lost between the check of the report and the plan', function (string $lost): void {
+    [$output, $status] = runControlledBatch('pass', function (string $root) use ($lost): void {
+        replaceInMutationFixture("$root/scripts/check-mutation.sh", 'plan=$("$pest_php" scripts/check-mutation-control.php', "rm \"\$records\"/[0-9]*.$lost\nplan=\$(\"\$pest_php\" scripts/check-mutation-control.php");
+    });
+
+    expect($output)->toContain('Batch one: the record or the JUnit log of the mutant src/OAuth/A.php (record 2) in slot 1 is missing or unreadable since the plan')
+        ->and($output)->toContain('Batch one: the record or the JUnit log of the mutant src/OAuth/A.php (record 3) in slot 1 is missing or unreadable since the plan')
+        ->and($output)->toContain('--filter=^Tests\\\\Http\\\\OneTest\\:\\:it fails$')
+        ->and($output)->toContain('Batch one: Score: 50.00%, minimum 50.00 %, exit 1')
+        ->and($status)->toBe(1);
+})->with(['the journals' => 'xml', 'the records' => 'record']);
+
 /**
  * Replace text in a file of the copy of the scripts, and fail when the text is not there.
  */
