@@ -48,7 +48,17 @@ function futurePath(string $path): string
         $path = dirname($path);
     }
 
-    return realpath($path) . $missing;
+    return resolveFolder($path) . $missing;
+}
+
+function resolveFolder(string $path): string
+{
+    $resolved = realpath($path);
+    if ($resolved === false) {
+        fail("Cannot resolve $path.");
+    }
+
+    return $resolved;
 }
 
 /**
@@ -92,6 +102,10 @@ if ($host === false || ! is_file($host . '/version')) {
     fail("No BookStack host at {$argv[1]}.");
 }
 
+if ($output === '') {
+    fail('The output folder cannot be empty.');
+}
+
 if (file_exists($output)) {
     fail("The output folder exists already: $output");
 }
@@ -113,12 +127,18 @@ if (trim(run(['git', '-C', $repository, 'status', '--porcelain'])) !== '') {
 
 $sha = trim(run(['git', '-C', $repository, 'rev-parse', 'HEAD']));
 
-mkdir($output, 0755, true);
-$output = (string) realpath($output);
+if (! mkdir($output, 0755, true)) {
+    fail("Cannot create $output.");
+}
+
+$output = resolveFolder($output);
 $source = $output . '/source';
 $build = $output . '/build/bookstack-full-mcp';
 
-mkdir($source);
+if (! mkdir($source)) {
+    fail("Cannot create $source.");
+}
+
 run(['git', '-C', $repository, 'archive', '--format=tar', '--output=' . $output . '/source.tar', $sha]);
 run(['tar', '-xf', $output . '/source.tar', '-C', $source]);
 

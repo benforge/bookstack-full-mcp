@@ -93,7 +93,7 @@ it('lists the rights to run an import for each kind of content that the ZIP file
     $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
     $import = explode("\n## ", explode("\n## Import content from a ZIP file\n", $guide)[1] ?? '')[0];
     expect($import)->toMatch('/\*\*Create\*\* for \*\*Books\*\*, \*\*Chapters\*\*, \*\*Pages\*\*, \*\*Images\*\* and \*\*Attachments\*\*/')
-        ->toMatch('/book[^\n]*permission to create books[^\n]*if the book has chapters[^\n]*\*\*All\*\* for \*\*Create\*\* on \*\*Chapters\*\*[^\n]*if it has pages[^\n]*\*\*Own\*\* or \*\*All\*\* for \*\*Create\*\* on \*\*Pages\*\*/i')
+        ->toMatch('/book[^\n]*permission to create books\. if the book has chapters, you also need \*\*All\*\* for \*\*Create\*\* on \*\*Chapters\*\*\. if it has pages, directly or in its chapters, you also need \*\*Own\*\* or \*\*All\*\* for \*\*Create\*\* on \*\*Pages\*\*/i')
         ->toMatch('/chapter[^\n]*permission to create chapters in the book that you choose[^\n]*if the chapter has pages[^\n]*permission to create pages in that book/i')
         ->toMatch('/page[^\n]*permission to create pages in the book or chapter that you choose/i')
         ->toMatch('/if a page in the ZIP file has images[^\n]*permission to create images/i')
@@ -110,4 +110,43 @@ it('promises an unchanged state only after a refused import run, and keeps the B
         ->toMatch('/ZIP file above 1,048,576 bytes that is within the upload limit of BookStack, open \*\*Books\*\*/i')
         ->toMatch('/BookStack refuses a ZIP file above its upload limit/i')
         ->toMatch('/make the ZIP file smaller[^.]*administrator/i');
+});
+
+it('names the restore and the purge in the opening sentence', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $opening = explode("\n", $guide)[2] ?? '';
+    expect($opening)->toContain('restore', 'purge');
+});
+
+it('explains that a link can point to another heading with the same first words after an edit', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    expect($guide)->toContain('another heading whose title starts with the same words');
+});
+
+it('warns that appending a list item can change the spacing of the whole list', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    expect($guide)->toMatch('/append an item to a list on a Markdown page, BookStack can show the whole list with more space between the items/i');
+});
+
+it('says that other accounts imports can be seen, run and deleted with the app settings right', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    expect($guide)->toContain('you also see, run, and delete the imports of other accounts');
+});
+
+it('warns that a permission change can remove your own access and explains how to remove all overrides', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $permissions = explode("\n## ", explode("\n## Read and change content permissions\n", $guide)[1] ?? '')[0];
+    expect($permissions)->toContain('This includes your own access.')
+        ->toContain('If you ask the client to remove all role permissions, BookStack removes the permissions that this item sets for specific roles.')
+        ->toContain('The other roles follow the fallback permissions of the item. Without fallback permissions, they follow the permissions that the item inherits, then the permissions of their role.')
+        ->toContain('The Admin role keeps its access.');
+    expect($permissions)->not->toContain('the fallback applies to every role');
+    expect($permissions)->not->toMatch('/empty list/i');
+});
+
+it('says what a restore does when the parent is in the recycle bin', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $bin = explode("\n## ", explode("\n## Use the recycle bin\n", $guide)[1] ?? '')[0];
+    expect($bin)->toContain('BookStack restores nothing and removes the item from the recycle bin. The item stays deleted.')
+        ->toContain('When you restore the parent, BookStack also restores the deleted items inside it.');
 });

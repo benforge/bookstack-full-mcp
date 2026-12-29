@@ -116,7 +116,7 @@ it('preserves permissions on a native refusal', function (string $account, strin
     expect(Json::get($result, 'isError'))->toBeTrue()
         ->and(Json::string($result, 'content.0.text'))->toBe("BookStack returned HTTP {$status}: " . Json::string($rest->json(), 'error.message'))
         ->and(readBookPermissions($id))->toBe($before);
-})->with([['reader', 'book', 403], ['restrictions', 'book', 404], ['restrictions', 'unknown', 500]])->with(['read', 'update']);
+})->with([['reader', 'book', 403], ['restrictions', 'book', 404]])->with(['read', 'update']);
 
 it('leaves invalid permission changes to BookStack validation', function (string $field, array $invalid): void {
     $fixtures = Fixtures::get();
@@ -148,11 +148,13 @@ it('requires write consent before changing permissions', function (): void {
         ->and(readBookPermissions($id))->toBe($before);
 });
 
-it('refuses a path in place of a content type', function (): void {
-    $token = OAuth::issue('restrictions', OAuth::READ)->accessToken;
-    $result = Mcp::result(Mcp::callTool($token, 'bookstack_content_permissions_read', [
-        'contentType' => 'book/12', 'contentId' => Fixtures::get()->bookId(),
-    ]));
+it('refuses a content type outside the enum of the tool before calling BookStack', function (string $type, string $action): void {
+    $id = permissionBook();
+    $before = readBookPermissions($id);
+    $token = OAuth::issue('restrictions', OAuth::WRITE)->accessToken;
+    $body = $action === 'read' ? [] : ['owner_id' => Fixtures::get()->userId('writer')];
+    $result = Mcp::result(Mcp::callTool($token, 'bookstack_content_permissions_' . $action, ['contentType' => $type, 'contentId' => $id] + $body));
     expect(Json::get($result, 'isError'))->toBeTrue()
-        ->and(Json::string($result, 'content.0.text'))->toBe('Use a single content type name.');
-});
+        ->and(Json::string($result, 'content.0.text'))->toBe('The "contentType" argument must be one of: page, chapter, book, bookshelf.')
+        ->and(readBookPermissions($id))->toBe($before);
+})->with(['a path' => 'book/12', 'an unknown type' => 'unknown'])->with(['read', 'update']);

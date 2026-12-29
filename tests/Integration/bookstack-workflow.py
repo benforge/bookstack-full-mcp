@@ -181,6 +181,7 @@ WORK_PREFIX = "bookstack workflow "
 # A run-installed.sh that gives a worker instance to the slot of the worker, then waits for the stop file.
 STUB_INSTANCE = """#!/usr/bin/env bash
 set -euo pipefail
+echo "worker log mode=$1 slot=$(basename "$BSFM_HTTP_WORKER_SLOT")"
 instance=$(mktemp "$STUB_WORK/instance-$1.XXXXXX")
 printf '%s %s\\n' "$1" "$BSFM_HTTP_WORKER_SLOT" >> "$STUB_WORK/instances"
 ln -s "$instance" "$BSFM_HTTP_WORKER_SLOT"
@@ -226,8 +227,9 @@ def run_http_step(step: dict, fail_mode: str) -> tuple[subprocess.CompletedProce
             (folder / name).write_text(content, encoding="utf-8")
             (folder / name).chmod(0o755)
         (folder / "scripts").mkdir()
-        (folder / "scripts/run-parallel.sh").write_bytes((ROOT / "scripts/run-parallel.sh").read_bytes())
-        (folder / "scripts/run-parallel.sh").chmod(0o755)
+        for name in ("run-parallel.sh", "bench-workers.sh"):
+            (folder / "scripts" / name).write_bytes((ROOT / "scripts" / name).read_bytes())
+            (folder / "scripts" / name).chmod(0o755)
         script = Path(work, "step.sh")
         script.write_text(step["run"], encoding="utf-8")
         env = {name: "fixture" for name in step.get("env", {})}
@@ -246,12 +248,18 @@ def both_modes_started(output: str) -> bool:
 
 
 http_step = http_steps[0]
+workers = int(http_step["env"]["HTTP_TEST_PROCESSES"])
 for mode in ("0", "1"):
     failed, _ = run_http_step(http_step, mode)
     if failed.returncode == 0 or not both_modes_started(failed.stdout):
         raise SystemExit(f"A failed HTTP mode {mode} must fail the step, after both modes started:\n{failed.stdout}\n{failed.stderr}")
+    # The log of a worker shows why its server stopped: show each log of the failed mode, and no other.
+    shown = sorted(re.findall(r"^worker log mode=(\d) slot=(\d+)\.json$", failed.stdout + failed.stderr, re.M))
+    if shown != [(mode, str(worker)) for worker in range(1, workers + 1)]:
+        raise SystemExit(f"Expected the logs of the {workers} workers of the failed HTTP mode {mode}, and no other log: {shown}\n{failed.stderr}")
 passed, instances = run_http_step(http_step, "")
-workers = int(http_step["env"]["HTTP_TEST_PROCESSES"])
+if re.search(r"^worker log ", passed.stdout + passed.stderr, re.M):
+    raise SystemExit(f"Expected no worker log when both HTTP modes pass:\n{passed.stdout}\n{passed.stderr}")
 if passed.returncode != 0 or not both_modes_started(passed.stdout):
     raise SystemExit(f"Expected both HTTP modes to pass at the same time:\n{passed.stdout}\n{passed.stderr}")
 if sorted(line.split(maxsplit=1)[0] for line in instances) != ["0"] * workers + ["1"] * workers \
