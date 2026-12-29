@@ -113,3 +113,9 @@ it('explains recycle bin access and permanent deletion on the consent page', fun
         ->and(Scopes::descriptions()[Scopes::WRITE])->toContain('restore and purge recycle bin items', 'permanently deletes items and their contents')
         ->and(Catalog::find('bookstack_recycle_bin_purge')?->description)->toContain('permanently', 'contents');
 });
+
+it('explains who can change access and what an empty role list does', function (): void {
+    expect(Scopes::descriptions()[Scopes::READ])->toContain('read content permissions')
+        ->and(Scopes::descriptions()[Scopes::WRITE])->toContain('update content permissions', 'owner', 'remove access')
+        ->and(Catalog::find('bookstack_content_permissions_update')?->description)->toContain('remove access', 'pages', 'empty', 'role_permissions');
+});

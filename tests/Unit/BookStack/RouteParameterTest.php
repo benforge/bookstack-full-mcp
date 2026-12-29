@@ -5,9 +5,8 @@ declare(strict_types=1);
 use BookStackFullMcp\Mcp\Catalog;
 use Illuminate\JsonSchema\JsonSchema;
 
-// The gateway puts each route parameter in the path as an integer. It relies
-// on the argument check of each tool, which refuses a missing or other value.
-it('gives each route parameter of the catalog as a required integer argument', function (): void {
+it('requires integer route IDs and advertises the four content types', function (): void {
+    $types = [];
     $parameters = [];
     foreach (Catalog::entries() as $entry) {
         $schema = JsonSchema::object($entry->schema)->toArray();
@@ -16,6 +15,15 @@ it('gives each route parameter of the catalog as a required integer argument', f
         preg_match_all('/\{([^}]+)\}/', $entry->operation->path, $names);
         foreach ($names[1] as $name) {
             $property = is_array($properties[$name] ?? null) ? $properties[$name] : [];
+            if ($name === 'contentType') {
+                expect($property['type'] ?? null)->toBe('string')
+                    ->and($required)->toContain($name)
+                    ->and($property['enum'] ?? null)->toEqualCanonicalizing(['book', 'bookshelf', 'chapter', 'page']);
+                $types[] = $entry->operation->toolName;
+
+                continue;
+            }
+
             $parameters[$entry->operation->toolName . ' ' . $name] = [
                 'type' => $property['type'] ?? null,
                 'required' => in_array($name, $required, true),
@@ -23,6 +31,7 @@ it('gives each route parameter of the catalog as a required integer argument', f
         }
     }
 
-    expect($parameters)->toHaveCount(46)
+    expect($types)->toBe(['bookstack_content_permissions_read', 'bookstack_content_permissions_update'])
+        ->and($parameters)->toHaveCount(48)
         ->and(array_values(array_unique(array_map(json_encode(...), $parameters))))->toBe([json_encode(['type' => 'integer', 'required' => true])]);
 });

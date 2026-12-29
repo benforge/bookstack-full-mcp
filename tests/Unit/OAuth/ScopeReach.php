@@ -26,6 +26,7 @@ final class ScopeReach
         return match ($route) {
             'image-gallery' => 'images',
             'recycle-bin' => 'recycle bin items',
+            'content-permissions' => 'content permissions',
             default => $route,
         };
     }
@@ -207,7 +208,7 @@ final class ScopeReach
      */
     private static function words(string $text): array
     {
-        preg_match_all('/recycle bin items\b|[a-z]+/', strtolower(explode('. ', $text, 2)[0]), $words);
+        preg_match_all('/content permissions\b|recycle bin items\b|[a-z]+/', strtolower(explode('. ', $text, 2)[0]), $words);
 
         return $words[0];
     }

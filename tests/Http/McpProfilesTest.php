@@ -192,6 +192,8 @@ const HTTP_EXPECTED_SCHEMAS = [
     'bookstack_pages_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
     'bookstack_pages_read' => [['id' => 'integer'], ['id']],
     'bookstack_pages_update' => [['id' => 'integer', 'book_id' => 'integer', 'chapter_id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string', 'tags' => 'array'], ['id']],
+    'bookstack_content_permissions_read' => [['contentType' => 'string', 'contentId' => 'integer'], ['contentType', 'contentId']],
+    'bookstack_content_permissions_update' => [['contentType' => 'string', 'contentId' => 'integer', 'owner_id' => 'integer', 'role_permissions' => 'array', 'fallback_permissions' => ['object', 'null']], ['contentType', 'contentId']],
     'bookstack_recycle_bin_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
     'bookstack_recycle_bin_purge' => [['deletionId' => 'integer'], ['deletionId']],
     'bookstack_recycle_bin_restore' => [['deletionId' => 'integer'], ['deletionId']],
