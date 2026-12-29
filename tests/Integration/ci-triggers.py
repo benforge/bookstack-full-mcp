@@ -244,8 +244,7 @@ def check_names(key, job, matrices):
     return names
 
 
-def job_environment(job, context, matrix):
-    values = {**context, **{f"matrix.{key}": value for key, value in matrix.items()}}
+def job_environment(job, values):
     return {name: evaluate(value, values, []) if "${{" in value else value
             for name, value in job.get("env", {}).items()}
 
@@ -263,13 +262,14 @@ def running_jobs(workflow, event):
         outputs = {name: None for name in job.get("outputs", {})}
         if ran[key]:
             matrices = matrix_values(job, context)
-            envs = [job_environment(job, context, matrix) for matrix in matrices]
+            contexts = [{**context, **{f"matrix.{k}": v for k, v in matrix.items()}} for matrix in matrices]
+            envs = [job_environment(job, values) for values in contexts]
             timeout = job.get("timeout-minutes", "360")
-            timeout = evaluate(timeout, context, []) if "${{" in timeout else int(timeout)
+            timeouts = [evaluate(timeout, values, []) if "${{" in timeout else int(timeout) for values in contexts]
             if outputs:
                 [env] = envs
                 outputs = job_outputs(job, env, event, workflow.get("name"))
-            jobs[key] = {"checks": check_names(key, job, matrices), "matrices": matrices, "envs": envs, "timeout": timeout,
+            jobs[key] = {"checks": check_names(key, job, matrices), "matrices": matrices, "envs": envs, "timeouts": timeouts,
                          "max-parallel": int(job.get("strategy", {}).get("max-parallel", 0)), "outputs": outputs}
         context[f"needs.{key}.result"] = "success" if ran[key] else "skipped"
         context.update({f"needs.{key}.outputs.{name}": value for name, value in outputs.items()})
@@ -973,14 +973,14 @@ def plan_step(env, root=ROOT):
 
 
 # Reference durations in minutes. See the workflow files for sources.
-# The host job takes up to 12 minutes and 53 seconds with the two HTTP modes one after the other.
+# The PHP 8.5 host job with locked dependencies took 19 minutes and 3 seconds in run 52579513200.
 # The mutation estimate uses the 8 minutes of a Composer job until its first batch, then its batch:
 # the longest batch, oauth-authorize, takes 1067 seconds with 1 CPU. The manifest estimate uses
 # 11 seconds for setup, checkout and setup-php in a Composer job.
 COMPOSER_MINUTES = 12 + 10 / 60
 MUTATION_MINUTES = 8 + 1067 / 60
 PLAN_MINUTES = 11 / 60
-HOST_MINUTES = 12 + 53 / 60
+HOST_MINUTES = 19 + 3 / 60
 NO_BATCH_EVENTS = (Event("push", CANDIDATE, SOURCE_CHANGE), Event("push", MAIN, SOURCE_CHANGE),
                    Event("pull_request", "refs/pull/1/merge", SOURCE_CHANGE),
                    Event("workflow_dispatch", CANDIDATE), Event("workflow_dispatch", MAIN))
@@ -1131,23 +1131,29 @@ class TimeLimits(TestCase):
     def test_gives_the_composer_job_a_limit(self):
         for event in (*NO_BATCH_EVENTS, Event("schedule", cron=NIGHTLY)):
             with self.subTest(event=event):
-                timeout = composer_job(event)["timeout"]
-                self.assertGreaterEqual(timeout, 1.5 * COMPOSER_MINUTES)
-                self.assertLessEqual(timeout, 2 * COMPOSER_MINUTES)
+                for timeout in composer_job(event)["timeouts"]:
+                    self.assertGreaterEqual(timeout, 1.5 * COMPOSER_MINUTES)
+                    self.assertLessEqual(timeout, 2 * COMPOSER_MINUTES)
 
     def test_gives_the_manifest_check_and_the_mutation_jobs_a_limit(self):
         jobs = running_jobs(workflows()["composer.yml"], Event("schedule", cron=NIGHTLY))
-        self.assertGreaterEqual(jobs["batches"]["timeout"], 1.5 * PLAN_MINUTES)
-        self.assertLessEqual(jobs["batches"]["timeout"], 5)
-        self.assertGreaterEqual(jobs["mutation"]["timeout"], 1.5 * MUTATION_MINUTES)
-        self.assertLess(jobs["mutation"]["timeout"], 2 * MUTATION_MINUTES)
+        [timeout] = jobs["batches"]["timeouts"]
+        self.assertGreaterEqual(timeout, 1.5 * PLAN_MINUTES)
+        self.assertLessEqual(timeout, 5)
+        for timeout in jobs["mutation"]["timeouts"]:
+            self.assertGreaterEqual(timeout, 1.5 * MUTATION_MINUTES)
+            self.assertLess(timeout, 2 * MUTATION_MINUTES)
 
     def test_gives_the_host_job_a_limit(self):
-        for event in (Event("push", CANDIDATE, SOURCE_CHANGE), Event("schedule", cron=NIGHTLY)):
-            with self.subTest(event=event):
-                timeout = running_jobs(workflows()["bookstack.yml"], event)["host"]["timeout"]
-                self.assertGreaterEqual(timeout, 1.5 * HOST_MINUTES)
-                self.assertLess(timeout, 1.5 * 30)
+        for event in (*NO_BATCH_EVENTS, Event("schedule", cron=NIGHTLY)):
+            host = running_jobs(workflows()["bookstack.yml"], event)["host"]
+            for matrix, timeout in zip(host["matrices"], host["timeouts"], strict=True):
+                with self.subTest(event=event, matrix=matrix):
+                    if matrix["php"] == "8.5" and matrix["resolution"] == "locked":
+                        self.assertGreaterEqual(timeout, 1.5 * HOST_MINUTES)
+                        self.assertLessEqual(timeout, 2 * HOST_MINUTES)
+                    else:
+                        self.assertEqual(timeout, 20)
 
 
 class Model(TestCase):
