@@ -311,7 +311,8 @@ function mutantRecordCommands(string $root, int $escaped, int $killed): string
 /**
  * The shell lines that answer a control run, which names its JUnit log: the test "it fails" passes,
  * fails or does not run, as FAKE_CONTROL says: pass, fail, nothing. With lose, it fails and deletes the
- * JUnit logs of the mutant processes.
+ * JUnit logs of the mutant processes. With empty-plan, it fails and replaces the plan with an empty object.
+ * With crash, the test passes but the process exits with 1.
  */
 function controlRunCommands(): string
 {
@@ -324,8 +325,9 @@ function controlRunCommands(): string
             done
             printf '%s\n' "Control: $2 seconds $*"
             outcome='<failure type="PHPUnit\Framework\ExpectationFailedException">it fails</failure>'
-            [ "$FAKE_CONTROL" = pass ] && outcome=''
+            case "$FAKE_CONTROL" in pass|crash) outcome='' ;; esac
             [ "$FAKE_CONTROL" = lose ] && rm "$(dirname "$journal")"/[0-9]*.xml
+            [ "$FAKE_CONTROL" = empty-plan ] && echo '{}' > "$(dirname "$journal")/control-plan.json"
             [ "$FAKE_CONTROL" = nothing ] || echo "<testsuites><testcase name=\"it fails\" class=\"Tests\\Http\\OneTest\">$outcome</testcase></testsuites>" > "$journal"
             [ "$FAKE_CONTROL" = pass ] && exit 0
             exit 1
@@ -403,12 +405,12 @@ it('applies the CPU limit, timeout and minimum for each batch', function (string
  *
  * @return array{string, int} The output and the exit code.
  */
-function runControlledBatch(string $control, ?Closure $change = null): array
+function runControlledBatch(string $control, ?Closure $change = null, int $killed = 2): array
 {
     $root = oneModeMutationFixture();
 
     try {
-        prepareBatchTimeoutProbe($root, "  Mutations: 2 untested, 2 tested\n  Score:     50.00%\n  Parallel:  1 processes", 2, 2);
+        prepareBatchTimeoutProbe($root, "  Mutations: 2 untested, {$killed} tested\n  Score:     50.00%\n  Parallel:  1 processes", 2, $killed);
         if ($change !== null) {
             $change($root);
         }
@@ -473,6 +475,34 @@ it('refuses a batch whose journals or records are lost between the check of the 
         ->and($output)->toContain('Batch one: Score: 50.00%, minimum 50.00 %, exit 1')
         ->and($status)->toBe(1);
 })->with(['the journals' => 'xml', 'the records' => 'record']);
+
+it('refuses a batch whose plan is emptied after the control run starts', function (): void {
+    [$output, $status] = runControlledBatch('empty-plan');
+
+    expect($output)->toContain('Batch one: the plan of the control run is missing or unreadable (control-plan.json).')
+        ->and($output)->toContain('Control of batch one: exit 1')
+        ->and($status)->toBe(1);
+});
+
+it('refuses a batch whose control process fails, though its status is lost', function (): void {
+    [$output, $status] = runControlledBatch('crash', function (string $root): void {
+        replaceInMutationFixture("$root/scripts/check-mutation.sh", 'echo "$status" >"$records/control-$slot.status"', 'echo 0 >"$records/control-$slot.status"');
+    });
+
+    expect($output)->toContain('Control of batch one: exit 1')
+        ->and($status)->toBe(1);
+});
+
+it('accepts a batch with no killed mutant and no control run', function (): void {
+    [$output, $status] = runControlledBatch('nothing', function (string $root): void {
+        replaceInMutationFixture("$root/tests/Mutation/batches.json", '"min":50', '"min":0');
+    }, 0);
+
+    expect($output)->not->toContain('Control: ')
+        ->and($output)->toContain('Control of batch one: exit 0')
+        ->and($output)->toContain('Batch one: Score: 50.00%, minimum 0.00 %, exit 0')
+        ->and($status)->toBe(0);
+});
 
 /**
  * Replace text in a file of the copy of the scripts, and fail when the text is not there.

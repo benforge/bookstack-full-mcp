@@ -294,3 +294,62 @@ it('refuses from the command line a batch whose journal of a killed mutant is go
     expect($run('verify', 'oauth-token', $folder)[0])->toBe(1)
         ->and($run('verify', 'oauth-token', $folder)[1])->toContain('Batch oauth-token: the record or the JUnit log of the mutant ');
 });
+
+/**
+ * The witness of the plan that scripts/check-mutation.sh keeps in the shell: the digest of the plan file
+ * when the check of the report saved it.
+ */
+function controlDigest(string $folder): string
+{
+    return (string) hash_file('sha256', "{$folder}/" . Plan::FILE);
+}
+
+it('refuses a plan that is replaced or emptied after the control run starts', function (Closure $replace, string $problem): void {
+    $passed = ['status' => '0', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed', 'Tests\Http\TokenTest::it reads the scopes' => 'passed'])];
+    $folder = controlFolder([controlMutant(1), controlMutant(1, 'src/OAuth/Scopes.php', 'it reads the scopes')], [1 => $passed]);
+    expect(controlSave($folder))->toBe([]);
+    $digest = controlDigest($folder);
+    $replace($folder);
+
+    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token', $digest))->toBe(['Batch oauth-token: ' . $problem]);
+})->with([
+    'an empty object' => [fn (string $folder): int|false => file_put_contents("{$folder}/control-plan.json", '{}'), 'the plan of the control run is missing or unreadable (control-plan.json).'],
+    'an empty list' => [fn (string $folder): int|false => file_put_contents("{$folder}/control-plan.json", '[]'), 'the plan of the control run is missing or unreadable (control-plan.json).'],
+    'a plan with no kill' => [fn (string $folder) => (new Plan([]))->save($folder), 'the plan of the control run changed since the report check saved it (control-plan.json).'],
+    'a plan with one kill less' => [fn (string $folder) => (new Plan(array_slice(Plan::load($folder)->kills ?? [], 0, 1)))->save($folder), 'the plan of the control run changed since the report check saved it (control-plan.json).'],
+]);
+
+it('refuses from the command line a plan that is emptied after the control run starts', function (string $plan): void {
+    $passed = ['status' => '0', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed'])];
+    $folder = controlFolder([controlMutant(1)], [1 => $passed]);
+    controlSave($folder);
+    $digest = controlDigest($folder);
+    file_put_contents("{$folder}/control-plan.json", $plan);
+    exec(PHP_BINARY . ' scripts/check-mutation-control.php verify oauth-token ' . escapeshellarg($folder) . ' ' . $digest . ' 2>&1', $lines, $code);
+
+    expect($code)->toBe(1)
+        ->and(implode(PHP_EOL, $lines))->toContain('Batch oauth-token: the plan of the control run');
+})->with(['an empty object' => '{}', 'an empty list' => '[]']);
+
+it('refuses a kill that the records give and the plan does not', function (): void {
+    $passed = ['status' => '0', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed'])];
+    $folder = controlFolder([controlMutant(1)], [1 => $passed]);
+    controlSave($folder);
+    $digest = controlDigest($folder);
+    file_put_contents("{$folder}/9.record", sprintf("1\t%s/src/OAuth/Scopes.php\t1\n", CONTROL_ROOT));
+    file_put_contents("{$folder}/9.xml", controlKill('Tests\Http\TokenTest', 'it checks the token'));
+
+    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token', $digest))->toBe([
+        'Batch oauth-token: the mutant src/OAuth/Scopes.php (record 9) in slot 1 is not in the plan of the control run, so its killing test was not checked.',
+    ]);
+});
+
+it('refuses a control run of a slot that the plan does not give', function (): void {
+    $passed = ['status' => '0', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed'])];
+    $folder = controlFolder([controlMutant(1)], [1 => $passed, 5 => ['status' => '1', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'failed'])]]);
+    controlSave($folder);
+
+    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token', controlDigest($folder)))->toBe([
+        'Batch oauth-token: the control run of slot 5 left files, but the plan has no test for this slot.',
+    ]);
+});
