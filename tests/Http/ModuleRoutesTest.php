@@ -6,16 +6,29 @@ use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use Illuminate\Process\Factory;
 use Illuminate\Process\PendingProcess;
 
-it('preserves the login redirect, prioritizes JSON on MCP and rejects a missing issuer', function (): void {
-    $fixtures = Fixtures::get();
-    $result = (new PendingProcess(new Factory()))->run(['php', __DIR__ . '/Probes/routes.php', $fixtures->instancePath()]);
+it('leaves a redirect without code or error unchanged in AppendIssuer', function (): void {
+    expect(moduleRouteProbe('redirect'))->toBe('/other?state=example');
+});
 
-    expect($result->exitCode())->toBe(0);
-    expect(json_decode($result->output(), true, flags: JSON_THROW_ON_ERROR))->toBe([
-        'login' => $fixtures->baseUrl() . '/login',
+it('prioritizes JSON and challenges anonymous MCP requests in Bootstrap', function (): void {
+    expect(moduleRouteProbe('mcp'))->toBe([
         'accept' => 'application/json, text/event-stream',
         'status' => 401,
-        'challenge' => 'Bearer resource_metadata="' . $fixtures->baseUrl() . '/.well-known/oauth-protected-resource/mcp"',
-        'error' => 'BookStack has no APP_URL.',
+        'challenge' => 'Bearer resource_metadata="' . Fixtures::get()->baseUrl() . '/.well-known/oauth-protected-resource/mcp"',
     ]);
 });
+
+it('rejects a missing APP_URL in Endpoints::issuer', function (): void {
+    expect(moduleRouteProbe('issuer'))->toBe('BookStack has no APP_URL.');
+});
+
+function moduleRouteProbe(string $check): mixed
+{
+    $result = (new PendingProcess(new Factory()))->run([
+        'php', __DIR__ . '/Probes/routes.php', Fixtures::get()->instancePath(), $check,
+    ]);
+
+    expect($result->exitCode())->toBe(0, $result->errorOutput());
+
+    return json_decode($result->output(), true, flags: JSON_THROW_ON_ERROR);
+}
