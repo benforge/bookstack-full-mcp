@@ -172,7 +172,7 @@ final class Http
     }
 
     /** @param resource $socket */
-    private static function readBytes($socket): string
+    public static function readBytes($socket): string
     {
         $raw = (string) stream_get_contents($socket);
         $timedOut = stream_get_meta_data($socket)['timed_out'];

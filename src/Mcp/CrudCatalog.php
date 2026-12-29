@@ -103,7 +103,7 @@ final readonly class CrudCatalog
         $read = $method === 'GET';
 
         return new CatalogEntry(
-            new Operation('bookstack_' . $this->path . '_' . $action, $method, ($this->route ?? $this->path) . '/{id}' . $suffix),
+            $this->operation($action, $method, true, suffix: $suffix),
             $title,
             $description,
             $read ? Scopes::READ : Scopes::WRITE,
@@ -138,8 +138,9 @@ final readonly class CrudCatalog
         return ['id' => $schema->integer()->description('The ' . $this->entity . ' ID.')->required()];
     }
 
-    private function operation(string $action, string $method, bool $withId = false, ?PageAction $pageAction = null): Operation
+    /** The suffix ends the route after the item ID, for example "/changes". */
+    private function operation(string $action, string $method, bool $withId = false, ?PageAction $pageAction = null, string $suffix = ''): Operation
     {
-        return new Operation('bookstack_' . $this->path . '_' . $action, $method, ($this->route ?? $this->path) . ($withId ? '/{id}' : ''), pageAction: $pageAction);
+        return new Operation('bookstack_' . $this->path . '_' . $action, $method, ($this->route ?? $this->path) . ($withId ? '/{id}' : '') . $suffix, pageAction: $pageAction);
     }
 }
