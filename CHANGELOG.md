@@ -7,7 +7,7 @@
 - Add the `mcp:admin` access for the audit log, accounts, and roles. A tool for them needs `mcp:read` and `mcp:admin`, not `mcp:write`. The consent page lists what this access allows and its risks. See [Give administrative access](docs/guide/connect.md#give-administrative-access).
 - Offer only `mcp:read` and `mcp:write` in the metadata of the protected resource and of the authorization server, and in the HTTP 401 challenge of a request without a token. A client gets `mcp:admin` when a request needs it and the client follows the HTTP 403 `insufficient_scope` challenge, or when you sign in with the scope. See [Give administrative access](docs/guide/connect.md#give-administrative-access).
 - Keep the scopes that an authorization already has in the HTTP 403 challenge, and add the first missing scope.
-- An authorization that a client got before this version has no `mcp:admin`: the administrative tools get HTTP 403 until the client gets the new scope with a new consent.
+- An authorization that a client got before this version has no `mcp:admin`: a call to an administrative tool gets HTTP 403 until the client gets the new scope with a new consent.
 
 ### Audit log
 
