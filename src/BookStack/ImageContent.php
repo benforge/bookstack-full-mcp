@@ -6,6 +6,7 @@ namespace BookStackFullMcp\BookStack;
 
 use BookStack\Entities\Queries\EntityQueries;
 use BookStack\Uploads\Image;
+use BookStack\Util\FilePathNormalizer;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -34,18 +35,29 @@ final readonly class ImageContent
     private static function visible(string $url, EntityQueries $queries): bool
     {
         $base = url('/uploads/images') . '/';
-        if (!str_starts_with($url, $base)) {
+        $stored = str_starts_with($url, $base) ? self::storedPath(substr($url, strlen($base))) : null;
+        if ($stored === null) {
             return false;
         }
 
         $parts = array_filter(
-            explode('/', substr($url, strlen($base))),
+            explode('/', $stored),
             static fn (string $part): bool => str_contains($part, '.') || !Str::startsWith($part, ['thumbs-', 'scaled-']),
         );
-        $path = '/uploads/images/' . ltrim(implode('/', $parts), '/');
+        $path = '/uploads/images/' . implode('/', $parts);
         $image = Image::query()->where('path', $path)->first();
 
         return $image !== null && self::canRead($image, $queries);
+    }
+
+    /**
+     * The path of the file that BookStack storage reads for the path of an
+     * image URL after the image folder (ImageStorageDisk), or null for a path
+     * that its normalization refuses, for example above the image folder.
+     */
+    private static function storedPath(string $path): ?string
+    {
+        return rescue(static fn (): string => FilePathNormalizer::normalize(str_replace('uploads/images/', '', $path)), null, false);
     }
 
     private static function canRead(Image $image, EntityQueries $queries): bool

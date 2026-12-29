@@ -322,6 +322,11 @@ namespace BookStack\Util {
 
         public function getNodeOuterHtml(\DOMNode $node): string {}
     }
+
+    class FilePathNormalizer
+    {
+        public static function normalize(string $path): string {}
+    }
 }
 
 namespace BookStack\Http {
