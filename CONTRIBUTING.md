@@ -169,8 +169,7 @@ The check combines coverage from both suites using the branch map from `php-code
 When an HTTP request runs one line of a multiline branch, the check counts all executable lines in that branch as covered.
 After the totals for covered and executable lines, the check lists uncovered lines by file.
 Paths are relative to `src/`. For example, `Uncovered: OAuth/Token.php: 12-14, 20` means that no test ran lines 12 through 14 or line 20.
-CI requires 100% line coverage of `src/` on pushes and manual runs.
-It fails if any executable line remains uncovered or if a report is missing.
+The check fails if any executable line of `src/` is uncovered or if a report is missing.
 Enable PCOV on the PHP executables that run Pest and BookStack.
 
 1. Install BookStack in a separate folder with `composer install --no-dev`.
@@ -198,9 +197,13 @@ Each PHP file of the two domains is in exactly one batch.
 Each batch has one test suite with the same name in [phpunit.mutation.xml](phpunit.mutation.xml).
 Add a test file only to the suite of its batch. Use a `<file>` element for each file.
 A `<directory>` element would add future tests to all suites that include that directory.
+A mutation suite runs its files in the order of its `<file>` elements. `tests/Http/TokenLifecycleTest.php` deletes the module tables and creates them again.
+After it, the server refuses the tokens that `OAuth::token()` keeps for the Pest process (HTTP 401).
+Thus put each file that calls `OAuth::token()` before `tests/Http/TokenLifecycleTest.php`, in alphabetical order, as in the HTTP suite.
 `composer mutation` checks the batches and suites before it runs the first batch.
-The check fails when a batch is below its minimum score, when the report of a batch is missing, or when a mutant times out.
-When a batch score increases, raise its minimum to the score rounded down to two decimal places.
+The check fails when a batch score is below or above its minimum, when the report of a batch is missing, or when a mutant times out.
+When a batch score is above its minimum, the check gives the score rounded down to two decimal places.
+Raise the minimum of the batch to this score in `tests/Mutation/batches.json`.
 Pest counts a mutant that times out as killed in the score, so the check refuses it.
 
 To run some batches only, give their names:
