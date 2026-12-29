@@ -88,14 +88,17 @@ bench_wait_workers "$modes"
 # a state that an earlier mutant left. The slots run at the same time, as the
 # mutant processes did. Each slot runs one Pest process on its own CPU of the
 # mode. The control must end in the time that the batch limit leaves.
-# scripts/check-mutation-control.php reads the logs and the exit codes that the
-# runs leave in the folder of the records, and refuses what is missing.
-# Usage: run_control <batch> <records> <CPU list> <seconds left>
+# scripts/check-mutation-control.php saves the plan before the runs, then reads
+# the logs and the exit codes that the runs leave in the folder of the records,
+# and refuses what is missing or differs from the plan.
+# Usage: run_control <batch> <records> <CPU list> <batch limit in seconds>
+# SECONDS counts from the start of the batch.
 run_control() {
-    local name=$1 records=$2 cpu_list=$3 left=$4 slot filter plan pid log
+    local name=$1 records=$2 cpu_list=$3 left slot filter plan pid log
     local -a cpus pids=() logs=()
     IFS=, read -ra cpus <<<"$cpu_list"
     plan=$("$pest_php" scripts/check-mutation-control.php plan "$records") || return 1
+    left=$(($4 > SECONDS ? $4 - SECONDS : 1))
     while IFS=$'\t' read -r slot filter; do
         [[ -n $slot ]] || continue
         logs+=("$records/control-$slot.log")
@@ -145,9 +148,14 @@ run_batch() {
     if (( status == 0 )); then
         printf '\nControl of batch %s, on the original code\n' "$name"
         control_start=$SECONDS
-        run_control "$name" "$records" "$cpu_list" "$((batch_limit > SECONDS ? batch_limit - SECONDS : 1))" || control=1
+        run_control "$name" "$records" "$cpu_list" "$batch_limit" || control=1
         printf 'Control of batch %s: exit %d, %d s\n' "$name" "$control" "$((SECONDS - control_start))"
         status=$((status | control))
+    fi
+    # The limit covers all the phases of the batch, not only Pest.
+    if (( SECONDS > batch_limit )); then
+        printf 'Batch %s: took %d s, over its limit of %d s.\n' "$name" "$SECONDS" "$batch_limit"
+        status=1
     fi
     printf 'Batch %s: %s, minimum %s %%, exit %d, %d s\n' "$name" \
         "$(grep -m1 '^  Score: ' "$log" | tr -s ' ' | sed 's/^ //')" "$min" "$status" "$SECONDS"
