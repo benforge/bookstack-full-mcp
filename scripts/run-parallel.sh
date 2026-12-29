@@ -67,6 +67,11 @@ for mode in 0 1; do
     done
 done
 
+# Each Pest worker of pest-plugin-mutate 5.0.2 tests is_dir() on this folder,
+# then calls mkdir() (src/Cache/FileStore.php). Two workers that start together
+# can both find it missing, and the second gets "mkdir(): File exists".
+mkdir -p vendor/pestphp/pest-plugin-mutate/.temp/pest-mutate-cache
+
 echo "Starting both HTTP modes with $processes Pest workers per mode."
 for mode in 0 1; do
     (
