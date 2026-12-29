@@ -420,7 +420,14 @@ If you remove from your own account the role that gives you the **Manage users**
 
 **BookStack permanently deletes the account.**
 Ask the client to give the content of the account to another account, or the content has no owner.
+Check that the other account exists before you delete.
+If the client names an account that does not exist, BookStack still deletes the account, and the content has no owner, as if you had not named one.
 BookStack refuses to delete the last administrator, to remove its administrator role, or to delete the guest account.
 BookStack does not refuse to delete your own account.
-BookStack refuses a duplicate email address or invalid data, and nothing changes.
-The audit log shows your account as the author of each change.
+BookStack also refuses invalid data and a duplicate email address.
+After each of these refusals, nothing changes.
+Another error during an update can change the account.
+For example, if a role does not exist, BookStack can already have removed the previous roles of the account.
+It then shows an error and records nothing in the audit log.
+After an error, ask the client to show the roles of the account again.
+For each action that succeeds, the audit log shows your account as the author of the change.
