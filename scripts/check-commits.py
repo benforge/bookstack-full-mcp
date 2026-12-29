@@ -50,8 +50,12 @@ def violations(record):
 def main():
     payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     refs = revisions(os.environ["GITHUB_EVENT_NAME"], payload)
-    log = subprocess.check_output(["git", "log", "-z", f"--format={FORMAT}", *refs, "--"],
-                                  encoding="utf-8", errors="replace")
+    try:
+        log = subprocess.check_output(["git", "log", "-z", f"--format={FORMAT}", *refs, "--"],
+                                      encoding="utf-8", errors="replace")
+    except (subprocess.CalledProcessError, OSError):
+        print(f"Cannot read commit range {' '.join(refs)}. Check the Git history.", file=sys.stderr)
+        return 1
     failed = False
     for record in log.split("\0"):
         if record:

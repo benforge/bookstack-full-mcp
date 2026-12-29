@@ -73,7 +73,7 @@ it('refuses a Markdown section edit when raw HTML adds a heading to the outline'
 
     expect(partRefusal('replace_section', [
         'id' => $id, 'revision_count' => 1, 'changelog' => 'Refused', 'section' => 'Setup', 'content' => 'New text',
-    ]))->toBe('The Markdown headings differ from the outline.')
+    ]))->toBe('Cannot replace a section in Markdown that contains raw HTML.')
         ->and(partRefusalPageData($id))->toMatchArray(['markdown' => $markdown, 'revision_count' => 1]);
 })->with([
     // The heading in raw HTML is not a block of the page body, so both lists have two headings.
@@ -178,3 +178,35 @@ it('keeps the Markdown and revision when a partial edit creates a base64 image',
     'image without a second occurrence' => ['append', 'End', '![x](data:image/png;base64,AAAA)', []],
     'text that completes an image' => ['replace_text', 'Inline: `data:image/png;base64,iVBORw0KGgo=`', 'data:image/png;base64,', ['find' => 'old.png']],
 ]);
+
+it('refuses a section edit when the stored outline differs from the Markdown headings', function (string $markdown): void {
+    $id = partRefusalPage('markdown', "## Setup\n\nOld text");
+    Database::pdo()->prepare('UPDATE `' . Fixtures::get()->database()['prefix'] . 'entity_page_data` SET markdown = ? WHERE page_id = ?')
+        ->execute([$markdown, $id]);
+
+    expect(partRefusal('replace_section', [
+        'id' => $id, 'revision_count' => 1, 'changelog' => 'Refused', 'section' => 'Setup', 'content' => 'New text',
+    ]))->toBe('The Markdown headings differ from the outline.')
+        ->and(partRefusalPageData($id))->toMatchArray(['markdown' => $markdown, 'revision_count' => 1]);
+})->with(['missing heading' => 'Old text', 'different level' => "### Setup\n\nOld text"]);
+
+it('refuses a section edit when the theme adds a heading without a source line', function (): void {
+    $markdown = "bsfm-http-theme-heading\n\n## Setup\n\nOld text";
+    $id = partRefusalPage('markdown', $markdown);
+    expect(partRefusalPageData($id)['html'])->toContain('Theme heading');
+
+    expect(partRefusal('replace_section', [
+        'id' => $id, 'revision_count' => 1, 'changelog' => 'Refused', 'section' => 'Setup', 'content' => 'New text',
+    ]))->toBe('Cannot locate the Markdown heading safely.')
+        ->and(partRefusalPageData($id))->toMatchArray(['markdown' => $markdown, 'revision_count' => 1]);
+});
+
+it('keeps the Markdown and revision when an append would turn earlier text into a link', function (): void {
+    $markdown = "## Intro\n\nSee [docs].\n\n## Setup\n\nOld text";
+    $id = partRefusalPage('markdown', $markdown);
+
+    expect(partRefusal('append', [
+        'id' => $id, 'revision_count' => 1, 'changelog' => 'Add link', 'content' => '[docs]: https://example.com/',
+    ]))->toBe('The new text would change the existing page content.')
+        ->and(partRefusalPageData($id))->toMatchArray(['markdown' => $markdown, 'revision_count' => 1]);
+});

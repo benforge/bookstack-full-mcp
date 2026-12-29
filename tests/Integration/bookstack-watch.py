@@ -39,6 +39,13 @@ class BookStackWatch(TestCase):
                     self.assertIn("Invalid stable tag", result.stderr)
                     self.assertFalse(output.exists())
 
+    def test_compare_installs_the_extensions_that_bookstack_requires(self):
+        workflow = ROOT / ".github/workflows/bookstack-watch.yml"
+        job = yaml.load(workflow.read_text(), Loader=yaml.BaseLoader)["jobs"]["compare"]
+        setup = next(s for s in job["steps"] if s.get("uses", "").startswith("shivammathur/setup-php@"))
+        extensions = {name.strip() for name in setup["with"]["extensions"].split(",")}
+        self.assertLessEqual({"fileinfo", "gd"}, extensions)
+
     def test_report_step_logs_the_summary_and_keeps_the_exit_code(self):
         workflow = ROOT / ".github/workflows/bookstack-watch.yml"
         job = yaml.load(workflow.read_text(), Loader=yaml.BaseLoader)["jobs"]["compare"]
@@ -62,6 +69,25 @@ class BookStackWatch(TestCase):
                 self.assertEqual(result.returncode, code, result.stderr)
                 self.assertEqual(result.stdout, header + report)
                 self.assertEqual(summary.read_text(), "Previous entry\n" + result.stdout)
+
+    def test_unknown_rule_fails_and_names_its_class_in_the_summary(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            summary = root / "summary"
+            summary.write_text("Previous entry\n")
+            # Exercise the inventory function with the Laravel rules from the harness.
+            (root / "vendor").mkdir()
+            (root / "vendor/autoload.php").write_text("<?php require getenv('AUTOLOAD');")
+            (root / "bootstrap").mkdir()
+            rule = r"Illuminate\Validation\Rules\File"
+            (root / "bootstrap/app.php").write_text(f"<?php inventoryRule(new {rule}()); exit(0);")
+            env = dict(os.environ, GITHUB_STEP_SUMMARY=str(summary), AUTOLOAD=str(ROOT / "vendor/autoload.php"))
+            result = subprocess.run(["php", ROOT / "scripts/bookstack-inventory.php", root],
+                                    env=env, text=True, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            message = f"Unsupported validation rule: {rule}"
+            self.assertIn(message, result.stderr)
+            self.assertEqual(summary.read_text(), f"Previous entry\n{message}\n")
 
     def test_pinned_inventory(self):
         data = json.loads(BASELINE.read_text())

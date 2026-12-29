@@ -202,9 +202,8 @@ final readonly class RoutingGateway implements BookStackGateway
     }
 
     /**
-     * The argument check of each tool requires each route parameter as an
-     * integer. A parameter without a value stays in the path, and BookStack
-     * refuses the call.
+     * Tools require integer IDs and a string for the content type.
+     * Remove each route argument from the query or body after binding it.
      *
      * @param array<string, mixed> $arguments
      */

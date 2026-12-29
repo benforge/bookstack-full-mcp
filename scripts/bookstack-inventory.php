@@ -10,9 +10,24 @@ use Illuminate\Support\Facades\Route as Routes;
 use Illuminate\Validation\Rules\Password;
 
 /** @return array<string, mixed>|string */
-function inventoryRule(string|Stringable|Password $rule): string|array
+function inventoryRule(string|object $rule): string|array
 {
-    return $rule instanceof Password ? ['password' => $rule->appliedRules()] : (string) $rule;
+    if ($rule instanceof Password) {
+        return ['password' => $rule->appliedRules()];
+    }
+
+    if (is_string($rule) || $rule instanceof Stringable) {
+        return (string) $rule;
+    }
+
+    $message = 'Unsupported validation rule: ' . $rule::class . PHP_EOL;
+    fwrite(STDERR, $message);
+    $summary = getenv('GITHUB_STEP_SUMMARY');
+    if ($summary !== false && $summary !== '') {
+        file_put_contents($summary, $message, FILE_APPEND);
+    }
+
+    exit(1);
 }
 
 /** @return array<string, mixed> */

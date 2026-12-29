@@ -102,6 +102,10 @@ foreach ([
     'historian' => ['HTTP Historian', [...$contentPermissions, 'revision-view-all']],
     // Views revisions, but cannot edit or delete a page.
     'reviewer' => ['HTTP Reviewer', [...$viewPermissions, 'revision-view-all']],
+    // Imports ZIP files, and creates books, chapters and pages everywhere.
+    'importer' => ['HTTP Importer', [...$contentPermissions, ...$chapterPermissions, 'book-create-all', 'content-import']],
+    // Imports ZIP files, but cannot create content.
+    'importview' => ['HTTP Import Viewer', [...$viewPermissions, 'content-import']],
 ] as $key => [$name, $permissions]) {
     $roles[$key] = fixtureId(api($baseUrl, $adminToken, 'POST', 'roles', [
         'display_name' => $name,
@@ -225,4 +229,4 @@ $umask = umask(0077);
 file_put_contents($output, json_encode($fixtures, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 umask($umask);
 
-echo 'Seeded 12 roles, 13 accounts, 3 books, 2 chapters and 6 pages. Fixtures written to a private file.' . PHP_EOL;
+echo 'Seeded 14 roles, 15 accounts, 3 books, 2 chapters and 6 pages. Fixtures written to a private file.' . PHP_EOL;

@@ -30,10 +30,12 @@ ln -s "$PWD/scripts/coverage-php.sh" "$reports/bin/php"
 export BSFM_COVERAGE_COLLECTOR="$PWD/scripts/collect-http-coverage.php"
 
 mkdir "$reports/unit-tmp"
+# In run 52454548881 (attempt 1, locked), Pest took 10.54 s for the unit suite with coverage.
 TMPDIR="$reports/unit-tmp" timeout --kill-after=20s 445s "$pest_php" -d pcov.enabled=1 vendor/bin/pest \
     --parallel "--processes=$((2 * processes))" --coverage-clover "$reports/unit.xml"
 
 TIMEFORMAT='HTTP modes, including setup and cleanup: %R s'
-time timeout --kill-after=20s 445s scripts/run-parallel.sh "$reports" "$pest_php" "$processes"
+# Run 52454548881 timed out after 445.056 s for both HTTP modes. Allow at least 1.5 times this lower bound.
+time timeout --kill-after=20s 720s scripts/run-parallel.sh "$reports" "$pest_php" "$processes"
 
 "$pest_php" scripts/check-line-coverage.php "$reports"
