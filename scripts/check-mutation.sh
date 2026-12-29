@@ -56,27 +56,12 @@ fi
 umask 077
 reports=$(mktemp -d "$HTTP_TEST_WORK/bsfm-mutation.XXXXXX")
 reports=$(cd "$reports" && pwd -P)
-stop="$reports/stop"
-declare -a workers=() worker_logs=() suites=()
+source "$(dirname "${BASH_SOURCE[0]}")/bench-workers.sh"
 
 cleanup() {
     local status=$?
     trap - EXIT INT TERM HUP
-    touch "$stop"
-    local pid
-    for pid in "${suites[@]}"; do
-        kill -TERM "$pid" 2>/dev/null || true
-    done
-    if (( ${#suites[@]} != 0 )); then
-        wait "${suites[@]}" || true
-    fi
-    local worker
-    for worker in "${!workers[@]}"; do
-        if ! wait "${workers[worker]}"; then
-            cat "${worker_logs[worker]}" >&2
-            status=1
-        fi
-    done
+    bench_stop || status=1
     find "$reports" -depth -delete
     exit "$status"
 }
@@ -94,33 +79,8 @@ export HTTP_TEST_MODULE_ZIP="$reports/bookstack-full-mcp.zip"
 
 # One BookStack instance for each mutant process. tests/Pest.php installs the
 # mutant in it and adds the host coverage to the coverage of the test.
-for mode in $modes; do
-    mkdir -p "$reports/fixtures-$mode" "$reports/tmp-$mode"
-    for ((worker = 1; worker <= processes; worker++)); do
-        mkdir "$reports/coverage-$mode-$worker"
-        log="$reports/bench-$mode-$worker.log"
-        BSFM_HTTP_WORKER_SLOT="$reports/fixtures-$mode/$worker.json" BSFM_HTTP_STOP="$stop" \
-            BSFM_HTTP_COVERAGE="$reports/coverage-$mode-$worker" PATH="$reports/bin:$PATH" \
-            TMPDIR="$reports/tmp-$mode" tests/Http/bin/run-installed.sh "$mode" \
-            >"$log" 2>&1 &
-        workers+=("$!")
-        worker_logs+=("$log")
-    done
-done
-
-index=0
-for mode in $modes; do
-    for ((worker = 1; worker <= processes; worker++)); do
-        pid=${workers[index]}
-        index=$((index + 1))
-        while [[ ! -L "$reports/fixtures-$mode/$worker.json" ]]; do
-            if ! kill -0 "$pid" 2>/dev/null; then
-                exit 1
-            fi
-            sleep .1
-        done
-    done
-done
+bench_start_workers "$modes" "$reports/coverage-@MODE@-@WORKER@"
+bench_wait_workers "$modes"
 
 # Run one batch and check its report. The plugin gives the exit code of the
 # minimum score. scripts/check-mutation-report.php finds the other problems.

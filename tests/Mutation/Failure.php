@@ -11,7 +11,8 @@ use ErrorException;
 
 /**
  * The first failed test of a JUnit log that Pest wrote: the test, the class of
- * its exception and the place where the exception was thrown.
+ * its exception and the place where the exception was thrown. An error that
+ * belongs to a test suite, not to a test, is not a failed test.
  *
  * Pest writes the text of a failure as the name of the test, "<class>:
  * <message>" and one "at <file>:<line>" line for each frame. The place of the
@@ -33,7 +34,7 @@ final readonly class Failure
             return null;
         }
 
-        $failures = (new DOMXPath($document))->query('//failure | //error');
+        $failures = (new DOMXPath($document))->query('//testcase/failure | //testcase/error');
         $failure = $failures === false ? null : $failures->item(0);
 
         return $failure instanceof DOMElement

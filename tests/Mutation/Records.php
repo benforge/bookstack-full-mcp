@@ -43,15 +43,7 @@ final readonly class Records
             return $counts;
         }
 
-        $problems = array_map(
-            fn (Record $record): ?string => $this->problem($batch, $record),
-            $records,
-        );
-
-        return array_values(array_unique(array_filter(
-            $problems,
-            static fn (?string $problem): bool => $problem !== null,
-        )));
+        return $this->unattributed($batch, $records);
     }
 
     /**
@@ -90,49 +82,70 @@ final readonly class Records
         return $problems;
     }
 
-    private function problem(string $batch, Record $record): ?string
+    /**
+     * The processes that exited with a code and have no failed test, and the
+     * processes that a test bench error killed. A bench error gets one message
+     * for each origin, with the number of mutants that it killed.
+     *
+     * @param list<Record> $records
+     *
+     * @return list<string>
+     */
+    private function unattributed(string $batch, array $records): array
     {
-        if ($record->status === 0) {
-            return null;
+        $problems = [];
+        $bench = [];
+        foreach ($records as $record) {
+            $failure = $record->status === 0 || $record->journal === null
+                ? null
+                : Failure::first($record->journal);
+            if ($failure?->type === BenchError::class) {
+                $bench[$failure->origin][] = $failure;
+            } elseif ($record->status !== 0 && $failure === null) {
+                $problems[] = $this->withoutFailedTest($batch, $record);
+            }
         }
 
-        $ended = sprintf(
-            'Batch %s: the mutant of %s exited with code %d in slot %s and',
+        return [
+            ...array_values(array_unique($problems)),
+            ...array_values(array_map(
+                fn (array $failures): string => $this->benchMessage(
+                    $batch,
+                    $failures,
+                ),
+                $bench,
+            )),
+        ];
+    }
+
+    private function withoutFailedTest(string $batch, Record $record): string
+    {
+        return sprintf(
+            'Batch %s: the mutant of %s exited with code %d in slot %s and %s',
             $batch,
             $this->relative($record->file),
             $record->status,
             $record->slot,
+            $record->journal === null
+                ? 'has no JUnit log.'
+                : 'has a JUnit log with no failed test.',
         );
-        $failure = $record->journal === null
-            ? null
-            : Failure::first($record->journal);
-
-        return match (true) {
-            $record->journal === null => "{$ended} has no JUnit log.",
-            $failure === null => "{$ended} has a JUnit log with no failed test.",
-            $failure->type === BenchError::class => $this->benchMessage(
-                $batch,
-                $record,
-                $failure,
-            ),
-            default => null,
-        };
     }
 
-    private function benchMessage(
-        string $batch,
-        Record $record,
-        Failure $failure,
-    ): string {
+    /**
+     * @param non-empty-list<Failure> $failures
+     */
+    private function benchMessage(string $batch, array $failures): string
+    {
         return sprintf(
-            'Batch %s: the mutant of %s was killed by a test bench error in '
-            . 'slot %s, not by a test. Test %s failed with %s at %s.',
+            'Batch %s: %d %s killed by a test bench error, not by a test. '
+            . 'The first of them failed test %s with %s at %s.',
             $batch,
-            $this->relative($record->file),
-            $record->slot,
-            $failure->test,
-            $failure->type,
-            $failure->origin,
+            count($failures),
+            count($failures) === 1 ? 'mutant was' : 'mutants were',
+            $failures[0]->test,
+            $failures[0]->type,
+            $failures[0]->origin,
         );
     }
 

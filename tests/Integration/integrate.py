@@ -2,6 +2,7 @@
 
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -44,6 +45,10 @@ class Api(BaseHTTPRequestHandler):
         data = self.server.routes[path]
         if callable(data):
             data = data()
+        if data is None:
+            # Close the connection before sending the HTTP status line.
+            self.close_connection = True
+            return
         self.send_response(200)
         self.end_headers()
         try:
@@ -427,6 +432,32 @@ class Integration(TestCase):
                 report = self.invoke(command)
                 self.assertIn(self.jobs[-1]["html_url"], report)
                 self.assertIn("zizmor runs", report)
+
+    def test_37_verifies_the_default_branch_before_deletion(self):
+        self.push(self.sha)
+        self.hook("post-receive", f"git update-ref refs/heads/trunk {self.base}")
+        self.assertIn("Could not verify", self.invoke("land", status=2))
+        self.assertEqual(self.base, self.head("trunk"))
+        self.assertEqual(self.sha, self.head())
+
+    def test_38_resumes_ci_after_the_api_disconnects(self):
+        path = "/repos/a/b/rules/branches/trunk"
+        self.routes[path] = None
+        self.assertIn("resume", self.invoke("ci", status=75))
+        self.assertEqual(self.sha, self.head())
+        self.routes[path] = self.rules
+        self.invoke("ci")
+
+    def test_39_resumes_ci_after_a_connection_error(self):
+        with socket.socket() as port:
+            port.bind(("127.0.0.1", 0))
+            self.env["GITHUB_API_URL"] = f"http://127.0.0.1:{port.getsockname()[1]}"
+            self.assertIn("resume", self.invoke("ci", status=75))
+        self.assertEqual("", self.head())
+
+    def test_40_keeps_an_http_error_distinct_from_a_disconnect(self):
+        del self.routes["/repos/a/b/rules/branches/trunk"]
+        self.invoke("ci", status=2)
 
 
 if __name__ == "__main__":

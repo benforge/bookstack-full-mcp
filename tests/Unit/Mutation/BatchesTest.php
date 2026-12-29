@@ -33,13 +33,15 @@ function mutationFixture(array $files): string
 }
 
 /**
- * The mutation script, its batch planner, and a stub of the harness lock.
+ * The mutation script, the worker script that it sources, its batch planner,
+ * and a stub of the harness lock.
  *
  * @return array<string, string>
  */
 function mutationScripts(): array
 {
     return [
+        'scripts/bench-workers.sh' => (string) file_get_contents(MUTATION_ROOT . '/scripts/bench-workers.sh'),
         'scripts/check-mutation.sh' => (string) file_get_contents(MUTATION_ROOT . '/scripts/check-mutation.sh'),
         'scripts/harness-lock.sh' => '',
         'scripts/mutation-batches.php' => (string) file_get_contents(MUTATION_ROOT . '/scripts/mutation-batches.php'),
