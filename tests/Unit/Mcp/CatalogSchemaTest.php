@@ -55,6 +55,45 @@ it('checks the item types in each list argument', function (): void {
         ->and(CatalogArguments::refusal(['id' => 1, 'tags' => [(object) ['value' => 'Guide']]], $page))->toBe('The "tags" argument must be of type array with the items or properties of its schema.');
 });
 
+it('refuses a value outside the enum of the schema and lists the allowed values', function (string $tool, array $arguments, string $name, string $allowed): void {
+    $schema = catalogToolForSchema($tool)->toArray()['inputSchema'];
+
+    expect(CatalogArguments::refusal($arguments, $schema))
+        ->toBe(sprintf('The "%s" argument must be one of: %s.', $name, $allowed));
+})->with([
+    'a path' => ['content_permissions_read', ['contentType' => 'book/12', 'contentId' => 1], 'contentType', 'page, chapter, book, bookshelf'],
+    'an unknown type' => ['content_permissions_read', ['contentType' => 'unknown', 'contentId' => 1], 'contentType', 'page, chapter, book, bookshelf'],
+    'another case' => ['content_permissions_update', ['contentType' => 'Book', 'contentId' => 1], 'contentType', 'page, chapter, book, bookshelf'],
+    'an import parent' => ['imports_run', ['id' => 1, 'parent_type' => 'shelf', 'parent_id' => 2], 'parent_type', 'book, chapter'],
+]);
+
+it('accepts each value of the enum of the schema', function (string $type): void {
+    $schema = catalogToolForSchema('content_permissions_read')->toArray()['inputSchema'];
+
+    expect(CatalogArguments::refusal(['contentType' => $type, 'contentId' => 1], $schema))->toBeNull();
+})->with(['page', 'chapter', 'book', 'bookshelf']);
+
+it('names the missing field of an incomplete nested value', function (string $name, array $value, string $field): void {
+    $schema = catalogToolForSchema('content_permissions_update')->toArray()['inputSchema'];
+    $arguments = ['contentType' => 'book', 'contentId' => 1, $name => json_decode(json_encode($value, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR)];
+
+    expect(CatalogArguments::refusal($arguments, $schema))
+        ->toBe(sprintf('The "%s" field is required in the "%s" argument.', $field, $name));
+})->with([
+    'role without an ID' => ['role_permissions', [['view' => true, 'create' => true, 'update' => true, 'delete' => true]], 'role_id'],
+    'role without a flag' => ['role_permissions', [['role_id' => 2, 'view' => true, 'create' => true, 'update' => true]], 'delete'],
+    'second role without a flag' => ['role_permissions', [['role_id' => 2, 'view' => true, 'create' => true, 'update' => true, 'delete' => true], ['role_id' => 3]], 'view'],
+    'fallback without inheriting' => ['fallback_permissions', ['view' => true], 'inheriting'],
+]);
+
+it('keeps the generic refusal for a nested value of a wrong type', function (): void {
+    $schema = catalogToolForSchema('content_permissions_update')->toArray()['inputSchema'];
+    $role = (object) ['role_id' => 'x', 'view' => true, 'create' => true, 'update' => true, 'delete' => true];
+
+    expect(CatalogArguments::refusal(['contentType' => 'book', 'contentId' => 1, 'role_permissions' => [$role]], $schema))
+        ->toBe('The "role_permissions" argument must be of type array with the items or properties of its schema.');
+});
+
 /** @param array<array-key, mixed> $schema */
 function expectCatalogListItems(array $schema, string $path): void
 {

@@ -201,6 +201,17 @@ it('refuses a section edit when the theme adds a heading without a source line',
         ->and(partRefusalPageData($id))->toMatchArray(['markdown' => $markdown, 'revision_count' => 1]);
 });
 
+it('refuses an append with a definition when the theme adds a block without a source line', function (): void {
+    $markdown = "bsfm-http-theme-heading\n\nSee [docs].";
+    $id = partRefusalPage('markdown', $markdown);
+    expect(partRefusalPageData($id)['html'])->toContain('Theme heading');
+
+    expect(partRefusal('append', [
+        'id' => $id, 'revision_count' => 1, 'changelog' => 'Refused', 'content' => '[docs]: https://example.com/',
+    ]))->toBe('Cannot locate a Markdown block safely.')
+        ->and(partRefusalPageData($id))->toMatchArray(['markdown' => $markdown, 'revision_count' => 1]);
+});
+
 it('keeps the Markdown and revision when an append would turn earlier text into a link', function (): void {
     $markdown = "## Intro\n\nSee [docs].\n\n## Setup\n\nOld text";
     $id = partRefusalPage('markdown', $markdown);
