@@ -119,6 +119,16 @@ It audits the workflows and the Dependabot configuration. A finding or a file th
 They also start the optional Documentation site workflow if a file in `site/**`, `docs/guide/**` or `.github/workflows/site.yml` changes.
 It runs the commands of the [documentation site](#documentation-site) and `npm audit`. The failure of one command makes it fail.
 
+Use a candidate branch with `scripts/integrate.py ci` to start the checks on push.
+If a check is missing, `ci` warns when the branch name does not match the pattern.
+The `ci` and `land` commands exit with code 2 if the branch rules specify no required checks.
+Both commands use the zizmor job on the candidate commit when it exists.
+If no job exists and the push does not require an audit, they require a successful run on the same `.github` tree.
+
+The integration script limits each command to 420 seconds by default.
+Use `--timeout S` to set a different limit in seconds.
+Use a positive integer. Zero exits with code 64 before any push.
+
 On a push to `main`, each workflow first looks for a successful push or pull request run of that workflow on the same commit.
 If the lookup fails or finds no match, the workflow runs its full checks.
 If it finds a match, the workflow skips the checks. The `zizmor` and Documentation site workflows stop there.
