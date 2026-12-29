@@ -27,7 +27,8 @@ it('gives MCP clients the version of the module manifest', function (): void {
 });
 
 it('starts the changelog with the entry of the manifest version', function (): void {
-    preg_match('/^## (.*)$/m', (string) file_get_contents(__DIR__ . '/../../../CHANGELOG.md'), $heading);
+    // A line of "##" alone, or with spaces only, is a level-2 heading with an empty title.
+    preg_match('/^##(?:[ \t]+(.*))?$/m', (string) file_get_contents(__DIR__ . '/../../../CHANGELOG.md'), $heading);
 
-    expect($heading[1] ?? null)->toBe(moduleManifest()['version'] ?? null);
+    expect($heading[1] ?? '')->toBe(moduleManifest()['version'] ?? null);
 });
