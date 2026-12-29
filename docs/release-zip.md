@@ -84,9 +84,13 @@ It checks that the settings, the encryption key and the grants stay, outside the
 The ZIP holds only the paths and the contents of the built files.
 `scripts/zip-folder.php` gives each entry the time 1980-01-01 00:00:00 UTC in all time zones, and the mode 0644, or 0755 if the owner can execute the file.
 The output folder can be in a Git checkout: the build stops the Git search of Composer at the output folder.
-Thus two builds of one commit with the same module packages give the same ZIP.
+For this limit, the build sets `GIT_CEILING_DIRECTORIES`, and Git reads this variable as a list separated by `:`.
+Thus the script refuses an output folder whose real path holds `:`, for example a folder with a time in its name such as `2026-12-29T04:00:00`.
+It stops before it writes a file.
+Two builds of one commit with the same module packages give the same ZIP in each output folder that the script accepts.
 `tests/Integration/release-provenance.py` builds the ZIP of one commit three times and checks that the three ZIPs are the same.
 Two builds have different umasks and time zones, and the third build has its output folder in a Git checkout.
+The same test checks that the script refuses an output folder with `:` in a Git checkout.
 
 Composer resolves the module packages when the build runs, so a new version of a package can change the ZIP.
 Thus the SHA-256 of a job can differ from the SHA-256 of another job or a local build.
