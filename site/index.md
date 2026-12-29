@@ -28,6 +28,9 @@ features:
   - title: Export and import content
     details: Get pages, chapters, and books as HTML, PDF, plain text, Markdown, or ZIP. Add a book, chapter, or page from a portable ZIP export.
     link: /docs/guide/use#export
+  - title: Administer BookStack
+    details: Read the audit log, and list, create, change, and delete accounts and roles. These actions need administrative access that you approve, and BookStack still checks your permissions.
+    link: /docs/guide/use#manage-accounts
   - title: Keep your permissions
     details: Each call uses the BookStack account that signs in, with its roles and permissions. You approve the access that the client asks for.
     link: /docs/guide/connect

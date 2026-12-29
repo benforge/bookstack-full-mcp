@@ -2,7 +2,7 @@
 
 [![BookStack host tests](https://github.com/benforge/bookstack-full-mcp/actions/workflows/bookstack.yml/badge.svg?branch=main&event=push)](https://github.com/benforge/bookstack-full-mcp/actions/workflows/bookstack.yml?query=branch%3Amain+event%3Apush)
 
-BookStack Full MCP is a BookStack module that lets an AI client read, search, change, export, and import BookStack pages, chapters, and books, and manage shelves, comments, attachments, images, page history, the recycle bin, and content permissions.
+BookStack Full MCP is a BookStack module that lets an AI client read, search, change, export, and import BookStack pages, chapters, and books, read the audit log, and manage shelves, comments, attachments, images, page history, the recycle bin, content permissions, accounts, and roles.
 The client connects through the Model Context Protocol (MCP).
 Each call uses the BookStack account of the person who signs in, with the permissions of that account.
 
