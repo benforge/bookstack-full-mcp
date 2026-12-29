@@ -79,7 +79,7 @@ final readonly class PageSource
     private function editMarkdown(string $source, PageAction $action, string $content, string $section, string $find): string
     {
         $changed = match ($action) {
-            PageAction::Append => $source === '' ? $content : $source . "\n\n" . $content,
+            PageAction::Append => MarkdownSection::append($source, $content),
             PageAction::ReplaceSection => MarkdownSection::replace(new PageOutline($this->html), $source, $section, $content),
             PageAction::ReplaceText => PageText::replace($source, $find, $content),
             default => throw new DomainException('Select a page edit.'),
