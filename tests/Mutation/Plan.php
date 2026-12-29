@@ -15,7 +15,7 @@ use JsonException;
  */
 final readonly class Plan
 {
-    public const FILE = 'control-plan.json';
+    public const string FILE = 'control-plan.json';
 
     /**
      * @param list<Kill> $kills

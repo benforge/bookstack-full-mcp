@@ -223,21 +223,21 @@ it('plans and checks from the command line', function (): void {
         ->and($run('unknown', $folder)[0])->toBe(2);
 });
 
-it('refuses a batch whose evidence of a kill is gone after the plan, though the control run passes', function (string $loss): void {
+it('refuses a batch whose evidence of a kill is gone after the plan, though the control run passes', function (Closure $lose): void {
     $passed = ['status' => '0', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed'])];
     $folder = controlFolder([controlMutant(1)], [1 => $passed]);
     (new Control($folder, CONTROL_ROOT))->save();
-    match ($loss) {
-        'no journal' => unlink("{$folder}/0.xml"),
-        'empty journal' => file_put_contents("{$folder}/0.xml", ''),
-        'truncated journal' => file_put_contents("{$folder}/0.xml", '<testsuites><testcase name="it checks'),
-        'no record' => unlink("{$folder}/0.record"),
-    };
+    $lose($folder);
 
     expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token'))->toBe([
         'Batch oauth-token: the record or the JUnit log of the mutant src/OAuth/Token.php (record 0) in slot 1 is missing or unreadable since the plan of the control run, so its killing test cannot be checked.',
     ]);
-})->with(['no journal', 'empty journal', 'truncated journal', 'no record']);
+})->with([
+    'no journal' => [fn (string $folder): bool => unlink("{$folder}/0.xml")],
+    'empty journal' => [fn (string $folder): int|false => file_put_contents("{$folder}/0.xml", '')],
+    'truncated journal' => [fn (string $folder): int|false => file_put_contents("{$folder}/0.xml", '<testsuites><testcase name="it checks')],
+    'no record' => [fn (string $folder): bool => unlink("{$folder}/0.record")],
+]);
 
 it('refuses a batch whose control run failed a test, though the evidence of the kills is gone', function (): void {
     $failed = ['status' => '1', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'failed'])];
@@ -253,7 +253,9 @@ it('refuses a batch whose control run failed a test, though the evidence of the 
 it('refuses a batch that has no readable plan', function (?string $plan): void {
     $passed = ['status' => '0', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed'])];
     $folder = controlFolder([controlMutant(1)], [1 => $passed]);
-    $plan === null || file_put_contents("{$folder}/control-plan.json", $plan);
+    if ($plan !== null) {
+        file_put_contents("{$folder}/control-plan.json", $plan);
+    }
 
     expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token'))->toBe([
         'Batch oauth-token: the plan of the control run is missing or unreadable (control-plan.json).',

@@ -409,7 +409,10 @@ function runControlledBatch(string $control, ?Closure $change = null): array
 
     try {
         prepareBatchTimeoutProbe($root, "  Mutations: 2 untested, 2 tested\n  Score:     50.00%\n  Parallel:  1 processes", 2, 2);
-        $change === null || $change($root);
+        if ($change !== null) {
+            $change($root);
+        }
+
         $process = proc_open(['taskset', '--cpu-list', '0-3', 'bash', 'scripts/check-mutation.sh'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, [
             'PATH' => "$root:" . (string) getenv('PATH'),
             'HTTP_TEST_WORK' => $root,
@@ -472,10 +475,11 @@ function replaceInMutationFixture(string $file, string $search, string $replace)
 it('refuses a batch when any phase after the mutants takes the batch over its limit', function (string $phase): void {
     [$output, $status] = runControlledBatch('pass', function (string $root) use ($phase): void {
         replaceInMutationFixture("$root/scripts/check-mutation.sh", 'limit=$((processes == 1 ? 1620 : 660))', 'limit=1');
-        match ($phase) {
-            'plan', 'verify' => replaceInMutationFixture("$root/scripts/check-mutation-control.php", '$records = $command', "if (\$command === '$phase') {\n    sleep(3);\n}\n\$records = \$command"),
-            'control' => replaceInMutationFixture("$root/timeout", "printf '%s\\n' \"Control:", "sleep 3\nprintf '%s\\n' \"Control:"),
-        };
+        if ($phase === 'control') {
+            replaceInMutationFixture("$root/timeout", "printf '%s\\n' \"Control:", "sleep 3\nprintf '%s\\n' \"Control:");
+        } else {
+            replaceInMutationFixture("$root/scripts/check-mutation-control.php", '$records = $command', "if (\$command === '$phase') {\n    sleep(3);\n}\n\$records = \$command");
+        }
     });
 
     expect($output)->toContain('Batch one: took ')
