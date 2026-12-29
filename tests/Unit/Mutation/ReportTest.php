@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 use BookStackFullMcp\Tests\Mutation\Report;
 
+use BookStackFullMcp\Tests\Http\Support\BenchError;
+
 /*
- * scripts/check-mutation.sh gives the report of each batch to
- * scripts/check-mutation-report.php. These tests use the summary lines that
- * pest-plugin-mutate prints with --colors=never.
+ * scripts/check-mutation.sh gives the report of each batch and the records of
+ * its mutant processes to scripts/check-mutation-report.php. These tests use
+ * the summary lines that pest-plugin-mutate prints with --colors=never. A
+ * record is the file that scripts/coverage-php.sh writes for a mutant process:
+ * "<exit code>, <mutated file>, <TEST_TOKEN>" with tabs, and next to it the
+ * JUnit log of the process.
  */
 
 function mutationReport(string $mutations, int $processes = 2): string
@@ -24,13 +29,69 @@ function mutationReport(string $mutations, int $processes = 2): string
     ]);
 }
 
+/**
+ * The JUnit log that Pest writes for one failed test. The text of the element
+ * is the test name, "<class>: <message>" and one "at <file>:<line>" line for
+ * each frame, the place of the throw first.
+ */
+function mutationJournal(string $type, string $origin, string $test = 'tests/Http/RightsTest.php::it checks the rights'): string
+{
+    $element = str_ends_with($type, 'ExpectationFailedException') ? 'failure' : 'error';
+
+    return <<<XML
+        <?xml version="1.0" encoding="UTF-8"?>
+        <testsuites>
+          <testsuite name="Tests\\Http\\RightsTest" file="tests/Http/RightsTest.php" tests="1" assertions="0" errors="1" failures="0" skipped="0" time="0.1">
+            <testcase name="it checks the rights" file="$test" class="Tests\\Http\\RightsTest" classname="Tests.Http.RightsTest" assertions="0" time="0.1">
+              <$element type="$type">it checks the rights$type: The message
+        at $origin
+        at tests/Http/RightsTest.php:12</$element>
+            </testcase>
+          </testsuite>
+        </testsuites>
+        XML;
+}
+
+/**
+ * @param list<array{status: int, journal: ?string, file?: string, token?: string}> $records
+ */
+function mutationRecords(array $records): string
+{
+    $directory = sys_get_temp_dir() . '/bsfm-records-' . bin2hex(random_bytes(6));
+    mkdir($directory);
+    register_shutdown_function(static function () use ($directory): void {
+        array_map(unlink(...), glob("$directory/*") ?: []);
+        rmdir($directory);
+    });
+    foreach ($records as $index => $record) {
+        $fields = [$record['status'], $record['file'] ?? dirname(__DIR__, 3) . '/src/OAuth/Token.php', $record['token'] ?? '1'];
+        file_put_contents("$directory/$index.record", implode("\t", $fields) . "\n");
+        if ($record['journal'] !== null) {
+            file_put_contents("$directory/$index.xml", $record['journal']);
+        }
+    }
+
+    return $directory;
+}
+
+/** Records of the mutants that tests killed and of the mutants that escaped. */
+function mutationRecordsOf(int $escaped, int $killed, string $kill = ''): string
+{
+    $kill = $kill === '' ? mutationJournal('PHPUnit\Framework\ExpectationFailedException', 'tests/Http/RightsTest.php:15') : $kill;
+
+    return mutationRecords([
+        ...array_fill(0, $escaped, ['status' => 0, 'journal' => null]),
+        ...array_fill(0, $killed, ['status' => 1, 'journal' => $kill]),
+    ]);
+}
+
 it('accepts a complete report', function (): void {
-    expect((new Report(mutationReport('3 untested, 6 tested')))->problems('oauth-schema', 2, 66.66))->toBe([]);
+    expect((new Report(mutationReport('3 untested, 6 tested'), mutationRecordsOf(3, 6)))->problems('oauth-schema', 2, 66.66))->toBe([]);
 });
 
 it('compares the truncated score with the batch minimum', function (float $minimum, string $problem): void {
     // Pest displays 66.67% for six tested mutants out of nine.
-    $report = new Report(mutationReport('1 untested, 2 uncovered, 6 tested'));
+    $report = new Report(mutationReport('1 untested, 2 uncovered, 6 tested'), mutationRecordsOf(1, 6));
 
     expect($report->problems('example', 2, $minimum))->toBe([$problem]);
 })->with([
@@ -40,16 +101,16 @@ it('compares the truncated score with the batch minimum', function (float $minim
 
 it('accepts an exact minimum without losing a hundredth', function (): void {
     // A float ratio gives 56.99 for 57 tested mutants out of 100.
-    expect((new Report(mutationReport('43 untested, 57 tested')))->problems('example', 2, 57.0))->toBe([]);
+    expect((new Report(mutationReport('43 untested, 57 tested'), mutationRecordsOf(43, 57)))->problems('example', 2, 57.0))->toBe([]);
 });
 
 it('refuses unreliable mutant counts', function (string $counts): void {
-    expect((new Report(mutationReport($counts)))->problems('example', 2, 100.0))
+    expect((new Report(mutationReport($counts), mutationRecordsOf(0, 0)))->problems('example', 2, 100.0))
         ->toBe(['Invalid mutation counts for batch example.']);
 })->with(['0 tested', '3 unknown, 6 tested', '3 pending, 6 tested']);
 
 it('refuses a report without its summary', function (string $log): void {
-    expect((new Report($log))->problems('oauth-schema', 2, 66.66))
+    expect((new Report($log, mutationRecordsOf(0, 0)))->problems('oauth-schema', 2, 66.66))
         ->toBe(['The mutation report of batch oauth-schema is missing.']);
 })->with([
     'empty log' => '',
@@ -59,25 +120,112 @@ it('refuses a report without its summary', function (string $log): void {
 ]);
 
 it('refuses a batch with a timed-out mutant', function (string $mutations, string $problem): void {
-    expect((new Report(mutationReport($mutations)))->problems('oauth-schema', 2, 66.66))->toBe([$problem]);
+    expect((new Report(mutationReport($mutations), mutationRecordsOf(0, 0)))->problems('oauth-schema', 2, 66.66))->toBe([$problem]);
 })->with([
     'probe of a sleep' => ['3 uncovered, 4 timeout, 2 tested', 'Mutants that timed out in batch oauth-schema: 4.'],
     'one timeout' => ['1 untested, 1 timeout, 7 tested', 'Mutants that timed out in batch oauth-schema: 1.'],
 ]);
 
-it('checks the report file of a batch', function (string $log, int $status, string $output): void {
+it('checks the report file of a batch', function (string $log, string $records, int $status, string $output): void {
     $file = tempnam(sys_get_temp_dir(), 'bsfm-report-');
     file_put_contents($file, $log);
-    $command = sprintf('%s scripts/check-mutation-report.php oauth-schema 2 %s 66.66', PHP_BINARY, escapeshellarg($file));
+    $command = sprintf('%s scripts/check-mutation-report.php oauth-schema 2 %s 66.66 %s', PHP_BINARY, escapeshellarg($file), escapeshellarg($records));
     exec($command . ' 2>&1', $lines, $code);
     unlink($file);
 
     expect($code)->toBe($status)
         ->and(implode(PHP_EOL, $lines))->toBe($output);
 })->with([
-    'complete' => [mutationReport('3 untested, 6 tested'), 0, ''],
-    'raise' => [mutationReport('9 tested'), 1, 'Batch oauth-schema scored 100.00%. Raise min from 66.66 to 100.00 in tests/Mutation/batches.json.'],
-    'below' => [mutationReport('4 uncovered, 5 tested'), 1, 'Batch oauth-schema scored 55.55% below the minimum of 66.66%.'],
-    'missing' => ['', 1, 'The mutation report of batch oauth-schema is missing.'],
-    'timeout' => [mutationReport('3 uncovered, 4 timeout, 2 tested'), 1, 'Mutants that timed out in batch oauth-schema: 4.'],
+    'complete' => [mutationReport('3 untested, 6 tested'), mutationRecordsOf(3, 6), 0, ''],
+    'raise' => [mutationReport('9 tested'), mutationRecordsOf(0, 9), 1, 'Batch oauth-schema scored 100.00%. Raise min from 66.66 to 100.00 in tests/Mutation/batches.json.'],
+    'below' => [mutationReport('4 uncovered, 5 tested'), mutationRecordsOf(0, 5), 1, 'Batch oauth-schema scored 55.55% below the minimum of 66.66%.'],
+    'missing' => ['', mutationRecordsOf(0, 0), 1, 'The mutation report of batch oauth-schema is missing.'],
+    'timeout' => [mutationReport('3 uncovered, 4 timeout, 2 tested'), mutationRecordsOf(0, 2), 1, 'Mutants that timed out in batch oauth-schema: 4.'],
+    'killed by the bench' => [
+        mutationReport('9 tested'),
+        mutationRecords(array_fill(0, 9, ['status' => 1, 'journal' => mutationJournal(BenchError::class, 'tests/Http/Support/Fixtures.php:31')])),
+        1,
+        'Batch oauth-schema: the mutant of src/OAuth/Token.php was killed by a test bench error in slot 1, not by a test. '
+        . 'Test tests/Http/RightsTest.php::it checks the rights failed with BookStackFullMcp\Tests\Http\Support\BenchError at tests/Http/Support/Fixtures.php:31.',
+    ],
 ]);
+
+it('refuses a mutant that a test bench error killed', function (): void {
+    $records = mutationRecords([
+        ...array_fill(0, 100, ['status' => 1, 'journal' => mutationJournal('PHPUnit\Framework\ExpectationFailedException', 'tests/Http/RightsTest.php:15')]),
+        ['status' => 2, 'journal' => mutationJournal(BenchError::class, 'tests/Http/Support/Fixtures.php:31'), 'file' => dirname(__DIR__, 3) . '/src/Auth/Authenticate.php', 'token' => '3'],
+    ]);
+
+    expect((new Report(mutationReport('101 tested'), $records))->problems('rights-authenticate', 2, 100.0))->toBe([
+        'Batch rights-authenticate: the mutant of src/Auth/Authenticate.php was killed by a test bench error in slot 3, not by a test. '
+        . 'Test tests/Http/RightsTest.php::it checks the rights failed with BookStackFullMcp\Tests\Http\Support\BenchError at tests/Http/Support/Fixtures.php:31.',
+    ]);
+});
+
+it('refuses a report that has other counts than its records', function (int $escaped, int $killed, string $mutations, string $problem): void {
+    expect((new Report(mutationReport($mutations), mutationRecordsOf($escaped, $killed)))->problems('rights-authenticate', 2, 100.0))->toBe([$problem]);
+})->with([
+    'one record less than the tested mutants' => [0, 100, '101 tested', 'Batch rights-authenticate: the report counts 101 tested mutants, but 100 mutant processes exited with a non-zero code.'],
+    'one record more than the tested mutants' => [0, 102, '101 tested', 'Batch rights-authenticate: the report counts 101 tested mutants, but 102 mutant processes exited with a non-zero code.'],
+    'no record at all' => [0, 0, '101 tested', 'Batch rights-authenticate: the report counts 101 tested mutants, but 0 mutant processes exited with a non-zero code.'],
+    'one escape less than the untested mutants' => [2, 6, '3 untested, 6 tested', 'Batch rights-authenticate: the report counts 3 untested mutants, but 2 mutant processes exited with code 0.'],
+    'one escape more than the untested mutants' => [4, 6, '3 untested, 6 tested', 'Batch rights-authenticate: the report counts 3 untested mutants, but 4 mutant processes exited with code 0.'],
+    'an escape without untested mutants' => [1, 6, '6 tested', 'Batch rights-authenticate: the report counts 0 untested mutants, but 1 mutant processes exited with code 0.'],
+]);
+
+it('refuses a mutant that exited with a code but did not fail a test', function (?string $journal, string $cause): void {
+    $records = mutationRecords([
+        ['status' => 1, 'journal' => mutationJournal('PHPUnit\Framework\ExpectationFailedException', 'tests/Http/RightsTest.php:15')],
+        ['status' => 2, 'journal' => $journal, 'token' => '2'],
+    ]);
+
+    expect((new Report(mutationReport('2 tested'), $records))->problems('example', 2, 100.0))
+        ->toBe(["Batch example: the mutant of src/OAuth/Token.php exited with code 2 in slot 2 and $cause"]);
+})->with([
+    'no JUnit log' => [null, 'has no JUnit log.'],
+    'an empty JUnit log' => ['', 'has a JUnit log with no failed test.'],
+    'a log that is not XML' => ['PHP Fatal error: Out of memory', 'has a JUnit log with no failed test.'],
+    'a log with only passed tests' => [
+        '<?xml version="1.0"?><testsuites><testsuite name="a" tests="1"><testcase name="it passes" file="tests/Http/RightsTest.php::it passes"/></testsuite></testsuites>',
+        'has a JUnit log with no failed test.',
+    ],
+    'a log with only a skipped test' => [
+        '<?xml version="1.0"?><testsuites><testsuite name="a" tests="1"><testcase name="it skips"><skipped/></testcase></testsuite></testsuites>',
+        'has a JUnit log with no failed test.',
+    ],
+]);
+
+it('refuses a record that it cannot read', function (string $content): void {
+    $records = mutationRecordsOf(0, 1);
+    file_put_contents($records . '/broken.record', $content);
+
+    expect((new Report(mutationReport('1 tested'), $records))->problems('example', 2, 100.0))
+        ->toBe(['Batch example: the mutation record broken.record is unreadable.']);
+})->with(['empty' => '', 'no exit code' => "x\tsrc/OAuth/Token.php\t1\n", 'no mutated file' => "1\t\t1\n", 'no slot' => "1\tsrc/OAuth/Token.php\n"]);
+
+it('accepts the mutants that a test killed, whatever the exception', function (string $type, string $origin): void {
+    $records = mutationRecords(array_fill(0, 3, ['status' => 2, 'journal' => mutationJournal($type, $origin)]));
+
+    expect((new Report(mutationReport('3 tested'), $records))->problems('rights-authenticate', 2, 100.0))->toBe([]);
+})->with([
+    'an invalid expectation in a test file' => ['Pest\Exceptions\InvalidExpectationValue', 'tests/Http/DiscoveryTest.php:52'],
+    'a failed expectation' => ['PHPUnit\Framework\ExpectationFailedException', 'tests/Http/McpProfilesTest.php:139'],
+    'a data error of the response reader' => ['RuntimeException', 'tests/Http/Support/Json.php:53'],
+    'an error of the module' => ['TypeError', 'tests/Http/Support/Mcp.php:80'],
+]);
+
+it('names the first failed test of the log', function (): void {
+    $journal = <<<'XML'
+        <?xml version="1.0"?>
+        <testsuites><testsuite name="a" tests="2">
+          <testcase name="it passes" file="tests/Http/A.php::it passes"/>
+          <testcase name="it fails" file="tests/Http/B.php::it fails"><failure type="PHPUnit\Framework\ExpectationFailedException">it fails
+        at tests/Http/B.php:9</failure></testcase>
+          <testcase name="it also fails" file="tests/Http/C.php::it also fails"><error type="BookStackFullMcp\Tests\Http\Support\BenchError">it also fails
+        at tests/Http/Support/Fixtures.php:31</error></testcase>
+        </testsuite></testsuites>
+        XML;
+    $records = mutationRecords([['status' => 1, 'journal' => $journal]]);
+
+    expect((new Report(mutationReport('1 tested'), $records))->problems('example', 2, 100.0))->toBe([]);
+});
