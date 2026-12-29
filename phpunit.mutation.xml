@@ -63,6 +63,7 @@
             <file>tests/Http/ClientMetadataCacheTest.php</file>
         </testsuite>
         <testsuite name="oauth-grant-store">
+            <file>tests/Unit/OAuth/GrantRowTest.php</file>
             <file>tests/Http/GrantStoreBoundaryTest.php</file>
             <file>tests/Http/GrantStoreTest.php</file>
             <file>tests/Http/GrantPurgeTest.php</file>
