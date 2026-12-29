@@ -278,10 +278,13 @@ Run the import of the Restore procedure page into the Recovery chapter of the Op
 ```
 
 - To run the import, you need permission to create the imported content: a book, or a chapter or page in the book or chapter that you choose. A chapter goes into a book. A page goes into a book or a chapter.
-- BookStack adds the content, then removes the import. If the run fails, BookStack adds nothing and keeps the import.
+- BookStack adds the content, then removes the import.
+- If BookStack refuses the run because of the parent that you choose or your permissions, it adds nothing and keeps the import.
+- If the run fails for another reason, BookStack can have added the content and removed the import. Check the content and your pending imports before you try again. Another import of the same ZIP file adds a second copy of the content.
 - You see only your own imports. With **Manage app settings**, you also see the imports of other accounts.
 - The client can send a ZIP file of up to 1,048,576 bytes that is also within the upload limit of BookStack. Your BookStack administrator sets this limit, and it can be lower. Images and attachments make a ZIP file large.
-- For a larger ZIP file, open **Books** in BookStack, select **Import**, and upload the file there.
+- For a ZIP file above 1,048,576 bytes that is within the upload limit of BookStack, open **Books** in BookStack, select **Import**, and upload the file there.
+- BookStack refuses a ZIP file above its upload limit. Make the ZIP file smaller, for example with an export of one chapter instead of the full book, or ask your BookStack administrator to increase the limit.
 
 ```text
 Delete the import of the Operations book.
