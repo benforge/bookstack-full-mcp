@@ -125,3 +125,18 @@ it('tells the client which headings appear in a page outline', function (): void
 it('warns the client that append refuses page includes', function (): void {
     expect(Catalog::find('bookstack_pages_append')?->description)->toContain('Refuse', 'includes', '{{@');
 });
+
+it('warns the client that append refuses a link definition that changes the existing Markdown', function (): void {
+    expect(Catalog::find('bookstack_pages_append')?->description)
+        ->toContain('Refuse a link definition that changes how the existing Markdown appears.');
+});
+
+it('warns the client that appending a list item can make the whole list loose', function (): void {
+    expect(Catalog::find('bookstack_pages_append')?->description)
+        ->toContain('list item', 'loose', 'paragraph');
+});
+
+it('tells the client what a restore does when the parent is still in the recycle bin', function (): void {
+    expect(Catalog::find('bookstack_recycle_bin_restore')?->description)
+        ->toContain('restore_count 0', 'removes the entry', 'stays deleted', 'Restoring the parent also restores its deleted contents.');
+});

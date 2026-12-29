@@ -111,3 +111,39 @@ it('promises an unchanged state only after a refused import run, and keeps the B
         ->toMatch('/BookStack refuses a ZIP file above its upload limit/i')
         ->toMatch('/make the ZIP file smaller[^.]*administrator/i');
 });
+
+it('names the restore and the purge in the opening sentence', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $opening = explode("\n", $guide)[2] ?? '';
+    expect($opening)->toContain('restore', 'purge');
+});
+
+it('explains that a link can point to another heading with the same first words after an edit', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    expect($guide)->toContain('another heading whose title starts with the same words');
+});
+
+it('warns that appending a list item can change the spacing of the whole list', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    expect($guide)->toMatch('/append an item to a list on a Markdown page, BookStack can show the whole list with more space between the items/i');
+});
+
+it('says that other accounts imports can be seen, run and deleted with the app settings right', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    expect($guide)->toContain('you also see, run, and delete the imports of other accounts');
+});
+
+it('warns that a permission change can remove your own access and explains how to remove all overrides', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $permissions = explode("\n## ", explode("\n## Read and change content permissions\n", $guide)[1] ?? '')[0];
+    expect($permissions)->toContain('This includes your own access.')
+        ->toContain('If you ask the client to remove all role permissions, the fallback applies to every role.')
+        ->not->toMatch('/empty list/i');
+});
+
+it('says what a restore does when the parent is in the recycle bin', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $bin = explode("\n## ", explode("\n## Use the recycle bin\n", $guide)[1] ?? '')[0];
+    expect($bin)->toContain('BookStack restores nothing and removes the item from the recycle bin. The item stays deleted.')
+        ->toContain('When you restore the parent, BookStack also restores the items that you deleted with it.');
+});
