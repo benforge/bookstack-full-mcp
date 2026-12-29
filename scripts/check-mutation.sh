@@ -88,15 +88,18 @@ bench_wait_workers "$modes"
 # a state that an earlier mutant left. The slots run at the same time, as the
 # mutant processes did. Each slot runs one Pest process on its own CPU of the
 # mode. The control must end in the time that the batch limit leaves.
-# scripts/check-mutation-control.php saves the plan before the runs, then reads
-# the logs and the exit codes that the runs leave in the folder of the records,
-# and refuses what is missing or differs from the plan.
+# scripts/check-mutation-report.php saves the plan when it accepts the report.
+# This script keeps the digest of the plan as a witness. scripts/check-mutation-control.php
+# prints the plan, then reads the logs and the exit codes that the runs leave in
+# the folder of the records, and refuses what is missing or differs from the plan.
 # Usage: run_control <batch> <records> <CPU list> <batch limit in seconds>
 # SECONDS counts from the start of the batch.
 run_control() {
-    local name=$1 records=$2 cpu_list=$3 left slot filter plan pid log
+    local name=$1 records=$2 cpu_list=$3 left slot filter plan pid log digest failed=0
     local -a cpus pids=() logs=()
     IFS=, read -ra cpus <<<"$cpu_list"
+    digest=$(sha256sum "$records/control-plan.json") || return 1
+    digest=${digest%% *}
     plan=$("$pest_php" scripts/check-mutation-control.php plan "$records") || return 1
     left=$(($4 > SECONDS ? $4 - SECONDS : 1))
     while IFS=$'\t' read -r slot filter; do
@@ -108,16 +111,18 @@ run_control() {
                 -c phpunit.mutation.xml --colors=never --do-not-record-test-run-history \
                 "--testsuite=$name" "--filter=$filter" --log-junit "$records/control-$slot.xml" >"$records/control-$slot.log" 2>&1 || status=$?
             echo "$status" >"$records/control-$slot.status"
+            exit "$status"
         ) &
         pids+=("$!")
     done <<<"$plan"
     for pid in "${pids[@]}"; do
-        wait "$pid" || return 1
+        wait "$pid" || failed=1
     done
     for log in "${logs[@]}"; do
         cat "$log"
     done
-    "$pest_php" scripts/check-mutation-control.php verify "$name" "$records"
+    "$pest_php" scripts/check-mutation-control.php verify "$name" "$records" "$digest" || failed=1
+    return "$failed"
 }
 
 # Run one batch and check its report. The plugin gives the exit code of the

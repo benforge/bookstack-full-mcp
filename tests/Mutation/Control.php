@@ -58,13 +58,19 @@ final readonly class Control
     }
 
     /**
+     * @param string $digest The digest of the plan that the report check saved, from the process that started the control run.
+     *
      * @return list<string>
      */
-    public function problems(string $batch): array
+    public function problems(string $batch, string $digest): array
     {
         $plan = Plan::load($this->records);
         if ($plan === null) {
             return [sprintf('Batch %s: the plan of the control run is missing or unreadable (%s).', $batch, Plan::FILE)];
+        }
+
+        if (Plan::digest($this->records) !== $digest) {
+            return [sprintf('Batch %s: the plan of the control run changed since the report check saved it (%s).', $batch, Plan::FILE)];
         }
 
         $problems = $this->lost($batch, $plan->kills);
@@ -87,12 +93,36 @@ final readonly class Control
             $problems = [...$problems, ...$this->slotProblems($batch, $slot, $tests)];
         }
 
-        return $problems;
+        return [...$problems, ...$this->unplanned($batch, $plan)];
     }
 
     /**
-     * The kills of the plan that the records no longer give: the process of
-     * the control run, or something else, changed or removed their evidence.
+     * The control runs that left files for a slot that the plan does not give.
+     *
+     * @return list<string>
+     */
+    private function unplanned(string $batch, Plan $plan): array
+    {
+        $planned = array_map(static fn (Kill $kill): int => $kill->slot, $plan->kills);
+        $slots = [];
+        foreach (glob("{$this->records}/control-*") ?: [] as $path) {
+            if (preg_match('/^control-(\d+)\.(?:xml|status)$/D', basename($path), $match) === 1 && ! in_array((int) $match[1], $planned, true)) {
+                $slots[(int) $match[1]] = (int) $match[1];
+            }
+        }
+
+        ksort($slots);
+
+        return array_values(array_map(
+            static fn (int $slot): string => sprintf('Batch %s: the control run of slot %d left files, but the plan has no test for this slot.', $batch, $slot),
+            $slots,
+        ));
+    }
+
+    /**
+     * The kills of the plan that the records no longer give, and the kills that
+     * the records give and the plan does not: the process of the control run, or
+     * something else, changed or removed the evidence of the plan.
      *
      * @param list<Kill> $planned
      *
@@ -115,6 +145,17 @@ final readonly class Control
                     $kill->slot,
                 );
             }
+
+            unset($current[$kill->id]);
+        }
+
+        foreach ($current as $kill) {
+            $problems[] = sprintf(
+                'Batch %s: the mutant %s in slot %d is not in the plan of the control run, so its killing test was not checked.',
+                $batch,
+                $kill->ref(),
+                $kill->slot,
+            );
         }
 
         return $problems;

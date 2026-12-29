@@ -9,9 +9,11 @@ use JsonException;
 /**
  * The kills that the control run of a batch must check, as the plan step
  * validated them from the records. The plan lives in the folder of the records
- * of the batch, in the file "control-plan.json". The verify step compares what
- * the control run did with this list, not with the records, which a failed
- * process can change after the plan.
+ * of the batch, in the file "control-plan.json", as an object with the list
+ * "kills". The verify step compares what the control run did with this list,
+ * not with the records, which a failed process can change after the plan.
+ * scripts/check-mutation.sh keeps the digest of the file as a witness, in case
+ * the file changes after the report check.
  */
 final readonly class Plan
 {
@@ -50,7 +52,7 @@ final readonly class Plan
     {
         file_put_contents(
             "{$records}/" . self::FILE,
-            json_encode(array_map(
+            json_encode(['kills' => array_map(
                 static fn (Kill $kill): array => [
                     'slot' => $kill->slot,
                     'id' => $kill->id,
@@ -58,26 +60,40 @@ final readonly class Plan
                     'test' => $kill->test,
                 ],
                 $this->kills,
-            )),
+            )]),
         );
     }
 
     /**
-     * @return ?self Null when the plan is missing or is not a list of kills.
+     * The witness of the saved plan, for a process that does not read the plan
+     * file: the digest of the file as the report check saved it. An empty
+     * string when the file is missing.
+     */
+    public static function digest(string $records): string
+    {
+        $file = "{$records}/" . self::FILE;
+        $digest = is_file($file) ? hash_file('sha256', $file) : false;
+
+        return $digest === false ? '' : $digest;
+    }
+
+    /**
+     * @return ?self Null when the plan is missing or is not an object with a list of kills.
      */
     public static function load(string $records): ?self
     {
         $file = "{$records}/" . self::FILE;
         try {
-            $rows = is_file($file)
+            $data = is_file($file)
                 ? json_decode((string) file_get_contents($file), true, 8, JSON_THROW_ON_ERROR)
                 : null;
         } catch (JsonException) {
             return null;
         }
 
+        $rows = is_array($data) ? ($data['kills'] ?? null) : null;
         $kills = [];
-        foreach (is_array($rows) ? $rows : [null] as $row) {
+        foreach (is_array($rows) && array_is_list($rows) ? $rows : [null] as $row) {
             $kill = is_array($row) ? self::kill($row) : null;
             if ($kill === null) {
                 return null;

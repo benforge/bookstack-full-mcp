@@ -115,7 +115,7 @@ function controlProblems(string $folder): array
 {
     controlSave($folder);
 
-    return (new Control($folder, CONTROL_ROOT))->problems('oauth-token');
+    return (new Control($folder, CONTROL_ROOT))->problems('oauth-token', controlDigest($folder));
 }
 
 /**
@@ -234,8 +234,8 @@ it('plans and checks from the command line', function (): void {
     expect($run('plan', $folder)[0])->toBe(1)
         ->and(controlSave($folder))->toBe([])
         ->and($run('plan', $folder))->toBe([0, "3\t^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$"])
-        ->and($run('verify', 'oauth-token', $folder)[0])->toBe(1)
-        ->and($run('verify', 'oauth-token', $folder)[1])->toContain('Batch oauth-token: test Tests\Http\TokenTest::it checks the token killed 1 mutant in slot 3: ')
+        ->and($run('verify', 'oauth-token', $folder, controlDigest($folder))[0])->toBe(1)
+        ->and($run('verify', 'oauth-token', $folder, controlDigest($folder))[1])->toContain('Batch oauth-token: test Tests\Http\TokenTest::it checks the token killed 1 mutant in slot 3: ')
         ->and($run('plan', $folder . '-missing')[0])->toBe(1)
         ->and($run('unknown', $folder)[0])->toBe(2);
 });
@@ -246,7 +246,7 @@ it('refuses a batch whose evidence of a kill is gone after the plan, though the 
     controlSave($folder);
     $lose($folder);
 
-    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token'))->toBe([
+    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token', controlDigest($folder)))->toBe([
         'Batch oauth-token: the record or the JUnit log of the mutant src/OAuth/Token.php (record 0) in slot 1 is missing or unreadable since the plan of the control run, so its killing test cannot be checked.',
     ]);
 })->with([
@@ -262,7 +262,7 @@ it('refuses a batch whose control run failed a test, though the evidence of the 
     controlSave($folder);
     unlink("{$folder}/0.xml");
 
-    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token'))->toContain(
+    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token', controlDigest($folder)))->toContain(
         'Batch oauth-token: test Tests\Http\TokenTest::it checks the token killed 1 mutant in slot 1: src/OAuth/Token.php (record 0), but it fails on the original code in slot 1.',
     );
 });
@@ -274,7 +274,7 @@ it('refuses a batch that has no readable plan', function (?string $plan): void {
         file_put_contents("{$folder}/control-plan.json", $plan);
     }
 
-    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token'))->toBe([
+    expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token', controlDigest($folder)))->toBe([
         'Batch oauth-token: the plan of the control run is missing or unreadable (control-plan.json).',
     ]);
 })->with(['no plan' => null, 'empty plan file' => '', 'plan that is not JSON' => 'PHP Fatal error', 'plan with a wrong shape' => '[{"slot":"x"}]']);
@@ -291,8 +291,8 @@ it('refuses from the command line a batch whose journal of a killed mutant is go
     controlSave($folder);
     file_put_contents("{$folder}/0.xml", '<testsuites><testcase');
 
-    expect($run('verify', 'oauth-token', $folder)[0])->toBe(1)
-        ->and($run('verify', 'oauth-token', $folder)[1])->toContain('Batch oauth-token: the record or the JUnit log of the mutant ');
+    expect($run('verify', 'oauth-token', $folder, controlDigest($folder))[0])->toBe(1)
+        ->and($run('verify', 'oauth-token', $folder, controlDigest($folder))[1])->toContain('Batch oauth-token: the record or the JUnit log of the mutant ');
 });
 
 /**
@@ -301,7 +301,7 @@ it('refuses from the command line a batch whose journal of a killed mutant is go
  */
 function controlDigest(string $folder): string
 {
-    return (string) hash_file('sha256', "{$folder}/" . Plan::FILE);
+    return Plan::digest($folder);
 }
 
 it('refuses a plan that is replaced or emptied after the control run starts', function (Closure $replace, string $problem): void {
