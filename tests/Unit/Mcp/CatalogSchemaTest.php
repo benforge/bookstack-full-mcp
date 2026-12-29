@@ -52,7 +52,8 @@ it('checks the item types in each list argument', function (): void {
     expect(CatalogArguments::refusal(['id' => 1, 'books' => [2, 3]], $shelf))->toBeNull()
         ->and(CatalogArguments::refusal(['id' => 1, 'books' => [2, '3']], $shelf))->toBe('The "books" argument must be of type array with the items or properties of its schema.')
         ->and(CatalogArguments::refusal(['id' => 1, 'tags' => [(object) ['name' => 'Guide']]], $page))->toBeNull()
-        ->and(CatalogArguments::refusal(['id' => 1, 'tags' => [(object) ['value' => 'Guide']]], $page))->toBe('The "tags" argument must be of type array with the items or properties of its schema.');
+        ->and(CatalogArguments::refusal(['id' => 1, 'tags' => [(object) ['value' => 'Guide']]], $page))->toBe('The "name" field is required in the "tags" argument.')
+        ->and(CatalogArguments::refusal(['id' => 1, 'tags' => [(object) ['name' => 'Guide', 'other' => 'x']]], $page))->toBe('The "tags" argument must be of type array with the items or properties of its schema.');
 });
 
 it('refuses a value outside the enum of the schema and lists the allowed values', function (string $tool, array $arguments, string $name, string $allowed): void {
