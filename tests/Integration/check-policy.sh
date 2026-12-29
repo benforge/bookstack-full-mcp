@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-work=$(mktemp -d "${TMPDIR:?Set TMPDIR to a private directory on disk}/check-policy.XXXXXX")
+TMPDIR=$(cd -P -- "${TMPDIR:?Set TMPDIR to a private directory on disk}" && pwd -P)
+export TMPDIR
+work=$(mktemp -d "$TMPDIR/check-policy.XXXXXX")
 trap 'find "$work" -depth -delete' EXIT
 # The copies run outside Git, as in CI, also when TMPDIR is in a Git checkout.
 # Git reads GIT_CEILING_DIRECTORIES as a list separated by ":".
