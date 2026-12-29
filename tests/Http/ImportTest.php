@@ -274,6 +274,48 @@ it('refuses each import tool as REST does without permission to import content',
     expect(importState())->toBe($before);
 });
 
+it('lists pending imports for each owner and for the settings manager as REST does', function (): void {
+    $host = Fixtures::get();
+    $name = 'Import visibility ' . bin2hex(random_bytes(4));
+    $bytes = importZipWithData(json_encode(['book' => ['name' => $name]], JSON_THROW_ON_ERROR), 1);
+    $query = ['sort' => 'id', 'filter' => ['name' => $name]];
+    $first = Json::int(importUpload('importer', 'first.zip', $bytes)->json(), 'id');
+    $second = Json::int(importUpload('importview', 'second.zip', $bytes)->json(), 'id');
+    $before = importState();
+    $user = 'users/' . $host->userId('settings');
+    $settings = $host->roleId('settings');
+
+    try {
+        expect($host->nativeApi('PUT', $user, ['roles' => [$settings, $host->roleId('importview')]])->status)->toBe(200);
+        foreach (['importer' => [$first], 'importview' => [$second], 'settings' => [$first, $second]] as $account => $expected) {
+            $token = OAuth::token($account, OAuth::READ)->accessToken;
+            $rest = $host->nativeReadAs($account, 'imports?' . http_build_query($query));
+            $list = importData(importCall($token, 'list', $query));
+            $ids = array_column(Json::array($list, 'data'), 'id');
+
+            expect($rest->status)->toBe(200)
+                ->and($list)->toBe($rest->json())
+                ->and($ids)->toBe($expected, $account)
+                ->and(importState())->toBe($before);
+        }
+    } finally {
+        expect($host->nativeApi('PUT', $user, ['roles' => [$settings]])->status)->toBe(200);
+    }
+});
+
+it('refuses a valid ZIP above the BookStack limit as REST does and keeps the stored state', function (): void {
+    $token = OAuth::token('importer', OAuth::WRITE)->accessToken;
+    $before = importState();
+    $bytes = importZipWithData('{"book":{"name":"Large book"}}', HTTP_IMPORT_BOOKSTACK_LIMIT);
+    expect(strlen($bytes))->toBeGreaterThan(HTTP_IMPORT_BOOKSTACK_LIMIT)->toBeLessThanOrEqual(HTTP_IMPORT_MODULE_LIMIT);
+
+    $rest = importUpload('importer', 'import.zip', $bytes);
+    expect($rest->status)->toBe(422)
+        ->and(Json::string($rest->json(), 'error.validation.file.0'))->toContain('1000 kilobytes');
+    expectImportError(importCall($token, 'create', importFile('import.zip', $bytes)), importRefusal($rest));
+    expect(importState())->toBe($before);
+});
+
 it('refuses a file that is not a valid ZIP import, or that is above a limit, as REST does without storing an import', function (): void {
     $token = OAuth::token('importer', OAuth::WRITE)->accessToken;
     $before = importState();
@@ -281,7 +323,6 @@ it('refuses a file that is not a valid ZIP import, or that is above a limit, as 
         'not a ZIP file' => "Plain text, not a ZIP file.\n",
         'unreadable data.json' => importZipWithData('{"book": '),
         'book without a name' => importZipWithData('{"book": {"id": 1}}'),
-        'above the BookStack limit' => random_bytes(HTTP_IMPORT_BOOKSTACK_LIMIT + 1000),
     ];
 
     foreach ($files as $case => $bytes) {
@@ -351,8 +392,7 @@ it('refuses to run a page import with an attachment without the permission to cr
     $id = Json::int(importData(importCall($token, 'create', importFile('page.zip', $bytes))), 'id');
     $destination = importDestination($name . ' destination');
 
-    expectImportRunRefusal('importer', $token, $id, ['parent_type' => 'chapter', 'parent_id' => $destination['chapter']], 500);
-    $rest = Fixtures::get()->nativeAs('importer', 'POST', 'imports/' . $id, ['parent_type' => 'chapter', 'parent_id' => $destination['chapter']]);
+    $rest = expectImportRunRefusal('importer', $token, $id, ['parent_type' => 'chapter', 'parent_id' => $destination['chapter']], 500);
     expect($rest->body)->toContain('You are lacking the required permission to create attachments.')
         ->and(Database::rows('imports', ['id' => $id]))->toHaveCount(1);
 });

@@ -41,12 +41,15 @@ it('reports a read timeout with the connection event from the BookStack log', fu
     // Leave the headers open so that the server waits for the rest of the request.
     fwrite($socket, "GET / HTTP/1.1\r\n");
     $address = (string) stream_socket_get_name($socket, false);
-    $lines = LogLines::when($host->runPath() . '/bookstack.log', 0, static fn (array $lines): bool => str_contains(implode("\n", $lines), $address . ' Accepted'));
+    $accepted = $address . ' Accepted';
+    $lines = LogLines::when($host->runPath() . '/bookstack.log', 0, static fn (array $lines): bool => str_contains(implode("\n", $lines), $accepted));
+    $events = array_filter($lines, static fn (string $line): bool => str_ends_with($line, $accepted));
+    expect($events)->toHaveCount(1);
     stream_set_timeout($socket, 0, 100_000);
 
-    expect(fn () => Http::readBytes($socket))->toThrow(function (RuntimeException $error) use ($lines, $address): void {
-        $events = array_filter($lines, static fn (string $line): bool => str_ends_with($line, $address . ' Accepted'));
-        expect($events)->not->toBeEmpty()
-            ->and($error->getMessage())->toBe(sprintf('HTTP read timed out (0 bytes, client %s). BookStack log: %s', $address, end($events)));
+    // The server can log Closing as soon as the client closes the socket.
+    $prefix = sprintf('HTTP read timed out (0 bytes, client %s). BookStack log: %s', $address, end($events));
+    expect(fn () => Http::readBytes($socket))->toThrow(function (RuntimeException $error) use ($prefix, $address): void {
+        expect($error->getMessage())->toMatch('/^' . preg_quote($prefix, '/') . '(?: \| [^|]+ ' . preg_quote($address, '/') . ' Closing)?$/D');
     });
 });
