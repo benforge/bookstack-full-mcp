@@ -130,3 +130,31 @@ it('gives the BookStack refusal when the page goes between the two reads of an e
             ->execute([$id, 'page']);
     }
 });
+
+it('keeps the Markdown and revision when a section edit changes another block', function (string $markdown, string $section, string $content): void {
+    $id = partRefusalPage('markdown', $markdown);
+    $reply = Mcp::result(Mcp::callTool(OAuth::token('writer', OAuth::WRITE)->accessToken, 'bookstack_pages_replace_section', [
+        'id' => $id, 'revision_count' => 1, 'changelog' => 'Replace section', 'section' => $section, 'content' => $content,
+    ]));
+    $after = partRefusalPageData($id);
+
+    expect([$after['markdown'], $after['revision_count']])->toBe([$markdown, 1])
+        ->and(Json::get($reply, 'isError'))->toBeTrue()
+        ->and(Json::string($reply, 'content.0.text'))->toBe('The new text would change the page outside the section.');
+})->with([
+    'unclosed code fence' => ["## Intro\n\nOld\n\n## Setup\n\nSteps\n\n## Next\n\nEnd", 'Intro', "```php\ndraft"],
+    'unclosed HTML comment' => ["## Intro\n\nOld\n\n## Setup\n\nSteps\n\n## Next\n\nEnd", 'Intro', '<!-- draft'],
+    'link added before' => ["## Intro\n\nSee [docs].\n\n## Setup\n\nOld", 'Setup', '[docs]: https://example.com/'],
+    'link added after' => ["## Intro\n\nOld\n\n## Next\n\nSee [docs].", 'Intro', '[docs]: https://example.com/'],
+    'link removed after' => ["## Intro\n\n[docs]: https://example.com/\n\n## Next\n\nSee [docs].", 'Intro', 'New text'],
+]);
+
+it('refuses raw HTML in the replacement text of a Markdown section', function (): void {
+    $markdown = "## Setup\n\nOld text";
+    $id = partRefusalPage('markdown', $markdown);
+
+    expect(partRefusal('replace_section', [
+        'id' => $id, 'revision_count' => 1, 'changelog' => 'Refused', 'section' => 'Setup', 'content' => 'Use <kbd>Enter</kbd>.',
+    ]))->toBe('Cannot replace a section in Markdown that contains raw HTML.')
+        ->and(partRefusalPageData($id))->toMatchArray(['markdown' => $markdown, 'revision_count' => 1]);
+});
