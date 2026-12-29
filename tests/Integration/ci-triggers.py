@@ -409,7 +409,7 @@ class PreviousRunApi(TestCase):
     sha = "a" * 40
     success = {"event": "push", "id": 6, "head_sha": sha, "conclusion": "success"}
 
-    def query(self, status, payload):
+    def query(self, status, payload, event=Event("push")):
         requests = []
 
         class Api(BaseHTTPRequestHandler):
@@ -429,13 +429,17 @@ class PreviousRunApi(TestCase):
             try:
                 with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP", ROOT)) as folder:
                     output = Path(folder) / "output"
+                    workflow = workflows()["composer.yml"]
+                    lookup = next(step for step in workflow["jobs"]["previous"]["steps"] if step.get("id") == "lookup")
+                    mutation = lookup["env"].get("MUTATION_BATCHES", "''")
                     result = subprocess.run(
                         ["bash", ROOT / "scripts/ci-previous-success.sh"], cwd=ROOT, timeout=15,
                         env={**os.environ, "GITHUB_API_URL": f"http://127.0.0.1:{server.server_port}",
                              "GITHUB_REPOSITORY": "owner/repository", "GITHUB_WORKFLOW_REF":
                              "owner/repository/.github/workflows/composer.yml@refs/heads/main",
                              "GITHUB_SHA": self.sha, "GITHUB_RUN_ID": "7", "GITHUB_OUTPUT": str(output),
-                             "GITHUB_REF": MAIN, "GITHUB_EVENT_NAME": "push", "GH_TOKEN": "fixture-token"},
+                             "GITHUB_REF": event.ref, "GITHUB_EVENT_NAME": event.name, "GH_TOKEN": "fixture-token",
+                             "MUTATION_BATCHES": evaluate(mutation, context_of(event, workflow), []) or ""},
                         capture_output=True, text=True,
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
@@ -456,6 +460,15 @@ class PreviousRunApi(TestCase):
             with self.subTest(event=event):
                 run = {**self.success, "event": event}
                 self.assertEqual(self.query(200, {"workflow_runs": [run]})[0], f"reuse={expected}\n")
+
+    def test_manual_mutation_reuses_only_a_successful_push_of_the_same_commit(self):
+        event = Event("workflow_dispatch", CANDIDATE, inputs={"mutation": "all"})
+        for changes, expected in (({}, "true"), ({"event": "pull_request"}, "false"),
+                                  ({"event": "workflow_dispatch"}, "false"), ({"event": "schedule"}, "false"),
+                                  ({"conclusion": "in_progress"}, "false"), ({"head_sha": "b" * 40}, "false")):
+            with self.subTest(changes=changes):
+                payload = {"workflow_runs": [{**self.success, **changes}]}
+                self.assertEqual(self.query(200, payload, event)[0], f"reuse={expected}\n")
 
     def test_rejects_an_empty_result(self):
         self.assertEqual(self.query(200, {"workflow_runs": []})[0], "reuse=false\n")
@@ -653,7 +666,7 @@ def job_outputs(job, env, event, workflow_name):
         if step["run"].strip() == "python3 scripts/bookstack-watch.py tags":
             outputs[name] = json.dumps(event.tags)
         elif step["run"].strip() == "bash scripts/ci-previous-success.sh":
-            outputs[name] = "true" if workflow_name in event.successful_workflows and event.ref == MAIN else "false"
+            outputs[name] = "true" if workflow_name in event.successful_workflows else "false"
         else:
             outputs[name] = step_outputs(job, value, event, {k: v for k, v in env.items() if isinstance(v, str)})[match[1]]
     return outputs
@@ -977,6 +990,20 @@ ACCOUNT_JOBS = 20
 class ComposerMutation(TestCase):
     """The mutation batches run in their own jobs, each night and on request only."""
 
+    def test_only_a_previous_push_success_skips_the_manual_mutation_harness(self):
+        workflow = workflows()["composer.yml"]
+        for ref, batch, success in itertools.product((CANDIDATE, MAIN), ("all", "oauth-schema"), (False, True)):
+            with self.subTest(ref=ref, batch=batch, success=success):
+                event = Event("workflow_dispatch", ref, inputs={"mutation": batch},
+                              successful_workflows=("Composer",) if success else ())
+                jobs = running_jobs(workflow, event)
+                self.assertIn("previous", jobs)
+                self.assertEqual("check" in jobs, not success)
+                if not success:
+                    self.assertEqual(set(jobs["check"]["checks"]), COMPOSER)
+                expected = BATCHES if batch == "all" else [batch]
+                self.assertEqual(set(jobs["mutation"]["checks"]), mutation_checks(expected))
+
     def test_mysql_uses_only_direct_dependencies_for_each_mutation_run(self):
         workflow = workflows()["composer.yml"]
         job = workflow["jobs"]["mutation"]
@@ -984,13 +1011,14 @@ class ComposerMutation(TestCase):
         needs = [needs] if isinstance(needs, str) else needs
         image = job["services"]["mysql"]["image"]
         for event in (Event("schedule", cron=NIGHTLY),
-                      Event("workflow_dispatch", CANDIDATE, inputs={"mutation": "all"})):
+                      Event("workflow_dispatch", CANDIDATE, inputs={"mutation": "all"}),
+                      Event("workflow_dispatch", MAIN, inputs={"mutation": "all"}, successful_workflows=("Composer",))):
             with self.subTest(event=event):
                 jobs = running_jobs(workflow, event)
                 self.assertIn("mutation", jobs)
                 context = {f"needs.{key}.outputs.{name}": jobs.get(key, {}).get("outputs", {}).get(name)
                            for key in needs for name in workflow["jobs"][key].get("outputs", {})}
-                self.assertTrue(evaluate(image, context, []).startswith("mysql:"))
+                self.assertTrue(evaluate(image, {**context_of(event, workflow), **context}, []).startswith("mysql:"))
 
     def test_runs_no_mutation_job_for_a_push_a_pull_request_or_a_manual_run_without_batches(self):
         for event in NO_BATCH_EVENTS:
@@ -1026,7 +1054,7 @@ class ComposerMutation(TestCase):
     def test_runs_no_mutation_job_for_an_input_with_spaces_only(self):
         jobs = running_jobs(workflows()["composer.yml"], Event("workflow_dispatch", CANDIDATE, inputs={"mutation": "  "}))
         self.assertEqual(jobs["batches"]["outputs"]["batches"], "[]")
-        self.assertEqual(list(jobs), ["check", "batches"])
+        self.assertEqual(list(jobs), ["previous", "check", "batches"])
 
     def test_refuses_an_unknown_batch_name_before_the_mutation_jobs(self):
         result, output = plan_step({"MUTATION_BATCHES": "oauth-schema no-such-batch"})
