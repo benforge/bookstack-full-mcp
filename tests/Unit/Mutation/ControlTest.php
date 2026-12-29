@@ -44,7 +44,7 @@ function controlJournal(array $outcomes): string
     foreach ($outcomes as $test => $outcome) {
         [$class, $name] = explode('::', $test, 2);
         $inside = match ($outcome) {
-            'failed' => '<failure type="PHPUnit\Framework\ExpectationFailedException">Failed asserting that false is true.</failure>',
+            'failed' => '<failure type="' . \PHPUnit\Framework\ExpectationFailedException::class . '">Failed asserting that false is true.</failure>',
             'error' => '<error type="RuntimeException">Boom</error>',
             'skipped' => '<skipped/>',
             default => '',
