@@ -126,7 +126,7 @@ it('explains who can change access and what an empty role list does', function (
 });
 
 it('reserves admin access for a separate request after discovery', function (): void {
-    expect(Scopes::INITIAL)->toBe(['mcp:read', 'mcp:write']);
+    expect(Scopes::initial())->toBe(['mcp:read', 'mcp:write']);
 });
 
 it('explains the sensitive data and immediate permission changes covered by admin consent', function (): void {

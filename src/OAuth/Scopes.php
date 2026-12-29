@@ -16,8 +16,15 @@ final class Scopes
 
     public const string ADMIN = 'mcp:admin';
 
-    /** The scopes that discovery offers before a client asks for more access. */
-    public const array INITIAL = [self::READ, self::WRITE];
+    /**
+     * The scopes that discovery offers before a client asks for more access.
+     *
+     * @return list<self::READ|self::WRITE>
+     */
+    public static function initial(): array
+    {
+        return [self::READ, self::WRITE];
+    }
 
     /**
      * The consent page description of each scope, by scope name.
