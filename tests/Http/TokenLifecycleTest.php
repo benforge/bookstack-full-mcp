@@ -933,6 +933,7 @@ function expectCodeRefused(HttpResponse $response): void
 }
 
 it('stops only the selected account authorizations from the admin command', function (bool $filter): void {
+    $owner = OAuth::issue('owner', OAuth::READ);
     $fixtures = Fixtures::get();
     $native = $fixtures->preregisteredClient();
     $variant = $fixtures->webClient();
@@ -952,6 +953,7 @@ it('stops only the selected account authorizations from the admin command', func
     expectRevokedAuthorizationRows(httpAuthorizationOf($target), $target);
     expectRevokedAuthorization($target, $native);
     expectUsableAuthorization($otherUser, $native);
+    expect(Mcp::initialize($owner->accessToken, Mcp::CURRENT)->status)->toBe(200);
 
     if ($filter) {
         expectUsableAuthorization($otherClient, $variant);
