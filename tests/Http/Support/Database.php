@@ -242,7 +242,7 @@ final class Database
         $password = getenv('DB_PASSWORD');
 
         if (!is_string($password) || $password === '') {
-            throw new RuntimeException('DB_PASSWORD is not set.');
+            throw new BenchError('DB_PASSWORD is not set.');
         }
 
         $database = Fixtures::get()->database();

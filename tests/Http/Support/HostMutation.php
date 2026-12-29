@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace BookStackFullMcp\Tests\Http\Support;
 
 use PHPUnit\Runner\CodeCoverage;
-use RuntimeException;
 use SebastianBergmann\CodeCoverage\Data\RawCodeCoverageData;
 
 /**
@@ -113,7 +112,7 @@ final class HostMutation
     {
         $source = realpath(dirname(__DIR__, 3) . '/src');
         if ($source === false) {
-            throw new RuntimeException('The repository has no src folder.');
+            throw new BenchError('The repository has no src folder.');
         }
 
         return $source;
@@ -146,7 +145,7 @@ final class HostMutation
     {
         $content = file_get_contents($from);
         if ($content === false) {
-            throw new RuntimeException("Cannot read $from.");
+            throw new BenchError("Cannot read $from.");
         }
 
         if (is_file($to) && hash_file('sha256', $to) === hash('sha256', $content)) {
@@ -156,7 +155,7 @@ final class HostMutation
         // OPcache of the host compares modification times: give each copy a new one.
         $previous = filemtime($to);
         if (file_put_contents($to, $content) !== strlen($content) || !  touch($to, max(time(), (int) $previous + 1))) {
-            throw new RuntimeException("Cannot write $to.");
+            throw new BenchError("Cannot write $to.");
         }
 
         clearstatcache(true, $to);
@@ -193,7 +192,7 @@ final class HostMutation
     {
         for ($attempt = 0; glob("$directory/pending-*") !== []; $attempt++) {
             if ($attempt === 200) {
-                throw new RuntimeException('A host request did not write its coverage.');
+                throw new BenchError('A host request did not write its coverage.');
             }
 
             usleep(10_000);
@@ -205,7 +204,7 @@ final class HostMutation
     {
         $data = json_decode($fragment, true, flags: JSON_THROW_ON_ERROR);
         if (! is_array($data)) {
-            throw new RuntimeException('Invalid host coverage fragment.');
+            throw new BenchError('Invalid host coverage fragment.');
         }
 
         $source = self::source();

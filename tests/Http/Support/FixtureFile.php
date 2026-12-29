@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Tests\Http\Support;
 
-use RuntimeException;
-
 /**
  * The fixture file of the HTTP tests, also for each worker of a parallel run.
  */
@@ -33,7 +31,7 @@ final class FixtureFile
         $workers = self::positiveNumber($processes === false ? '1' : $processes);
         $worker = self::positiveNumber(getenv('TEST_TOKEN'));
         if ($worker === null || $workers === null || $worker > $workers) {
-            throw new RuntimeException('The HTTP suite requires a Pest worker token.');
+            throw new BenchError('The HTTP suite requires a Pest worker token.');
         }
 
         return $worker;

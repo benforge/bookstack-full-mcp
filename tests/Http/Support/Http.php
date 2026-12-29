@@ -108,7 +108,7 @@ final class Http
         $socket = stream_socket_client(sprintf('tcp://%s:%d', $parts['host'], $port), $errorCode, $errorMessage, 10, STREAM_CLIENT_CONNECT, $context);
 
         if ($socket === false) {
-            throw new RuntimeException(sprintf('%s %s failed: %s', $method, $url, $errorMessage));
+            throw new BenchError(sprintf('%s %s failed: %s', $method, $url, $errorMessage));
         }
 
         stream_set_timeout($socket, 30);

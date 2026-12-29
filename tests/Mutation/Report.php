@@ -8,10 +8,15 @@ namespace BookStackFullMcp\Tests\Mutation;
  * The report that Pest prints for one mutation batch.
  *
  * Reject timeouts before comparing scores. Pest counts them as killed mutants.
+ * It counts as killed each mutant process that exits with a code other than 0,
+ * so check the records of the processes too: see Records.
  */
 final readonly class Report
 {
-    public function __construct(private string $log) {}
+    /**
+     * @param string $records The folder with the records of the mutant processes of the batch.
+     */
+    public function __construct(private string $log, private string $records) {}
 
     /**
      * @return list<string>
@@ -27,7 +32,17 @@ final readonly class Report
             return ["Mutants that timed out in batch $batch: $match[1]."];
         }
 
-        $score = $this->score($mutations);
+        $counts = $this->counts($mutations);
+        if ($counts === null) {
+            return ["Invalid mutation counts for batch $batch."];
+        }
+
+        $recorded = (new Records($this->records))->problems($batch, $counts['untested'], $counts['tested']);
+        if ($recorded !== []) {
+            return $recorded;
+        }
+
+        $score = $this->score($counts);
         if ($score === null) {
             return ["Invalid mutation counts for batch $batch."];
         }
@@ -39,17 +54,27 @@ final readonly class Report
         };
     }
 
-    private function score(string $mutations): ?float
+    /**
+     * @return ?array{untested: int, uncovered: int, tested: int}
+     */
+    private function counts(string $mutations): ?array
     {
         if (preg_match('/^  Mutations: (?:(\d+) untested, )?(?:(\d+) uncovered, )?(\d+) tested$/', $mutations, $counts) !== 1) {
             return null;
         }
 
-        $tested = (int) $counts[3];
-        $total = (int) $counts[1] + (int) $counts[2] + $tested;
+        return ['untested' => (int) $counts[1], 'uncovered' => (int) $counts[2], 'tested' => (int) $counts[3]];
+    }
+
+    /**
+     * @param array{untested: int, uncovered: int, tested: int} $counts
+     */
+    private function score(array $counts): ?float
+    {
+        $total = $counts['untested'] + $counts['uncovered'] + $counts['tested'];
 
         // Pest rounds the displayed percentage. Truncate the ratio in hundredths instead.
-        return $total === 0 ? null : intdiv($tested * 10_000, $total) / 100;
+        return $total === 0 ? null : intdiv($counts['tested'] * 10_000, $total) / 100;
     }
 
     private function line(string $pattern): ?string

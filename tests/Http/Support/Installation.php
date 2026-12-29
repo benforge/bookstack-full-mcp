@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Tests\Http\Support;
 
-use RuntimeException;
-
 /**
  * What tests/Http/bin/setup.sh recorded while it installed the module.
  */
@@ -28,7 +26,7 @@ final class Installation
         $data = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
 
         if (!is_array($data)) {
-            throw new RuntimeException(sprintf('The module was not installed: %s is missing.', $file));
+            throw new BenchError(sprintf('The module was not installed: %s is missing.', $file));
         }
 
         return self::$instance = new self($data);
@@ -87,7 +85,7 @@ final class Installation
             }
         }
 
-        throw new RuntimeException('The module folder is not in the theme.');
+        throw new BenchError('The module folder is not in the theme.');
     }
 
     /**

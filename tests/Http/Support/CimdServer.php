@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Tests\Http\Support;
 
-use RuntimeException;
-
 /**
  * The HTTPS server of the client metadata documents of the checks
  * (tests/Http/bin/cimd-server.php). It logs one JSON line for each request.
@@ -27,7 +25,7 @@ final class CimdServer
     {
         $paths = file(self::log() . '.requests', FILE_IGNORE_NEW_LINES);
         if ($paths === false) {
-            throw new RuntimeException('Cannot read the metadata request log.');
+            throw new BenchError('Cannot read the metadata request log.');
         }
 
         $started = count(array_keys($paths, '/' . $document, true));

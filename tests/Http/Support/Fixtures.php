@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Tests\Http\Support;
 
-use RuntimeException;
-
 /**
  * Test accounts, clients and content written by tests/Http/bin/seed-content.php.
  */
@@ -28,13 +26,13 @@ final class Fixtures
         $content = is_file($file) ? file_get_contents($file) : false;
 
         if (!is_string($content)) {
-            throw new RuntimeException(sprintf('Run tests/Http/bin/setup.sh first. Fixture file not found: %s', $file));
+            throw new BenchError(sprintf('Run tests/Http/bin/setup.sh first. Fixture file not found: %s', $file));
         }
 
         $data = json_decode($content, true);
 
         if (!is_array($data)) {
-            throw new RuntimeException('The fixture file is not valid JSON.');
+            throw new BenchError('The fixture file is not valid JSON.');
         }
 
         return self::$instance = new self($data);
@@ -154,7 +152,7 @@ final class Fixtures
         $token = is_string($contents) ? json_decode($contents, true, flags: JSON_THROW_ON_ERROR) : null;
 
         if (!is_array($token)) {
-            throw new RuntimeException('Run tests/Http/bin/setup.sh to seed the native test tokens.');
+            throw new BenchError('Run tests/Http/bin/setup.sh to seed the native test tokens.');
         }
 
         return ['Authorization' => Json::string($token, 'token'), 'Accept' => 'application/json'];

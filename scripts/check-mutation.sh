@@ -126,6 +126,8 @@ done
 # minimum score. scripts/check-mutation-report.php finds the other problems.
 run_batch() {
     local name=$1 min=$2 paths=$3 cpu_list=$4 log="$reports/batch-$1.log" status=0
+    # The php of each mutant process records how the process ended here.
+    local records="$reports/records/$1"
     local batch_processes=$processes batch_limit=$limit
     # Bootstrap runs on every request. Concurrent mutants repeat nearly the
     # whole HTTP suite and exceed the timeout based on one serial run.
@@ -138,12 +140,13 @@ run_batch() {
         batch_limit=$((processes == 1 ? limit : 960))
     fi
     printf '\nMutation batch %s, route cache mode %s, CPUs %s\n' "$name" "$HTTP_TEST_ROUTE_CACHE" "$cpu_list"
+    mkdir -p "$records"
     SECONDS=0
-    timeout --kill-after=20s "$batch_limit" taskset --cpu-list "$cpu_list" "$pest_php" -d pcov.enabled=1 vendor/bin/pest \
+    BSFM_MUTATION_RECORDS="$records" timeout --kill-after=20s "$batch_limit" taskset --cpu-list "$cpu_list" "$pest_php" -d pcov.enabled=1 vendor/bin/pest \
         -c phpunit.mutation.xml --colors=never --do-not-record-test-run-history --mutate --parallel --no-cache \
         "--testsuite=$name" "--path=$paths" "--min=$min" >"$log" 2>&1 || status=$?
     cat "$log"
-    "$pest_php" scripts/check-mutation-report.php "$name" "$batch_processes" "$log" "$min" || status=1
+    "$pest_php" scripts/check-mutation-report.php "$name" "$batch_processes" "$log" "$min" "$records" || status=1
     printf 'Batch %s: %s, minimum %s %%, exit %d, %d s\n' "$name" \
         "$(grep -m1 '^  Score: ' "$log" | tr -s ' ' | sed 's/^ //')" "$min" "$status" "$SECONDS"
     return "$status"

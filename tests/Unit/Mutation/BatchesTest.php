@@ -289,10 +289,20 @@ it('refuses more CPUs for each route cache mode than the process can use', funct
         ->and(runOneModeMutation('0-3', '0'))->toBe(['Set HTTP_TEST_PROCESSES to a positive number of CPUs for each route cache mode.' . PHP_EOL, 2]);
 });
 
-function prepareBatchTimeoutProbe(string $root, string $report): void
+/**
+ * Stop at timeout, print its duration and write the records of the mutant processes instead of
+ * starting Pest: escaped mutants exit with 0, killed mutants fail a test.
+ */
+function prepareBatchTimeoutProbe(string $root, string $report, int $escaped, int $killed): void
 {
-    // Stop at timeout and print its duration instead of starting Pest.
-    file_put_contents("$root/timeout", '#!/bin/sh' . PHP_EOL . 'echo "Timeout: $2 seconds $*"' . PHP_EOL . 'echo ' . escapeshellarg($report));
+    $journal = '<testsuites><testcase name="it fails" file="tests/Http/OneTest.php::it fails"><failure type="PHPUnit\Framework\ExpectationFailedException">it fails' . "\n" . 'at tests/Http/OneTest.php:5</failure></testcase></testsuites>';
+    $records = '';
+    foreach ([...array_fill(0, $escaped, 0), ...array_fill(0, $killed, 1)] as $index => $status) {
+        $records .= sprintf("printf '%d\\t%s\\t1\\n' > \"\$BSFM_MUTATION_RECORDS/%d.record\"\n", $status, "$root/src/OAuth/A.php", $index);
+        $records .= $status === 0 ? '' : sprintf("echo %s > \"\$BSFM_MUTATION_RECORDS/%d.xml\"\n", escapeshellarg($journal), $index);
+    }
+
+    file_put_contents("$root/timeout", '#!/bin/sh' . PHP_EOL . $records . 'echo "Timeout: $2 seconds $*"' . PHP_EOL . 'echo ' . escapeshellarg($report));
     chmod("$root/timeout", 0700);
     copy(MUTATION_ROOT . '/scripts/check-mutation-report.php', "$root/scripts/check-mutation-report.php");
     foreach (['build-module', 'zip-folder'] as $script) {
@@ -310,12 +320,12 @@ function prepareBatchTimeoutProbe(string $root, string $report): void
     chmod($worker, 0700);
 }
 
-it('applies the CPU limit, timeout and minimum for each batch', function (string $name, string $processes, string $cpus, int $seconds, string $counts, string $score, int $expected): void {
+it('applies the CPU limit, timeout and minimum for each batch', function (string $name, string $processes, string $cpus, int $seconds, string $counts, string $score, int $expected, int $escaped, int $killed): void {
     $root = oneModeMutationFixture($name);
     $workers = count(explode(',', $cpus));
 
     try {
-        prepareBatchTimeoutProbe($root, "  Mutations: $counts\n  Score:     $score%\n  Parallel:  $workers processes");
+        prepareBatchTimeoutProbe($root, "  Mutations: $counts\n  Score:     $score%\n  Parallel:  $workers processes", $escaped, $killed);
         $process = proc_open(['taskset', '--cpu-list', '0-3', 'bash', 'scripts/check-mutation.sh'], [1 => ['pipe', 'w']], $pipes, $root, [
             'PATH' => "$root:" . (string) getenv('PATH'),
             'HTTP_TEST_WORK' => $root,
@@ -336,10 +346,10 @@ it('applies the CPU limit, timeout and minimum for each batch', function (string
         expect($output)->toContain('Raise min from 50.00 to 100.00');
     }
 })->with([
-    ['rights-module', '1', '0', 1620, '1 untested, 1 tested', '50.00', 0],
-    ['rights-module', '2', '0', 960, '1 untested, 1 tested', '50.00', 0],
-    ['rights-module', '4', '0', 960, '1 untested, 1 tested', '50.00', 0],
-    ['rights-routing', '4', '0,1,2,3', 660, '1 untested, 1 tested', '50.00', 0],
-    ['one', '1', '0', 1620, '1 untested, 1 tested', '50.00', 0],
-    ['one', '2', '0,1', 660, '2 tested', '100.00', 1],
+    ['rights-module', '1', '0', 1620, '1 untested, 1 tested', '50.00', 0, 1, 1],
+    ['rights-module', '2', '0', 960, '1 untested, 1 tested', '50.00', 0, 1, 1],
+    ['rights-module', '4', '0', 960, '1 untested, 1 tested', '50.00', 0, 1, 1],
+    ['rights-routing', '4', '0,1,2,3', 660, '1 untested, 1 tested', '50.00', 0, 1, 1],
+    ['one', '1', '0', 1620, '1 untested, 1 tested', '50.00', 0, 1, 1],
+    ['one', '2', '0,1', 660, '2 tested', '100.00', 1, 0, 2],
 ]);
