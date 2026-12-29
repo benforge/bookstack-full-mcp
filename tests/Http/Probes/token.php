@@ -26,7 +26,7 @@ if ($check === 'issuer') {
     $body = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
     $result = [$response->getStatusCode(), is_array($body) ? $body['error'] : null, DB::transactionLevel()];
 } else {
-    // Call the controller before middleware can convert an empty string to null.
+    // Record the token tables that the controller reads and the order of the queries.
     $fields = ['token' => 'unknown', 'client_id' => 'client', 'token_type_hint' => 'refresh_token'];
     if ($check !== 'hint') {
         $fields[$check] = '';
