@@ -80,7 +80,7 @@ function catalogDeletions(): array
 it('has deletion tools that send the content to a destination and deletion tools that delete it permanently', function (): void {
     $permanent = array_filter(catalogDeletions(), static fn (CatalogEntry $entry): bool => str_contains($entry->description, 'permanently'));
 
-    expect(array_keys($permanent))->toBe(['bookstack_attachments_delete', 'bookstack_comments_delete', 'bookstack_images_delete', 'bookstack_recycle_bin_purge'])
+    expect(array_keys($permanent))->toBe(['bookstack_attachments_delete', 'bookstack_comments_delete', 'bookstack_images_delete', 'bookstack_revisions_delete', 'bookstack_recycle_bin_purge'])
         ->and(count(catalogDeletions()))->toBeGreaterThan(count($permanent));
 });
 

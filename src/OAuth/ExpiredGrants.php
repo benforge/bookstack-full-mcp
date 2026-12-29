@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace BookStackFullMcp\OAuth;
 
 use Closure;
-use DateTimeImmutable;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -29,7 +29,7 @@ final class ExpiredGrants
      */
     public static function purge(): array
     {
-        $now = new DateTimeImmutable();
+        $now = Carbon::now();
         $expired = static fn (Builder $query): Builder => $query->where('expires_at', '<=', $now);
 
         return [

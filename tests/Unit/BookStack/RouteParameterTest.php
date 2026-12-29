@@ -23,6 +23,6 @@ it('gives each route parameter of the catalog as a required integer argument', f
         }
     }
 
-    expect($parameters)->toHaveCount(46)
+    expect($parameters)->toHaveCount(50)
         ->and(array_values(array_unique(array_map(json_encode(...), $parameters))))->toBe([json_encode(['type' => 'integer', 'required' => true])]);
 });
