@@ -10,7 +10,7 @@ use League\OAuth2\Server\Entities\ScopeEntityInterface;
 use League\OAuth2\Server\Repositories\ScopeRepositoryInterface;
 
 /**
- * Only the published scopes exist.
+ * Accept each scope that has a consent description, including administrative access.
  */
 final class ScopeRepository implements ScopeRepositoryInterface
 {
