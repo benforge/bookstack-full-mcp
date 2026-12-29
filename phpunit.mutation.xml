@@ -30,6 +30,7 @@
         <testsuite name="rights-module">
             <file>tests/Http/McpEndpointMiddlewareTest.php</file>
             <file>tests/Http/OAuthRouteMiddlewareTest.php</file>
+            <file>tests/Http/ConsentSignInTest.php</file>
             <file>tests/Http/AccountActivityTest.php</file>
             <file>tests/Http/AccountDeletionTest.php</file>
             <file>tests/Http/ModuleRoutesTest.php</file>
