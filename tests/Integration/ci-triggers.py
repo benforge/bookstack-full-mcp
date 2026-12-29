@@ -1049,6 +1049,7 @@ class ComposerCoverage(TestCase):
 
 
 # Coverage durations in seconds. See scripts/check-coverage.sh for the sources.
+UNIT_COVERAGE_SECONDS = 10.54
 HTTP_MODES_SECONDS = 445.056
 
 
@@ -1057,6 +1058,10 @@ class TimeLimits(TestCase):
 
     def test_gives_the_coverage_suites_time_to_finish(self):
         script = (ROOT / "scripts/check-coverage.sh").read_text(encoding="utf-8")
+        unit = re.findall(r'^TMPDIR=\S+ timeout --kill-after=\d+s (\d+)s "\$pest_php" ', script, re.MULTILINE)
+        self.assertEqual(len(unit), 1)
+        self.assertGreaterEqual(int(unit[0]), 1.5 * UNIT_COVERAGE_SECONDS)
+
         http = re.findall(r"^time timeout --kill-after=\d+s (\d+)s scripts/run-parallel\.sh ", script, re.MULTILINE)
         self.assertEqual(len(http), 1)
         self.assertGreaterEqual(int(http[0]), 1.5 * HTTP_MODES_SECONDS)
