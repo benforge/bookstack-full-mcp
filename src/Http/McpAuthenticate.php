@@ -39,7 +39,7 @@ final readonly class McpAuthenticate
         $token = $request->bearerToken();
 
         if ($token === null || $token === '') {
-            return self::challenge(401, null, implode(' ', Scopes::INITIAL));
+            return self::challenge(401, null, implode(' ', Scopes::initial()));
         }
 
         $grant = $this->accessGrant($token);
