@@ -344,6 +344,48 @@ class Integration(TestCase):
         self.assertEqual(self.base, self.head("trunk"))
         self.assertEqual(self.sha, self.head())
 
+    def test_26_leases_deletion_against_a_last_second_change(self):
+        self.push(self.sha)
+        self.push(self.sha, "trunk")
+        # Move the branch after ls-remote, before receive-pack advertises its refs.
+        self.git("config", "remote.origin.receivepack",
+                 f"git --git-dir=a/b.git update-ref refs/heads/topic {self.base} && git receive-pack")
+        self.invoke("land", status=2)
+        self.assertEqual(self.base, self.head())
+
+    def test_27_detects_a_branch_restored_after_deletion(self):
+        self.push(self.sha)
+        self.push(self.sha, "trunk")
+        self.hook("post-receive", f"git update-ref refs/heads/topic {self.sha}")
+        self.assertIn("still exists", self.invoke("land", status=2))
+        self.assertEqual(self.sha, self.head())
+
+    def test_28_rechecks_the_candidate_after_ci(self):
+        def move():
+            self.git("--git-dir", str(self.remote), "update-ref", "refs/heads/topic", self.base)
+            return self.rules
+
+        self.routes["/repos/a/b/rules/branches/trunk"] = move
+        self.assertIn("changed during CI", self.invoke("ci", status=2))
+        self.assertEqual(self.base, self.head())
+
+    def test_29_ignores_success_on_another_sha(self):
+        self.jobs[0]["head_sha"] = self.base
+        self.assertIn("build", self.invoke("land", status=2))
+        self.assertEqual(self.base, self.head("trunk"))
+
+    def test_30_requires_the_checks_from_branch_rules(self):
+        self.rules[0]["parameters"]["required_status_checks"].append({"context": "package"})
+        self.assertIn("package", self.invoke("land", status=2))
+        self.assertEqual(self.base, self.head("trunk"))
+        self.jobs.append(job("package", 14))
+        self.assertIn(self.jobs[-1]["html_url"], self.invoke("land"))
+
+    def test_31_rejects_a_forbidden_term_before_push(self):
+        self.sha = self.commit("bad", "test: change for DEV-83")
+        self.assertIn("DEV-83", self.invoke("ci", status=2))
+        self.assertEqual("", self.head())
+
 
 if __name__ == "__main__":
     main(verbosity=2)
