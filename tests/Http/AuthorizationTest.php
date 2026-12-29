@@ -7,6 +7,7 @@ use BookStackFullMcp\Tests\Http\Support\Browser;
 use BookStackFullMcp\Tests\Http\Support\CimdCache;
 use BookStackFullMcp\Tests\Http\Support\CimdServer;
 use BookStackFullMcp\Tests\Http\Support\Client;
+use BookStackFullMcp\Tests\Http\Support\ConsentSignIn;
 use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\Http;
@@ -621,55 +622,6 @@ it('asks an anonymous visitor to sign in to BookStack before consent', function 
 });
 
 /**
- * Runs the check with the public access of BookStack on, then restores the
- * setting. With public access, the "auth" group of BookStack lets a visitor
- * without an account through.
- */
-function httpWithPublicAccess(Closure $check): void
-{
-    $previous = Database::rows('settings', ['setting_key' => 'app-public'])[0]['value'] ?? null;
-    Database::setting('app-public', 'true');
-
-    try {
-        $check();
-    } finally {
-        Database::setting('app-public', is_string($previous) ? $previous : null);
-    }
-}
-
-/**
- * The query parameters of a URL, sorted by name. Laravel sorts them in the
- * URL that it keeps for the redirect after the sign-in.
- *
- * @return array<array-key, mixed>
- */
-function httpSortedQuery(string $url): array
-{
-    parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
-    ksort($query);
-
-    return $query;
-}
-
-/**
- * Signs a visitor in through the BookStack login form, and returns the URL
- * that BookStack sends the visitor back to.
- */
-function httpSignInVisitor(Browser $browser, string $token, string $user): string
-{
-    $fixtures = Fixtures::get();
-    $login = $browser->post($fixtures->baseUrl() . '/login', [
-        '_token' => $token,
-        'email' => $fixtures->email($user),
-        'password' => $fixtures->password($user),
-    ]);
-
-    expect($login->status)->toBe(302);
-
-    return (string) $login->header('Location');
-}
-
-/**
  * Sends the decision form of a visitor who has no pending authorization.
  */
 function httpVisitorDecision(Browser $browser, string $token): HttpResponse
@@ -689,7 +641,7 @@ function httpAccountName(string $user): string
 }
 
 it('sends a visitor of a public BookStack to the sign-in, refuses the decision of the visitor, then shows the same consent after the sign-in', function (): void {
-    httpWithPublicAccess(function (): void {
+    ConsentSignIn::withPublicAccess(function (): void {
         $login = Fixtures::get()->baseUrl() . '/login';
         $url = httpAuthorizationRequest(OAuth::WRITE)['url'];
         $transfers = CimdServer::reads('client.json');
@@ -706,11 +658,7 @@ it('sends a visitor of a public BookStack to the sign-in, refuses the decision o
             ->and($decision->header('Location'))->toBeNull()
             ->and($decision->body)->toContain('No pending authorization.');
 
-        $back = httpSignInVisitor($browser, $token, 'writer');
-        expect(strtok($back, '?'))->toBe(strtok($url, '?'))
-            ->and(httpSortedQuery($back))->toBe(httpSortedQuery($url));
-
-        $page = $browser->get($back);
+        $page = ConsentSignIn::returnTo($browser, $token, $url);
         expect(httpAccountName('writer'))->not->toBe('')
             ->and($page->status)->toBe(200)
             ->and($page->body)->toContain('signed in to BookStack as ' . htmlspecialchars(httpAccountName('writer')) . '.')
@@ -720,7 +668,7 @@ it('sends a visitor of a public BookStack to the sign-in, refuses the decision o
 });
 
 it('counts the visitor of a public BookStack in the request limit before the sign-in redirect, and answers 429 to the 31st request without a redirect or a metadata read', function (): void {
-    httpWithPublicAccess(function (): void {
+    ConsentSignIn::withPublicAccess(function (): void {
         $login = Fixtures::get()->baseUrl() . '/login';
         $url = httpAuthorizationRequest()['url'];
         $transfers = CimdServer::reads('client.json');
