@@ -39,14 +39,21 @@ function httpSavedModuleTablesState(): array
     return $state;
 }
 
-function httpExpectSavedModuleTablesRoundTrip(): void
+/**
+ * The saved copies of an earlier call, or of the mutation run, are the tables
+ * of the first install. Start from them, so that a check saves them again and
+ * does not replace them with the state of an earlier check.
+ */
+function httpStartFromSavedModuleTables(): void
 {
-    // The saved copies of an earlier call, or of the mutation run, are the
-    // tables of the first install. Start from them, so that this check saves
-    // them again and does not replace them with the state of an earlier check.
     if (Database::hasSavedModuleTables()) {
         Database::restoreModuleTables();
     }
+}
+
+function httpExpectSavedModuleTablesRoundTrip(): void
+{
+    httpStartFromSavedModuleTables();
 
     $saved = httpModuleTablesState();
     Database::saveModuleTables();
@@ -73,16 +80,19 @@ it('puts back the saved module tables with their definitions and rows', function
 // instance made. The mutants and the control runs that follow in the same
 // instance start from them. This check must not replace them with the tables
 // that the update path made, which the checks before it in the run can leave.
+// It does not drop the tables: the tokens of the run live in their rows.
 it('keeps the saved module tables of the first install when the tables come from the update path', function (): void {
-    $instance = Fixtures::get()->instancePath();
-    Database::dropModuleTables();
-    Script::run('install-step.sh', [$instance]);
+    httpStartFromSavedModuleTables();
     Database::saveModuleTables();
     $first = httpSavedModuleTablesState();
-    Script::run('legacy-refresh-schema.php', [$instance]);
-    Script::run('install-step.sh', [$instance]);
+    $before = httpModuleTablesState();
+    Script::run('legacy-refresh-schema.php', [Fixtures::get()->instancePath()]);
+    Script::run('install-step.sh', [Fixtures::get()->instancePath()]);
+
+    expect(httpModuleTablesState())->not->toBe($before);
 
     httpExpectSavedModuleTablesRoundTrip();
 
-    expect(httpSavedModuleTablesState())->toBe($first);
+    expect(httpSavedModuleTablesState())->toBe($first)
+        ->and(httpModuleTablesState())->toBe($before);
 });
