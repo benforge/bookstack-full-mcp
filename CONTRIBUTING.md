@@ -222,12 +222,15 @@ Pest counts a mutant that times out as killed in the score, so the check refuses
 Pest also counts as killed each mutant process that exits with a code other than 0, whatever the cause.
 `scripts/coverage-php.sh` records the exit code, the mutated file, the `TEST_TOKEN` and a JUnit log of each Pest process of a mutant.
 The records of each batch are in the reports folder of the run.
-The check refuses a batch in each of these cases and names the mutated file, the test and the origin of the failure:
+The check refuses a batch in each of these cases:
 
 - The number of processes that exit with 0 differs from the untested mutants of the report, or the number of the other processes differs from its tested mutants.
+  The message gives the two numbers that it compares.
 - A process that exits with a code other than 0 has no JUnit log, or its log has no failed test.
+  The message gives the mutated file, the exit code and the slot of the process.
 - The first failure of the failed test is a test bench error. A test bench error is a condition that depends on no response of the module, on no data of the module and on no file that it changes, for example a missing fixture file.
   A real kill is a failed expectation or an error that depends on the module.
+  The message names the mutated file, the test and the origin of the failure.
 
 The classes in `tests/Http/Support` throw `BenchError` for a test bench error, and only for this.
 Throw another exception when the condition depends on a response or on the data of the module, for example in `Json.php`.
