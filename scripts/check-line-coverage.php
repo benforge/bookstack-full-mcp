@@ -2,6 +2,14 @@
 
 declare(strict_types=1);
 
+/*
+ * ParsingSourceAnalyser, its AnalysisResult and RawCodeCoverageData are
+ * @internal in php-code-coverage. The public API, CodeCoverage::append(), also
+ * takes a RawCodeCoverageData object: it cannot receive the raw PCOV lines of
+ * the HTTP reports without this class. When php-code-coverage changes, check
+ * these calls with tests/Integration/coverage-harness.sh.
+ */
+
 use SebastianBergmann\CodeCoverage\Data\RawCodeCoverageData;
 use SebastianBergmann\CodeCoverage\StaticAnalysis\ParsingSourceAnalyser;
 

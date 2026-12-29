@@ -3,9 +3,9 @@
 #
 # MUTATION_BATCHES is all for all the batches, batch names separated by
 # spaces for these batches only, or empty for no batch. The script first
-# refuses a manifest that leaves out a PHP file of a domain, and an unknown
-# batch name. Then it writes the JSON list of the batch names to the batches
-# output of the step.
+# refuses an invalid manifest or test suite, as scripts/mutation-batches.php
+# does, and an unknown batch name. Then it writes the JSON list of the batch
+# names to the batches output of the step.
 set -euo pipefail
 
 read -ra names <<<"${MUTATION_BATCHES:-}"

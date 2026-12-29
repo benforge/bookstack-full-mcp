@@ -2,12 +2,12 @@
 # Run the mutation batches of tests/Mutation/batches.json on disposable BookStack hosts.
 #
 # Usage: scripts/check-mutation.sh [batch name...]
-# Without a name, run all the batches. First refuse a manifest that leaves out
-# a PHP file of a domain. The batches of route cache modes 0 and 1 run at the
-# same time. HTTP_TEST_PROCESSES gives the number of CPUs for each mode, for
-# example 4 for one batch on a CI runner with 4 CPUs: pest-plugin-mutate 5.0.2
-# counts the CPUs that taskset allows, because it does not accept --processes
-# for a mutant.
+# Without a name, run all the batches. First refuse an invalid manifest or test
+# suite, as scripts/mutation-batches.php does. The batches of route cache modes
+# 0 and 1 run at the same time. HTTP_TEST_PROCESSES gives the number of CPUs for
+# each mode, for example 4 for one batch on a CI runner with 4 CPUs:
+# pest-plugin-mutate 5.0.2 counts the CPUs that taskset allows, because it does
+# not accept --processes for a mutant.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/harness-lock.sh" "$@"
 

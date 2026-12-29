@@ -6,7 +6,10 @@ declare(strict_types=1);
  * Print the mutation batches with the given names, or all of them, for
  * scripts/check-mutation.sh. One line for each batch, with tab-separated
  * fields: name, route cache mode, minimum score and the
- * comma-separated source files. Refuse a manifest that leaves out a file.
+ * comma-separated source files. First refuse each problem of the manifest and
+ * of the test suites in phpunit.mutation.xml (Batches::problems()): for
+ * example a PHP file of a domain in no batch or in two batches, or a batch
+ * without exactly one test suite that lists only files.
  */
 
 use BookStackFullMcp\Tests\Mutation\Batches;
