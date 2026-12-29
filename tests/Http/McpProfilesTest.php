@@ -445,7 +445,7 @@ function invalidProfilePageArguments(Fixtures $fixtures, int $page, string $name
     $create = ['book_id' => $fixtures->bookId(), 'name' => $name, 'html' => '<p>Refused.</p>'];
 
     return [
-        ['bookstack_pages_create', $create + ['tags' => [['value' => 'Test']]], '"tags" argument must be of type array with the items'],
+        ['bookstack_pages_create', $create + ['tags' => [['value' => 'Test']]], 'The "name" field is required in the "tags" argument.'],
         ['bookstack_pages_create', $create + ['priority' => 1], 'no "priority" argument'],
         ['bookstack_pages_create', ['book_id' => (string) $fixtures->bookId()] + $create, 'must be of type integer'],
         ['bookstack_pages_create', ['book_id' => $fixtures->bookId(), 'html' => '<p>Refused.</p>'], '"name" argument is required'],
@@ -476,7 +476,7 @@ function invalidProfileChapterArguments(Fixtures $fixtures, int $chapterId, stri
         ['bookstack_chapters_create', $chapter + ['tags' => 'Kind'], 'must be of type array'],
         ['bookstack_chapters_create', $chapter + ['tags' => (object) []], 'must be of type array'],
         ['bookstack_chapters_create', $chapter + ['tags' => (object) [['name' => 'Kind']]], 'must be of type array'],
-        ['bookstack_chapters_create', $chapter + ['tags' => [['value' => 'Test']]], '"tags" argument must be of type array with the items'],
+        ['bookstack_chapters_create', $chapter + ['tags' => [['value' => 'Test']]], 'The "name" field is required in the "tags" argument.'],
         ['bookstack_chapters_create', $chapter + ['tags' => [['name' => 'Kind', 'value' => 1]]], '"tags" argument must be of type array with the items'],
         ['bookstack_chapters_create', $chapter + ['tags' => [['name' => 'Kind', 'order' => 1]]], '"tags" argument must be of type array with the items'],
         ['bookstack_chapters_create', $chapter + ['tags' => [['Kind', 'Test']]], '"tags" argument must be of type array with the items'],

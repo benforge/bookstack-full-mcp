@@ -295,9 +295,16 @@ it('matches REST upload refusals without creating an image', function (string $a
     expect(Database::rows('images', $fields))->toBe([]);
 })->with([
     'invalid file' => ['writer', 'gallery', false, 422],
-    'invalid type' => ['writer', 'cover', true, 422],
     'no image permission' => ['second', 'gallery', true, 403],
 ]);
+
+it('refuses an image type outside the enum of the tool before calling BookStack', function (string $type): void {
+    $fields = ['type' => $type, 'uploaded_to' => Fixtures::get()->pageId('shared'), 'name' => bin2hex(random_bytes(6))];
+    $token = OAuth::token('writer', OAuth::WRITE)->accessToken;
+    $result = galleryCall($token, 'create', $fields + ['image' => galleryFile(galleryPng())]);
+    expectGalleryError($result, 'The "type" argument must be one of: gallery, drawio.');
+    expect(Database::rows('images', $fields))->toBe([]);
+})->with(['cover', 'avatar', 'Gallery']);
 
 it('matches the REST refusal of an unreadable replacement and keeps the gallery file', function (): void {
     $host = Fixtures::get();
