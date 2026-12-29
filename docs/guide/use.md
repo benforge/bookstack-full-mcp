@@ -1,6 +1,6 @@
 # Use BookStack from your client
 
-Ask your connected client to find, change, organize, export, attach, or delete content in BookStack. Use the names you see in BookStack. If two items have the same name, also give the book or chapter name.
+Ask your connected client to find, change, organize, export, import, attach, or delete content in BookStack. Use the names you see in BookStack. If two items have the same name, also give the book or chapter name.
 
 Your BookStack role needs **Access system API**. BookStack also checks the permissions of your account on each item. For changes, [give the client write access](connect.md#give-write-access). See [BookStack roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-permissions/).
 
@@ -248,6 +248,46 @@ Export the Restore procedure page in the Operations book as Markdown.
 ```
 
 HTML, plain text, and Markdown come back as text. The client can receive up to 1,048,576 bytes per text export. For a larger text export, use **Export** in BookStack. See [BookStack export formats](https://www.bookstackapp.com/docs/user/export-import/#exporting).
+
+To add a ZIP export to BookStack, see [Import content from a ZIP file](#import-content-from-a-zip-file).
+
+## Import content from a ZIP file
+
+You can add a book, chapter, or page from a **Portable ZIP** export of BookStack. The export can come from this BookStack site or from another one. Your role needs **Import content**.
+
+```text
+Upload the ZIP file operations-book.zip as an import.
+```
+
+```text
+List my imports. Show me what the Operations book import contains.
+```
+
+BookStack checks the ZIP file when you upload it, and keeps it as a pending import. Check the name and the contents before you run the import.
+
+```text
+Run the import of the Operations book.
+```
+
+```text
+Run the import of the Recovery chapter into the Operations book.
+```
+
+```text
+Run the import of the Restore procedure page into the Recovery chapter of the Operations book.
+```
+
+- To run the import, you need permission to create the imported content: a book, or a chapter or page in the book or chapter that you choose. A chapter goes into a book. A page goes into a book or a chapter.
+- BookStack adds the content, then removes the import. If the run fails, BookStack adds nothing and keeps the import.
+- You see only your own imports. With **Manage app settings**, you also see the imports of other accounts.
+- The client can send a ZIP file of up to 1,048,576 bytes that is also within the upload limit of BookStack. Your BookStack administrator sets this limit, and it can be lower. Images and attachments make a ZIP file large.
+- For a larger ZIP file, open **Books** in BookStack, select **Import**, and upload the file there.
+
+```text
+Delete the import of the Operations book.
+```
+
+**BookStack permanently deletes the import and its ZIP file.** It does not go to the recycle bin. See [BookStack import](https://www.bookstackapp.com/docs/user/export-import/).
 
 ## Delete
 
