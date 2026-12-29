@@ -310,7 +310,8 @@ function mutantRecordCommands(string $root, int $escaped, int $killed): string
 
 /**
  * The shell lines that answer a control run, which names its JUnit log: the test "it fails" passes,
- * fails or does not run, as FAKE_CONTROL says: pass, fail, nothing.
+ * fails or does not run, as FAKE_CONTROL says: pass, fail, nothing. With lose, it fails and deletes the
+ * JUnit logs of the mutant processes.
  */
 function controlRunCommands(): string
 {
@@ -324,6 +325,7 @@ function controlRunCommands(): string
             printf '%s\n' "Control: $2 seconds $*"
             outcome='<failure type="PHPUnit\Framework\ExpectationFailedException">it fails</failure>'
             [ "$FAKE_CONTROL" = pass ] && outcome=''
+            [ "$FAKE_CONTROL" = lose ] && rm "$(dirname "$journal")"/[0-9]*.xml
             [ "$FAKE_CONTROL" = nothing ] || echo "<testsuites><testcase name=\"it fails\" class=\"Tests\\Http\\OneTest\">$outcome</testcase></testsuites>" > "$journal"
             [ "$FAKE_CONTROL" = pass ] && exit 0
             exit 1
@@ -444,5 +446,14 @@ it('refuses a batch whose control run leaves no log', function (): void {
     [$output, $status] = runControlledBatch('nothing');
 
     expect($output)->toContain('Batch one: the control run of slot 1 has no readable JUnit log.')
+        ->and($status)->toBe(1);
+});
+
+it('refuses a batch whose control run fails a test and loses the journals of the mutants', function (): void {
+    [$output, $status] = runControlledBatch('lose');
+
+    expect($output)->toContain('Batch one: test Tests\Http\OneTest::it fails killed 2 mutants in slot 1: src/OAuth/A.php (record 2), src/OAuth/A.php (record 3), but it fails on the original code in slot 1.')
+        ->and($output)->toContain('Batch one: the record or the JUnit log of the mutant src/OAuth/A.php (record 2) in slot 1 is missing or unreadable since the plan of the control run')
+        ->and($output)->toContain('Control of batch one: exit 1')
         ->and($status)->toBe(1);
 });
