@@ -294,25 +294,37 @@ it('refuses more CPUs for each route cache mode than the process can use', funct
 
 /**
  * The shell lines that write the records of the mutant processes: escaped mutants exit with 0,
- * killed mutants fail a test.
+ * killed mutants fail a test. The killed mutants fail the tests of $tests in turn.
+ *
+ * @param non-empty-list<string> $tests The names of the failed tests, as the JUnit log gives them.
  */
-function mutantRecordCommands(string $root, int $escaped, int $killed): string
+function mutantRecordCommands(string $root, int $escaped, int $killed, array $tests = ['it fails']): string
 {
-    $journal = '<testsuites><testcase name="it fails" file="tests/Http/OneTest.php::it fails" class="Tests\\Http\\OneTest"><failure type="' . ExpectationFailedException::class . '">it fails' . "\n" . 'at tests/Http/OneTest.php:5</failure></testcase></testsuites>';
     $records = '';
     foreach ([...array_fill(0, $escaped, 0), ...array_fill(0, $killed, 1)] as $index => $status) {
         $records .= sprintf("printf '%d\\t%s\\t1\\n' > \"\$BSFM_MUTATION_RECORDS/%d.record\"\n", $status, "$root/src/OAuth/A.php", $index);
-        $records .= $status === 0 ? '' : sprintf("echo %s > \"\$BSFM_MUTATION_RECORDS/%d.xml\"\n", escapeshellarg($journal), $index);
+        $records .= $status === 0 ? '' : sprintf("echo %s > \"\$BSFM_MUTATION_RECORDS/%d.xml\"\n", escapeshellarg(mutantJournal($tests[$index % count($tests)])), $index);
     }
 
     return $records;
 }
 
 /**
+ * The JUnit log of a mutant process that the test of this name killed.
+ */
+function mutantJournal(string $test): string
+{
+    $name = htmlspecialchars($test, ENT_COMPAT);
+
+    return '<testsuites><testcase name="' . $name . '" file="tests/Http/OneTest.php::' . $name . '" class="Tests\\Http\\OneTest"><failure type="' . ExpectationFailedException::class . '">' . $name . "\n" . 'at tests/Http/OneTest.php:5</failure></testcase></testsuites>';
+}
+
+/**
  * The shell lines that answer a control run, which names its JUnit log: the test "it fails" passes,
  * fails or does not run, as FAKE_CONTROL says: pass, fail, nothing. With lose, it fails and deletes the
  * JUnit logs of the mutant processes. With empty-plan, it fails and replaces the plan with an empty object.
- * With crash, the test passes but the process exits with 1.
+ * With crash, the test passes but the process exits with 1. With real, it starts the command of the control run, which is Pest,
+ * and prints the name of each test of its JUnit log after "Ran: ".
  */
 function controlRunCommands(): string
 {
@@ -324,6 +336,13 @@ function controlRunCommands(): string
                 previous=$argument
             done
             printf '%s\n' "Control: $2 seconds $*"
+            if [ "$FAKE_CONTROL" = real ]; then
+                shift 2
+                status=0
+                "$@" || status=$?
+                grep -o 'testcase name="[^"]*"' "$journal" | sed 's/^/Ran: /'
+                exit "$status"
+            fi
             outcome='<failure type="PHPUnit\Framework\ExpectationFailedException">it fails</failure>'
             case "$FAKE_CONTROL" in pass|crash) outcome='' ;; esac
             [ "$FAKE_CONTROL" = lose ] && rm "$(dirname "$journal")"/[0-9]*.xml
@@ -340,10 +359,12 @@ function controlRunCommands(): string
 /**
  * Stop at timeout, print its duration and write the records of the mutant processes instead of
  * starting Pest.
+ *
+ * @param non-empty-list<string> $tests The names of the tests that the killed mutants fail.
  */
-function prepareBatchTimeoutProbe(string $root, string $report, int $escaped, int $killed): void
+function prepareBatchTimeoutProbe(string $root, string $report, int $escaped, int $killed, array $tests = ['it fails']): void
 {
-    $records = mutantRecordCommands($root, $escaped, $killed);
+    $records = mutantRecordCommands($root, $escaped, $killed, $tests);
     file_put_contents("$root/timeout", '#!/bin/sh' . PHP_EOL . controlRunCommands() . $records . 'echo "Timeout: $2 seconds $*"' . PHP_EOL . 'echo ' . escapeshellarg($report));
     chmod("$root/timeout", 0700);
     foreach (['check-mutation-report', 'check-mutation-control'] as $script) {
@@ -403,14 +424,17 @@ it('applies the CPU limit, timeout and minimum for each batch', function (string
  * Run the batch "one" with two mutants that escaped and two that the test "it fails" killed in slot 1. The control run of the
  * stand-in for Pest ends as FAKE_CONTROL says. $change can change the copy of the scripts first.
  *
+ * @param non-empty-list<string> $tests The names of the tests that the killed mutants fail.
+ * @param int $escaped The mutants that no test killed. The score is 50 % when it equals $killed.
+ *
  * @return array{string, int} The output and the exit code.
  */
-function runControlledBatch(string $control, ?Closure $change = null, int $killed = 2): array
+function runControlledBatch(string $control, ?Closure $change = null, int $killed = 2, array $tests = ['it fails'], int $escaped = 2): array
 {
     $root = oneModeMutationFixture();
 
     try {
-        prepareBatchTimeoutProbe($root, "  Mutations: 2 untested, {$killed} tested\n  Score:     50.00%\n  Parallel:  1 processes", 2, $killed);
+        prepareBatchTimeoutProbe($root, "  Mutations: {$escaped} untested, {$killed} tested\n  Score:     50.00%\n  Parallel:  1 processes", $escaped, $killed, $tests);
         if ($change !== null) {
             $change($root);
         }
@@ -427,9 +451,27 @@ function runControlledBatch(string $control, ?Closure $change = null, int $kille
 
         return [$output, proc_close($process)];
     } finally {
-        unlink("$root/vendor");
+        is_link("$root/vendor") && unlink("$root/vendor");
         removeMutationFixture($root);
     }
+}
+
+/**
+ * Make the batch "one" run real Pest in its control run, on the tests of the file tests/Http/OneTest.php that
+ * the fixture gets. Pest takes the project root from its vendor folder, so the fixture gets its own copy of
+ * the entry points: this gives the tests the class "Tests\Http\OneTest", as in the repository.
+ */
+function realPestControl(string $root, string $tests): void
+{
+    $vendor = (string) realpath(MUTATION_ROOT . '/vendor');
+    unlink("$root/vendor");
+    mkdir("$root/vendor/bin", 0700, true);
+    file_put_contents("$root/vendor/autoload.php", "<?php\nreturn require '$vendor/autoload.php';\n");
+    copy("$vendor/bin/pest", "$root/vendor/bin/pest");
+    symlink("$vendor/pestphp", "$root/vendor/pestphp");
+    mkdir("$root/tests/Http", 0700, true);
+    file_put_contents("$root/tests/Http/OneTest.php", "<?php\n\n$tests");
+    replaceInMutationFixture("$root/phpunit.mutation.xml", '<file>OneTest.php</file>', '<file>tests/Http/OneTest.php</file>');
 }
 
 it('runs again, on the original code and in their slot, the tests that killed the mutants of a batch', function (): void {
@@ -437,6 +479,50 @@ it('runs again, on the original code and in their slot, the tests that killed th
 
     expect($output)->toContain('Control: ', ' --testsuite=one ', ' taskset --cpu-list 0 ', '--filter=^Tests\\\\Http\\\\OneTest\\:\\:it fails$')
         ->and($output)->toContain('Batch one: Score: 50.00%, minimum 50.00 %, exit 0')
+        ->and($status)->toBe(0);
+});
+
+/**
+ * The tests of the batch oauth-revocation whose names the control run must pass to Pest as they are: a comma, quotes,
+ * parentheses, the option separator and an equal sign. The first four killed mutants in the JUnit logs of this batch.
+ * The decoys have the same start or the same data sets, and no mutant. The decoys are real tests of the batch too.
+ */
+const CONTROL_KILLERS = [
+    'it deletes the codes, the tokens and the authorizations of a deleted account, and keeps those of the other accounts',
+    'it can revoke tokens left without an authorization by an earlier version with data set "dataset "access token""',
+    'it uses the token type hint when both tables have the same fingerprint with data set "(\'access_token\')"',
+    'it requires a value when the admin command receives a client option with data set "(\'--client=\')"',
+];
+
+it('runs again exactly the tests that killed a mutant, whatever characters their names hold', function (): void {
+    $tests = <<<'PHP'
+        it('deletes the codes, the tokens and the authorizations of a deleted account, and keeps those of the other accounts', function (): void {
+            expect(true)->toBeTrue();
+        });
+        it('deletes the codes of a deleted account', function (): void {
+            expect(true)->toBeTrue();
+        });
+        it('can revoke tokens left without an authorization by an earlier version', function (string $kind): void {
+            expect($kind)->toBeString();
+        })->with(['access token' => 'a', 'refresh token' => 'r']);
+        it('uses the token type hint when both tables have the same fingerprint', function (string $hint): void {
+            expect($hint)->toBeString();
+        })->with(['access_token', 'refresh_token']);
+        it('requires a value when the admin command receives a client option', function (string $option): void {
+            expect($option)->toBeString();
+        })->with(['--client', '--client=']);
+        PHP;
+
+    [$output, $status] = runControlledBatch('real', fn (string $root) => realPestControl($root, $tests), 4, CONTROL_KILLERS, 4);
+
+    preg_match_all('/^Ran: testcase name="(.*)"$/m', $output, $ran);
+    $names = array_map(html_entity_decode(...), $ran[1]);
+    sort($names);
+    $expected = CONTROL_KILLERS;
+    sort($expected);
+
+    expect($names)->toBe($expected)
+        ->and($output)->toContain('Control of batch one: exit 0')
         ->and($status)->toBe(0);
 });
 
