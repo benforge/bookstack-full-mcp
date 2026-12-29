@@ -37,7 +37,7 @@ final readonly class RefreshTokenRepository implements RefreshTokenRepositoryInt
         $this->store->storeRefreshToken(
             $refreshTokenEntity->getIdentifier(),
             $accessToken->getIdentifier(),
-            $this->context->authorization ?? $this->store->newAuthorization($userId, $clientId),
+            $this->context->authorization ?? GrantStore::newAuthorization($userId, $clientId),
             $userId,
             $clientId,
             Scopes::names($accessToken->getScopes()),

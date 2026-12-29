@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Facade;
+use Illuminate\Support\Sleep;
 use Symfony\Component\HttpFoundation\Response;
 
 /*
@@ -128,6 +129,18 @@ it('keeps the count under a lock of the address that expires after 10 s', functi
 
     expect($expiresAt)->toBe(Carbon::now()->getTimestamp() + 10)
         ->and($cache['store']->locks)->toBe([]);
+});
+
+it('waits 10 ms before each of the 100 retries for a busy lock of the address', function (): void {
+    Cache::lock(rateLimitLockName('192.0.2.10'), 10)->get();
+    Sleep::fake();
+
+    try {
+        expect(rateLimitRequest())->toBe([429, 1]);
+        Sleep::assertSequence(array_fill(0, 100, Sleep::usleep(10_000)));
+    } finally {
+        Sleep::fake(false);
+    }
 });
 
 it('answers 429 with Retry-After 1 when the lock of the address stays taken for about 1 s', function (): void {

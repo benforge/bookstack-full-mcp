@@ -73,6 +73,31 @@ You can also ask the client to edit the whole page.
 If the page changed since the last read, the client stops. Ask it to read the page again before you retry.
 BookStack can still accept another edit between the last check and the save.
 
+## Review the history of a page
+
+```text
+List the revisions of the Restore procedure page.
+```
+
+```text
+Show me what changed in the last revision of the Restore procedure page.
+```
+
+```text
+Restore the Restore procedure page to the revision from Monday.
+```
+
+```text
+Delete the oldest revision of the Restore procedure page.
+```
+
+Your role needs the **View** permission for **Revisions**. You also need permission to view the page. BookStack lists only the revisions of pages you can see.
+The client compares a revision with the previous revision of the same page.
+
+To restore a revision, you also need permission to edit the page. BookStack replaces the name and content of the page with the revision and adds a new revision to the page history.
+
+To delete a revision, you also need permission to delete the page. **BookStack permanently deletes the revision.** It does not go to the recycle bin. BookStack does not delete the current revision of a page.
+
 ## Discuss a page in comments
 
 ```text
@@ -236,4 +261,26 @@ Delete my reply about the backup test on the Restore procedure page.
 
 You need permission to view and delete the item. **BookStack permanently deletes comments and replies.**
 
-BookStack sends deleted pages, chapters, books, and shelves to the recycle bin. When you delete a book or chapter, its contents go with it. When you delete a shelf, its books remain available. When you delete an attachment, BookStack removes it and its file permanently. It does not go to the recycle bin. See [BookStack recycle bin](https://www.bookstackapp.com/docs/admin/other-config/#recycle-bin-lifetime).
+BookStack sends deleted pages, chapters, books, and shelves to the recycle bin. When you delete a book or chapter, its contents go with it. When you delete a shelf, its books remain available. When you delete an attachment, BookStack removes it and its file permanently. It does not go to the recycle bin. To delete a page revision, see [Review the history of a page](#review-the-history-of-a-page). See [BookStack recycle bin](https://www.bookstackapp.com/docs/admin/other-config/#recycle-bin-lifetime).
+
+## Use the recycle bin
+
+To list, restore, or purge items, your role needs both **Manage app settings** and **Manage all book, chapter & page permissions**.
+
+```text
+Show me the items in the recycle bin.
+```
+
+Check the item name and deletion date before you ask for a change.
+
+```text
+Restore the Recovery chapter I deleted today from the Operations book.
+```
+
+BookStack restores the chapter and its pages. If the book is also in the recycle bin, restore the book first.
+
+**A purge permanently deletes the item and its contents.** You cannot restore them from the recycle bin.
+
+```text
+Purge the Old procedures chapter I deleted yesterday from the Operations book.
+```

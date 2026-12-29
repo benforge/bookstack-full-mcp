@@ -23,7 +23,11 @@ final class ScopeReach
     {
         $route = explode('/', $entry->operation->path)[0];
 
-        return $route === 'image-gallery' ? 'images' : $route;
+        return match ($route) {
+            'image-gallery' => 'images',
+            'recycle-bin' => 'recycle bin items',
+            default => $route,
+        };
     }
 
     /**
@@ -142,7 +146,7 @@ final class ScopeReach
     {
         [$actions, $families] = self::catalogWords();
         $marks = array_map(static fn (string $word): string => self::mark($word, $actions, $families), self::words($text));
-        preg_match_all('/((?:a:[a-z]+ )*)((?:f:[a-z]+ )+)/', implode('', $marks), $runs, PREG_SET_ORDER);
+        preg_match_all('/((?:a:[a-z]+;)*)((?:f:[a-z ]+;)+)/', implode('', $marks), $runs, PREG_SET_ORDER);
 
         $stated = [];
 
@@ -168,7 +172,7 @@ final class ScopeReach
             return '';
         }
 
-        $mark = (in_array($word, $actions, true) ? "a:{$word} " : '') . (in_array($word, $families, true) ? "f:{$word} " : '');
+        $mark = (in_array($word, $actions, true) ? "a:{$word};" : '') . (in_array($word, $families, true) ? "f:{$word};" : '');
 
         return $mark === '' ? '| ' : $mark;
     }
@@ -176,7 +180,7 @@ final class ScopeReach
     /** @return list<string> */
     private static function marked(string $marks): array
     {
-        preg_match_all('/:([a-z]+)/', $marks, $words);
+        preg_match_all('/:([a-z ]+);/', $marks, $words);
 
         return $words[1];
     }
@@ -203,7 +207,7 @@ final class ScopeReach
      */
     private static function words(string $text): array
     {
-        preg_match_all('/[a-z]+/', strtolower(explode('. ', $text, 2)[0]), $words);
+        preg_match_all('/recycle bin items\b|[a-z]+/', strtolower(explode('. ', $text, 2)[0]), $words);
 
         return $words[0];
     }

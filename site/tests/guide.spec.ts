@@ -162,3 +162,11 @@ for (const width of widths) {
         })
     }
 }
+
+test('explains the recycle bin permissions and warns about permanent deletion', async ({ page }) => {
+    await open(page, route('docs/guide/use.md'))
+    const guide = page.locator('.vp-doc')
+    await expect(guide).toContainText('Manage app settings')
+    await expect(guide).toContainText('Manage all book, chapter & page permissions')
+    await expect(guide.locator('strong')).toContainText(['A purge permanently deletes the item and its contents.'])
+})

@@ -34,7 +34,7 @@ final class Endpoints
             return false;
         }
 
-        return $scheme === 'https' || ($scheme === 'http' && in_array($host, ['localhost', '127.0.0.1', '::1'], true));
+        return $scheme === 'https' || ($scheme === 'http' && in_array($host, self::loopbackHosts(), true));
     }
 
     public static function issuer(): string
@@ -71,5 +71,13 @@ final class Endpoints
     public static function revocation(): string
     {
         return self::issuer() . '/mcp-oauth/revoke';
+    }
+
+    /**
+     * @return list<non-empty-string>
+     */
+    private static function loopbackHosts(): array
+    {
+        return ['localhost', '127.0.0.1', '::1'];
     }
 }
