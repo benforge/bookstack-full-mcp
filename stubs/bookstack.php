@@ -209,6 +209,18 @@ namespace BookStack\Entities\Tools {
     }
 }
 
+namespace BookStack\Entities\Tools\Markdown {
+    class CustomStrikeThroughExtension implements \League\CommonMark\Extension\ExtensionInterface
+    {
+        public function register(\League\CommonMark\Environment\EnvironmentBuilderInterface $environment): void {}
+    }
+
+    class CustomListItemRenderer implements \League\CommonMark\Renderer\NodeRendererInterface
+    {
+        public function render(\League\CommonMark\Node\Node $node, \League\CommonMark\Renderer\ChildNodeRendererInterface $childRenderer) {}
+    }
+}
+
 namespace BookStack\Access {
     use BookStack\Users\Models\User;
 
@@ -273,6 +285,7 @@ namespace BookStack\Theming {
         const ACTIVITY_LOGGED = 'activity_logged';
         const APP_BOOT = 'app_boot';
         const ROUTES_REGISTER_WEB_AUTH = 'routes_register_web_auth';
+        const COMMONMARK_ENVIRONMENT_CONFIGURE = 'commonmark_environment_configure';
         const PAGE_CONTENT_PRE_STORE = 'page_content_pre_store';
     }
 }
@@ -297,6 +310,11 @@ namespace BookStack\Facades {
      */
     class Theme
     {
+        public static function dispatch(string $event, mixed ...$args): mixed
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+
         public static function listen(string $event, callable $action): void
         {
         }
@@ -321,6 +339,11 @@ namespace BookStack\Util {
         public function getBodyInnerHtml(): string {}
 
         public function getNodeOuterHtml(\DOMNode $node): string {}
+    }
+
+    class FilePathNormalizer
+    {
+        public static function normalize(string $path): string {}
     }
 }
 

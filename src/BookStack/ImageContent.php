@@ -6,6 +6,7 @@ namespace BookStackFullMcp\BookStack;
 
 use BookStack\Entities\Queries\EntityQueries;
 use BookStack\Uploads\Image;
+use BookStack\Util\FilePathNormalizer;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -39,13 +40,24 @@ final readonly class ImageContent
         }
 
         $parts = array_filter(
-            explode('/', substr($url, strlen($base))),
+            explode('/', self::storedPath(substr($url, strlen($base)))),
             static fn (string $part): bool => str_contains($part, '.') || !Str::startsWith($part, ['thumbs-', 'scaled-']),
         );
-        $path = '/uploads/images/' . ltrim(implode('/', $parts), '/');
+        $path = '/uploads/images/' . implode('/', $parts);
         $image = Image::query()->where('path', $path)->first();
 
         return $image !== null && self::canRead($image, $queries);
+    }
+
+    /**
+     * The path of the file that BookStack storage reads for the path of an
+     * image URL after the image folder (ImageStorageDisk). When the
+     * normalization refuses the path, for example above the image folder,
+     * the native route fails first and the module does not read the image.
+     */
+    private static function storedPath(string $path): string
+    {
+        return FilePathNormalizer::normalize(str_replace('uploads/images/', '', $path));
     }
 
     private static function canRead(Image $image, EntityQueries $queries): bool
@@ -70,23 +82,6 @@ final readonly class ImageContent
 
         $size = FileBytes::bounded((int) $length);
 
-        return new self(FileBytes::read(self::capture($response), $size), $mime);
-    }
-
-    private static function capture(StreamedResponse $response): string
-    {
-        // BookStack RangeSupportedStream removes the top buffer outside unit tests.
-        $level = ob_get_level();
-        ob_start();
-        ob_start();
-        try {
-            $response->sendContent();
-
-            return (string) ob_get_contents();
-        } finally {
-            while (ob_get_level() > $level) {
-                ob_end_clean();
-            }
-        }
+        return new self(FileBytes::read(FileBytes::captured($response), $size), $mime);
     }
 }

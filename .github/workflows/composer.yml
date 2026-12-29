@@ -25,7 +25,9 @@ permissions:
 jobs:
   previous:
     name: Find a previous successful Composer run
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.mutation != '')
     runs-on: ubuntu-24.04
     # The lookup took 8 s in run 52163070127. Allow time for checkout and the API request.
     timeout-minutes: 2
@@ -42,21 +44,25 @@ jobs:
       - name: Look for a successful run on this commit
         id: lookup
         env:
+          MUTATION_BATCHES: ${{ inputs.mutation }}
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-previous-success.sh
 
   check:
     needs: previous
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || needs.previous.outputs.reuse != 'true') }}
     name: Composer harness (PHP 8.5, ${{ matrix.resolution }})
     strategy:
       fail-fast: false
       matrix:
         resolution: [locked, lowest, latest]
     runs-on: ubuntu-24.04
-    # Run 52118899237 took up to 9 min 20 s without mutation batches. Allow at least 1.5 times that duration.
-    timeout-minutes: 15
+    # Run 52445043217 took up to 12 min 10 s without mutation batches. Allow at least 1.5 times that duration.
+    timeout-minutes: 20
     env:
+      CHECK_COMMITS: >-
+        ${{ case(matrix.resolution == 'locked' && needs.previous.outputs.reuse != 'true' &&
+            (github.event_name == 'push' || github.event_name == 'pull_request'), 'true', 'false') }}
       CACHE_ONLY: ${{ needs.previous.outputs.reuse }}
       # A fixed folder out of the Composer home. setup-php writes auth.json with the token in the
       # Composer home, functions set_composer_auth_helper and update_auth_json of
@@ -67,7 +73,7 @@ jobs:
     # https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations
     services: &services
       mysql:
-        image: ${{ needs.previous.outputs.reuse != 'true' && 'mysql:8.4.13' || '' }}
+        image: ${{ (github.event_name != 'push' || needs.previous.outputs.reuse != 'true') && 'mysql:8.4.13' || '' }}
         # These values are fixtures for the disposable database.
         env:
           MYSQL_ROOT_PASSWORD: ci-root-fixture
@@ -88,9 +94,7 @@ jobs:
           persist-credentials: false
           # Depth 0 fetches the history of all branches, including the default branch.
           # https://github.com/actions/checkout#fetch-all-history-for-all-tags-and-branches
-          fetch-depth: >-
-            ${{ case(matrix.resolution == 'locked' && env.CACHE_ONLY != 'true' &&
-                (github.event_name == 'push' || github.event_name == 'pull_request'), 0, 1) }}
+          fetch-depth: ${{ case(env.CHECK_COMMITS == 'true', 0, 1) }}
 
       - &setup-php
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
@@ -138,9 +142,7 @@ jobs:
 
       # Use the checkout before the harness runs in an archive without Git history.
       - name: Check commit messages and identities
-        if: >-
-          matrix.resolution == 'locked' && env.CACHE_ONLY != 'true' &&
-          (github.event_name == 'push' || github.event_name == 'pull_request')
+        if: env.CHECK_COMMITS == 'true'
         run: python3 scripts/check-commits.py
 
       - name: Install the standalone check tools
@@ -349,7 +351,7 @@ jobs:
 
   mutation:
     name: Mutation batch ${{ matrix.batch }} (PHP 8.5, ${{ matrix.resolution }})
-    # The shared MySQL image reads the output of previous. That job skips nightly and manual runs.
+    # The shared MySQL image reads the output of previous. Only a push can skip MySQL.
     needs: [previous, batches]
     # Require a successful manifest check and a nonempty list even when previous skips.
     if: ${{ !cancelled() && needs.batches.result == 'success' && needs.batches.outputs.batches != '[]' }}

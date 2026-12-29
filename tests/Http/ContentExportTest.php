@@ -335,16 +335,14 @@ function contentExportZipPages(string $resource, array $data): array
 
 /**
  * @param array<string, mixed> $arguments
- * @return array<array-key, mixed>
  */
-function contentExportCall(string $account, string $tool, array $arguments): array
+function contentExportCall(string $account, string $tool, array $arguments): HttpResponse
 {
     $response = Mcp::callTool(OAuth::token($account, OAuth::READ)->accessToken, $tool, $arguments, Mcp::CODEX);
-    expect($response->status)->toBe(200, $tool . ': ' . $response->body)
-        ->and(Json::get($response->json(), 'error'))->toBeNull()
-        ->and($response->header('Cache-Control'))->toContain('private', 'no-store');
+    expect($response->header('Cache-Control'))->toContain('private', 'no-store')
+        ->and(Json::get($response->json(), 'error'))->toBeNull($tool);
 
-    return $response->json();
+    return $response;
 }
 
 /**
@@ -363,10 +361,10 @@ function contentExportRefused(array $mcp, HttpResponse $native, int $status): vo
     }
 
     expect($native->status)->toBe($status)
-        ->and(Json::get($mcp, 'result.isError'))->toBeTrue()
-        ->and(Json::get($mcp, 'result.structuredContent'))->toBeNull()
-        ->and(Json::array($mcp, 'result.content'))->toHaveCount(1)
-        ->and(Json::string($mcp, 'result.content.0.text'))
+        ->and(Json::get($mcp, 'isError'))->toBeTrue()
+        ->and(Json::get($mcp, 'structuredContent'))->toBeNull()
+        ->and(Json::array($mcp, 'content'))->toHaveCount(1)
+        ->and(Json::string($mcp, 'content.0.text'))
         ->toStartWith(sprintf('BookStack returned HTTP %d: ', $status))
         ->toContain($message);
 }
@@ -381,17 +379,17 @@ it('returns the native chapter or book export in a private tool result', functio
     $fixtures = Fixtures::get();
     $id = contentExportTree()[$resource];
     $native = $fixtures->nativeReadAs('writer', "$resource/$id/export/$format");
-    $result = contentExportCall('writer', "bookstack_{$resource}_export_$format", ['id' => $id]);
+    $result = Mcp::result(contentExportCall('writer', "bookstack_{$resource}_export_$format", ['id' => $id]));
 
     expect($native->status)->toBe(200)
         ->and($native->header('Content-Type'))->toBe('application/octet-stream')
-        ->and(Json::get($result, 'result.isError'))->toBeFalse()
+        ->and(Json::get($result, 'isError'))->toBeFalse()
         ->and($native->body)->not->toContain(...CONTENT_EXPORT_HIDDEN);
 
     if ($mime === null) {
-        $actual = Json::string($result, 'result.content.0.text');
-        expect(Json::array($result, 'result.content'))->toHaveCount(1)
-            ->and(Json::get($result, 'result.structuredContent'))->toBeNull()
+        $actual = Json::string($result, 'content.0.text');
+        expect(Json::array($result, 'content'))->toHaveCount(1)
+            ->and(Json::get($result, 'structuredContent'))->toBeNull()
             ->and(contentExportNormalize($format, $actual))->toBe(contentExportNormalize($format, $native->body))
             ->and($actual)->toContain(...contentExportPages($resource))
             ->and($actual)->not->toContain(...CONTENT_EXPORT_HIDDEN);
@@ -435,10 +433,10 @@ function expectLargePdfLink(string $resource, int $id, string $path): void
     expect($file->status)->toBe(200)
         ->and($file->body)->toStartWith('%PDF-')
         ->and(strlen($file->body))->toBeGreaterThan(1048576);
-    $result = contentExportCall('writer', "bookstack_{$resource}_export_pdf", ['id' => $id]);
-    expect(Json::get($result, 'result.isError'))->toBeFalse()
-        ->and(Json::get($result, 'result.structuredContent'))->toBeNull()
-        ->and(Json::string($result, 'result.content.0.text'))->toEndWith("\n" . $path . '/export/pdf');
+    $result = Mcp::result(contentExportCall('writer', "bookstack_{$resource}_export_pdf", ['id' => $id]));
+    expect(Json::get($result, 'isError'))->toBeFalse()
+        ->and(Json::get($result, 'structuredContent'))->toBeNull()
+        ->and(Json::string($result, 'content.0.text'))->toEndWith("\n" . $path . '/export/pdf');
 }
 
 /**
@@ -493,10 +491,11 @@ it('refuses the export of a missing chapter or book and of one that the account 
 
     foreach ([$hidden, $missing] as $id) {
         $native = $fixtures->nativeReadAs('writer', "$resource/$id/export/$format");
-        $mcp = contentExportCall('writer', $tool, ['id' => $id]);
+        $response = contentExportCall('writer', $tool, ['id' => $id]);
+        $mcp = Mcp::result($response);
         contentExportRefused($mcp, $native, 404);
-        expect(contentExportJson($mcp))->not->toContain('HTTP Checks Hidden');
-        $answers[] = Json::string($mcp, 'result.content.0.text');
+        expect(contentExportJson($response->json()))->not->toContain('HTTP Checks Hidden');
+        $answers[] = Json::string($mcp, 'content.0.text');
     }
 
     expect($answers[0])->toBe($answers[1]);
@@ -508,9 +507,9 @@ it('refuses a chapter or book export when the account can see it but has no expo
     expect($fixtures->nativeReadAs('reader', "$resource/$id")->status)->toBe(200);
 
     $native = $fixtures->nativeReadAs('reader', "$resource/$id/export/$format");
-    $mcp = contentExportCall('reader', "bookstack_{$resource}_export_$format", ['id' => $id]);
-    contentExportRefused($mcp, $native, 403);
-    expect(contentExportJson($mcp))->not->toContain('Export test', 'Visible text');
+    $response = contentExportCall('reader', "bookstack_{$resource}_export_$format", ['id' => $id]);
+    contentExportRefused(Mcp::result($response), $native, 403);
+    expect(contentExportJson($response->json()))->not->toContain('Export test', 'Visible text');
 })->with('content resources')->with(array_keys(CONTENT_EXPORT_FORMATS));
 
 it('refuses chapter and book export arguments outside the closed schema', function (string $resource): void {
@@ -522,10 +521,10 @@ it('refuses chapter and book export arguments outside the closed schema', functi
     ];
 
     foreach ($cases as [$arguments, $message]) {
-        $mcp = contentExportCall('writer', "bookstack_{$resource}_export_pdf", $arguments);
-        expect(Json::get($mcp, 'result.isError'))->toBeTrue()
-            ->and(Json::get($mcp, 'result.content.0.text'))->toBe($message)
-            ->and(Json::get($mcp, 'result.structuredContent'))->toBeNull();
+        $mcp = Mcp::result(contentExportCall('writer', "bookstack_{$resource}_export_pdf", $arguments));
+        expect(Json::get($mcp, 'isError'))->toBeTrue()
+            ->and(Json::get($mcp, 'content.0.text'))->toBe($message)
+            ->and(Json::get($mcp, 'structuredContent'))->toBeNull();
     }
 })->with('content resources');
 
@@ -545,10 +544,10 @@ function expectBinaryContentExport(array $result, HttpResponse $native, string $
     $slug = Json::string($item, 'slug');
     $path = $resource === 'books' ? $slug : Json::string($item, 'book_slug') . '/chapter/' . $slug;
     $link = $fixtures->baseUrl() . "/books/$path/export/$format";
-    $text = Json::string($result, 'result.content.0.text');
+    $text = Json::string($result, 'content.0.text');
 
-    expect(Json::get($result, 'result.structuredContent'))->toBeNull()
-        ->and(Json::array($result, 'result.content'))->toHaveCount(1)
+    expect(Json::get($result, 'structuredContent'))->toBeNull()
+        ->and(Json::array($result, 'content'))->toHaveCount(1)
         ->and($text)->toEndWith("\n" . $link)
         ->and($text)->not->toContain('base64');
 

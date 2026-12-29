@@ -42,6 +42,41 @@ it('accepts a client file of exactly the limit and refuses one byte more with it
         ->toThrow(FileTransferFailed::class, 'The file has 1048577 bytes. The limit is 1048576 bytes.');
 });
 
+it('refuses base64 text far above the limit without decoding it, with the size and the limit', function (): void {
+    // 4 MiB of base64 text gives 3 MiB of bytes. Its decoding and the check
+    // of the decoded bytes would use more than 6 MiB of memory.
+    $base64 = str_repeat('QUJD', 1048576);
+    memory_reset_peak_usage();
+    $before = memory_get_peak_usage();
+
+    expect(fn (): FileBytes => FileBytes::fromBase64($base64))
+        ->toThrow(FileTransferFailed::class, 'The file has 3145728 bytes. The limit is 1048576 bytes.')
+        ->and(memory_get_peak_usage() - $before)->toBeLessThan(1048576);
+});
+
+it('gives the size of padded base64 text above the limit, and refuses other text above the limit as not valid base64', function (): void {
+    $padded = base64_encode(str_repeat('a', FileBytes::MAX_BYTES + 4));
+
+    expect(fn (): FileBytes => FileBytes::fromBase64($padded))
+        ->toThrow(FileTransferFailed::class, 'The file has 1048580 bytes. The limit is 1048576 bytes.')
+        ->and(fn (): FileBytes => FileBytes::fromBase64($padded . "\n"))
+        ->toThrow(FileTransferFailed::class, 'The file content is not valid base64.')
+        ->and(fn (): FileBytes => FileBytes::fromBase64(substr($padded, 0, -1)))
+        ->toThrow(FileTransferFailed::class, 'The file content is not valid base64.')
+        ->and(fn (): FileBytes => FileBytes::fromBase64('=' . substr($padded, 1)))
+        ->toThrow(FileTransferFailed::class, 'The file content is not valid base64.');
+});
+
+it('checks the unused bits of base64 text above the limit', function (string $end, string $message): void {
+    expect(fn (): FileBytes => FileBytes::fromBase64(str_repeat('QUJD', 349526) . $end))
+        ->toThrow(FileTransferFailed::class, $message);
+})->with([
+    'two padding signs' => ['YQ==', 'The file has 1048579 bytes. The limit is 1048576 bytes.'],
+    'two padding signs after unused bits that are not zero' => ['YR==', 'The file content is not valid base64.'],
+    'one padding sign' => ['YWI=', 'The file has 1048580 bytes. The limit is 1048576 bytes.'],
+    'one padding sign after unused bits that are not zero' => ['YWJ=', 'The file content is not valid base64.'],
+]);
+
 it('reads native file bytes that have the declared length', function (): void {
     $bytes = random_bytes(64);
 

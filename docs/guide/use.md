@@ -1,6 +1,6 @@
 # Use BookStack from your client
 
-Ask your connected client to find, change, organize, export, attach, or delete content in BookStack. Use the names you see in BookStack. If two items have the same name, also give the book or chapter name.
+Ask your connected client to find, change, organize, export, import, attach, or delete content in BookStack. Use the names you see in BookStack. If two items have the same name, also give the book or chapter name.
 
 Your BookStack role needs **Access system API**. BookStack also checks the permissions of your account on each item. For changes, [give the client write access](connect.md#give-write-access). See [BookStack roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-permissions/).
 
@@ -38,6 +38,9 @@ Show the outline of Restore checklist. Read only the Setup section.
 
 The outline omits headings inside another block, such as a list, a table, or a quote. A section includes its subsections. If two headings have the same title, tell the client which one to use.
 
+After you edit a Markdown page, ask the client to read the outline again before it selects a section.
+A link that pointed to one heading can now point to another heading with the same title.
+
 ```text
 Append "Check the backup date." to Restore checklist.
 ```
@@ -46,13 +49,17 @@ Append "Check the backup date." to Restore checklist.
 Replace the Setup section in Restore checklist with "Connect the spare drive." Keep the heading.
 ```
 
+On a page with only HTML, the client replaces the section body with one paragraph of plain text.
+
 On a Markdown page, the client cannot replace a section if the page or the replacement text contains raw HTML.
 This includes HTML headings such as `<h2>Setup</h2>` and inline tags such as `<kbd>Enter</kbd>`.
+You can still ask the client to replace an exact piece of text, as in the example below.
 
-The client also refuses a replacement that changes how content outside the section appears.
+The client refuses a replacement that changes how content outside the section appears.
 For example, an unclosed code block or HTML comment can hide the next heading from the outline.
-Adding or removing a link definition can change a link in an earlier or later section.
-If the client refuses the replacement, the page and its revision number stay the same.
+The client also refuses to append a link definition if the added text changes how existing Markdown appears.
+For example, adding a link definition can turn text in an earlier section into a link.
+If the client refuses the change, the page and its revision number stay the same.
 
 ```text
 In Restore checklist, replace "seven daily copies" with "ten daily copies".
@@ -68,7 +75,8 @@ Before it saves a partial change, the client checks the entire Markdown page wit
 If BookStack would treat any text as a base64 image, the client refuses the change.
 BookStack could otherwise replace the same text elsewhere on the page.
 Ask the client to [add the image to the page gallery](#use-images-and-drawings). Then use its URL in the Markdown.
-You can also ask the client to edit the whole page.
+If you ask the client to edit the whole page, BookStack still replaces every copy of the image data URI.
+This includes copies in code blocks.
 
 If the page changed since the last read, the client stops. Ask it to read the page again before you retry.
 BookStack can still accept another edit between the last check and the save.
@@ -160,6 +168,7 @@ Read the Last restore log attachment of the Restore procedure page in the Operat
 - The client can send a file of up to 1,048,576 bytes that is also within the upload limit of BookStack. Your BookStack administrator sets this limit, and it can be lower. BookStack applies the same limit when you attach a file in the page.
 - For a file above 1,048,576 bytes that is within the BookStack limit, open the page in BookStack and attach the file there. For a file above the BookStack limit, make the file smaller.
 - The client can read files of up to 1,048,576 bytes. For a larger attached file, open the page in BookStack and download the file there.
+- An attachment name can have up to 255 characters, and a link up to 2,000 characters.
 - BookStack refuses links that are not safe to open, for example a link that runs a script.
 - To move an attachment to another page, you also need permission to view and edit that page.
 
@@ -214,7 +223,7 @@ Rename the network diagram to Recovery network. Replace its file with recovery.p
 ```
 
 Keep the same file extension when you replace the file. The image name can have up to 180 characters.
-Your client can read an image of up to 1,048,576 bytes. Gallery uploads have the same limits as [cover images](#add-images).
+Your client can read an image of up to 1,048,576 bytes. Gallery uploads have the same two size limits as [cover images](#add-images).
 
 ```text
 Delete the Recovery network image from the gallery.
@@ -248,6 +257,72 @@ Export the Restore procedure page in the Operations book as Markdown.
 ```
 
 HTML, plain text, and Markdown come back as text. The client can receive up to 1,048,576 bytes per text export. For a larger text export, use **Export** in BookStack. See [BookStack export formats](https://www.bookstackapp.com/docs/user/export-import/#exporting).
+
+To add a ZIP export to BookStack, see [Import content from a ZIP file](#import-content-from-a-zip-file).
+
+## Import content from a ZIP file
+
+You can add a book, chapter, or page from a **Portable ZIP** export of BookStack. The export can come from this BookStack site or from another one. Your role needs **Import content**.
+
+```text
+Upload the ZIP file operations-book.zip as an import.
+```
+
+```text
+List my imports. Show me what the Operations book import contains.
+```
+
+BookStack checks the ZIP file when you upload it, and keeps it as a pending import. Check the name and the contents before you run the import.
+
+```text
+Run the import of the Operations book.
+```
+
+```text
+Run the import of the Recovery chapter into the Operations book.
+```
+
+```text
+Run the import of the Restore procedure page into the Recovery chapter of the Operations book.
+```
+
+- To run the import, you need permission to create the imported content: a book, or a chapter or page in the book or chapter that you choose. A chapter goes into a book. A page goes into a book or a chapter.
+- BookStack adds the content, then removes the import.
+- If BookStack refuses the run because of the parent that you choose or your permissions, it adds nothing and keeps the import.
+- If the run fails for another reason, BookStack can have added the content and removed the import. Check the content and your pending imports before you try again. Another import of the same ZIP file adds a second copy of the content.
+- You see only your own imports. With **Manage app settings**, you also see the imports of other accounts.
+- The client can send a ZIP file of up to 1,048,576 bytes that is also within the upload limit of BookStack. Your BookStack administrator sets this limit, and it can be lower. Images and attachments make a ZIP file large.
+- For a ZIP file above 1,048,576 bytes that is within the upload limit of BookStack, open **Books** in BookStack, select **Import**, and upload the file there.
+- BookStack refuses a ZIP file above its upload limit. Make the ZIP file smaller, for example with an export of one chapter instead of the full book, or ask your BookStack administrator to increase the limit.
+
+```text
+Delete the import of the Operations book.
+```
+
+**BookStack permanently deletes the import and its ZIP file.** It does not go to the recycle bin. See [BookStack import](https://www.bookstackapp.com/docs/user/export-import/).
+
+## Read and change content permissions
+
+Read the permissions before you change them.
+
+```text
+Show me the owner and permissions set on the Operations book.
+```
+
+You must be able to view the shelf, book, chapter, or page and manage its permissions.
+Your role needs **Manage all book, chapter & page permissions** or, for items you own, **Manage permissions on own book, chapter & pages**.
+
+The client shows the owner, the permissions set for specific roles, and the fallback for other roles.
+When the item inherits permissions, the result does not show the inherited rights.
+
+```text
+Let the Support role view the Operations book. Keep all other permissions as they are.
+```
+
+You can also change the owner or ask BookStack to inherit permissions again.
+**A change to a book or chapter can remove access to its pages.**
+Ask the client to keep the roles you still need when it replaces the list.
+An empty list removes all role overrides on that item. The fallback then applies.
 
 ## Delete
 

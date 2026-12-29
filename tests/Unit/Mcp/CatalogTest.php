@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\BookStack\BookStackGateway;
+use BookStackFullMcp\BookStack\GatewayResult;
 use BookStackFullMcp\Mcp\Catalog;
 use BookStackFullMcp\Mcp\CatalogEntry;
 use BookStackFullMcp\OAuth\Scopes;
 use BookStackFullMcp\Tests\ExpectedCatalog;
+use BookStackFullMcp\Tools\ToolRegistry;
 
 it('maps the page, chapter and book cycles and exports, the shelf, attachment, image and comment cycles, the page revision tools and search tools to their native routes', function (): void {
     $entries = array_map(static fn (CatalogEntry $entry): array => [
@@ -19,7 +22,7 @@ it('maps the page, chapter and book cycles and exports, the shelf, attachment, i
     expect($entries)->toBe(ExpectedCatalog::ENTRIES);
 });
 
-it('has 65 unique milestone routes including all 11 page and search routes from 0.1', function (): void {
+it('has 72 unique milestone routes including all 11 page and search routes from 0.1', function (): void {
     $routes = array_map(
         static fn (CatalogEntry $entry): string => $entry->operation->method . ' ' . $entry->operation->path,
         Catalog::entries(),
@@ -31,10 +34,10 @@ it('has 65 unique milestone routes including all 11 page and search routes from 
         'GET pages/{id}/export/plaintext', 'GET pages/{id}/export/zip',
     ];
 
-    expect(array_unique($routes))->toHaveCount(65)
-        ->and($routes)->toHaveCount(70)
+    expect(array_unique($routes))->toHaveCount(72)
+        ->and($routes)->toHaveCount(77)
         ->and(array_diff($original, $routes))->toBe([])
-        ->and(array_diff($routes, $original))->toHaveCount(54);
+        ->and(array_diff($routes, $original))->toHaveCount(61);
 });
 
 it('finds the search/book/{id} operation', function (): void {
@@ -92,4 +95,25 @@ it('tells the client which images it can read by URL', function (): void {
 
 it('tells the client that a revision read gives raw_html and markdown as stored, without sanitization', function (): void {
     expect(Catalog::find('bookstack_revisions_read')?->description)->toContain('raw_html', 'markdown', 'as stored', 'not sanitized');
+});
+
+it('tells the client the file limit of an import upload, the parent of a run and what a run and a deletion remove', function (): void {
+    expect(Catalog::find('bookstack_imports_create')?->description)->toContain('portable ZIP', '1048576 bytes')
+        ->and(Catalog::find('bookstack_imports_run')?->description)->toContain('parent_type', 'parent_id', 'removes the import')
+        ->and(Catalog::find('bookstack_imports_delete')?->description)->toContain('permanently', 'ZIP file');
+});
+
+it('declares a gateway result for each step of a tool call', function (string $class, string $method): void {
+    expect((string) (new ReflectionMethod($class, $method))->getReturnType())->toBe(GatewayResult::class);
+})->with([
+    [BookStackGateway::class, 'send'],
+    [ToolRegistry::class, 'call'],
+]);
+
+it('tells the client which headings appear in a page outline', function (): void {
+    expect(Catalog::find('bookstack_pages_outline')?->description)->toContain('levels 1 to 6', 'not nested');
+});
+
+it('warns the client that append refuses page includes', function (): void {
+    expect(Catalog::find('bookstack_pages_append')?->description)->toContain('Refuse', 'includes', '{{@');
 });

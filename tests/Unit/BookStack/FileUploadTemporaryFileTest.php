@@ -39,19 +39,22 @@ it('refuses the call when the temporary file gets only a part of the bytes', fun
     $called = false;
 
     // Above the file size limit, write() stops at the limit and PHP gets a short count.
-    [$failure, $levels] = fileUploadWithSizeLimit(1000, static fn (): array => fileUploadErrorLevels(static function () use ($upload, &$called): ?string {
-        try {
-            FileUpload::withTemporaryFiles(['file' => $upload], static function () use (&$called): void {
-                $called = true;
-            });
-        } catch (FileTransferFailed $exception) {
-            return $exception->getMessage();
-        }
+    [$failure, $diagnostics] = fileUploadWithSizeLimit(1000, static function () use ($upload, &$called): array {
+        return fileUploadDiagnostics(static function () use ($upload, &$called): ?string {
+            try {
+                FileUpload::withTemporaryFiles(['file' => $upload], static function () use (&$called): void {
+                    $called = true;
+                });
+            } catch (FileTransferFailed $exception) {
+                return $exception->getMessage();
+            }
 
-        return null;
-    }));
+            return null;
+        });
+    });
 
-    expect($levels)->toContain(E_NOTICE)
+    // The only diagnostic is the notice of fwrite() in FileUpload.
+    expect($diagnostics)->toBe([[E_NOTICE, (new ReflectionClass(FileUpload::class))->getFileName()]])
         ->and($failure)->toBe('The MCP server cannot write the temporary file.')
         ->and($called)->toBeFalse();
 });
@@ -65,9 +68,8 @@ function fileUploadLimit(mixed $value): int
 }
 
 /**
- * Runs the call with a soft file size limit, then puts back the limit and the
- * SIGXFSZ handler. SIGXFSZ is ignored, else the kernel stops this process at
- * the limit.
+ * Runs the call with a soft file size limit, then puts back the limit, also
+ * when the call or the limit fails.
  *
  * @template TResult
  *
@@ -80,35 +82,65 @@ function fileUploadWithSizeLimit(int $bytes, Closure $call): mixed
     $limits = posix_getrlimit();
     $soft = fileUploadLimit($limits['soft filesize'] ?? null);
     $hard = fileUploadLimit($limits['hard filesize'] ?? null);
-    $signal = pcntl_signal_get_handler(SIGXFSZ);
-    if (!pcntl_signal(SIGXFSZ, SIG_IGN) || !posix_setrlimit(POSIX_RLIMIT_FSIZE, $bytes, $hard)) {
-        throw new RuntimeException('The test cannot set the file size limit.');
-    }
 
-    try {
-        return $call();
-    } finally {
-        if (!posix_setrlimit(POSIX_RLIMIT_FSIZE, $soft, $hard) || !pcntl_signal(SIGXFSZ, $signal)) {
-            throw new RuntimeException('The test cannot put back the file size limit.');
+    return fileUploadWithoutSigxfsz(static function () use ($bytes, $soft, $hard, $call): mixed {
+        try {
+            if (!posix_setrlimit(POSIX_RLIMIT_FSIZE, $bytes, $hard)) {
+                throw new RuntimeException('The test cannot set the file size limit.');
+            }
+
+            return $call();
+        } finally {
+            if (!posix_setrlimit(POSIX_RLIMIT_FSIZE, $soft, $hard)) {
+                throw new RuntimeException('The test cannot put back the file size limit.');
+            }
         }
-    }
+    });
 }
 
 /**
- * Runs the call and collects the level of each PHP error, as PHP does without
- * the error handler of the host: a PHP notice stops nothing.
+ * Runs the call with SIGXFSZ ignored, else the kernel stops this process at
+ * the file size limit. Puts back the handler after the call, also when the
+ * call fails.
  *
  * @template TResult
  *
  * @param Closure(): TResult $call
  *
- * @return array{TResult, list<int>}
+ * @return TResult
  */
-function fileUploadErrorLevels(Closure $call): array
+function fileUploadWithoutSigxfsz(Closure $call): mixed
 {
-    $levels = [];
-    set_error_handler(static function (int $level) use (&$levels): bool {
-        $levels[] = $level;
+    $signal = pcntl_signal_get_handler(SIGXFSZ);
+    if (!pcntl_signal(SIGXFSZ, SIG_IGN)) {
+        throw new RuntimeException('The test cannot ignore SIGXFSZ.');
+    }
+
+    try {
+        return $call();
+    } finally {
+        if (!pcntl_signal(SIGXFSZ, $signal)) {
+            throw new RuntimeException('The test cannot put back the SIGXFSZ handler.');
+        }
+    }
+}
+
+/**
+ * Runs the call and collects the level and the file of each PHP diagnostic,
+ * as PHP does without the error handler of the host: a PHP notice stops
+ * nothing.
+ *
+ * @template TResult
+ *
+ * @param Closure(): TResult $call
+ *
+ * @return array{TResult, list<array{int, string}>}
+ */
+function fileUploadDiagnostics(Closure $call): array
+{
+    $diagnostics = [];
+    set_error_handler(static function (int $level, string $message, string $file) use (&$diagnostics): bool {
+        $diagnostics[] = [$level, $file];
 
         return true;
     });
@@ -119,5 +151,5 @@ function fileUploadErrorLevels(Closure $call): array
         restore_error_handler();
     }
 
-    return [$result, $levels];
+    return [$result, $diagnostics];
 }
