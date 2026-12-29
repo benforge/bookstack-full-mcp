@@ -41,7 +41,10 @@ final readonly class ImageContent
             static fn (string $part): bool => str_contains($part, '.') || !Str::startsWith($part, ['thumbs-', 'scaled-']),
         );
         $path = '/uploads/images/' . implode('/', $parts);
-        $image = Image::query()->where('path', $path)->first();
+
+        // The database can match paths that the file system treats as different files.
+        $image = Image::query()->where('path', $path)->cursor()
+            ->first(static fn (Image $candidate): bool => $candidate->getAttribute('path') === $path);
 
         return $image !== null && self::canRead($image, $queries);
     }

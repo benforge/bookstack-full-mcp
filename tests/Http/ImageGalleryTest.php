@@ -262,6 +262,34 @@ it('keeps both image reads private when the page is hidden', function (): void {
     expectGalleryError(galleryCall($token, 'read_data_for_url', ['url' => $dotted]), IMAGE_UNAVAILABLE);
 });
 
+it('checks image access by the exact case of the URL path', function (bool $privateFirst): void {
+    $host = Fixtures::get();
+    $page = $host->nativeApi('POST', 'pages', [
+        'book_id' => $host->hiddenParentId('book'),
+        'name' => 'Private floor plan',
+        'html' => '<p>Private</p>',
+    ]);
+    $privateId = Json::int($page->json(), 'id');
+    $images = [];
+    $pages = ['png' => $host->pageId('shared'), 'PNG' => $privateId];
+    foreach ($privateFirst ? array_reverse($pages) : $pages as $extension => $pageId) {
+        $fields = ['type' => 'gallery', 'uploaded_to' => $pageId];
+        $upload = galleryUpload($fields, galleryPng(), 'admin', "$privateId-plan.$extension");
+        expect($upload->status)->toBe(200, $upload->body);
+        $images[$extension] = $upload->json();
+    }
+
+    $visible = Json::string($images['png'], 'path');
+    $hidden = Json::string($images['PNG'], 'path');
+    expect($visible)->not->toBe($hidden)
+        ->and(strtolower($visible))->toBe(strtolower($hidden));
+
+    expectImageUrl(Json::string($images['png'], 'url'));
+    $token = OAuth::token('writer', OAuth::READ)->accessToken;
+    $input = ['url' => Json::string($images['PNG'], 'url')];
+    expectGalleryError(galleryCall($token, 'read_data_for_url', $input), IMAGE_UNAVAILABLE);
+})->with(['private first' => true, 'visible first' => false]);
+
 it('reads exactly one MiB and refuses larger stored images on both routes', function (): void {
     $image = galleryStored();
     $file = Fixtures::get()->instancePath() . '/public' . Json::string($image, 'path');
