@@ -94,7 +94,7 @@ Delete the oldest revision of the Restore procedure page.
 Your role needs the **View** permission for **Revisions**. You also need permission to view the page. BookStack lists only the revisions of pages you can see.
 The client compares a revision with the previous revision of the same page.
 
-To restore a revision, you also need permission to edit the page. BookStack replaces the name and content of the page with the revision and adds a new revision to the page history. The other revisions stay.
+To restore a revision, you also need permission to edit the page. BookStack replaces the name and content of the page with the revision and adds a new revision to the page history.
 
 To delete a revision, you also need permission to delete the page. **BookStack permanently deletes the revision.** It does not go to the recycle bin. BookStack does not delete the current revision of a page.
 
