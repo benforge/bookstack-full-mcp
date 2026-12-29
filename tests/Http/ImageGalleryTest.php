@@ -273,12 +273,8 @@ it('checks image access by the exact case of the URL path', function (bool $priv
     $images = [];
     $pages = ['png' => $host->pageId('shared'), 'PNG' => $privateId];
     foreach ($privateFirst ? array_reverse($pages) : $pages as $extension => $pageId) {
-        $upload = galleryUpload(
-            ['type' => 'gallery', 'uploaded_to' => $pageId],
-            galleryPng(),
-            'admin',
-            "$privateId-plan.$extension",
-        );
+        $fields = ['type' => 'gallery', 'uploaded_to' => $pageId];
+        $upload = galleryUpload($fields, galleryPng(), 'admin', "$privateId-plan.$extension");
         expect($upload->status)->toBe(200, $upload->body);
         $images[$extension] = $upload->json();
     }
