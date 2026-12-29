@@ -38,6 +38,9 @@ Show the outline of Restore checklist. Read only the Setup section.
 
 The outline omits headings inside another block, such as a list, a table, or a quote. A section includes its subsections. If two headings have the same title, tell the client which one to use.
 
+After you edit a Markdown page, ask the client to read the outline again before it selects a section.
+A link that pointed to one heading can now point to another heading with the same title.
+
 ```text
 Append "Check the backup date." to Restore checklist.
 ```
@@ -46,13 +49,17 @@ Append "Check the backup date." to Restore checklist.
 Replace the Setup section in Restore checklist with "Connect the spare drive." Keep the heading.
 ```
 
+On a page with only HTML, the client replaces the section body with one paragraph of plain text.
+
 On a Markdown page, the client cannot replace a section if the page or the replacement text contains raw HTML.
 This includes HTML headings such as `<h2>Setup</h2>` and inline tags such as `<kbd>Enter</kbd>`.
+You can still ask the client to replace an exact piece of text, as in the example below.
 
-The client also refuses a replacement that changes how content outside the section appears.
+The client refuses a replacement that changes how content outside the section appears.
 For example, an unclosed code block or HTML comment can hide the next heading from the outline.
-Adding or removing a link definition can change a link in an earlier or later section.
-If the client refuses the replacement, the page and its revision number stay the same.
+The client also refuses to append a link definition if the added text changes how existing Markdown appears.
+For example, adding a link definition can turn text in an earlier section into a link.
+If the client refuses the change, the page and its revision number stay the same.
 
 ```text
 In Restore checklist, replace "seven daily copies" with "ten daily copies".
@@ -68,7 +75,8 @@ Before it saves a partial change, the client checks the entire Markdown page wit
 If BookStack would treat any text as a base64 image, the client refuses the change.
 BookStack could otherwise replace the same text elsewhere on the page.
 Ask the client to [add the image to the page gallery](#use-images-and-drawings). Then use its URL in the Markdown.
-You can also ask the client to edit the whole page.
+If you ask the client to edit the whole page, BookStack still replaces every copy of the image data URI.
+This includes copies in code blocks.
 
 If the page changed since the last read, the client stops. Ask it to read the page again before you retry.
 BookStack can still accept another edit between the last check and the save.

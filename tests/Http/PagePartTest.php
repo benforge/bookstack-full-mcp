@@ -241,3 +241,16 @@ it('saves an image URL or a data URI in inline code in a Markdown section', func
         ->and(Database::rows('entity_page_data', ['page_id' => $id])[0]['markdown'])
         ->toBe("Before {{@999999}}\n\n## **Setup**\n\n{$content}\n\n## End\n\nAfter");
 })->with(['![x](https://example.com/x.png)', '`data:image/png;base64,AAAA`']);
+
+it('appends a link definition that affects only the added text', function (): void {
+    $page = httpSectionPage('markdown');
+    $id = Json::int($page, 'id');
+    $content = "See [docs].\n\n[docs]: https://example.com/";
+    $reply = Mcp::result(Mcp::callTool(OAuth::token('writer', OAuth::WRITE)->accessToken, 'bookstack_pages_append', [
+        'id' => $id, 'revision_count' => 1, 'changelog' => 'Add link', 'content' => $content,
+    ]));
+
+    expect(Json::int($reply, 'structuredContent.revision_count'))->toBe(2)
+        ->and(Database::rows('entity_page_data', ['page_id' => $id])[0]['markdown'])
+        ->toBe(Json::string($page, 'markdown') . "\n\n" . $content);
+});
