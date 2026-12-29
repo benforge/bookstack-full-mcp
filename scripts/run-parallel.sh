@@ -89,9 +89,18 @@ done
 
 status=0
 for mode in 0 1; do
-    wait "${suites[mode]}" || status=$?
+    suite_status=0
+    wait "${suites[mode]}" || suite_status=$?
     printf '\nHTTP mode %s\n' "$mode"
     cat "$reports/pest-$mode.log"
+    if (( suite_status != 0 )); then
+        status=$suite_status
+        # A server that stopped during the suite shows why only in its worker log.
+        for ((worker = 1; worker <= processes; worker++)); do
+            printf '\nLog of worker %s in HTTP mode %s\n' "$worker" "$mode" >&2
+            cat "${worker_logs[mode * processes + worker - 1]}" >&2
+        done
+    fi
 done
 suites=()
 exit "$status"
