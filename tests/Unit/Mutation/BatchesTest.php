@@ -399,16 +399,17 @@ it('applies the CPU limit, timeout and minimum for each batch', function (string
 
 /**
  * Run the batch "one" with two mutants that escaped and two that the test "it fails" killed in slot 1. The control run of the
- * stand-in for Pest ends as FAKE_CONTROL says.
+ * stand-in for Pest ends as FAKE_CONTROL says. $change can change the copy of the scripts first.
  *
  * @return array{string, int} The output and the exit code.
  */
-function runControlledBatch(string $control): array
+function runControlledBatch(string $control, ?Closure $change = null): array
 {
     $root = oneModeMutationFixture();
 
     try {
         prepareBatchTimeoutProbe($root, "  Mutations: 2 untested, 2 tested\n  Score:     50.00%\n  Parallel:  1 processes", 2, 2);
+        $change === null || $change($root);
         $process = proc_open(['taskset', '--cpu-list', '0-3', 'bash', 'scripts/check-mutation.sh'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, [
             'PATH' => "$root:" . (string) getenv('PATH'),
             'HTTP_TEST_WORK' => $root,
@@ -456,4 +457,36 @@ it('refuses a batch whose control run fails a test and loses the journals of the
         ->and($output)->toContain('Batch one: the record or the JUnit log of the mutant src/OAuth/A.php (record 2) in slot 1 is missing or unreadable since the plan of the control run')
         ->and($output)->toContain('Control of batch one: exit 1')
         ->and($status)->toBe(1);
+});
+
+/**
+ * Replace text in a file of the copy of the scripts, and fail when the text is not there.
+ */
+function replaceInMutationFixture(string $file, string $search, string $replace): void
+{
+    $content = (string) file_get_contents($file);
+    expect($content)->toContain($search);
+    file_put_contents($file, str_replace($search, $replace, $content));
+}
+
+it('refuses a batch when any phase after the mutants takes the batch over its limit', function (string $phase): void {
+    [$output, $status] = runControlledBatch('pass', function (string $root) use ($phase): void {
+        replaceInMutationFixture("$root/scripts/check-mutation.sh", 'limit=$((processes == 1 ? 1620 : 660))', 'limit=1');
+        match ($phase) {
+            'plan', 'verify' => replaceInMutationFixture("$root/scripts/check-mutation-control.php", '$records = $command', "if (\$command === '$phase') {\n    sleep(3);\n}\n\$records = \$command"),
+            'control' => replaceInMutationFixture("$root/timeout", "printf '%s\\n' \"Control:", "sleep 3\nprintf '%s\\n' \"Control:"),
+        };
+    });
+
+    expect($output)->toContain('Batch one: took ')
+        ->and($output)->toContain(' s, over its limit of 1 s.')
+        ->and($output)->toContain('Batch one: Score: 50.00%, minimum 50.00 %, exit 1')
+        ->and($status)->toBe(1);
+})->with(['plan', 'control', 'verify']);
+
+it('does not refuse a batch that ends inside its limit', function (): void {
+    [$output, $status] = runControlledBatch('pass');
+
+    expect($output)->not->toContain('over its limit')
+        ->and($status)->toBe(0);
 });
