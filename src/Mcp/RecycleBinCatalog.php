@@ -19,7 +19,7 @@ final class RecycleBinCatalog
             new CatalogEntry(
                 new Operation('bookstack_recycle_bin_restore', 'PUT', 'recycle-bin/{deletionId}'),
                 'Restore a recycle bin item',
-                'Restore one item and its contents. Restore the parent first if it is also in the recycle bin.',
+                'Restore one item and its contents. Restore the parent first if it is also in the recycle bin. While the parent is there, BookStack gives restore_count 0, removes the entry, and the item stays deleted. Restoring the parent also restores its deleted contents.',
                 Scopes::WRITE,
                 readOnly: false,
                 destructive: true,
