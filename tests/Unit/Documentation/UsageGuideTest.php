@@ -150,3 +150,22 @@ it('says what a restore does when the parent is in the recycle bin', function ()
     expect($bin)->toContain('BookStack restores nothing and removes the item from the recycle bin. The item stays deleted.')
         ->toContain('When you restore the parent, BookStack also restores the deleted items inside it.');
 });
+
+it('shows how to manage accounts, with the BookStack right, the scope and the effects of each action', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    expect($guide)->toContain("\n## Manage accounts\n");
+    $accounts = explode("\n## ", explode("\n## Manage accounts\n", $guide)[1] ?? '')[0];
+    expect($accounts)->toMatch('/list the accounts/i')
+        ->toMatch('/create an account/i')
+        ->toMatch('/delete the account/i')
+        ->toContain('**Manage users**', '(`mcp:admin`)', '(connect.md#give-administrative-access)')
+        ->toContain('email address')
+        ->toContain('Role changes apply from the next request.')
+        ->toContain('**An update can give the administrator role to any account, including your own.**')
+        ->toContain('**BookStack permanently deletes the account.**')
+        ->toContain('BookStack refuses to delete the last administrator, to remove its administrator role, or to delete the guest account.')
+        ->toContain('BookStack does not refuse to delete your own account.')
+        ->toContain('The password does not appear in a result, an error, or a log.')
+        ->toContain('The audit log shows your account as the author of each change.');
+    expect($guide)->toContain('(#manage-accounts)');
+});
