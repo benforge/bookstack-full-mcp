@@ -14,7 +14,15 @@ use Illuminate\JsonSchema\Types\Type;
 /** Builds the five standard tools for a BookStack resource. */
 final readonly class CrudCatalog
 {
-    public function __construct(private string $path, private string $entity, private ?string $route = null) {}
+    private string $readScope;
+
+    private string $writeScope;
+
+    public function __construct(private string $path, private string $entity, private ?string $route = null, ?string $scope = null)
+    {
+        $this->readScope = $scope ?? Scopes::READ;
+        $this->writeScope = $scope ?? Scopes::WRITE;
+    }
 
     public function listing(string $items, string $filterExample): CatalogEntry
     {
@@ -22,7 +30,7 @@ final readonly class CrudCatalog
             $this->operation('list', 'GET'),
             'List ' . $this->path,
             'List BookStack ' . $this->path . ' visible to the signed-in account.',
-            Scopes::READ,
+            $this->readScope,
             readOnly: true,
             destructive: false,
             schema: static fn (JsonSchema $schema): array => CatalogFields::listing($schema, $items, $filterExample),
@@ -35,7 +43,7 @@ final readonly class CrudCatalog
             $this->operation('read', 'GET', true),
             'Read ' . $this->named(),
             $description,
-            Scopes::READ,
+            $this->readScope,
             readOnly: true,
             destructive: false,
             schema: $this->id(...),
@@ -52,7 +60,7 @@ final readonly class CrudCatalog
             $this->operation('create', 'POST'),
             'Create ' . $this->named(),
             $description,
-            Scopes::WRITE,
+            $this->writeScope,
             readOnly: false,
             destructive: false,
             schema: $fields,
@@ -70,7 +78,7 @@ final readonly class CrudCatalog
             $this->operation('update', 'PUT', true),
             'Update ' . $this->named(),
             $description,
-            Scopes::WRITE,
+            $this->writeScope,
             readOnly: false,
             destructive: true,
             schema: fn (JsonSchema $schema): array => [...$this->id($schema), ...$fields($schema)],
@@ -87,7 +95,7 @@ final readonly class CrudCatalog
             $this->operation($action->value, $read ? 'GET' : 'PUT', true, $action),
             $title,
             $description,
-            $read ? Scopes::READ : Scopes::WRITE,
+            $read ? $this->readScope : $this->writeScope,
             readOnly: $read,
             destructive: !$read,
             schema: fn (JsonSchema $schema): array => [...$this->id($schema), ...$fields($schema)],
@@ -106,7 +114,7 @@ final readonly class CrudCatalog
             $this->operation($action, $method, true, suffix: $suffix),
             $title,
             $description,
-            $read ? Scopes::READ : Scopes::WRITE,
+            $read ? $this->readScope : $this->writeScope,
             readOnly: $read,
             destructive: !$read,
             schema: $this->id(...),
@@ -119,7 +127,7 @@ final readonly class CrudCatalog
             $this->operation('delete', 'DELETE', true),
             'Delete ' . $this->named(),
             $description,
-            Scopes::WRITE,
+            $this->writeScope,
             readOnly: false,
             destructive: true,
             schema: $this->id(...),
