@@ -932,6 +932,18 @@ function expectCodeRefused(HttpResponse $response): void
         ->and(Json::get($response->json(), 'error'))->toBe('invalid_grant');
 }
 
+function expectOtherClientState(TokenSet $tokens, Client $client, bool $filtered): void
+{
+    if ($filtered) {
+        expectUsableAuthorization($tokens, $client);
+
+        return;
+    }
+
+    expectRevokedAuthorizationRows(httpAuthorizationOf($tokens), $tokens);
+    expectRevokedAuthorization($tokens, $client);
+}
+
 it('stops only the selected account authorizations from the admin command', function (bool $filter): void {
     $owner = OAuth::issue('owner', OAuth::READ);
     $fixtures = Fixtures::get();
@@ -955,13 +967,7 @@ it('stops only the selected account authorizations from the admin command', func
     expectUsableAuthorization($otherUser, $native);
     expect(Mcp::initialize($owner->accessToken, Mcp::CURRENT)->status)->toBe(200);
 
-    if ($filter) {
-        expectUsableAuthorization($otherClient, $variant);
-    } else {
-        expectRevokedAuthorizationRows(httpAuthorizationOf($otherClient), $otherClient);
-        expectRevokedAuthorization($otherClient, $variant);
-    }
-
+    expectOtherClientState($otherClient, $variant, $filter);
     expectOAuthRevocationWarning($logStart, 'OAuth authorizations revoked by administrator.', $userId, $filter ? $native->id : null, count($selected), 0, $target);
 })->with(['selected client' => true, 'all clients' => false]);
 

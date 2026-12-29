@@ -148,16 +148,7 @@ final class Http
      */
     private static function read($socket, ?CookieJar $cookies): HttpResponse
     {
-        $raw = (string) stream_get_contents($socket);
-        $timedOut = stream_get_meta_data($socket)['timed_out'];
-        $address = (string) stream_socket_get_name($socket, false);
-        fclose($socket);
-
-        if ($timedOut || $raw === '') {
-            $reason = $timedOut ? 'HTTP read timed out' : 'Empty HTTP response';
-            throw new RuntimeException(sprintf('%s (%d bytes, client %s). BookStack log: %s', $reason, strlen($raw), $address, self::serverEvents($address)));
-        }
-
+        $raw = self::readBytes($socket);
         [$head, $content] = array_pad(explode("\r\n\r\n", $raw, 2), 2, '');
         $lines = explode("\r\n", $head);
         $status = (int) (explode(' ', $lines[0])[1] ?? 0);
@@ -180,14 +171,30 @@ final class Http
         return new HttpResponse($status, $received, $content);
     }
 
+    /** @param resource $socket */
+    private static function readBytes($socket): string
+    {
+        $raw = (string) stream_get_contents($socket);
+        $timedOut = stream_get_meta_data($socket)['timed_out'];
+        $address = (string) stream_socket_get_name($socket, false);
+        fclose($socket);
+
+        if ($timedOut || $raw === '') {
+            $reason = $timedOut ? 'HTTP read timed out' : 'Empty HTTP response';
+            throw new RuntimeException(sprintf('%s (%d bytes, client %s). BookStack log: %s', $reason, strlen($raw), $address, self::serverEvents($address)));
+        }
+
+        return $raw;
+    }
+
     private static function serverEvents(string $address): string
     {
         // Only show connection events. Request URLs can contain private data.
         $path = Fixtures::get()->runPath() . '/bookstack.log';
         $pattern = '/^(?:\[\d+\] )?\[[a-zA-Z0-9 :]+\] ' . preg_quote($address, '/') . ' (Accepted|Closing)$/';
-        $events = preg_grep($pattern, LogLines::after($path, 0));
+        $events = array_filter(LogLines::after($path, 0), static fn (string $line): bool => preg_match($pattern, $line) === 1);
 
-        return is_array($events) && $events !== [] ? implode(' | ', $events) : 'no matching connection events';
+        return $events !== [] ? implode(' | ', $events) : 'no matching connection events';
     }
 
     private static function decodeChunked(string $content): string

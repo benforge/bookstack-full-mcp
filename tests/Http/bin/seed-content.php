@@ -105,7 +105,8 @@ foreach ([
 
 $users = [];
 // Only TokenLifecycleTest can revoke all clients of this account.
-foreach ($roles + ['revocation' => $roles['reader']] as $key => $roleId) {
+$reader = $roles['reader'] ?? throw new RuntimeException('Missing reader role.');
+foreach ($roles + ['revocation' => $reader] as $key => $roleId) {
     $password = bin2hex(random_bytes(12));
     $email = "http-$key@example.test";
     $user = api($baseUrl, $adminToken, 'POST', 'users', [
