@@ -262,3 +262,25 @@ Delete my reply about the backup test on the Restore procedure page.
 You need permission to view and delete the item. **BookStack permanently deletes comments and replies.**
 
 BookStack sends deleted pages, chapters, books, and shelves to the recycle bin. When you delete a book or chapter, its contents go with it. When you delete a shelf, its books remain available. When you delete an attachment, BookStack removes it and its file permanently. It does not go to the recycle bin. To delete a page revision, see [Review the history of a page](#review-the-history-of-a-page). See [BookStack recycle bin](https://www.bookstackapp.com/docs/admin/other-config/#recycle-bin-lifetime).
+
+## Use the recycle bin
+
+To list, restore, or purge items, your role needs both **Manage app settings** and **Manage all book, chapter & page permissions**.
+
+```text
+Show me the items in the recycle bin.
+```
+
+Check the item name and deletion date before you ask for a change.
+
+```text
+Restore the Recovery chapter I deleted today from the Operations book.
+```
+
+BookStack restores the chapter and its pages. If the book is also in the recycle bin, restore the book first.
+
+**A purge permanently deletes the item and its contents.** You cannot restore them from the recycle bin.
+
+```text
+Purge the Old procedures chapter I deleted yesterday from the Operations book.
+```

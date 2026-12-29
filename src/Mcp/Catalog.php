@@ -38,6 +38,7 @@ final class Catalog
             self::searchEntry('book'),
             self::searchEntry('chapter'),
             ...self::tagEntries(),
+            ...RecycleBinCatalog::entries(),
         ];
     }
 

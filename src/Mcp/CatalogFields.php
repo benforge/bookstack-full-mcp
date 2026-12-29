@@ -11,6 +11,17 @@ use Illuminate\JsonSchema\Types\Type;
 final class CatalogFields
 {
     /** @return array<string, Type> */
+    public static function listing(JsonSchema $schema, string $items, string $filterExample): array
+    {
+        return [
+            'count' => $schema->integer()->description('The maximum number of ' . $items . ' to return.'),
+            'offset' => $schema->integer()->description('The number of ' . $items . ' to skip.'),
+            'sort' => $schema->string()->description('A BookStack field. Use a minus sign before it for descending order.'),
+            'filter' => $schema->object()->description('BookStack filters, for example ' . $filterExample . '. Omit this argument for no filter.'),
+        ];
+    }
+
+    /** @return array<string, Type> */
     public static function description(JsonSchema $schema): array
     {
         return [
