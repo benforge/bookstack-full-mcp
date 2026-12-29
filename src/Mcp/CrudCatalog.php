@@ -25,12 +25,7 @@ final readonly class CrudCatalog
             Scopes::READ,
             readOnly: true,
             destructive: false,
-            schema: static fn (JsonSchema $schema): array => [
-                'count' => $schema->integer()->description('The maximum number of ' . $items . ' to return.'),
-                'offset' => $schema->integer()->description('The number of ' . $items . ' to skip.'),
-                'sort' => $schema->string()->description('A BookStack field. Use a minus sign before it for descending order.'),
-                'filter' => $schema->object()->description('BookStack filters, for example ' . $filterExample . '. Omit this argument for no filter.'),
-            ],
+            schema: static fn (JsonSchema $schema): array => CatalogFields::listing($schema, $items, $filterExample),
         );
     }
 
