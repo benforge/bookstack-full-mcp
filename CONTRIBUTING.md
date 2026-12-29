@@ -246,30 +246,50 @@ For example, a slot is badly installed, the filtered tests depend on their order
 The mutant process then counts as killed, and the score is too high.
 After a batch that passed the checks above, `scripts/check-mutation.sh` runs each test that killed a mutant again, on the original code, in the slot of the mutant.
 It starts one Pest process for each slot, with `--filter` on the tests that killed a mutant in this slot, on the CPU of the slot.
-The processes of the slots run at the same time. `scripts/check-mutation-control.php` plans them and reads their results.
+The processes of the slots run at the same time. `scripts/check-mutation-control.php` prints their plan and reads their results.
 A process leaves its JUnit log and its exit code in the records folder of the batch, as `control-<slot>.xml` and `control-<slot>.status`.
 A batch with no killed mutant has no control run.
 
-The plan step saves the validated list of the killing tests of each slot in `control-plan.json`, in the records folder.
-The final check compares the control runs with this list, not with the records of the mutants, which a failed process could change.
+The plan comes from the report check, not from a second reading of the records.
+When `scripts/check-mutation-report.php` accepts the report, it saves the killed mutants that the report counts in `control-plan.json`, in the records folder.
+The plan is an object with the list `kills`. Each kill has the slot, the record, the exit code, the mutated file and the failed test of one killed mutant.
+The report check refuses the batch if the records do not give as many kills as the report counts.
+A record or a JUnit log that disappears after the report check cannot remove a kill from the plan.
+The plan step prints the filters of the saved plan and does not read the records again.
+`scripts/check-mutation.sh` keeps the SHA-256 digest of `control-plan.json` as a witness, and gives it to the final check.
+A batch with no killed mutant has a plan with an empty list of kills, and its final check passes.
+
+The final check compares the control runs with this plan, in both directions.
 A diagnostic names a mutant by its mutated file and its record, for example `src/OAuth/Schema.php (record aB3xK9pQ)`.
 The record is the name of its file in the records folder.
 Two mutants of the same file have two references. Only the runs of the same test in the same slot count once.
 
 The check refuses a batch in each of these cases.
-Each message names the batch. It names the slot and the mutants, each with its file and its record, except for the missing plan.
+Each message names the batch. It names the slot and the mutants, each with its file and its record, except for the messages about the plan.
 
+- The plan is missing, is not readable, or is not an object with a list of kills (for example `{}` or `[]`). The message names the batch and the file `control-plan.json`, and no mutant.
+- The digest of `control-plan.json` differs from the digest that the shell took right after the report check accepted the report. The message names the batch and the file.
 - A test that killed a mutant fails on the original code in its slot. The message names the test, the slot and the mutants that it killed.
 - A test does not run, or is skipped. The message names the test and the mutants that it killed.
 - A control run has no JUnit log, or its log is not readable, or its exit code is missing.
   This includes a control run that the time limit stopped. The check fails closed.
   The message names the slot and the mutants that the tests of this slot killed.
-- A control run exits with a code other than 0 and no test that killed a mutant failed in it.
+- A control run exits with a code other than 0 and none of the tests that killed a mutant failed in it.
   The message names the slot, the exit code and the same mutants.
+  This includes a control run that skipped a test or did not run it: the batch gets this message after the message of the test.
 - The JUnit log of a killed mutant gives no class or name for its failed test, so the control run cannot select it. The message names the mutant and its slot.
-- After the plan, the record or the JUnit log of a planned kill is missing, unreadable or different. The message names the mutant and its slot.
-  The check refuses the batch also when the control run passes, and also when it failed a test.
-- The plan is missing or unreadable. The message names the batch and the file `control-plan.json`, and no mutant.
+- A control process exits with a code other than 0. The shell refuses the batch, also when the files of the control run look correct.
+- After the plan, the record or the JUnit log of a planned kill is missing or not readable. The message names the mutant and its slot, and says "missing or unreadable".
+  This is the case of a record that is missing or truncated, and of a JUnit log that is missing or is not XML.
+- After the plan, the record or the JUnit log of a planned kill is readable but different. The message names the mutant and its slot, and says "changed" with what changed in brackets.
+  The check compares the exit code, the mutated file, the slot and the failed test, for example `exit code 1, now 2`.
+  A JUnit log that is valid XML and has no failed test gives `its JUnit log has no failed test`.
+  A record whose exit code is 0 gives `exit code 1, now 0`.
+- After the plan, a record gives a killed mutant (an exit code other than 0) that the plan does not have, or a record that is not readable is not in the plan.
+  The message names the mutant and its slot, or the file of the record.
+- A control run left `control-<slot>.xml` or `control-<slot>.status` for a slot that has no planned test. The message names the slot.
+
+The checks of the evidence of the kills refuse the batch also when the control run passes, and also when it failed a test.
 
 The time limit of the batch covers all its phases: the mutants, the check of the report, the plan, the control run and the final check.
 The control run gets the time that the earlier phases left, and it has at least 1 second.
