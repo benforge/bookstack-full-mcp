@@ -158,3 +158,22 @@ it('refuses raw HTML in the replacement text of a Markdown section', function ()
     ]))->toBe('Cannot replace a section in Markdown that contains raw HTML.')
         ->and(partRefusalPageData($id))->toMatchArray(['markdown' => $markdown, 'revision_count' => 1]);
 });
+
+it('keeps the Markdown and revision when a partial edit creates a base64 image', function (string $action, string $next, string $content, array $fields): void {
+    $markdown = "## Intro\n\n![x](old.png)\n\n## Next\n\n" . $next;
+    $id = partRefusalPage('markdown', $markdown);
+    $reply = Mcp::result(Mcp::callTool(OAuth::token('second', OAuth::WRITE)->accessToken, 'bookstack_pages_' . $action, $fields + [
+        'id' => $id, 'revision_count' => 1, 'changelog' => 'Add image', 'content' => $content,
+    ]));
+    $after = partRefusalPageData($id);
+
+    expect([$after['markdown'], $after['revision_count']])->toBe([$markdown, 1])
+        ->and(Json::get($reply, 'isError'))->toBeTrue()
+        ->and(Json::string($reply, 'content.0.text'))->toBe('Cannot save a partial edit with a base64 image. Add the image to the page gallery and use its URL, or edit the whole page.');
+})->with([
+    'section with a prefix in inline code' => ['replace_section', 'Inline: `data:image/png;base64,iVBORw0KGgo=`', '![x](data:image/png;base64,)', ['section' => 'Intro']],
+    'section with the same URI in a code block' => ['replace_section', "~~~css\nbackground: url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)\n~~~", '![dot](data:image/gif;base64,R0lGODlhAQABAAAAACw=)', ['section' => 'Intro']],
+    'append' => ['append', 'Inline: `data:image/png;base64,iVBORw0KGgo=`', '![x](data:image/png;base64,)', []],
+    'image without a second occurrence' => ['append', 'End', '![x](data:image/png;base64,AAAA)', []],
+    'text that completes an image' => ['replace_text', 'Inline: `data:image/png;base64,iVBORw0KGgo=`', 'data:image/png;base64,', ['find' => 'old.png']],
+]);

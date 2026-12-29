@@ -229,3 +229,15 @@ it('keeps a table and fenced code around a multiline Markdown heading', function
     expect(Json::int($result, 'structuredContent.revision_count'))->toBe(2)
         ->and(Database::rows('entity_page_data', ['page_id' => $id])[0]['markdown'])->toBe($prefix . "\n\nNew\n\n" . $suffix);
 });
+
+it('saves an image URL or a data URI in inline code in a Markdown section', function (string $content): void {
+    $page = httpSectionPage('markdown');
+    $id = Json::int($page, 'id');
+    $reply = Mcp::result(Mcp::callTool(OAuth::token('writer', OAuth::WRITE)->accessToken, 'bookstack_pages_replace_section', [
+        'id' => $id, 'revision_count' => 1, 'changelog' => 'Change setup', 'section' => 'Setup', 'content' => $content,
+    ]));
+
+    expect(Json::int($reply, 'structuredContent.revision_count'))->toBe(2)
+        ->and(Database::rows('entity_page_data', ['page_id' => $id])[0]['markdown'])
+        ->toBe("Before {{@999999}}\n\n## **Setup**\n\n{$content}\n\n## End\n\nAfter");
+})->with(['![x](https://example.com/x.png)', '`data:image/png;base64,AAAA`']);
