@@ -542,11 +542,10 @@ class Site(TestCase):
                     expected = REQUIRED | SITE | (ZIZMOR if files[0].startswith(".github/") else set())
                     self.assertEqual(checks(event), expected)
 
-    def test_installs_audits_builds_and_tests_the_site_in_order(self):
-        for files in SITE_CHANGES:
-            with self.subTest(files=files):
-                found = commands_by_check(Event("push", CANDIDATE, files), SITE_COMMANDS)
-                self.assertEqual(found[next(iter(SITE))], SITE_COMMANDS)
+                    found = commands_by_check(event, SITE_COMMANDS)
+                    self.assertEqual(found[next(iter(SITE))], SITE_COMMANDS)
+
+    def test_runs_site_commands_in_the_site_directory(self):
         job = workflows()["site.yml"]["jobs"]["site"]
         self.assertEqual(job.get("defaults"), {"run": {"working-directory": "site"}})
         self.assertFalse([step for step in job["steps"] if "working-directory" in step])
