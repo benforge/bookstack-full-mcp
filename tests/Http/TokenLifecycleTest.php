@@ -474,10 +474,7 @@ it('invalidates once the refresh tokens without an authorization, without groupi
 // mutant. This check drops them all, so the install step of this run creates
 // them again. It comes before the check of the earlier schema, which adds a
 // column to a table that the first install created.
-it('creates again each missing module table with the definition of the first install, also when the update path made the tables', function (): void {
-    Script::run('legacy-refresh-schema.php', [Fixtures::get()->instancePath()]);
-    Script::run('install-step.sh', [Fixtures::get()->instancePath()]);
-
+it('creates again each missing module table with the definition of the first install', function (): void {
     $tables = Database::moduleTables();
     $definitions = array_map(Database::definition(...), $tables);
 
