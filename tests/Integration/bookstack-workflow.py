@@ -188,9 +188,16 @@ while [[ ! -e "$BSFM_HTTP_STOP" ]]; do
     sleep .1
 done
 """
-# A Pest PHP that fails when its mode does not run at the same time as the other mode.
+# A Pest PHP that fails when its mode does not run at the same time as the other mode,
+# or when the cache folder of the mutation plugin is missing. Each Pest worker
+# creates this folder after an is_dir() test, and two workers can both find it missing.
 STUB_PEST = """#!/usr/bin/env bash
 set -euo pipefail
+cache=vendor/pestphp/pest-plugin-mutate/.temp/pest-mutate-cache
+if [[ ! -d $cache ]]; then
+    echo "Pest started before $cache existed." >&2
+    exit 43
+fi
 mode=$HTTP_TEST_ROUTE_CACHE
 touch "$STUB_WORK/started-$mode"
 for _ in {1..100}; do
