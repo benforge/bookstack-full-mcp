@@ -91,6 +91,7 @@ foreach ([
     'reader' => ['HTTP Reader', $viewPermissions],
     'recycler' => ['HTTP Recycler', [...$viewPermissions, 'settings-manage', 'restrictions-manage-all']],
     'settings' => ['HTTP Settings', [...$viewPermissions, 'settings-manage']],
+    'auditor' => ['HTTP Auditor', ['access-api', 'settings-manage', 'users-manage']],
     'restrictions' => ['HTTP Restrictions', [...$viewPermissions, 'restrictions-manage-all']],
     // Sees the content, creates pages, but updates and deletes only its own pages.
     'owner' => ['HTTP Owner', [...$viewPermissions, 'page-create-all', 'page-update-own', 'page-delete-own', 'comment-create-all']],
@@ -229,4 +230,4 @@ $umask = umask(0077);
 file_put_contents($output, json_encode($fixtures, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 umask($umask);
 
-echo 'Seeded 14 roles, 15 accounts, 3 books, 2 chapters and 6 pages. Fixtures written to a private file.' . PHP_EOL;
+echo 'Seeded ' . count($roles) . ' roles, ' . count($users) . ' accounts, 3 books, 2 chapters and 6 pages. Fixtures written to a private file.' . PHP_EOL;

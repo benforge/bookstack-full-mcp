@@ -14,7 +14,7 @@ it('prioritizes JSON and challenges anonymous MCP requests in Bootstrap', functi
     expect(moduleRouteProbe('mcp'))->toBe([
         'accept' => 'application/json, text/event-stream',
         'status' => 401,
-        'challenge' => 'Bearer resource_metadata="' . Fixtures::get()->baseUrl() . '/.well-known/oauth-protected-resource/mcp"',
+        'challenge' => 'Bearer scope="mcp:read mcp:write", resource_metadata="' . Fixtures::get()->baseUrl() . '/.well-known/oauth-protected-resource/mcp"',
     ]);
 });
 

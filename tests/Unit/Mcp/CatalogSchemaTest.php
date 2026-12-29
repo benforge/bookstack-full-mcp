@@ -42,6 +42,7 @@ it('publishes the input fields and required arguments for each tool', function (
     ['pages_update', ['id', 'book_id', 'chapter_id', 'name', 'html', 'markdown', 'tags'], ['id']],
     ['pages_append', ['id', 'revision_count', 'changelog', 'content'], ['id', 'revision_count', 'changelog', 'content']],
     ['tags_names', ['count', 'offset', 'sort', 'filter'], []],
+    ['audit_log_list', ['count', 'offset', 'sort', 'filter'], []],
     ['tags_values_for_name', ['name', 'count', 'offset', 'sort', 'filter'], ['name']],
 ]);
 

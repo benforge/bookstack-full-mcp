@@ -59,3 +59,12 @@ it('answers GET and DELETE on the MCP endpoint with 405, as there is no server s
     expect($response->status)->toBe(405)
         ->and($response->header('Allow'))->toBe('POST');
 })->with(['GET', 'DELETE']);
+
+it('asks for content access only on first connection', function (): void {
+    $response = Mcp::initialize(null, Mcp::CURRENT);
+    expect($response->status)->toBe(401)
+        ->and($response->header('WWW-Authenticate'))->toContain('scope="mcp:read mcp:write"');
+
+    $consent = OAuth::code('auditor', OAuth::WRITE)['consent'];
+    expect($consent)->toContain('mcp:read', 'mcp:write')->not->toContain('mcp:admin', 'audit log');
+});
