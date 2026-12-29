@@ -429,17 +429,13 @@ class PreviousRunApi(TestCase):
             try:
                 with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP", ROOT)) as folder:
                     output = Path(folder) / "output"
-                    workflow = workflows()["composer.yml"]
-                    lookup = next(step for step in workflow["jobs"]["previous"]["steps"] if step.get("id") == "lookup")
-                    mutation = lookup["env"].get("MUTATION_BATCHES", "''")
                     result = subprocess.run(
                         ["bash", ROOT / "scripts/ci-previous-success.sh"], cwd=ROOT, timeout=15,
                         env={**os.environ, "GITHUB_API_URL": f"http://127.0.0.1:{server.server_port}",
                              "GITHUB_REPOSITORY": "owner/repository", "GITHUB_WORKFLOW_REF":
                              "owner/repository/.github/workflows/composer.yml@refs/heads/main",
                              "GITHUB_SHA": self.sha, "GITHUB_RUN_ID": "7", "GITHUB_OUTPUT": str(output),
-                             "GITHUB_REF": event.ref, "GITHUB_EVENT_NAME": event.name, "GH_TOKEN": "fixture-token",
-                             "MUTATION_BATCHES": evaluate(mutation, context_of(event, workflow), []) or ""},
+                             "GITHUB_REF": event.ref, "GITHUB_EVENT_NAME": event.name, "GH_TOKEN": "fixture-token"},
                         capture_output=True, text=True,
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
@@ -1095,8 +1091,7 @@ class ComposerMutation(TestCase):
         self.assertEqual(output, "")
 
     def test_keeps_the_jobs_of_a_run_under_the_account_limit(self):
-        # The Composer harness and host jobs of the night start with the manifest check. The mutation
-        # jobs start after it.
+        # After the manifest check, the nightly harness and mutation jobs can overlap the host jobs.
         event = Event("schedule", cron=NIGHTLY)
         composer = running_jobs(workflows()["composer.yml"], event)
         others = len(composer["check"]["checks"]) + len(running_jobs(workflows()["bookstack.yml"], event)["host"]["checks"])
