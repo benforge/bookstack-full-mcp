@@ -58,14 +58,10 @@ final class Database
 
     public static function hasSavedModuleTables(): bool
     {
-        return self::tablesStartingWith(self::SAVED . self::MODULE_TABLES) !== [];
+        return self::savedModuleTables() !== [];
     }
 
-    /**
-     * The copies of saveModuleTables(), without the table prefix.
-     *
-     * @return list<string>
-     */
+    /** @return list<string> The copies of saveModuleTables(), without the table prefix. */
     public static function savedModuleTables(): array
     {
         return self::tablesStartingWith(self::SAVED . self::MODULE_TABLES);
