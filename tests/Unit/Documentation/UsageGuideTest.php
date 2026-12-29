@@ -184,10 +184,14 @@ it('says which request BookStack refuses after the last role with Manage users i
     $accounts = explode("\n## ", explode("\n## Manage accounts\n", $guide)[1] ?? '')[0];
     expect($accounts)->toContain('BookStack gives you the permissions of all your roles together.')
         ->toContain('When no role of your account gives **Manage users**, BookStack refuses the next request to manage accounts.')
-        ->toContain('Other requests, for example to read content, still work.')
+        ->toContain('BookStack also refuses the next request to read the [audit log](#read-the-audit-log).')
+        ->toContain('Every other request still needs **Access system API** and its own BookStack permissions.')
         ->toContain('To suspend all MCP access, see [Stop access](connect.md#stop-access).')
         ->toContain('If you remove from your own account the last role that gives you the **Manage users** permission, BookStack refuses the next request of the client to manage accounts.')
-        ->toContain('If another role of your account still gives it, nothing changes.');
+        ->toContain('If another role of your account still gives **Manage users**, your account keeps it.')
+        ->toContain('If the removed role was the only one that gave **Access system API**, BookStack refuses the next request of the client, also to manage accounts. See [Stop access](connect.md#stop-access).');
+    expect($accounts)->not->toContain('Other requests, for example to read content, still work.');
+    expect($accounts)->not->toContain('If another role of your account still gives it, nothing changes.');
     expect($accounts)->not->toContain('If your role loses it');
     expect($accounts)->not->toContain('the client shows no account data');
     expect($accounts)->not->toContain('permission, the next request of the client is refused');
