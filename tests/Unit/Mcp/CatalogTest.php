@@ -7,7 +7,7 @@ use BookStackFullMcp\Mcp\CatalogEntry;
 use BookStackFullMcp\OAuth\Scopes;
 use BookStackFullMcp\Tests\ExpectedCatalog;
 
-it('maps the page, chapter and book cycles and exports, the shelf, attachment, image and comment cycles and search tools to their native routes', function (): void {
+it('maps the page, chapter and book cycles and exports, the shelf, attachment, image and comment cycles, the page revision tools and search tools to their native routes', function (): void {
     $entries = array_map(static fn (CatalogEntry $entry): array => [
         'tool' => $entry->operation->toolName,
         'route' => $entry->operation->method . ' ' . $entry->operation->path,
@@ -19,7 +19,7 @@ it('maps the page, chapter and book cycles and exports, the shelf, attachment, i
     expect($entries)->toBe(ExpectedCatalog::ENTRIES);
 });
 
-it('has 57 unique milestone routes including all 11 page and search routes from 0.1', function (): void {
+it('has 62 unique milestone routes including all 11 page and search routes from 0.1', function (): void {
     $routes = array_map(
         static fn (CatalogEntry $entry): string => $entry->operation->method . ' ' . $entry->operation->path,
         Catalog::entries(),
@@ -31,10 +31,10 @@ it('has 57 unique milestone routes including all 11 page and search routes from 
         'GET pages/{id}/export/plaintext', 'GET pages/{id}/export/zip',
     ];
 
-    expect(array_unique($routes))->toHaveCount(57)
-        ->and($routes)->toHaveCount(62)
+    expect(array_unique($routes))->toHaveCount(62)
+        ->and($routes)->toHaveCount(67)
         ->and(array_diff($original, $routes))->toBe([])
-        ->and(array_diff($routes, $original))->toHaveCount(46);
+        ->and(array_diff($routes, $original))->toHaveCount(51);
 });
 
 it('finds the search/book/{id} operation', function (): void {
@@ -88,4 +88,8 @@ it('tells the client which images it can read by URL', function (): void {
     $description = Catalog::find('bookstack_images_read_data_for_url')?->description;
     expect($description)->toContain('gallery', 'drawing', 'cover', 'avatar');
     expect($description)->not->toMatch('/logo/i');
+});
+
+it('tells the client that a revision read gives raw_html and markdown as stored, without sanitization', function (): void {
+    expect(Catalog::find('bookstack_revisions_read')?->description)->toContain('raw_html', 'markdown', 'as stored', 'not sanitized');
 });
