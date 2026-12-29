@@ -30,6 +30,7 @@ ln -s "$PWD/scripts/coverage-php.sh" "$reports/bin/php"
 export BSFM_COVERAGE_COLLECTOR="$PWD/scripts/collect-http-coverage.php"
 
 mkdir "$reports/unit-tmp"
+# In run 52454548881 (attempt 1, locked), Pest took 10.54 s for the unit suite with coverage.
 TMPDIR="$reports/unit-tmp" timeout --kill-after=20s 445s "$pest_php" -d pcov.enabled=1 vendor/bin/pest \
     --parallel "--processes=$((2 * processes))" --coverage-clover "$reports/unit.xml"
 
