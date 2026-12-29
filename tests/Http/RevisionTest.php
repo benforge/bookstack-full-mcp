@@ -109,11 +109,14 @@ function expectRevisionRefusal(string $account, string $token, string $action, ?
     $arguments = $id === null ? [] : ['id' => $id];
     $rest = Fixtures::get()->nativeAs($account, revisionMethod($action), revisionPath($action, $id));
     $result = Mcp::result(Mcp::callTool($token, 'bookstack_revisions_' . $action, $arguments));
+    // BookStack gives the refusal of the current revision as a message without an error object.
+    $json = $rest->json();
+    $message = Json::get($json, 'error') === null ? Json::string($json, 'message') : Json::string($json, 'error.message');
 
     expect($rest->status)->toBe($status)
         ->and(Json::get($result, 'isError'))->toBeTrue()
         ->and(Json::get($result, 'structuredContent'))->toBeNull()
-        ->and(Json::get($result, 'content.0.text'))->toBe(sprintf('BookStack returned HTTP %d: %s', $status, Json::string($rest->json(), 'error.message')));
+        ->and(Json::get($result, 'content.0.text'))->toBe(sprintf('BookStack returned HTTP %d: %s', $status, $message));
 }
 
 /**
@@ -245,5 +248,5 @@ it('explains revision access, restore and permanent deletion before consent', fu
 
     expect($read)->toContain('compare revisions')
         ->not->toContain('permanently deletes revisions');
-    expect($write)->toContain('restore revisions', 'permanently deletes revisions');
+    expect($write)->toContain('restore and delete revisions', 'permanently deletes revisions');
 });
