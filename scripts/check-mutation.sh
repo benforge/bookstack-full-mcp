@@ -107,9 +107,12 @@ run_control() {
         logs+=("$records/control-$slot.log")
         (
             status=0
+            # Give the pattern as its own argument. With --filter=<pattern>, the
+            # parser of PHPUnit cuts the pattern at the first equal sign, and the
+            # pattern of a test name with "=" is no longer valid.
             TEST_TOKEN=$slot timeout --kill-after=20s "$left" taskset --cpu-list "${cpus[slot - 1]:-$cpu_list}" "$pest_php" vendor/bin/pest \
                 -c phpunit.mutation.xml --colors=never --do-not-record-test-run-history \
-                "--testsuite=$name" "--filter=$filter" --log-junit "$records/control-$slot.xml" >"$records/control-$slot.log" 2>&1 || status=$?
+                "--testsuite=$name" --filter "$filter" --log-junit "$records/control-$slot.xml" >"$records/control-$slot.log" 2>&1 || status=$?
             echo "$status" >"$records/control-$slot.status"
             exit "$status"
         ) &

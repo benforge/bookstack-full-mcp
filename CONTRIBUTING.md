@@ -246,6 +246,7 @@ For example, a slot is badly installed, the filtered tests depend on their order
 The mutant process then counts as killed, and the score is too high.
 After a batch that passed the checks above, `scripts/check-mutation.sh` runs each test that killed a mutant again, on the original code, in the slot of the mutant.
 It starts one Pest process for each slot, with `--filter` on the tests that killed a mutant in this slot, on the CPU of the slot.
+It gives the pattern as its own argument (`--filter <pattern>`), not as `--filter=<pattern>`: the option parser of PHPUnit cuts the second form at the first equal sign, and a test name with `=` then gives an invalid pattern and no test runs.
 The processes of the slots run at the same time. `scripts/check-mutation-control.php` prints their plan and reads their results.
 A process leaves its JUnit log and its exit code in the records folder of the batch, as `control-<slot>.xml` and `control-<slot>.status`.
 A batch with no killed mutant has no control run.
