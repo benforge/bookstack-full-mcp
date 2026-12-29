@@ -33,6 +33,7 @@ final class Catalog
             ...AttachmentCatalog::entries(),
             ...CommentCatalog::entries(),
             ...ImageCatalog::entries(),
+            ...RevisionCatalog::entries(),
             self::searchEntry(),
             self::searchEntry('book'),
             self::searchEntry('chapter'),
