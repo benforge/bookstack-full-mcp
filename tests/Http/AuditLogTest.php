@@ -38,7 +38,7 @@ it('shows admin consent and keeps all three scopes on refresh', function (): voi
     $next = TokenSet::from(OAuth::refresh($tokens->refreshToken)->json());
     expect($tokens->scope)->toBe($scope)
         ->and($next->scope)->toBe($scope);
-})->with([OAuth::WRITE, 'mcp:read mcp:admin']);
+});
 
 it('cannot widen admin or content access on refresh', function (string $scope): void {
     $tokens = OAuth::issue('auditor', $scope);

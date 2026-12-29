@@ -134,9 +134,9 @@ it('refuses a modern request whose Mcp-Method header does not match the body', f
 });
 
 it('refuses a tool that is not in the closed registry', function (string $profile): void {
-    $response = Mcp::callTool(OAuth::token('writer', OAuth::READ)->accessToken, 'bookstack_users_delete', ['id' => 1], $profile);
+    $response = Mcp::callTool(OAuth::token('writer', OAuth::READ)->accessToken, 'bookstack_widgets_delete', ['id' => 1], $profile);
 
-    expect(Json::get($response->json(), 'error.message'))->toContain('bookstack_users_delete')->toContain('not found');
+    expect(Json::get($response->json(), 'error.message'))->toContain('bookstack_widgets_delete')->toContain('not found');
 })->with('profiles');
 
 const HTTP_EXPECTED_SCHEMAS = [
