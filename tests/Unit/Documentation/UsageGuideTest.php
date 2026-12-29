@@ -92,10 +92,10 @@ it('shows how to upload, check, run and delete a ZIP import, with the BookStack 
 it('promises an unchanged state only after a refused import run, and keeps the BookStack upload limit for a large ZIP', function (): void {
     $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
     $import = explode("\n## ", explode("\n## Import content from a ZIP file\n", $guide)[1] ?? '')[0];
-    expect($import)->not->toMatch('/fails[^.]*adds nothing/i')
-        ->toMatch('/refuses the run because of the parent [^.]*or your permissions, it adds nothing and keeps the import\./i')
+    expect($import)->not->toMatch('/fails[^.]*adds nothing/i');
+    expect($import)->not->toMatch('/for a larger ZIP file, open/i');
+    expect($import)->toMatch('/refuses the run because of the parent [^.]*or your permissions, it adds nothing and keeps the import\./i')
         ->toMatch('/check the content and your pending imports before you/i')
-        ->not->toMatch('/for a larger ZIP file, open/i')
         ->toMatch('/ZIP file above 1,048,576 bytes that is within the upload limit of BookStack, open \*\*Books\*\*/i')
         ->toMatch('/BookStack refuses a ZIP file above its upload limit/i')
         ->toMatch('/make the ZIP file smaller[^.]*administrator/i');
