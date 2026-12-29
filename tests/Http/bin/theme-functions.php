@@ -18,6 +18,10 @@ use BookStack\Theming\ThemeEvents;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use League\CommonMark\Environment\Environment;
+use League\CommonMark\Event\DocumentParsedEvent;
+use League\CommonMark\Extension\CommonMark\Node\Block\Heading;
+use League\CommonMark\Node\Inline\Text;
 
 // BookStack can load this file more than once in one process, for example
 // when it caches the routes. The file therefore declares no constant.
@@ -56,4 +60,16 @@ Event::listen(RouteMatched::class, static function (RouteMatched $event): void {
     if ($event->request->is('mcp') && str_contains($event->request->getContent(), 'bsfm-http-session-api-guard')) {
         config(['auth.guards.api' => ['driver' => 'session', 'provider' => 'users']]);
     }
+});
+
+Theme::listen(ThemeEvents::COMMONMARK_ENVIRONMENT_CONFIGURE, static function (Environment $environment): void {
+    $environment->addEventListener(DocumentParsedEvent::class, static function (DocumentParsedEvent $event): void {
+        $document = $event->getDocument();
+        $first = $document->firstChild()?->firstChild();
+        if ($first instanceof Text && $first->getLiteral() === 'bsfm-http-theme-heading') {
+            $heading = new Heading(2);
+            $heading->appendChild(new Text('Theme heading'));
+            $document->prependChild($heading);
+        }
+    });
 });
