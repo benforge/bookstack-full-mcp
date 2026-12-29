@@ -43,6 +43,7 @@ final class Catalog
             ...ImportCatalog::entries(),
             ...UserCatalog::entries(),
             self::auditLogEntry(),
+            ...RoleCatalog::entries(),
         ];
     }
 

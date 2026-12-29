@@ -178,3 +178,10 @@ test('explains how to check permissions before changing access', async ({ page }
     await expect(guide).toContainText('Manage permissions on own book, chapter & pages')
     await expect(guide).toContainText('The Admin role keeps its access.')
 })
+
+test('explains how to change roles and keep the permissions that members need', async ({ page }) => {
+    await open(page, route('docs/guide/use.md'))
+    await expect(page.getByRole('heading', { name: /^Manage roles/ })).toBeVisible()
+    const article = page.locator('#manage-roles ~ p')
+    await expect(article).toContainText(['Manage roles & role permissions', 'mcp:admin', 'Read the role before you change it'])
+})

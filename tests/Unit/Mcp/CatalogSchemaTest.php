@@ -9,6 +9,7 @@ use BookStackFullMcp\Mcp\CatalogEntry;
 use BookStackFullMcp\Mcp\CatalogTool;
 use BookStackFullMcp\Mcp\JsonArguments;
 use BookStackFullMcp\Tools\ToolRegistry;
+use BookStackFullMcp\Tests\Http\Support\Json;
 use Illuminate\Container\Container;
 
 function catalogToolForSchema(string $name): CatalogTool
@@ -120,4 +121,18 @@ it('publishes an item schema for every list in the catalog', function (): void {
         $tool = catalogToolForEntry($entry);
         expectCatalogListItems($tool->toArray()['inputSchema'], $tool->name());
     }
+});
+
+it('describes the role fields and the immediate effect of replacing permissions', function (): void {
+    foreach (['roles_create', 'roles_update'] as $name) {
+        $fields = Json::array(catalogToolForSchema($name)->toArray(), 'inputSchema.properties');
+        expect(Json::get($fields, 'display_name.minLength'))->toBe(3)
+            ->and(Json::get($fields, 'display_name.maxLength'))->toBe(180)
+            ->and(Json::get($fields, 'description.maxLength'))->toBe(180)
+            ->and(Json::get($fields, 'external_auth_id.maxLength'))->toBe(180)
+            ->and(Json::get($fields, 'permissions.items.type'))->toBe('string');
+    }
+
+    expect(Json::string(catalogToolForSchema('roles_update')->toArray(), 'description'))
+        ->toContain('permissions', 'replaces the full list', 'ignores unknown', 'immediately', 'every account', 'signed-in account');
 });

@@ -14,8 +14,15 @@ use Illuminate\JsonSchema\Types\Type;
 /** Builds the five standard tools for a BookStack resource. */
 final readonly class CrudCatalog
 {
-    /** @param string|null $scope the scope of every tool, or null for read and write by effect */
-    public function __construct(private string $path, private string $entity, private ?string $route = null, private ?string $scope = null) {}
+    private string $readScope;
+
+    private string $writeScope;
+
+    public function __construct(private string $path, private string $entity, private ?string $route = null, ?string $scope = null)
+    {
+        $this->readScope = $scope ?? Scopes::READ;
+        $this->writeScope = $scope ?? Scopes::WRITE;
+    }
 
     public function listing(string $items, string $filterExample, ?string $description = null): CatalogEntry
     {
@@ -23,7 +30,7 @@ final readonly class CrudCatalog
             $this->operation('list', 'GET'),
             'List ' . $this->path,
             $description ?? 'List BookStack ' . $this->path . ' visible to the signed-in account.',
-            $this->scopeFor(Scopes::READ),
+            $this->readScope,
             readOnly: true,
             destructive: false,
             schema: static fn (JsonSchema $schema): array => CatalogFields::listing($schema, $items, $filterExample),
@@ -36,7 +43,7 @@ final readonly class CrudCatalog
             $this->operation('read', 'GET', true),
             'Read ' . $this->named(),
             $description,
-            $this->scopeFor(Scopes::READ),
+            $this->readScope,
             readOnly: true,
             destructive: false,
             schema: $this->id(...),
@@ -53,7 +60,7 @@ final readonly class CrudCatalog
             $this->operation('create', 'POST'),
             'Create ' . $this->named(),
             $description,
-            $this->scopeFor(Scopes::WRITE),
+            $this->writeScope,
             readOnly: false,
             destructive: false,
             schema: $fields,
@@ -71,7 +78,7 @@ final readonly class CrudCatalog
             $this->operation('update', 'PUT', true),
             'Update ' . $this->named(),
             $description,
-            $this->scopeFor(Scopes::WRITE),
+            $this->writeScope,
             readOnly: false,
             destructive: true,
             schema: fn (JsonSchema $schema): array => [...$this->id($schema), ...$fields($schema)],
@@ -88,7 +95,7 @@ final readonly class CrudCatalog
             $this->operation($action->value, $read ? 'GET' : 'PUT', true, $action),
             $title,
             $description,
-            $this->scopeFor($read ? Scopes::READ : Scopes::WRITE),
+            $read ? $this->readScope : $this->writeScope,
             readOnly: $read,
             destructive: !$read,
             schema: fn (JsonSchema $schema): array => [...$this->id($schema), ...$fields($schema)],
@@ -107,7 +114,7 @@ final readonly class CrudCatalog
             $this->operation($action, $method, true, suffix: $suffix),
             $title,
             $description,
-            $this->scopeFor($read ? Scopes::READ : Scopes::WRITE),
+            $read ? $this->readScope : $this->writeScope,
             readOnly: $read,
             destructive: !$read,
             schema: $this->id(...),
@@ -121,16 +128,11 @@ final readonly class CrudCatalog
             $this->operation('delete', 'DELETE', true),
             'Delete ' . $this->named(),
             $description,
-            $this->scopeFor(Scopes::WRITE),
+            $this->writeScope,
             readOnly: false,
             destructive: true,
             schema: fn (JsonSchema $schema): array => [...$this->id($schema), ...($fields === null ? [] : $fields($schema))],
         );
-    }
-
-    private function scopeFor(string $byEffect): string
-    {
-        return $this->scope ?? $byEffect;
     }
 
     /** The entity with its indefinite article, for example "an attachment". */

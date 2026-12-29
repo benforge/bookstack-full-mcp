@@ -134,6 +134,11 @@ final class ExpectedCatalog
         ['tool' => 'bookstack_users_update', 'route' => 'PUT users/{id}', 'scope' => Scopes::ADMIN, 'readOnlyHint' => false, 'destructiveHint' => true],
         ['tool' => 'bookstack_users_delete', 'route' => 'DELETE users/{id}', 'scope' => Scopes::ADMIN, 'readOnlyHint' => false, 'destructiveHint' => true],
         ['tool' => 'bookstack_audit_log_list', 'route' => 'GET audit-log', 'scope' => 'mcp:admin', 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_roles_list', 'route' => 'GET roles', 'scope' => 'mcp:admin', 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_roles_read', 'route' => 'GET roles/{id}', 'scope' => 'mcp:admin', 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_roles_create', 'route' => 'POST roles', 'scope' => 'mcp:admin', 'readOnlyHint' => false, 'destructiveHint' => false],
+        ['tool' => 'bookstack_roles_update', 'route' => 'PUT roles/{id}', 'scope' => 'mcp:admin', 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_roles_delete', 'route' => 'DELETE roles/{id}', 'scope' => 'mcp:admin', 'readOnlyHint' => false, 'destructiveHint' => true],
     ];
 
     /** @return array<string, array{readOnlyHint: bool, destructiveHint: bool}> */
