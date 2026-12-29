@@ -256,7 +256,7 @@ The report check reads the records and their JUnit logs once. It validates them,
 When `scripts/check-mutation-report.php` accepts the report, it saves the killed mutants that the report counts in `control-plan.json`, in the records folder.
 The plan is an object with the list `kills`. Each kill has the slot, the record, the exit code, the mutated file and the failed test of one killed mutant.
 The report check refuses the batch if the number of records with an exit code other than 0 differs from the number of killed mutants that the report counts.
-A record or a JUnit log that changes or disappears after the report check cannot change or remove a kill of the plan. The final check reports it.
+A record or a JUnit log that changes or disappears after the report check cannot change or remove a kill of the plan.
 The plan step prints the filters of the saved plan and does not read the records again.
 `scripts/check-mutation.sh` keeps the SHA-256 digest of `control-plan.json` as a witness, and gives it to the final check.
 A batch with no killed mutant has a plan with an empty list of kills, and its final check passes.
