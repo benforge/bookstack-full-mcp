@@ -545,6 +545,11 @@ class Site(TestCase):
                     found = commands_by_check(event, SITE_COMMANDS)
                     self.assertEqual(found[next(iter(SITE))], SITE_COMMANDS)
 
+    def test_playwright_uses_the_site_built_by_the_job(self):
+        steps = workflows()["site.yml"]["jobs"]["site"]["steps"]
+        test = next(step for step in steps if step.get("run") == "npm test")
+        self.assertEqual(test.get("env", {}).get("SITE_BUILT"), "true")
+
     def test_runs_site_commands_in_the_site_directory(self):
         job = workflows()["site.yml"]["jobs"]["site"]
         self.assertEqual(job.get("defaults"), {"run": {"working-directory": "site"}})
