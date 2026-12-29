@@ -435,7 +435,7 @@ it('runs again, on the original code and in their slot, the tests that killed th
 it('refuses a batch when a test that killed a mutant fails on the original code in its slot', function (): void {
     [$output, $status] = runControlledBatch('fail');
 
-    expect($output)->toContain('Batch one: test Tests\Http\OneTest::it fails killed the mutant of src/OAuth/A.php in slot 1, but it fails on the original code in slot 1.')
+    expect($output)->toContain('Batch one: test Tests\Http\OneTest::it fails killed 2 mutants in slot 1: src/OAuth/A.php (record 2), src/OAuth/A.php (record 3), but it fails on the original code in slot 1.')
         ->and($output)->toContain('exit 1')
         ->and($status)->toBe(1);
 });
