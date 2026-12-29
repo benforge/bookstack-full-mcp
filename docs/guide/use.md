@@ -135,6 +135,7 @@ Read the Last restore log attachment of the Restore procedure page in the Operat
 - The client can send a file of up to 1,048,576 bytes that is also within the upload limit of BookStack. Your BookStack administrator sets this limit, and it can be lower. BookStack applies the same limit when you attach a file in the page.
 - For a file above 1,048,576 bytes that is within the BookStack limit, open the page in BookStack and attach the file there. For a file above the BookStack limit, make the file smaller.
 - The client can read files of up to 1,048,576 bytes. For a larger attached file, open the page in BookStack and download the file there.
+- An attachment name can have up to 255 characters, and a link up to 2,000 characters.
 - BookStack refuses links that are not safe to open, for example a link that runs a script.
 - To move an attachment to another page, you also need permission to view and edit that page.
 
@@ -189,7 +190,7 @@ Rename the network diagram to Recovery network. Replace its file with recovery.p
 ```
 
 Keep the same file extension when you replace the file. The image name can have up to 180 characters.
-Your client can read an image of up to 1,048,576 bytes. Gallery uploads have the same limits as [cover images](#add-images).
+Your client can read an image of up to 1,048,576 bytes. Gallery uploads have the same two size limits as [cover images](#add-images).
 
 ```text
 Delete the Recovery network image from the gallery.
