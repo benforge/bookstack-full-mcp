@@ -35,13 +35,12 @@ final readonly class ImageContent
     private static function visible(string $url, EntityQueries $queries): bool
     {
         $base = url('/uploads/images') . '/';
-        $stored = str_starts_with($url, $base) ? self::storedPath(substr($url, strlen($base))) : null;
-        if ($stored === null) {
+        if (!str_starts_with($url, $base)) {
             return false;
         }
 
         $parts = array_filter(
-            explode('/', $stored),
+            explode('/', self::storedPath(substr($url, strlen($base)))),
             static fn (string $part): bool => str_contains($part, '.') || !Str::startsWith($part, ['thumbs-', 'scaled-']),
         );
         $path = '/uploads/images/' . implode('/', $parts);
@@ -52,12 +51,13 @@ final readonly class ImageContent
 
     /**
      * The path of the file that BookStack storage reads for the path of an
-     * image URL after the image folder (ImageStorageDisk), or null for a path
-     * that its normalization refuses, for example above the image folder.
+     * image URL after the image folder (ImageStorageDisk). When the
+     * normalization refuses the path, for example above the image folder,
+     * the native route fails first and the module does not read the image.
      */
-    private static function storedPath(string $path): ?string
+    private static function storedPath(string $path): string
     {
-        return rescue(static fn (): string => FilePathNormalizer::normalize(str_replace('uploads/images/', '', $path)), null, false);
+        return FilePathNormalizer::normalize(str_replace('uploads/images/', '', $path));
     }
 
     private static function canRead(Image $image, EntityQueries $queries): bool
