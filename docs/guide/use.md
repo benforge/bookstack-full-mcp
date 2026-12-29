@@ -2,7 +2,7 @@
 
 Ask your connected client to find, change, organize, export, import, attach, delete, restore, or purge content in BookStack. Use the names you see in BookStack. If two items have the same name, also give the book or chapter name.
 
-Your BookStack role needs **Access system API**. BookStack also checks the permissions of your account on each item. For changes, [give the client write access](connect.md#give-write-access). See [BookStack roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-permissions/).
+Your BookStack role needs **Access system API**. BookStack also checks the permissions of your account on each item. For changes to content, [give the client write access](connect.md#give-write-access). See [BookStack roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-permissions/).
 
 ## Find and read
 
@@ -384,3 +384,34 @@ You need both **Manage app settings** and **Manage users** in BookStack.
 Give the client [administrative access](connect.md#give-administrative-access) (`mcp:admin`) with `mcp:read`.
 You can read the log without giving the client write access to content.
 BookStack checks both permissions each time you read the log.
+
+## Manage roles
+
+To list, read, create, change, or delete roles, you need **Manage roles & role permissions** in BookStack.
+
+Give the client [administrative access](connect.md#give-administrative-access) (`mcp:admin`) with `mcp:read`.
+
+```text
+List the roles. Show me the permissions and members of the Support role.
+```
+
+Read the role before you change it. A list of permissions replaces the entire list.
+BookStack ignores names it does not recognize. An empty list removes all permissions except the five that Admin always keeps.
+
+```text
+Create a role called Support trainees. Let its members view all books.
+```
+
+```text
+Let Support trainees view all pages too. Keep all their other permissions.
+```
+
+Changes take effect immediately for every member, including you.
+If you remove your own permission to manage roles, BookStack refuses your next request to manage them.
+
+```text
+Delete the Support trainees role.
+```
+
+BookStack removes the role from all its members and deletes the permissions set for that role on individual items.
+You cannot delete Admin, Public, or the default role for new accounts.
