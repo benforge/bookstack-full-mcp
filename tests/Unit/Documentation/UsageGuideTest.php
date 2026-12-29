@@ -93,7 +93,7 @@ it('lists the rights to run an import for each kind of content that the ZIP file
     $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
     $import = explode("\n## ", explode("\n## Import content from a ZIP file\n", $guide)[1] ?? '')[0];
     expect($import)->toMatch('/\*\*Create\*\* for \*\*Books\*\*, \*\*Chapters\*\*, \*\*Pages\*\*, \*\*Images\*\* and \*\*Attachments\*\*/')
-        ->toMatch('/book[^\n]*permission to create books[^\n]*if the book has chapters[^\n]*\*\*All\*\* for \*\*Create\*\* on \*\*Chapters\*\*[^\n]*if it has pages[^\n]*\*\*Own\*\* or \*\*All\*\* for \*\*Create\*\* on \*\*Pages\*\*/i')
+        ->toMatch('/book[^\n]*permission to create books\. if the book has chapters, you also need \*\*All\*\* for \*\*Create\*\* on \*\*Chapters\*\*\. if it has pages, directly or in its chapters, you also need \*\*Own\*\* or \*\*All\*\* for \*\*Create\*\* on \*\*Pages\*\*/i')
         ->toMatch('/chapter[^\n]*permission to create chapters in the book that you choose[^\n]*if the chapter has pages[^\n]*permission to create pages in that book/i')
         ->toMatch('/page[^\n]*permission to create pages in the book or chapter that you choose/i')
         ->toMatch('/if a page in the ZIP file has images[^\n]*permission to create images/i')
@@ -145,5 +145,5 @@ it('says what a restore does when the parent is in the recycle bin', function ()
     $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
     $bin = explode("\n## ", explode("\n## Use the recycle bin\n", $guide)[1] ?? '')[0];
     expect($bin)->toContain('BookStack restores nothing and removes the item from the recycle bin. The item stays deleted.')
-        ->toContain('When you restore the parent, BookStack also restores the items that you deleted with it.');
+        ->toContain('When you restore the parent, BookStack also restores the deleted items inside it.');
 });
