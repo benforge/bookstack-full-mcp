@@ -10,15 +10,25 @@ namespace BookStackFullMcp\Tests\Mutation;
 final readonly class Kill
 {
     /**
+     * @param string $id The record of the mutant process: it tells the mutants of one file apart.
      * @param string $file The mutated source file, relative to the repository.
      * @param ?string $test The killing test as "<class>::<name>", or null when
      *                      its log gives no class or no name to select it.
      */
     public function __construct(
         public int $slot,
+        public string $id,
         public string $file,
         public ?string $test,
     ) {
+    }
+
+    /**
+     * The reference of the mutant in a diagnostic: its file and its record.
+     */
+    public function ref(): string
+    {
+        return "{$this->file} (record {$this->id})";
     }
 
     /**

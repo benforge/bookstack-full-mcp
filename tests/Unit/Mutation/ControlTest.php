@@ -205,7 +205,7 @@ it('plans and checks from the command line', function (): void {
 
     expect($run('plan', $folder))->toBe([0, "3\t^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$"])
         ->and($run('verify', 'oauth-token', $folder)[0])->toBe(1)
-        ->and($run('verify', 'oauth-token', $folder)[1])->toContain('Batch oauth-token: test Tests\Http\TokenTest::it checks the token killed 1 mutant: ')
+        ->and($run('verify', 'oauth-token', $folder)[1])->toContain('Batch oauth-token: test Tests\Http\TokenTest::it checks the token killed 1 mutant in slot 3: ')
         ->and($run('plan', $folder . '-missing')[0])->toBe(1)
         ->and($run('unknown', $folder)[0])->toBe(2);
 });

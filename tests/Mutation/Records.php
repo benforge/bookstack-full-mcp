@@ -174,6 +174,7 @@ final readonly class Records
 
             $journal = substr($path, 0, -strlen('.record')) . '.xml';
             $records[] = new Record(
+                basename($path, '.record'),
                 (int) $fields[1],
                 $fields[2],
                 $fields[3],

@@ -60,13 +60,13 @@ final readonly class Control
         foreach ($this->kills() as $kill) {
             if ($kill->test === null) {
                 $problems[] = sprintf(
-                    'Batch %s: the failed test of the mutant of %s in slot %d has no class or name, so the control run cannot select it.',
+                    'Batch %s: the failed test of the mutant %s in slot %d has no class or name, so the control run cannot select it.',
                     $batch,
-                    $kill->file,
+                    $kill->ref(),
                     $kill->slot,
                 );
             } else {
-                $named[$kill->slot][$kill->test][$kill->file] = $kill->file;
+                $named[$kill->slot][$kill->test][$kill->ref()] = $kill->ref();
             }
         }
 
@@ -79,7 +79,7 @@ final readonly class Control
     }
 
     /**
-     * @param array<string, array<string, string>> $tests The mutated files of each killing test.
+     * @param array<string, array<string, string>> $tests The references of the mutants that each test killed.
      *
      * @return list<string>
      */
@@ -97,7 +97,7 @@ final readonly class Control
 
         $problems = [];
         foreach ($tests as $test => $files) {
-            $problem = $this->testProblem($batch, $slot, $test, array_values($files), $outcomes[$test] ?? null);
+            $problem = $this->testProblem($batch, $slot, $test, $this->sorted($files), $outcomes[$test] ?? null);
             if ($problem !== null) {
                 $problems[] = $problem;
             }
@@ -119,16 +119,29 @@ final readonly class Control
     }
 
     /**
-     * @param list<string> $files
+     * @param array<string, string> $refs
+     *
+     * @return list<string>
+     */
+    private function sorted(array $refs): array
+    {
+        ksort($refs);
+
+        return array_values($refs);
+    }
+
+    /**
+     * @param list<string> $files The references of the mutants that the test killed.
      */
     private function testProblem(string $batch, int $slot, string $test, array $files, ?string $outcome): ?string
     {
-        $killed = (count($files) === 1 ? 'the mutant of ' : 'the mutants of ') . implode(', ', $files);
+        $count = sprintf('%d %s', count($files), count($files) === 1 ? 'mutant' : 'mutants');
+        $refs = implode(', ', $files);
 
         return match ($outcome) {
             'passed' => null,
-            'failed' => sprintf('Batch %s: test %s killed %s in slot %d, but it fails on the original code in slot %d.', $batch, $test, $killed, $slot, $slot),
-            default => sprintf('Batch %s: the control run of slot %d did not run test %s, which killed %s.', $batch, $slot, $test, $killed),
+            'failed' => sprintf('Batch %s: test %s killed %s in slot %d: %s, but it fails on the original code in slot %d.', $batch, $test, $count, $slot, $refs, $slot),
+            default => sprintf('Batch %s: the control run of slot %d did not run test %s, which killed %s: %s.', $batch, $slot, $test, $count, $refs),
         };
     }
 
@@ -163,6 +176,7 @@ final readonly class Control
             if ($failure !== null) {
                 $kills[] = new Kill(
                     (int) $record->slot,
+                    $record->id,
                     $this->relative($record->file),
                     $failure->class === '' || $failure->name === ''
                         ? null
