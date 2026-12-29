@@ -43,7 +43,8 @@ class BuildFailures(TestCase):
 
     def refusal(self, script, output, diagnostic, **options):
         result = subprocess.run(
-            [shutil.which("php"), "-d", f"open_basedir={self.work}", f"scripts/build-{script}.php", self.host, output],
+            [shutil.which("php"), "-d", "display_errors=stderr", "-d", f"open_basedir={self.work}",
+             f"scripts/build-{script}.php", self.host, output],
             cwd=self.repo, capture_output=True, text=True, timeout=5, env=dict(os.environ, PATH=str(self.work)),
             **options,
         )
