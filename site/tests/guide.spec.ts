@@ -176,5 +176,5 @@ test('explains how to check permissions before changing access', async ({ page }
     const guide = page.locator('.vp-doc')
     await expect(guide).toContainText('Read the permissions before you change them.')
     await expect(guide).toContainText('Manage permissions on own book, chapter & pages')
-    await expect(guide).toContainText('An empty list removes all role overrides')
+    await expect(guide).toContainText('The Admin role keeps its access.')
 })

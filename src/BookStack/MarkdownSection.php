@@ -23,8 +23,6 @@ use League\CommonMark\Renderer\HtmlRenderer;
 
 final readonly class MarkdownSection
 {
-    private const string UNLOCATED = 'Cannot locate the Markdown heading safely.';
-
     private Document $document;
 
     /** @var list<array{string, int<0, max>}>|false */
@@ -94,7 +92,7 @@ final readonly class MarkdownSection
         $before = [];
         $after = [];
         foreach ($this->document->children() as $node) {
-            [, $offset] = $this->line($node instanceof AbstractBlock ? $node->getStartLine() : null);
+            [, $offset] = $this->line($node instanceof AbstractBlock ? $node->getStartLine() : null, 'block');
             if ($offset < $start) {
                 $before[] = $renderer->renderNodes([$node]);
             } elseif ($offset >= $end) {
@@ -133,14 +131,12 @@ final readonly class MarkdownSection
     }
 
     /** @return array{string, int<0, max>} */
-    private function line(?int $number): array
+    private function line(?int $number, string $kind): array
     {
-        if ($number === null) {
-            throw new DomainException(self::UNLOCATED);
-        }
-
         // CommonMark counts lines from one. Keep the original bytes and line endings.
-        return $this->lines[$number - 1] ?? throw new DomainException(self::UNLOCATED);
+        $line = $number === null ? null : ($this->lines[$number - 1] ?? null);
+
+        return $line ?? throw new DomainException(sprintf('Cannot locate the Markdown %s safely.', $kind));
     }
 
     private function position(Heading $node, ?PageHeading $heading): PageHeading
@@ -149,8 +145,8 @@ final readonly class MarkdownSection
             throw new DomainException('The Markdown headings differ from the outline.');
         }
 
-        [, $start] = $this->line($node->getStartLine());
-        [$text, $offset] = $this->line($node->getEndLine());
+        [, $start] = $this->line($node->getStartLine(), 'heading');
+        [$text, $offset] = $this->line($node->getEndLine(), 'heading');
 
         return new PageHeading($heading->id, $heading->title, $heading->level, $start, $offset + strlen($text));
     }

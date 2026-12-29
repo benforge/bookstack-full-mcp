@@ -82,6 +82,7 @@ You can also run each file on its own.
 
 - `tests/Integration/bookstack-watch.py`
 - `tests/Integration/bookstack-workflow.py`
+- `tests/Integration/build-failures.py`
 - `tests/Integration/ci-security.py`
 - `tests/Integration/ci-triggers.py`
 - `tests/Integration/composer-cache.py`
@@ -131,6 +132,8 @@ If no job exists and the push does not require an audit, they require a successf
 The integration script limits each command to 420 seconds by default.
 Use `--timeout S` to set a different limit in seconds.
 Use a positive integer. Zero exits with code 64 before any push.
+If the command times out or loses the API connection, it exits with code 75.
+Repeat the same command to resume.
 
 On a push to `main`, each workflow first looks for a successful push or pull request run of that workflow on the same commit.
 If the lookup fails or finds no match, the workflow runs its full checks.
@@ -221,7 +224,8 @@ Pest counts a mutant that times out as killed in the score, so the check refuses
 
 Pest also counts as killed each mutant process that exits with a code other than 0, whatever the cause.
 `scripts/coverage-php.sh` records the exit code, the mutated file, the `TEST_TOKEN` and a JUnit log of each Pest process of a mutant.
-The records of each batch are in the reports folder of the run.
+`scripts/check-mutation.sh` deletes the reports folder of the run, and the records with it, each time it exits. Nothing stays after the run, and CI keeps no records.
+The message of a refused batch is the only trace of its records.
 The check refuses a batch in each of these cases:
 
 - The number of processes that exit with 0 differs from the untested mutants of the report, or the number of the other processes differs from its tested mutants.
@@ -230,7 +234,7 @@ The check refuses a batch in each of these cases:
   The message gives the mutated file, the exit code and the slot of the process.
 - The first failure of the failed test is a test bench error. A test bench error is a condition that depends on no response of the module, on no data of the module and on no file that it changes, for example a missing fixture file.
   A real kill is a failed expectation or an error that depends on the module.
-  The message names the mutated file, the test and the origin of the failure.
+  One message covers all the mutants that the same origin of failure killed. It gives their number, the first failed test and the origin of the failure.
 
 The classes in `tests/Http/Support` throw `BenchError` for a test bench error, and only for this.
 Throw another exception when the condition depends on a response or on the data of the module, for example in `Json.php`.
@@ -263,10 +267,16 @@ The mutation batches run in their own jobs of the Composer workflow:
 - The nightly run runs all the batches.
 - A manual run runs the batches of its `mutation` input: `all`, or batch names separated by spaces. Without a value, it runs no batch.
 
-A first job checks the batch manifest and gives the batches of the run.
+For a manual run with batches, Composer looks for a successful push run on the same commit.
+If it finds one, it uses that result and skips the three harness jobs, including the coverage check.
+If the lookup fails or finds no match, all three harness jobs run.
+An empty input or an input with only spaces always runs the harness.
+
+The first job checks the manifest for the requested batches and gives their names to the mutation jobs.
 Each batch has a job on a 4-CPU runner in each resolution, `locked`, `lowest` and `latest`.
 At most 11 mutation jobs run at the same time. With the 3 Composer jobs and the 6 host jobs of the nightly run, the run stays within the limit of 20 jobs at the same time for the account.
 
+Wait for the Composer workflow on the push to pass before you start a manual run with batches.
 To run the `oauth-schema` batch on the branch `BRANCH`, use this command.
 
 ```sh

@@ -11,8 +11,9 @@ import sys
 import tempfile
 import time
 from dataclasses import dataclass
-from http.client import HTTPException
+from http.client import HTTPException, IncompleteRead
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -96,8 +97,14 @@ class Api:
         request = Request(self.url + path, headers={"Accept": "application/vnd.github+json"})
         if TOKEN:
             request.add_unredirected_header("Authorization", "Bearer " + TOKEN)
-        with self.opener.open(request) as response:
-            return json.load(response), 'rel="next"' in response.headers.get("Link", "")
+        try:
+            with self.opener.open(request) as response:
+                return json.load(response), 'rel="next"' in response.headers.get("Link", "")
+        except HTTPError:
+            # An HTTP status error is also a URLError.
+            raise
+        except (URLError, ConnectionError, TimeoutError, IncompleteRead) as error:
+            raise Stop(f"API connection failed: {error}. Repeat the command to resume.", 75) from error
 
     def items(self, path, key=None, **params):
         page = 1

@@ -78,7 +78,7 @@ The client opens the BookStack sign-in page in your browser.
 ## Give write access
 
 When you ask for a content change without write access, the module refuses the call and asks the client for `mcp:write`.
-If your client supports this request, it opens the consent page again. Approve the new access only if you want the client to create, change, move, import, delete, restore, or permanently purge content.
+If your client supports this request, it opens the consent page again. Approve the new access only if you want the client to create, change, move, import, delete, restore, or permanently purge content, or to change content permissions or owners.
 
 With Codex CLI, sign in again for read and write access. To keep administrative access, use [all three scopes](#give-administrative-access).
 

@@ -111,7 +111,7 @@ if "@check-standalone" not in check:
     raise SystemExit("Expected composer check to run the standalone checks.")
 # Each file of tests/Integration is a standalone check or needs a host or a test environment.
 standalone_checks = {
-    "bookstack-watch.py", "bookstack-workflow.py", "ci-security.py", "ci-triggers.py", "composer-cache.py", "composer-workflow.py",
+    "bookstack-watch.py", "bookstack-workflow.py", "build-failures.py", "ci-security.py", "ci-triggers.py", "composer-cache.py", "composer-workflow.py",
     "conformance-runner.py", "conformance-workflow.py", "contributing.py", "integrate.py", "release-replay.py", "test-doubles.sh",
     "testbench-vendor.py",
 }
@@ -143,7 +143,7 @@ harness = (root / "scripts/check-coverage.sh").read_text(encoding="utf-8")
 for command in ("--coverage-clover", "--parallel", "--processes=", "scripts/run-parallel.sh", "check-line-coverage.php"):
     if command not in harness:
         raise SystemExit(f"Coverage harness does not run {command}.")
-http_runner = (root / "scripts/run-parallel.sh").read_text(encoding="utf-8")
+http_runner = "".join((root / "scripts" / name).read_text(encoding="utf-8") for name in ("run-parallel.sh", "bench-workers.sh"))
 for command in ("for mode in 0 1;", 'run-installed.sh "$mode"', "--parallel", "--processes="):
     if command not in http_runner:
         raise SystemExit(f"HTTP harness does not run {command}.")

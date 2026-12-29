@@ -97,12 +97,18 @@ function checkBoundsPolicy(string $root): void
  */
 function checkCoveragePolicy(string $root): void
 {
+    probeCoverage($root, false);
+    probeCoverage($root, true);
+}
+
+function probeCoverage(string $root, bool $partial): void
+{
     $work = sys_get_temp_dir() . '/bsfm-coverage-policy-' . bin2hex(random_bytes(8));
     try {
-        writeCoverageFixture($work);
+        writeCoverageFixture($work, $partial);
         $process = proc_open(
             [PHP_BINARY, "$root/scripts/check-line-coverage.php", $work, "$work/src"],
-            [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+            [1 => ['file', '/dev/null', 'w'], 2 => STDERR],
             $pipes,
         );
         $status = is_resource($process) ? proc_close($process) : null;
@@ -110,22 +116,28 @@ function checkCoveragePolicy(string $root): void
         removeCoverageFixture($work);
     }
 
-    if ($status !== 1) {
+    if ($status === 0) {
         throw new RuntimeException('Coverage must require all executable lines.');
+    }
+
+    if ($status !== 1) {
+        throw new RuntimeException('Cannot run the coverage probe on its reports.');
     }
 }
 
 /**
- * Write a unit report and an HTTP report of each route cache mode that run no line of src/Probe.php.
+ * Leave line 2 uncovered. For partial coverage, add a unit hit on line 3.
  */
-function writeCoverageFixture(string $work): void
+function writeCoverageFixture(string $work, bool $partial): void
 {
     $source = "$work/src/Probe.php";
-    $code = "<?php\necho 'probe';\n";
+    $name = htmlspecialchars($source, ENT_QUOTES | ENT_XML1, 'UTF-8');
+    $code = "<?php\necho 'probe';\n" . ($partial ? "echo 'covered';\n" : '');
+    $hit = $partial ? '<line type="stmt" num="3" count="1"/>' : '';
     $http = json_encode(['Probe.php' => ['sha256' => hash('sha256', $code), 'lines' => []]], JSON_THROW_ON_ERROR);
     $files = [
         $source => $code,
-        "$work/unit.xml" => "<coverage><project><file name=\"$source\"><line type=\"stmt\" num=\"2\" count=\"0\"/></file></project></coverage>",
+        "$work/unit.xml" => "<coverage><project><file name=\"$name\"><line type=\"stmt\" num=\"2\" count=\"0\"/>$hit</file></project></coverage>",
         "$work/http-0/http-policy" => $http,
         "$work/http-1/http-policy" => $http,
     ];

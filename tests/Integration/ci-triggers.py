@@ -429,17 +429,13 @@ class PreviousRunApi(TestCase):
             try:
                 with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP", ROOT)) as folder:
                     output = Path(folder) / "output"
-                    workflow = workflows()["composer.yml"]
-                    lookup = next(step for step in workflow["jobs"]["previous"]["steps"] if step.get("id") == "lookup")
-                    mutation = lookup["env"].get("MUTATION_BATCHES", "''")
                     result = subprocess.run(
                         ["bash", ROOT / "scripts/ci-previous-success.sh"], cwd=ROOT, timeout=15,
                         env={**os.environ, "GITHUB_API_URL": f"http://127.0.0.1:{server.server_port}",
                              "GITHUB_REPOSITORY": "owner/repository", "GITHUB_WORKFLOW_REF":
                              "owner/repository/.github/workflows/composer.yml@refs/heads/main",
                              "GITHUB_SHA": self.sha, "GITHUB_RUN_ID": "7", "GITHUB_OUTPUT": str(output),
-                             "GITHUB_REF": event.ref, "GITHUB_EVENT_NAME": event.name, "GH_TOKEN": "fixture-token",
-                             "MUTATION_BATCHES": evaluate(mutation, context_of(event, workflow), []) or ""},
+                             "GITHUB_REF": event.ref, "GITHUB_EVENT_NAME": event.name, "GH_TOKEN": "fixture-token"},
                         capture_output=True, text=True,
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
@@ -1041,7 +1037,7 @@ class ComposerMutation(TestCase):
 
     def test_runs_one_job_for_each_batch_and_resolution_each_night(self):
         jobs = running_jobs(workflows()["composer.yml"], Event("schedule", cron=NIGHTLY))
-        self.assertEqual(list(jobs), ["check", "batches", "mutation"])
+        self.assertEqual(set(jobs), {"check", "batches", "mutation"})
         self.assertEqual(json.loads(jobs["batches"]["outputs"]["batches"]), BATCHES)
         self.assertEqual(set(jobs["mutation"]["checks"]), mutation_checks(BATCHES))
         self.assertEqual(len(jobs["mutation"]["checks"]), 3 * len(BATCHES))
@@ -1059,9 +1055,14 @@ class ComposerMutation(TestCase):
                 self.assertEqual(len(jobs["mutation"]["checks"]), 3 * len(batches))
 
     def test_runs_no_mutation_job_for_an_input_with_spaces_only(self):
-        jobs = running_jobs(workflows()["composer.yml"], Event("workflow_dispatch", CANDIDATE, inputs={"mutation": "  "}))
-        self.assertEqual(jobs["batches"]["outputs"]["batches"], "[]")
-        self.assertEqual(list(jobs), ["previous", "check", "batches"])
+        for successes in ((), ("Composer",)):
+            with self.subTest(successes=successes):
+                event = Event("workflow_dispatch", CANDIDATE, inputs={"mutation": "  "},
+                              successful_workflows=successes)
+                jobs = running_jobs(workflows()["composer.yml"], event)
+                self.assertEqual(jobs["batches"]["outputs"]["batches"], "[]")
+                self.assertEqual(set(jobs), {"batches", "check"})
+                self.assertEqual(set(jobs["check"]["checks"]), COMPOSER)
 
     def test_refuses_an_unknown_batch_name_before_the_mutation_jobs(self):
         result, output = plan_step({"MUTATION_BATCHES": "oauth-schema no-such-batch"})
@@ -1090,8 +1091,7 @@ class ComposerMutation(TestCase):
         self.assertEqual(output, "")
 
     def test_keeps_the_jobs_of_a_run_under_the_account_limit(self):
-        # The Composer harness and host jobs of the night start with the manifest check. The mutation
-        # jobs start after it.
+        # After the manifest check, the nightly harness and mutation jobs can overlap the host jobs.
         event = Event("schedule", cron=NIGHTLY)
         composer = running_jobs(workflows()["composer.yml"], event)
         others = len(composer["check"]["checks"]) + len(running_jobs(workflows()["bookstack.yml"], event)["host"]["checks"])
