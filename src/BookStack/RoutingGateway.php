@@ -113,11 +113,7 @@ final readonly class RoutingGateway implements BookStackGateway
         try {
             $guard->setUser($identity->user);
             $response = $internalRouter->dispatch($inner);
-            $refusal = CoverImage::refusal($response);
-            if ($refusal instanceof FileTransferFailed) {
-                throw $refusal;
-            }
-
+            CoverImage::throwRefusal($response);
             $body = $response->getStatusCode() === 200 ? $this->boundedBody($response, $operation, $inner) : null;
 
             if ($body !== null) {

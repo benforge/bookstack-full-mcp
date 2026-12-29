@@ -39,7 +39,7 @@ final readonly class CoverImage
      * The check of the cover of a book or shelf, as a middleware for the
      * gateway to run after the middleware of the native route. Null without a
      * cover. When BookStack cannot decode the cover, the middleware gives a
-     * response that holds the refusal (refusal()), and the controller does
+     * response that holds the refusal (throwRefusal()), and the controller does
      * not run.
      *
      * @param array<string, mixed> $arguments
@@ -61,11 +61,14 @@ final readonly class CoverImage
     }
 
     /**
-     * The refusal of the check in the response of the native route, or null.
+     * Throws the refusal of the check when the response of the native route
+     * holds it.
      */
-    public static function refusal(SymfonyResponse $response): ?FileTransferFailed
+    public static function throwRefusal(SymfonyResponse $response): void
     {
-        return $response instanceof Response && $response->exception instanceof FileTransferFailed ? $response->exception : null;
+        if ($response instanceof Response && $response->exception instanceof FileTransferFailed) {
+            throw $response->exception;
+        }
     }
 
     /** Whether the operation takes a cover: the create or the update of a book or shelf. */
