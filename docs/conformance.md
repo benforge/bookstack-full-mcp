@@ -104,6 +104,18 @@ The reasons are in `tests/Conformance/profiles.json`. In short:
 - The module is stateless and gives no `Mcp-Session-Id`. With the handshake profiles, `server-session-lifecycle` and, for 2025-11-25, `server-sse-multiple-streams` give the skip signal of the suite. Their expected verdict is `skipped`.
 - `authorization-code-grant` needs a person who signs in to BookStack in a browser. The HTTP checks in `tests/Http` cover the authorization code flow with PKCE.
 
+## Scope selection and challenges
+
+A request without a token gets HTTP 401 with `scope="mcp:read mcp:write"` in `WWW-Authenticate`.
+Both the protected resource and the authorization server advertise only these scopes in `scopes_supported`.
+Clients that follow the [MCP scope selection strategy](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#scope-selection-strategy) request administrative access separately.
+
+Every MCP request needs `mcp:read`. Content changes also need `mcp:write`.
+The audit log needs `mcp:read` and `mcp:admin`.
+On HTTP 403 with `insufficient_scope`, the [scope challenge](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#scope-challenge-handling) keeps the granted scopes and adds the missing scope.
+For example, a content writer who asks for the audit log gets `scope="mcp:read mcp:write mcp:admin"`.
+The client needs fresh consent to add a scope. A refresh can keep or reduce access.
+
 ## Unsupported OAuth capabilities
 
 The authorization server metadata of the module shows what it supports:

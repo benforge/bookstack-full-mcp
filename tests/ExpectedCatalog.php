@@ -128,6 +128,7 @@ final class ExpectedCatalog
         ['tool' => 'bookstack_imports_create', 'route' => 'POST imports', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => false],
         ['tool' => 'bookstack_imports_run', 'route' => 'POST imports/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
         ['tool' => 'bookstack_imports_delete', 'route' => 'DELETE imports/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_audit_log_list', 'route' => 'GET audit-log', 'scope' => 'mcp:admin', 'readOnlyHint' => true, 'destructiveHint' => false],
     ];
 
     /** @return array<string, array{readOnlyHint: bool, destructiveHint: bool}> */

@@ -27,14 +27,14 @@ it('answers an empty bearer token as a request without a token', function (): vo
 
     expect($response->status)->toBe(401)
         ->and($response->json())->toBe(['error' => 'unauthorized'])
-        ->and($response->header('WWW-Authenticate'))->toBe(httpAuthenticateChallenge());
+        ->and($response->header('WWW-Authenticate'))->toBe(httpAuthenticateChallenge('scope="mcp:read mcp:write", '));
 });
 
-it('asks a token without the read scope for the read scope once, on a request without a tool', function (): void {
+it('keeps write access when it asks for read access, on a request without a tool', function (): void {
     $response = Mcp::legacy(OAuth::token('writer', Scopes::WRITE)->accessToken, 'tools/list');
 
     expect($response->status)->toBe(403)
-        ->and($response->header('WWW-Authenticate'))->toBe(httpAuthenticateChallenge('error="insufficient_scope", scope="mcp:read", '));
+        ->and($response->header('WWW-Authenticate'))->toBe(httpAuthenticateChallenge('error="insufficient_scope", scope="mcp:write mcp:read", '));
 });
 
 it('asks for the scope of a tool only in a tools/call message', function (): void {

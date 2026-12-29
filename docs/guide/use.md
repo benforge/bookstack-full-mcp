@@ -368,3 +368,19 @@ If you restore an item while its parent is in the recycle bin, BookStack restore
 ```text
 Purge the Old procedures chapter I deleted yesterday from the Operations book.
 ```
+
+## Read the audit log
+
+```text
+Show the ten most recent entries in the BookStack audit log.
+```
+
+```text
+Show the next ten entries for page updates only, most recent first.
+```
+
+The client can show the action, time, account, and IP address that BookStack recorded for each event.
+You need both **Manage app settings** and **Manage users** in BookStack.
+Give the client [administrative access](connect.md#give-administrative-access) (`mcp:admin`) with `mcp:read`.
+You can read the log without giving the client write access to content.
+BookStack checks both permissions each time you read the log.

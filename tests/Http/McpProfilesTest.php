@@ -129,9 +129,9 @@ it('refuses a modern request whose Mcp-Method header does not match the body', f
 });
 
 it('refuses a tool that is not in the closed registry', function (string $profile): void {
-    $response = Mcp::callTool(OAuth::token('writer', OAuth::READ)->accessToken, 'bookstack_users_delete', ['id' => 1], $profile);
+    $response = Mcp::callTool(OAuth::token('writer', OAuth::READ)->accessToken, 'bookstack_widgets_delete', ['id' => 1], $profile);
 
-    expect(Json::get($response->json(), 'error.message'))->toContain('bookstack_users_delete')->toContain('not found');
+    expect(Json::get($response->json(), 'error.message'))->toContain('bookstack_widgets_delete')->toContain('not found');
 })->with('profiles');
 
 const HTTP_EXPECTED_SCHEMAS = [
@@ -140,6 +140,7 @@ const HTTP_EXPECTED_SCHEMAS = [
     'bookstack_attachments_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
     'bookstack_attachments_read' => [['id' => 'integer'], ['id']],
     'bookstack_attachments_update' => [['id' => 'integer', 'uploaded_to' => 'integer', 'name' => 'string', 'file' => 'object', 'link' => 'string'], ['id']],
+    'bookstack_audit_log_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
     'bookstack_books_create' => [['name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'image' => ['object', 'null'], 'default_template_id' => ['integer', 'null']], ['name']],
     'bookstack_books_delete' => [['id' => 'integer'], ['id']],
     'bookstack_books_export_html' => [['id' => 'integer'], ['id']],

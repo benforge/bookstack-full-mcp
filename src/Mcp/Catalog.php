@@ -41,7 +41,21 @@ final class Catalog
             ...RecycleBinCatalog::entries(),
             ...ContentPermissionCatalog::entries(),
             ...ImportCatalog::entries(),
+            self::auditLogEntry(),
         ];
+    }
+
+    private static function auditLogEntry(): CatalogEntry
+    {
+        return new CatalogEntry(
+            new Operation('bookstack_audit_log_list', 'GET', 'audit-log'),
+            'List audit log entries',
+            'List BookStack audit events with user details and IP addresses. Requires mcp:read and mcp:admin, plus both Manage app settings and Manage users. Filter or sort by id, type, detail, user_id, loggable_id, loggable_type, ip, or created_at.',
+            Scopes::ADMIN,
+            readOnly: true,
+            destructive: false,
+            schema: static fn (JsonSchema $schema): array => CatalogFields::listing($schema, 'audit log entries', '{"type": "page_update"}'),
+        );
     }
 
     /** @return list<CatalogEntry> */

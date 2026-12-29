@@ -39,7 +39,7 @@ final readonly class McpAuthenticate
         $token = $request->bearerToken();
 
         if ($token === null || $token === '') {
-            return self::challenge(401, null);
+            return self::challenge(401, null, implode(' ', Scopes::INITIAL));
         }
 
         $grant = $this->accessGrant($token);
@@ -59,7 +59,7 @@ final readonly class McpAuthenticate
 
         $missingScope = self::missingScope($request, $grant);
         if ($missingScope !== null) {
-            return self::challenge(403, 'insufficient_scope', implode(' ', array_unique([Scopes::READ, $missingScope])));
+            return self::challenge(403, 'insufficient_scope', implode(' ', [...$grant->scopes, $missingScope]));
         }
 
         return $this->withIdentity($request, $next, new Identity($user, $grant->scopes));

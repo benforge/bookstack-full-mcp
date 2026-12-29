@@ -7,8 +7,8 @@ use BookStackFullMcp\Mcp\CatalogEntry;
 use BookStackFullMcp\OAuth\Scopes;
 use BookStackFullMcp\Tests\Unit\OAuth\ScopeReach;
 
-it('describes the read scope and the write scope, in this order', function (): void {
-    expect(array_keys(Scopes::descriptions()))->toBe([Scopes::READ, Scopes::WRITE]);
+it('describes content read, content write and admin access, in this order', function (): void {
+    expect(array_keys(Scopes::descriptions()))->toBe([Scopes::READ, Scopes::WRITE, 'mcp:admin']);
 });
 
 it('names on the consent page every item type, action and destination of a scope', function (string $scope): void {
@@ -36,7 +36,7 @@ it('rejects a consent text that gives an action an item type that its catalog to
     expect($naming)->not->toBeEmpty('An error must name ' . implode(' and ', $named) . '.');
 })->with([
     'move given to tags, an item type of another scope' => [Scopes::WRITE, 'move pages, chapters, and attachments', 'move pages, chapters, attachments, and tags', 'move', 'tags'],
-    'export given to users, an item type outside the catalog' => [Scopes::READ, 'export pages, chapters, and books', 'export pages, chapters, books, and users', 'users'],
+    'export given to widgets, an item type outside the catalog' => [Scopes::READ, 'export pages, chapters, and books', 'export pages, chapters, books, and widgets', 'widgets'],
     'export given to attachments, an item type of the same scope' => [Scopes::READ, 'export pages, chapters, and books', 'export pages, chapters, books, and attachments', 'export', 'attachments'],
     'export given to shelves, an item type of the same scope' => [Scopes::READ, 'export pages, chapters, and books', 'export pages, chapters, books, and shelves', 'export', 'shelves'],
 ]);
@@ -123,4 +123,22 @@ it('explains who can change access and what an empty role list does', function (
     expect(Scopes::descriptions()[Scopes::READ])->toContain('read content permissions')
         ->and(Scopes::descriptions()[Scopes::WRITE])->toContain('update content permissions', 'owner', 'remove access')
         ->and(Catalog::find('bookstack_content_permissions_update')?->description)->toContain('remove access', 'pages', 'empty', 'role_permissions');
+});
+
+it('reserves admin access for a separate request after discovery', function (): void {
+    expect(Scopes::INITIAL)->toBe(['mcp:read', 'mcp:write']);
+});
+
+it('explains the sensitive data and immediate permission changes covered by admin consent', function (): void {
+    expect(Scopes::descriptions()['mcp:admin'])->toContain(
+        'audit log',
+        'IP addresses',
+        'read accounts',
+        'email addresses',
+        'read roles',
+        'create, change, and delete accounts and roles',
+        'permissions of roles and accounts',
+        'your own account',
+        'immediately',
+    );
 });

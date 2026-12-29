@@ -20,7 +20,7 @@ final class MetadataController
         return response()->json([
             'resource' => Endpoints::resource(),
             'authorization_servers' => [Endpoints::issuer()],
-            'scopes_supported' => array_keys(Scopes::descriptions()),
+            'scopes_supported' => Scopes::INITIAL,
             'bearer_methods_supported' => ['header'],
         ]);
     }
@@ -37,7 +37,7 @@ final class MetadataController
             'code_challenge_methods_supported' => ['S256'],
             'token_endpoint_auth_methods_supported' => ['none'],
             'revocation_endpoint_auth_methods_supported' => ['none'],
-            'scopes_supported' => array_keys(Scopes::descriptions()),
+            'scopes_supported' => Scopes::INITIAL,
             'client_id_metadata_document_supported' => true,
             'authorization_response_iss_parameter_supported' => true,
         ]);
