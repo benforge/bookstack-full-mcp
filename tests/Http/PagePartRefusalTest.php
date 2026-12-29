@@ -208,7 +208,7 @@ it('refuses an append with a definition when the theme adds a block without a so
 
     expect(partRefusal('append', [
         'id' => $id, 'revision_count' => 1, 'changelog' => 'Refused', 'content' => '[docs]: https://example.com/',
-    ]))->toBe('Cannot locate a Markdown block safely.')
+    ]))->toBe('Cannot locate the Markdown block safely.')
         ->and(partRefusalPageData($id))->toMatchArray(['markdown' => $markdown, 'revision_count' => 1]);
 });
 
