@@ -17,9 +17,6 @@ final readonly class ImageContent
 
     public const string BY_URL = 'image-gallery/url/data';
 
-    /** The entity that BookStack relates to each image type with its upload ID. */
-    private const array RELATIONS = ['gallery' => 'page', 'drawio' => 'page', 'cover_book' => 'book', 'cover_bookshelf' => 'bookshelf'];
-
     private function __construct(public FileBytes $file, public string $mimeType) {}
 
     public static function readForUrl(StreamedResponse $response, string $url, EntityQueries $queries): self
@@ -60,6 +57,12 @@ final readonly class ImageContent
         return FilePathNormalizer::normalize(str_replace('uploads/images/', '', $path));
     }
 
+    /** @return array<string, string> The entity type for each image type with an upload ID. */
+    private static function relations(): array
+    {
+        return ['gallery' => 'page', 'drawio' => 'page', 'cover_book' => 'book', 'cover_bookshelf' => 'bookshelf'];
+    }
+
     private static function canRead(Image $image, EntityQueries $queries): bool
     {
         if (in_array($image->type, ['user', 'system'], true)) {
@@ -67,7 +70,7 @@ final readonly class ImageContent
         }
 
         // BookStack creates no image of another type. The fallback keeps another type private.
-        $entity = self::RELATIONS[$image->type] ?? null;
+        $entity = self::relations()[$image->type] ?? null;
 
         return $entity !== null && $queries->visibleForListForType($entity)->where('id', $image->uploaded_to)->toBase()->exists();
     }
