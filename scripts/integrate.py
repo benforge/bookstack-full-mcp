@@ -219,6 +219,8 @@ def required_checks(api):
         if rule["type"] == "required_status_checks":
             for check in rule["parameters"]["required_status_checks"]:
                 checks.add((check["context"], check.get("integration_id")))
+    if not checks:
+        raise Stop(f"The rules for {api.default} specify no required checks.")
     return checks
 
 
