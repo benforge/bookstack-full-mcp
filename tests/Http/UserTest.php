@@ -46,6 +46,26 @@ function accountCreated(Closure $call, array &$log): int
 }
 
 /**
+ * A page that the account owns, so that a deletion shows where the content goes.
+ */
+function accountPage(): int
+{
+    $fixtures = Fixtures::get();
+    $page = $fixtures->nativeApi('POST', 'pages', ['book_id' => $fixtures->bookId(), 'name' => 'Account cycle page', 'html' => '<p>Owned by a test account.</p>']);
+
+    return Json::int($page->json(), 'id');
+}
+
+function accountCleanUp(int $page, int $id): void
+{
+    $fixtures = Fixtures::get();
+    $fixtures->nativeApi('DELETE', 'pages/' . $page);
+    if ($id !== 0 && $fixtures->nativeApi('GET', 'users/' . $id)->status === 200) {
+        $fixtures->nativeApi('DELETE', 'users/' . $id);
+    }
+}
+
+/**
  * Runs the whole cycle of an account as one caller, and records each answer
  * and the state of BookStack after it.
  *
@@ -55,7 +75,7 @@ function accountCycle(string $via, bool $migrate): array
 {
     $fixtures = Fixtures::get();
     $call = Accounts::caller($via, 'usermanager');
-    $page = Json::int($fixtures->nativeApi('POST', 'pages', ['book_id' => $fixtures->bookId(), 'name' => 'Account cycle page', 'html' => '<p>Owned by a test account.</p>'])->json(), 'id');
+    $page = accountPage();
     $id = 0;
     $log = [];
 
@@ -69,10 +89,7 @@ function accountCycle(string $via, bool $migrate): array
         $owner = Json::get($fixtures->nativeApi('GET', 'content-permissions/page/' . $page)->json(), 'owner.id');
         $log['owner of the page'] = $owner === $id ? '<deleted account>' : $owner;
     } finally {
-        $fixtures->nativeApi('DELETE', 'pages/' . $page);
-        if ($id !== 0 && $fixtures->nativeApi('GET', 'users/' . $id)->status === 200) {
-            $fixtures->nativeApi('DELETE', 'users/' . $id);
-        }
+        accountCleanUp($page, $id);
     }
 
     return $log;
@@ -99,19 +116,20 @@ it('lists, creates, reads, updates and deletes an account as REST does for the s
 function accountRefusal(string $case): array
 {
     $fixtures = Fixtures::get();
-    $guest = Accounts::idOf('guest@example.com');
-
-    return match ($case) {
+    $admin = Accounts::idOf('admin@admin.com');
+    $cases = [
         'duplicate email' => ['create', accountNew($fixtures->email('usersapi'))],
         'invalid data' => ['create', ['name' => 'Invalid', 'email' => 'not-an-email', 'password' => 'short']],
         'duplicate email on update' => ['update', ['id' => $fixtures->userId('usersapi'), 'email' => $fixtures->email('userdenied')]],
-        'last administrator deletion' => ['delete', ['id' => Accounts::idOf('admin@admin.com')]],
-        'last administrator role removal' => ['update', ['id' => Accounts::idOf('admin@admin.com'), 'roles' => []]],
-        'guest deletion' => ['delete', ['id' => $guest]],
+        'last administrator deletion' => ['delete', ['id' => $admin]],
+        'last administrator role removal' => ['update', ['id' => $admin, 'roles' => []]],
+        'guest deletion' => ['delete', ['id' => Accounts::idOf('guest@example.com')]],
         'unknown account read' => ['read', ['id' => 999999]],
         'unknown account update' => ['update', ['id' => 999999, 'name' => 'Unknown']],
-        default => ['delete', ['id' => 999999]],
-    };
+        'unknown account delete' => ['delete', ['id' => 999999]],
+    ];
+
+    return $cases[$case] ?? throw new LogicException('Unknown case ' . $case);
 }
 
 it('refuses as REST does and changes nothing', function (string $case, int $status): void {
@@ -155,7 +173,6 @@ function accountArguments(string $action, string $email): array
 }
 
 it('refuses each tool without users-manage as REST does and gives no account data', function (string $action): void {
-    $fixtures = Fixtures::get();
     $arguments = accountArguments($action, 'denied-create@example.test');
     $before = Accounts::snapshot();
     $rest = Accounts::rest('userdenied', $action, $arguments);
@@ -274,7 +291,6 @@ it('attributes each account action to the account of the token', function (strin
 })->with(['rest', 'mcp']);
 
 it('refuses a token without mcp:admin before BookStack on each account tool', function (string $scope, string $action): void {
-    $fixtures = Fixtures::get();
     $arguments = accountArguments($action, 'scope-create@example.test');
     $token = OAuth::issue('usermanager', $scope)->accessToken;
     $before = Accounts::snapshot();

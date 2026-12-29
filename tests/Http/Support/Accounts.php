@@ -78,21 +78,6 @@ final class Accounts
     }
 
     /**
-     * @param array<array-key, mixed> $arguments
-     *
-     * @return array<string, mixed>
-     */
-    private static function named(array $arguments): array
-    {
-        $named = [];
-        foreach ($arguments as $key => $value) {
-            $named[(string) $key] = $value;
-        }
-
-        return $named;
-    }
-
-    /**
      * @return Closure(string, array<string, mixed>=): array{int, array<array-key, mixed>}
      */
     public static function caller(string $via, string $account): Closure
@@ -191,5 +176,20 @@ final class Accounts
         $list = Fixtures::get()->nativeApi('GET', 'users?' . http_build_query(['filter' => ['email' => $email]]))->json();
 
         return Json::int($list, 'data.0.id');
+    }
+
+    /**
+     * @param array<array-key, mixed> $arguments
+     *
+     * @return array<string, mixed>
+     */
+    private static function named(array $arguments): array
+    {
+        $named = [];
+        foreach ($arguments as $key => $value) {
+            $named[(string) $key] = $value;
+        }
+
+        return $named;
     }
 }
