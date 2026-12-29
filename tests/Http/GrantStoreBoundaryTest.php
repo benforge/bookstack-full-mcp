@@ -96,3 +96,22 @@ it('deletes orphan authorizations in batches of 1000 keys', function (): void {
             ->and($sizes)->toBe([1000, 1]);
     });
 });
+
+it('purges the codes that expire at the time that Carbon gives', function (): void {
+    checkGrantTransaction(static function (MySqlConnection $connection): void {
+        $connection->table(Schema::AUTH_CODES)->delete();
+        $grant = ['user_id' => 42, 'client_id' => 'client', 'scopes' => '[]', 'resource' => '', 'revoked' => 0];
+        $connection->table(Schema::AUTH_CODES)->insert([
+            ['id' => 'expired', 'expires_at' => '2099-01-01 00:00:00'] + $grant,
+            ['id' => 'usable', 'expires_at' => '2099-01-01 00:00:01'] + $grant,
+        ]);
+        Carbon::setTestNow(Carbon::parse('2099-01-01 00:00:00'));
+
+        try {
+            expect(ExpiredGrants::purge()[Schema::AUTH_CODES])->toBe(1)
+                ->and($connection->table(Schema::AUTH_CODES)->pluck('id')->all())->toBe(['usable']);
+        } finally {
+            Carbon::setTestNow();
+        }
+    });
+});
