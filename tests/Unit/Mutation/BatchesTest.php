@@ -241,6 +241,7 @@ it('refuses invalid mutation suites before it prints a batch', function (string 
         'Test suite other has no mutation batch.',
     ],
     'directory' => ['<testsuite name="one"><directory>tests</directory></testsuite>', 'Test suite one must list only files.'],
+    'empty suite' => ['<testsuite name="one"> </testsuite>', 'Test suite one lists no file.'],
     'duplicate suite' => [
         '<testsuite name="one"><file>A.php</file></testsuite><testsuite name="one"><file>B.php</file></testsuite>',
         'Batch one has more than one test suite.',
