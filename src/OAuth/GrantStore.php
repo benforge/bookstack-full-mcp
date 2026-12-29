@@ -7,7 +7,6 @@ namespace BookStackFullMcp\OAuth;
 use BookStack\Users\Models\User;
 use BookStackFullMcp\BookStack\AccountAccess;
 use DateTimeImmutable;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use League\OAuth2\Server\Exception\OAuthServerException;
@@ -47,7 +46,7 @@ final readonly class GrantStore
     {
         $row = DB::table(Schema::AUTH_CODES)->where('id', $id)->lockForUpdate()->first();
 
-        return self::usable($row);
+        return GrantRow::usable($row);
     }
 
     public function markCodeUsed(string $id): void
@@ -68,7 +67,7 @@ final readonly class GrantStore
      */
     public function usableAccessToken(string $token): ?StoredGrant
     {
-        return self::usable(DB::table(Schema::ACCESS_TOKENS)->where('fingerprint', Fingerprint::of($token))->first());
+        return GrantRow::usable(DB::table(Schema::ACCESS_TOKENS)->where('fingerprint', Fingerprint::of($token))->first());
     }
 
     /**
@@ -76,7 +75,7 @@ final readonly class GrantStore
      *
      * @return string the identifier of the authorization
      */
-    public function newAuthorization(int $userId, string $clientId): string
+    public static function newAuthorization(int $userId, string $clientId): string
     {
         $id = bin2hex(random_bytes(16));
         DB::table(Schema::AUTHORIZATIONS)->insert(['id' => $id, 'user_id' => $userId, 'client_id' => $clientId]);
@@ -128,21 +127,21 @@ final readonly class GrantStore
         $this->checkRefreshAccount($row);
         self::rejectReplay($row, $authorizationId);
 
-        $grant = self::usable($row);
+        $grant = GrantRow::usable($row);
 
-        if (!$grant instanceof StoredGrant || self::revoked($authorization)) {
+        if (!$grant instanceof StoredGrant || GrantRow::revoked($authorization)) {
             throw OAuthServerException::invalidRefreshToken('The refresh token is unknown, used, revoked or expired.');
         }
 
         DB::table(Schema::REFRESH_TOKENS)->where('fingerprint', $fingerprint)->update(['revoked' => true]);
-        DB::table(Schema::ACCESS_TOKENS)->where('fingerprint', self::text($row, 'access_token_fingerprint'))->update(['revoked' => true]);
+        DB::table(Schema::ACCESS_TOKENS)->where('fingerprint', GrantRow::text($row, 'access_token_fingerprint'))->update(['revoked' => true]);
 
         return $grant->withAuthorization($authorizationId);
     }
 
     private function checkRefreshAccount(stdClass $row): void
     {
-        $userId = self::userId($row);
+        $userId = GrantRow::userId($row);
         if (!$this->accountAccess->allows(User::query()->find($userId))) {
             throw OAuthServerException::invalidRefreshToken('The BookStack account has no API access.');
         }
@@ -150,12 +149,12 @@ final readonly class GrantStore
 
     private static function rejectReplay(stdClass $row, string $authorizationId): void
     {
-        if (self::revoked($row)) {
+        if (GrantRow::revoked($row)) {
             $count = AuthorizationRevocation::revokeLocked($authorizationId);
             if ($count > 0) {
                 DB::afterCommit(static fn () => Log::warning('OAuth authorization revoked after refresh token replay.', [
-                    'user_id' => self::userId($row),
-                    'client_id' => ClientMetadataDocument::logIdentifier(self::text($row, 'client_id')),
+                    'user_id' => GrantRow::userId($row),
+                    'client_id' => ClientMetadataDocument::logIdentifier(GrantRow::text($row, 'client_id')),
                     'count' => $count,
                 ]));
             }
@@ -172,7 +171,7 @@ final readonly class GrantStore
             throw OAuthServerException::invalidRefreshToken('The refresh token is unknown, used, revoked or expired.');
         }
 
-        if (self::text($row, 'client_id') !== $clientId) {
+        if (GrantRow::text($row, 'client_id') !== $clientId) {
             throw OAuthServerException::invalidRefreshToken('The refresh token belongs to another client.');
         }
 
@@ -198,45 +197,5 @@ final readonly class GrantStore
             'resource' => $resource,
             'expires_at' => $expiresAt->format('Y-m-d H:i:s'),
         ];
-    }
-
-    private static function revoked(stdClass $row): bool
-    {
-        return !in_array($row->revoked ?? null, [0, '0', false], true);
-    }
-
-    private static function usable(mixed $row): ?StoredGrant
-    {
-        if (!$row instanceof stdClass || self::revoked($row)) {
-            return null;
-        }
-
-        $expiresAt = new DateTimeImmutable(self::text($row, 'expires_at'));
-
-        if ($expiresAt <= Carbon::now()) {
-            return null;
-        }
-
-        $scopes = json_decode(self::text($row, 'scopes'), true);
-        return new StoredGrant(
-            self::userId($row),
-            self::text($row, 'client_id'),
-            is_array($scopes) ? array_values(array_filter($scopes, is_string(...))) : [],
-            self::text($row, 'resource'),
-        );
-    }
-
-    private static function userId(stdClass $row): int
-    {
-        $id = $row->user_id;
-
-        return is_int($id) || is_string($id) ? (int) $id : 0;
-    }
-
-    private static function text(stdClass $row, string $column): string
-    {
-        $value = $row->{$column} ?? null;
-
-        return is_string($value) ? $value : '';
     }
 }

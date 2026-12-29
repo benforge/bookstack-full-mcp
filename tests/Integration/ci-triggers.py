@@ -938,13 +938,12 @@ def plan_step(env, root=ROOT):
         return result, output.read_text(encoding="utf-8")
 
 
-# Reference durations in minutes. See the workflow files for sources. The Composer job takes up to 9 minutes and
-# 20 seconds without batch and with 1 Pest worker for each HTTP mode. The host job takes up to
-# 12 minutes and 53 seconds with the two HTTP modes one after the other.
+# Reference durations in minutes. See the workflow files for sources.
+# The host job takes up to 12 minutes and 53 seconds with the two HTTP modes one after the other.
 # The mutation estimate uses the 8 minutes of a Composer job until its first batch, then its batch:
 # the longest batch, oauth-authorize, takes 1067 seconds with 1 CPU. The manifest estimate uses
 # 11 seconds for setup, checkout and setup-php in a Composer job.
-COMPOSER_MINUTES = 9 + 20 / 60
+COMPOSER_MINUTES = 12 + 10 / 60
 MUTATION_MINUTES = 8 + 1067 / 60
 PLAN_MINUTES = 11 / 60
 HOST_MINUTES = 12 + 53 / 60
@@ -1057,8 +1056,24 @@ class ComposerCoverage(TestCase):
         self.assertNotIn("coverage", workflows()["composer.yml"]["on"]["workflow_dispatch"]["inputs"])
 
 
+# Coverage durations in seconds. See scripts/check-coverage.sh for the sources.
+UNIT_COVERAGE_SECONDS = 10.54
+HTTP_MODES_SECONDS = 445.056
+
+
 class TimeLimits(TestCase):
-    """Each time limit is at least 1.5 times the reference duration for that job."""
+    """Each time limit is at least 1.5 times the reference duration."""
+
+    def test_gives_the_coverage_suites_time_to_finish(self):
+        script = (ROOT / "scripts/check-coverage.sh").read_text(encoding="utf-8")
+        unit = re.findall(r'^TMPDIR=\S+ timeout --kill-after=\d+s (\d+)s "\$pest_php" ', script, re.MULTILINE)
+        self.assertEqual(len(unit), 1)
+        self.assertGreaterEqual(int(unit[0]), 1.5 * UNIT_COVERAGE_SECONDS)
+
+        http = re.findall(r"^time timeout --kill-after=\d+s (\d+)s scripts/run-parallel\.sh ", script, re.MULTILINE)
+        self.assertEqual(len(http), 1)
+        self.assertGreaterEqual(int(http[0]), 1.5 * HTTP_MODES_SECONDS)
+        self.assertLessEqual(int(http[0]), 2 * HTTP_MODES_SECONDS)
 
     def test_gives_the_composer_job_a_limit(self):
         for event in (*NO_BATCH_EVENTS, Event("schedule", cron=NIGHTLY)):

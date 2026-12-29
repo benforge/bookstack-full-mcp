@@ -25,12 +25,7 @@ final readonly class CrudCatalog
             Scopes::READ,
             readOnly: true,
             destructive: false,
-            schema: static fn (JsonSchema $schema): array => [
-                'count' => $schema->integer()->description('The maximum number of ' . $items . ' to return.'),
-                'offset' => $schema->integer()->description('The number of ' . $items . ' to skip.'),
-                'sort' => $schema->string()->description('A BookStack field. Use a minus sign before it for descending order.'),
-                'filter' => $schema->object()->description('BookStack filters, for example ' . $filterExample . '. Omit this argument for no filter.'),
-            ],
+            schema: static fn (JsonSchema $schema): array => CatalogFields::listing($schema, $items, $filterExample),
         );
     }
 
@@ -96,6 +91,25 @@ final readonly class CrudCatalog
             readOnly: $read,
             destructive: !$read,
             schema: fn (JsonSchema $schema): array => [...$this->id($schema), ...$fields($schema)],
+        );
+    }
+
+    /**
+     * A tool that takes only the item ID. A GET tool reads, any other tool
+     * changes the item. The suffix ends the route, for example "/changes".
+     */
+    public function onItem(string $action, string $method, string $title, string $description, string $suffix = ''): CatalogEntry
+    {
+        $read = $method === 'GET';
+
+        return new CatalogEntry(
+            new Operation('bookstack_' . $this->path . '_' . $action, $method, ($this->route ?? $this->path) . '/{id}' . $suffix),
+            $title,
+            $description,
+            $read ? Scopes::READ : Scopes::WRITE,
+            readOnly: $read,
+            destructive: !$read,
+            schema: $this->id(...),
         );
     }
 

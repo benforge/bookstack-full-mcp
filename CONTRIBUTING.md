@@ -49,6 +49,9 @@ PHPStan uses Larastan and a Testbench application with the BookStack user model 
 Rector checks the PHP target and the selected Laravel rules.
 
 PHP Insights checks `module/`, `src/`, `tests/` and `scripts/` against the minimum scores in [phpinsights.php](phpinsights.php).
+Its syntax check reads more files: it runs `parallel-lint` on all the `.php` files below the repository root, Blade views and folders that Git ignores included.
+It skips only the `vendor`, `tests`, `Tests`, `test` and `Test` folders directly below the root.
+Thus keep the BookStack folder and the work folder of the [HTTP checks](#http-checks-of-the-installed-module) outside the repository.
 Run `composer insights` to see the scores and findings for this check alone.
 `composer bounds` checks those same folders. A method, named function, closure or arrow function has at most 30 lines and a complexity of at most 8.
 The complexity of each function counts only the decisions in its own body.
@@ -183,12 +186,12 @@ CI requires 100% line coverage of `src/` on pushes and manual runs.
 It fails if any executable line remains uncovered or if a report is missing.
 Enable PCOV on the PHP executables that run Pest and BookStack.
 
-1. Install BookStack in a separate folder with `composer install --no-dev`.
+1. Install BookStack in a separate folder outside the repository with `composer install --no-dev`.
 2. Start a private MySQL test service with sample data only.
 3. Set `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` for that service.
 4. Give the test account permission to create, use and drop databases with names that start with `bsfm_`.
 5. Set `HTTP_TEST_BOOKSTACK` to the BookStack folder.
-6. Set `HTTP_TEST_WORK` to a writable private folder on disk.
+6. Set `HTTP_TEST_WORK` to a writable private folder on disk, outside the repository.
 7. Run `composer check`.
 
 Set `HTTP_TEST_PROCESSES` to the number of Pest workers per HTTP mode. The default is 1.
