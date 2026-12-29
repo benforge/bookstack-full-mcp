@@ -91,11 +91,66 @@ function checkBoundsPolicy(string $root): void
     }
 }
 
+/**
+ * Run the coverage check on reports with one uncovered line. A search for the
+ * text of its final comparison would accept a change of the totals before it.
+ */
 function checkCoveragePolicy(string $root): void
 {
-    $check = php_strip_whitespace("$root/scripts/check-line-coverage.php");
-    if (! str_contains($check, 'if ($covered !== $executable) { exit(1); }')) {
+    $work = sys_get_temp_dir() . '/bsfm-coverage-policy-' . bin2hex(random_bytes(8));
+    try {
+        writeCoverageFixture($work);
+        $process = proc_open(
+            [PHP_BINARY, "$root/scripts/check-line-coverage.php", $work, "$work/src"],
+            [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+            $pipes,
+        );
+        $status = is_resource($process) ? proc_close($process) : null;
+    } finally {
+        removeCoverageFixture($work);
+    }
+
+    if ($status !== 1) {
         throw new RuntimeException('Coverage must require all executable lines.');
+    }
+}
+
+/**
+ * Write a unit report and an HTTP report of each route cache mode that run no line of src/Probe.php.
+ */
+function writeCoverageFixture(string $work): void
+{
+    $source = "$work/src/Probe.php";
+    $code = "<?php\necho 'probe';\n";
+    $http = json_encode(['Probe.php' => ['sha256' => hash('sha256', $code), 'lines' => []]], JSON_THROW_ON_ERROR);
+    $files = [
+        $source => $code,
+        "$work/unit.xml" => "<coverage><project><file name=\"$source\"><line type=\"stmt\" num=\"2\" count=\"0\"/></file></project></coverage>",
+        "$work/http-0/http-policy" => $http,
+        "$work/http-1/http-policy" => $http,
+    ];
+    foreach ($files as $path => $content) {
+        if ((! is_dir(dirname($path)) && ! mkdir(dirname($path), 0700, true)) || file_put_contents($path, $content) === false) {
+            throw new RuntimeException("Cannot write $path.");
+        }
+    }
+}
+
+function removeCoverageFixture(string $work): void
+{
+    if (! is_dir($work)) {
+        return;
+    }
+
+    $items = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($work, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+    foreach ($items as $item) {
+        if ($item instanceof SplFileInfo && ! ($item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname()))) {
+            throw new RuntimeException("Cannot remove {$item->getPathname()}.");
+        }
+    }
+
+    if (! rmdir($work)) {
+        throw new RuntimeException("Cannot remove $work.");
     }
 }
 
