@@ -72,17 +72,37 @@ The client opens the BookStack sign-in page in your browser.
 2. On the consent page, check the account, the client name, and the access that the client asks for:
    - `mcp:read` lets the client list and read pages, chapters, books, shelves, attachments, images, comments, revisions, and imports, compare revisions, export pages, chapters, and books, search content, list tags and recycle bin items, and read content permissions.
    - `mcp:write` also lets the client create, change, and delete pages, chapters, books, shelves, attachments, images, and comments, restore and delete revisions, upload, run, and delete imports, and move pages, chapters, and attachments. It can also restore or permanently purge recycle bin items and [change content permissions and ownership](use.md#read-and-change-content-permissions). Restoring a revision replaces the page name and content. Deleting a revision is permanent. The client can change the owner and remove access to a book and its contents. See [what a deletion removes](use.md#delete), [how to use the recycle bin](use.md#use-the-recycle-bin), and [how to import content](use.md#import-content-from-a-zip-file).
+   - `mcp:admin` lets the client [read the audit log](use.md#read-the-audit-log), including IP addresses. The same consent covers reading accounts with email addresses and roles, and creating, changing, or deleting accounts and roles. It covers immediate changes to role and account permissions, including your own.
 3. Select **Approve** to give this access, or **Deny** to refuse it.
 
 ## Give write access
 
-When you ask for a change with read access only, the module refuses the call and asks the client for `mcp:write`.
+When you ask for a content change without write access, the module refuses the call and asks the client for `mcp:write`.
 If your client supports this request, it opens the consent page again. Approve the new access only if you want the client to create, change, move, import, delete, restore, or permanently purge content.
 
-With Codex CLI, sign in again with both scopes:
+With Codex CLI, sign in again for read and write access. To keep administrative access, use [all three scopes](#give-administrative-access).
 
 ```sh
 codex mcp login bookstack --scopes mcp:read,mcp:write
+```
+
+## Give administrative access
+
+At the first sign-in, the module suggests only read and write access to content.
+If you ask to read the audit log without administrative access, the module asks the client to add `mcp:admin` to your existing access.
+If your client supports this request, it opens the consent page again.
+Check the full list of permissions before you approve.
+
+With Codex CLI, sign in again for read and administrative access.
+
+```sh
+codex mcp login bookstack --scopes mcp:read,mcp:admin
+```
+
+To include write access to content, use all three scopes.
+
+```sh
+codex mcp login bookstack --scopes mcp:read,mcp:write,mcp:admin
 ```
 
 ## Stop access
