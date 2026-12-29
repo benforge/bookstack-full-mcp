@@ -91,6 +91,8 @@ foreach ([
     'reader' => ['HTTP Reader', $viewPermissions],
     'recycler' => ['HTTP Recycler', [...$viewPermissions, 'settings-manage', 'restrictions-manage-all']],
     'settings' => ['HTTP Settings', [...$viewPermissions, 'settings-manage']],
+    'rolemanager' => ['HTTP Role Manager', ['access-api', 'user-roles-manage', 'settings-manage', 'users-manage']],
+    'rolemember' => ['HTTP Role Member', ['access-api', 'book-view-all']],
     'auditor' => ['HTTP Auditor', ['access-api', 'settings-manage', 'users-manage']],
     'restrictions' => ['HTTP Restrictions', [...$viewPermissions, 'restrictions-manage-all']],
     // Sees the content, creates pages, but updates and deletes only its own pages.
@@ -107,6 +109,15 @@ foreach ([
     'importer' => ['HTTP Importer', [...$contentPermissions, ...$chapterPermissions, 'book-create-all', 'content-import']],
     // Imports ZIP files, but cannot create content.
     'importview' => ['HTTP Import Viewer', [...$viewPermissions, 'content-import']],
+    // Manages accounts. Only the account tests use these roles and their accounts.
+    'usermanager' => ['HTTP User Manager', ['access-api', 'users-manage']],
+    // The account tests remove users-manage from this role.
+    'userlosing' => ['HTTP User Losing', ['access-api', 'users-manage']],
+    // The account tests remove this role from its own account, which keeps the API access of usersapi.
+    'userself' => ['HTTP User Self', ['users-manage']],
+    'usersapi' => ['HTTP User API', ['access-api']],
+    // Uses the API but cannot manage accounts.
+    'userdenied' => ['HTTP User Denied', ['access-api']],
 ] as $key => [$name, $permissions]) {
     $roles[$key] = fixtureId(api($baseUrl, $adminToken, 'POST', 'roles', [
         'display_name' => $name,
@@ -130,6 +141,11 @@ foreach ($roles + ['revocation' => $reader] as $key => $roleId) {
     ]);
     $users[$key] = ['id' => fixtureId($user), 'email' => $email, 'password' => $password];
 }
+
+// The account that removes its own role keeps the API access of its second role.
+api($baseUrl, $adminToken, 'PUT', 'users/' . ($users['userself']['id'] ?? throw new RuntimeException('Missing userself account.')), [
+    'roles' => [$roles['userself'] ?? throw new RuntimeException('Missing userself role.'), $roles['usersapi'] ?? throw new RuntimeException('Missing usersapi role.')],
+]);
 
 $book = api($baseUrl, $adminToken, 'POST', 'books', ['name' => 'HTTP Checks Book']);
 $secondBook = api($baseUrl, $adminToken, 'POST', 'books', ['name' => 'HTTP Checks Second Book']);

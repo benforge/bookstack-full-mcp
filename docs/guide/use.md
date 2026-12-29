@@ -2,7 +2,7 @@
 
 Ask your connected client to find, change, organize, export, import, attach, delete, restore, or purge content in BookStack. Use the names you see in BookStack. If two items have the same name, also give the book or chapter name.
 
-Your BookStack role needs **Access system API**. BookStack also checks the permissions of your account on each item. For changes, [give the client write access](connect.md#give-write-access). See [BookStack roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-permissions/).
+Your BookStack role needs **Access system API**. BookStack also checks the permissions of your account on each item. For changes to content, [give the client write access](connect.md#give-write-access). See [BookStack roles and permissions](https://www.bookstackapp.com/docs/user/roles-and-permissions/).
 
 ## Find and read
 
@@ -344,7 +344,7 @@ Delete my reply about the backup test on the Restore procedure page.
 
 You need permission to view and delete the item. **BookStack permanently deletes comments and replies.**
 
-BookStack sends deleted pages, chapters, books, and shelves to the recycle bin. When you delete a book or chapter, its contents go with it. When you delete a shelf, its books remain available. When you delete an attachment, BookStack removes it and its file permanently. It does not go to the recycle bin. To delete a page revision, see [Review the history of a page](#review-the-history-of-a-page). See [BookStack recycle bin](https://www.bookstackapp.com/docs/admin/other-config/#recycle-bin-lifetime).
+BookStack sends deleted pages, chapters, books, and shelves to the recycle bin. When you delete a book or chapter, its contents go with it. When you delete a shelf, its books remain available. When you delete an attachment, BookStack removes it and its file permanently. It does not go to the recycle bin. To delete a page revision, see [Review the history of a page](#review-the-history-of-a-page). To delete an account, see [Manage accounts](#manage-accounts). See [BookStack recycle bin](https://www.bookstackapp.com/docs/admin/other-config/#recycle-bin-lifetime).
 
 ## Use the recycle bin
 
@@ -384,3 +384,81 @@ You need both **Manage app settings** and **Manage users** in BookStack.
 Give the client [administrative access](connect.md#give-administrative-access) (`mcp:admin`) with `mcp:read`.
 You can read the log without giving the client write access to content.
 BookStack checks both permissions each time you read the log.
+
+## Manage accounts
+
+```text
+List the accounts in BookStack whose email address ends with @example.com.
+```
+
+```text
+Create an account for Dana Smith with the email address dana@example.com and give it the Support role.
+```
+
+```text
+Rename the account dana@example.com to Dana Jones and add the Editors role.
+```
+
+```text
+Delete the account dana@example.com. Give the content that Dana owns to Sam Lee.
+```
+
+You need the **Manage users** permission in BookStack.
+Give the client [administrative access](connect.md#give-administrative-access) (`mcp:admin`) with `mcp:read`.
+You can manage accounts without giving the client write access to content.
+BookStack checks your permission each time. If your role loses it, the next request is refused and the client shows no account data.
+
+The client can list the accounts and show the name, email address, last activity, and avatar of each one.
+It can also show the roles of one account and the name that an external sign-in system gives to it.
+Ask for a password only when you create or change an account. BookStack asks for at least 8 characters.
+The password does not appear in a result, an error, or a log. It stays in your conversation with the client.
+To let the person choose their own password, ask the client to send an invitation. BookStack must be able to send email.
+
+Role changes apply from the next request.
+**An update can give the administrator role to any account, including your own.**
+If you remove from your own account the role that gives you the **Manage users** permission, the next request of the client is refused.
+
+**BookStack permanently deletes the account.**
+Ask the client to give the content of the account to another account, or the content has no owner.
+Check that the other account exists before you delete.
+If the client names an account that does not exist, BookStack still deletes the account, and the content has no owner, as if you had not named one.
+BookStack refuses to delete the last administrator, to remove its administrator role, or to delete the guest account.
+BookStack does not refuse to delete your own account.
+BookStack also refuses invalid data and a duplicate email address.
+After each of these refusals, nothing changes.
+Another error during an update can change the account.
+For example, if a role does not exist, BookStack can already have removed the previous roles of the account.
+It then shows an error and records nothing in the audit log.
+After an error, ask the client to show the roles of the account again.
+For each action that succeeds, the audit log shows your account as the author of the change.
+
+## Manage roles
+
+To list, read, create, change, or delete roles, you need **Manage roles & role permissions** in BookStack.
+
+Give the client [administrative access](connect.md#give-administrative-access) (`mcp:admin`) with `mcp:read`.
+
+```text
+List the roles. Show me the permissions and members of the Support role.
+```
+
+Read the role before you change it. A list of permissions replaces the entire list.
+BookStack ignores names it does not recognize. An empty list removes all permissions except the five that Admin always keeps.
+
+```text
+Create a role called Support trainees. Let its members view all books.
+```
+
+```text
+Let Support trainees view all pages too. Keep all their other permissions.
+```
+
+Changes take effect immediately for every member, including you.
+If you remove your own permission to manage roles, BookStack refuses your next request to manage them.
+
+```text
+Delete the Support trainees role.
+```
+
+BookStack removes the role from all its members and deletes the permissions set for that role on individual items.
+You cannot delete Admin, Public, or the default role for new accounts.

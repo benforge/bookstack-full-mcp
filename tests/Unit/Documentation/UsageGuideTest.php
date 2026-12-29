@@ -150,3 +150,31 @@ it('says what a restore does when the parent is in the recycle bin', function ()
     expect($bin)->toContain('BookStack restores nothing and removes the item from the recycle bin. The item stays deleted.')
         ->toContain('When you restore the parent, BookStack also restores the deleted items inside it.');
 });
+
+it('shows how to manage accounts, with the BookStack right, the scope and the effects of each action', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    expect($guide)->toContain("\n## Manage accounts\n");
+    $accounts = explode("\n## ", explode("\n## Manage accounts\n", $guide)[1] ?? '')[0];
+    expect($accounts)->toMatch('/list the accounts/i')
+        ->toMatch('/create an account/i')
+        ->toMatch('/delete the account/i')
+        ->toContain('**Manage users**', '(`mcp:admin`)', '(connect.md#give-administrative-access)')
+        ->toContain('email address')
+        ->toContain('Role changes apply from the next request.')
+        ->toContain('**An update can give the administrator role to any account, including your own.**')
+        ->toContain('**BookStack permanently deletes the account.**')
+        ->toContain('BookStack refuses to delete the last administrator, to remove its administrator role, or to delete the guest account.')
+        ->toContain('BookStack does not refuse to delete your own account.')
+        ->toContain('The password does not appear in a result, an error, or a log.')
+        ->toContain('Check that the other account exists before you delete.')
+        ->toContain('If the client names an account that does not exist, BookStack still deletes the account, and the content has no owner, as if you had not named one.')
+        ->toContain('BookStack also refuses invalid data and a duplicate email address.')
+        ->toContain('After each of these refusals, nothing changes.')
+        ->toContain('Another error during an update can change the account.')
+        ->toContain('For example, if a role does not exist, BookStack can already have removed the previous roles of the account.')
+        ->toContain('It then shows an error and records nothing in the audit log.')
+        ->toContain('After an error, ask the client to show the roles of the account again.')
+        ->toContain('For each action that succeeds, the audit log shows your account as the author of the change.');
+    expect($accounts)->not->toContain('and nothing changes.');
+    expect($guide)->toContain('(#manage-accounts)');
+});

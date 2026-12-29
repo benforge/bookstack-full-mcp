@@ -22,7 +22,7 @@ it('maps every tool of the catalog to its native route, scope and hints', functi
     expect($entries)->toBe(ExpectedCatalog::ENTRIES);
 });
 
-it('has 73 unique milestone routes including all 11 page and search routes from 0.1', function (): void {
+it('has 83 unique milestone routes including all 11 page and search routes from 0.1', function (): void {
     $routes = array_map(
         static fn (CatalogEntry $entry): string => $entry->operation->method . ' ' . $entry->operation->path,
         Catalog::entries(),
@@ -34,10 +34,10 @@ it('has 73 unique milestone routes including all 11 page and search routes from 
         'GET pages/{id}/export/plaintext', 'GET pages/{id}/export/zip',
     ];
 
-    expect(array_unique($routes))->toHaveCount(73)
-        ->and($routes)->toHaveCount(78)
+    expect(array_unique($routes))->toHaveCount(83)
+        ->and($routes)->toHaveCount(88)
         ->and(array_diff($original, $routes))->toBe([])
-        ->and(array_diff($routes, $original))->toHaveCount(62);
+        ->and(array_diff($routes, $original))->toHaveCount(72);
 });
 
 it('finds the search/book/{id} operation', function (): void {
