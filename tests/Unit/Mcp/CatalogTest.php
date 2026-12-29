@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\BookStack\BookStackGateway;
+use BookStackFullMcp\BookStack\GatewayResult;
 use BookStackFullMcp\Mcp\Catalog;
 use BookStackFullMcp\Mcp\CatalogEntry;
 use BookStackFullMcp\OAuth\Scopes;
 use BookStackFullMcp\Tests\ExpectedCatalog;
+use BookStackFullMcp\Tools\ToolRegistry;
 
 it('maps the page, chapter and book cycles and exports, the shelf, attachment, image and comment cycles and search tools to their native routes', function (): void {
     $entries = array_map(static fn (CatalogEntry $entry): array => [
@@ -89,3 +92,10 @@ it('tells the client which images it can read by URL', function (): void {
     expect($description)->toContain('gallery', 'drawing', 'cover', 'avatar');
     expect($description)->not->toMatch('/logo/i');
 });
+
+it('declares a gateway result for each step of a tool call', function (string $class, string $method): void {
+    expect((string) (new ReflectionMethod($class, $method))->getReturnType())->toBe(GatewayResult::class);
+})->with([
+    [BookStackGateway::class, 'send'],
+    [ToolRegistry::class, 'call'],
+]);
