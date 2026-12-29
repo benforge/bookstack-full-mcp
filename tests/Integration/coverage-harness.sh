@@ -8,6 +8,8 @@ mkdir "$work/src" "$work/http-0" "$work/http-1"
 
 fixture() {
     local scenario=$1
+    # Remove the source files of the previous scenario.
+    find "$work/src" -mindepth 1 -delete
     python3 - "$work" "$scenario" <<'PY'
 import hashlib
 import json
@@ -117,3 +119,49 @@ expect_result 0 '10 / 10 executable lines covered'
 diff -u - "$work/output" <<'EXPECTED'
 10 / 10 executable lines covered (100.00000000%).
 EXPECTED
+
+# Each refusal exits with 2 and prints only its message.
+expect_refusal() {
+    local expected=$1 status=0
+    php scripts/check-line-coverage.php "$work" "$work/src" > "$work/output" 2>&1 || status=$?
+    if [[ "$status" -ne 2 ]] || [[ "$(< "$work/output")" != "$expected" ]]; then
+        printf 'Expected only "%s" (exit 2), got exit %s.\n' "$expected" "$status" >&2
+        cat "$work/output" >&2
+        return 1
+    fi
+
+    printf 'Coverage refused "%s" (exit 2).\n' "$expected"
+}
+
+# Change the HTTP report of route cache mode 0 with a Python statement on "report".
+change_http_report() {
+    python3 -I - "$work/http-0/http-fixture" "$1" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+report = json.loads(path.read_text())
+exec(sys.argv[2])
+path.write_text(json.dumps(report))
+PY
+}
+
+fixture union
+change_http_report 'report["Other.php"] = report["Example.php"]'
+expect_refusal 'Invalid HTTP coverage file entry.'
+fixture union
+change_http_report 'report["Example.php"] = 1'
+expect_refusal 'Invalid HTTP coverage file entry.'
+fixture union
+change_http_report 'del report["Example.php"]["lines"]'
+expect_refusal 'Invalid HTTP coverage file entry.'
+fixture union
+change_http_report 'report["Example.php"]["lines"] = [0]'
+expect_refusal 'Invalid HTTP line number for Example.php.'
+fixture union
+change_http_report 'report["Example.php"]["lines"] = ["2"]'
+expect_refusal 'Invalid HTTP line number for Example.php.'
+fixture union
+unlink "$work/unit.xml"
+expect_refusal 'Missing unit coverage report.'
