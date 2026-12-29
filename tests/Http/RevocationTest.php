@@ -40,8 +40,10 @@ it('treats a client option after the option separator as the account email', fun
 
         expect($result->exitCode())->toBe(0);
     } finally {
-        expect($fixtures->nativeApi('DELETE', 'users/' . $userId)->status)->toBe(204);
+        $deleted = $fixtures->nativeApi('DELETE', 'users/' . $userId);
     }
+
+    expect($deleted->status)->toBe(204);
 });
 
 it('uses the token type hint when both tables have the same fingerprint', function (string $hint): void {
