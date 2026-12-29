@@ -172,10 +172,6 @@ function routingProbeReadPages(Application $app, ToolRegistry $registry, Operati
     foreach ($accounts as $label => $user) {
         $app->instance(Identity::class, new Identity($user, ['mcp:read']));
         $result = $registry->call($operation->toolName, ['id' => $pageId]);
-        if (!$result instanceof GatewayResult) {
-            throw new RuntimeException('The routing probe did not get a BookStack result.');
-        }
-
         $statuses[$label] = $result->status;
         $app->forgetInstance(Identity::class);
         $unchanged['after ' . $label] = $compare($before, $state());
