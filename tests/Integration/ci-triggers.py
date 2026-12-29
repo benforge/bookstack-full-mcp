@@ -7,6 +7,7 @@ It fails on any other form, so that a new form gets its test first.
 
 import itertools
 import json
+import math
 import os
 import shutil
 import re
@@ -972,13 +973,18 @@ def plan_step(env, root=ROOT):
         return result, output.read_text(encoding="utf-8")
 
 
+# Longest mutation batches in seconds. See scripts/check-mutation.sh for the runs.
+SINGLE_CPU_SECONDS = 1067
+DEFAULT_BATCH_SECONDS = 431
+BATCH_SECONDS = {"rights-module": 614, "rights-routing": 527}
+
 # Reference durations in minutes. See the workflow files for sources.
 # The PHP 8.5 host job with locked dependencies took 19 minutes and 3 seconds in run 52579513200.
 # The mutation estimate uses the 8 minutes of a Composer job until its first batch, then its batch:
 # the longest batch, oauth-authorize, takes 1067 seconds with 1 CPU. The manifest estimate uses
 # 11 seconds for setup, checkout and setup-php in a Composer job.
 COMPOSER_MINUTES = 12 + 10 / 60
-MUTATION_MINUTES = 8 + 1067 / 60
+MUTATION_MINUTES = 8 + SINGLE_CPU_SECONDS / 60
 PLAN_MINUTES = 11 / 60
 HOST_MINUTES = 19 + 3 / 60
 NO_BATCH_EVENTS = (Event("push", CANDIDATE, SOURCE_CHANGE), Event("push", MAIN, SOURCE_CHANGE),
@@ -1116,6 +1122,28 @@ HTTP_MODES_SECONDS = 445.056
 
 class TimeLimits(TestCase):
     """Each time limit is at least 1.5 times the reference duration."""
+
+    def test_rounds_each_mutation_batch_limit_up_to_a_whole_minute(self):
+        script = (ROOT / "scripts/check-mutation.sh").read_text(encoding="utf-8")
+        # Run the limit calculations in Bash without starting BookStack or Pest.
+        [default] = re.findall(r"^limit=.*$", script, re.MULTILINE)
+        start = script.index("    local batch_processes=")
+        end = script.index("    printf ", start)
+        calculate = f"""
+            processes=$1
+            {default}
+            batch_limit_for() {{
+                local name=$1 cpu_list=0,1,2,3
+                {script[start:end]}
+                echo "$batch_limit"
+            }}
+            batch_limit_for "$2"
+        """
+        for cpus, name in itertools.product((1, 2, 4), BATCHES):
+            with self.subTest(cpus=cpus, batch=name):
+                seconds = SINGLE_CPU_SECONDS if cpus == 1 else BATCH_SECONDS.get(name, DEFAULT_BATCH_SECONDS)
+                limit = subprocess.check_output(["bash", "-eu", "-c", calculate, "bash", str(cpus), name])
+                self.assertEqual(int(limit), math.ceil(1.5 * seconds / 60) * 60)
 
     def test_gives_the_coverage_suites_time_to_finish(self):
         script = (ROOT / "scripts/check-coverage.sh").read_text(encoding="utf-8")
