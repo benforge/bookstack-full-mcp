@@ -414,6 +414,21 @@ class Integration(TestCase):
                 self.assertIn("timeout", self.invoke(command, "--timeout", "0", status=64))
         self.assertEqual("", self.head())
 
+    def test_35_ci_rejects_a_failed_audit_despite_a_matching_tree(self):
+        self.push(self.sha)
+        self.jobs.append(job(AUDIT, 14, "failure"))
+        self.assertIn(AUDIT, self.invoke("ci", status=1))
+
+    def test_36_both_commands_use_the_current_audit_without_history(self):
+        self.push(self.sha)
+        self.jobs.append(job(AUDIT, 14))
+        self.runs.clear()
+        for command in ("ci", "land"):
+            with self.subTest(command=command):
+                report = self.invoke(command)
+                self.assertIn(self.jobs[-1]["html_url"], report)
+                self.assertIn("zizmor runs", report)
+
 
 if __name__ == "__main__":
     main(verbosity=2)
