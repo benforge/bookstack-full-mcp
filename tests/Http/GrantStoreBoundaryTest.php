@@ -42,7 +42,7 @@ it('returns the same 32 hexadecimal digits that it stores for a new consent', fu
 
 function isGrantDelete(string $sql): bool
 {
-    return str_starts_with($sql, 'delete') && str_contains($sql, Schema::AUTHORIZATIONS);
+    return str_starts_with(strtolower(ltrim($sql)), 'delete') && str_contains($sql, Schema::AUTHORIZATIONS);
 }
 
 it('deletes orphan authorizations in batches of 1000 keys', function (): void {

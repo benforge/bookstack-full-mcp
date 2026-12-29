@@ -36,13 +36,18 @@ function importZips(string $name): array
     return ['book' => $export('books/' . $book), 'chapter' => $export('chapters/' . $chapter), 'page' => $export('pages/' . Json::int($page->json(), 'id'))];
 }
 
-/** A ZIP file with one data.json file. */
-function importZipWithData(string $data): string
+/** Store padding without compression to increase the ZIP size without increasing data.json. */
+function importZipWithData(string $data, int $padding = 0): string
 {
     $path = (string) tempnam(sys_get_temp_dir(), 'bsfm-import');
     $zip = new ZipArchive();
     expect($zip->open($path, ZipArchive::OVERWRITE))->toBeTrue();
     $zip->addFromString('data.json', $data);
+    if ($padding > 0) {
+        $zip->addFromString('padding', str_repeat('x', $padding));
+        $zip->setCompressionName('padding', ZipArchive::CM_STORE);
+    }
+
     $zip->close();
     $bytes = (string) file_get_contents($path);
     unlink($path);
@@ -344,7 +349,7 @@ it('refuses a file that is not a valid ZIP import, or that is above a limit, as 
  *
  * @param array<string, int|string> $parent
  */
-function expectImportRunRefusal(string $account, string $token, int $id, array $parent, int $status): void
+function expectImportRunRefusal(string $account, string $token, int $id, array $parent, int $status): HttpResponse
 {
     $before = importState();
     $result = importCall($token, 'run', ['id' => $id] + $parent);
@@ -355,6 +360,8 @@ function expectImportRunRefusal(string $account, string $token, int $id, array $
         ->and(importState())->toBe($before)
         ->and(importData(importCall($token, 'read', ['id' => $id])))->toBe(Fixtures::get()->nativeReadAs($account, 'imports/' . $id)->json());
     expectImportError($result, importRefusal($rest));
+
+    return $rest;
 }
 
 it('refuses to run a page import without a parent, with a missing parent or with a parent where the account cannot create, as REST does', function (): void {
