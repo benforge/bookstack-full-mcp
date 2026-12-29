@@ -5,13 +5,13 @@
 ### Sign-in and permissions
 
 - Add the `mcp:admin` access for the audit log, accounts, and roles. A tool for them needs `mcp:read` and `mcp:admin`, not `mcp:write`. The consent page lists what this access allows and its risks. See [Give administrative access](docs/guide/connect.md#give-administrative-access).
-- Offer only `mcp:read` and `mcp:write` in the metadata of the protected resource and of the authorization server, and in the HTTP 401 challenge of a request without a token. A client gets `mcp:admin` when a request needs it and the client follows the HTTP 403 `insufficient_scope` challenge, or when you sign in with the scope. See [Give administrative access](docs/guide/connect.md#give-administrative-access).
+- Offer only `mcp:read` and `mcp:write` in the metadata of the protected resource and of the authorization server, and in the HTTP 401 challenge of a request without a token. To give a client `mcp:admin`, see [Give administrative access](docs/guide/connect.md#give-administrative-access).
 - Keep the scopes that an authorization already has in the HTTP 403 challenge, and add the first missing scope.
-- An authorization that a client got before this version has no `mcp:admin`: a call to an administrative tool gets HTTP 403 until the client gets the new scope with a new consent.
+- An authorization that a client got before this version has no `mcp:admin`, and a token refresh cannot add it. The client needs a new consent to get it. See [Give administrative access](docs/guide/connect.md#give-administrative-access).
 
 ### Audit log
 
-- Add a tool to list the entries of the BookStack audit log, with the account and the IP address of each event. It needs no write access to content. See [Read the audit log](docs/guide/use.md#read-the-audit-log).
+- Add a tool to read the entries of the BookStack audit log. It needs no write access to content. See [Read the audit log](docs/guide/use.md#read-the-audit-log).
 
 ### Accounts
 
@@ -23,17 +23,17 @@
 
 ### Content
 
-- When an argument is not one of its allowed values, list the allowed values in the refusal. This covers the type of a content permission, of a gallery image, and of the parent of an import.
-- Name the missing field when an item of a list lacks a required field, for example the name of a tag.
+- When an argument has the right type but is not one of its allowed values, list the allowed values in the refusal. This covers the type of a content permission, of a gallery image, and of the parent of an import. The tool returns only the first refusal that it finds, so a missing argument or an argument of the wrong type is refused first.
+- Name the missing field when an item of a list lacks a required field, for example the name of a tag. A missing required argument, for example the name of a page, is refused before a missing field.
 - When the module cannot place a block of a Markdown page, say "block", not "heading", in the refusal.
 
 ### Images
 
-- Check the access to a gallery image, a drawing, or a cover against the image whose stored path is exactly the path of the URL. A path that the database counts as equal, for example one that differs only in letter case, no longer takes the access of another image.
+- Check the access to a gallery image, a drawing, or a cover against the image whose stored path is exactly the path of the original image that the module deduces from the URL. A path that the database counts as equal, for example one that differs only in letter case, no longer takes the access of another image.
 
 ### Reverse proxies
 
-- With the proxy in the `APP_PROXIES` line of the BookStack `.env` file, give the calls of the tools the client address that BookStack resolves, not the address of the proxy. BookStack then counts the API calls of each client address and writes this address in the audit log. See [Limit the OAuth requests](docs/guide/install.md#limit-the-oauth-requests).
+- Give the internal requests of the tools the client address that BookStack resolves for the request. For the proxy setting and the request count, see [Limit the OAuth requests](docs/guide/install.md#limit-the-oauth-requests).
 
 ### Install and tests
 
