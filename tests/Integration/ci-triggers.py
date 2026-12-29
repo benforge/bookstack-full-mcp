@@ -760,6 +760,14 @@ class CommitPolicy(TestCase):
         self.assertIn(reason, result.stderr)
         self.assertNotIn(self.git("rev-parse", "--short", self.base), result.stderr)
 
+    def test_reports_an_unreadable_range_without_a_traceback(self):
+        missing = "a" * 40
+        result = self.push(missing, self.commit("fix: update input"), MAIN)
+        self.assertNotEqual(0, result.returncode)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("Cannot read commit range", result.stderr)
+        self.assertIn(missing, result.stderr)
+
     def test_accepts_clean_messages_and_word_fragments(self):
         clean = self.commit("refactor: use UTF-8 for DEVELOPMENT")
         head = self.commit("test: check XDEV-2 DEV-3x FACTOR paperclips and Co-Authored-By in prose")
