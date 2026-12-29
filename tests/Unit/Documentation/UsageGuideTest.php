@@ -59,3 +59,18 @@ it('shows how to set a cover image and add images to a page, with their limits',
         ->toMatch('/removes an image above its upload limit/i');
     expect($guide)->not->toMatch('/BookStack refuses a larger file/i');
 });
+
+it('shows how to list, compare, restore and delete page revisions, with the BookStack rights of each action', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    expect($guide)->toContain("\n## Review the history of a page\n");
+    $history = explode("\n## ", explode("\n## Review the history of a page\n", $guide)[1] ?? '')[0];
+    expect($history)->toMatch('/list the revisions of/i')
+        ->toMatch('/what changed in .*revision/i')
+        ->toMatch('/restore .*revision/i')
+        ->toMatch('/delete .*revision/i')
+        ->toContain('the **View** permission for **Revisions**', 'permission to view the page', 'permission to edit the page', 'permission to delete the page')
+        ->toMatch('/adds a new revision/i')
+        ->toMatch('/permanently deletes the revision/i')
+        ->toMatch('/current revision/i');
+    expect($guide)->toContain('(#review-the-history-of-a-page)');
+});

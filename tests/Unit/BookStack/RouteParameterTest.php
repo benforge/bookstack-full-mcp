@@ -32,6 +32,6 @@ it('requires integer route IDs and advertises the four content types', function 
     }
 
     expect($types)->toBe(['bookstack_content_permissions_read', 'bookstack_content_permissions_update'])
-        ->and($parameters)->toHaveCount(48)
+        ->and($parameters)->toHaveCount(52)
         ->and(array_values(array_unique(array_map(json_encode(...), $parameters))))->toBe([json_encode(['type' => 'integer', 'required' => true])]);
 });
