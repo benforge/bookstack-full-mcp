@@ -10,7 +10,7 @@ use BookStackFullMcp\OAuth\Scopes;
 use BookStackFullMcp\Tests\ExpectedCatalog;
 use BookStackFullMcp\Tools\ToolRegistry;
 
-it('maps the page, chapter and book cycles and exports, the shelf, attachment, image and comment cycles, the page revision tools and search tools to their native routes', function (): void {
+it('maps every tool of the catalog to its native route, scope and hints', function (): void {
     $entries = array_map(static fn (CatalogEntry $entry): array => [
         'tool' => $entry->operation->toolName,
         'route' => $entry->operation->method . ' ' . $entry->operation->path,
@@ -124,4 +124,21 @@ it('tells the client which headings appear in a page outline', function (): void
 
 it('warns the client that append refuses page includes', function (): void {
     expect(Catalog::find('bookstack_pages_append')?->description)->toContain('Refuse', 'includes', '{{@');
+});
+
+it('warns the client that append refuses a link definition that changes the existing Markdown', function (): void {
+    expect(Catalog::find('bookstack_pages_append')?->description)
+        ->toContain('Refuse a link definition that changes how the existing Markdown appears.');
+});
+
+it('warns the client that appending a list item can make the whole list loose', function (): void {
+    expect(Catalog::find('bookstack_pages_append')?->description)
+        ->toContain('list item', 'loose', 'more space between its items');
+    expect(Catalog::find('bookstack_pages_append')?->description)
+        ->not->toContain('each item in a paragraph');
+});
+
+it('tells the client what a restore does when the parent is still in the recycle bin', function (): void {
+    expect(Catalog::find('bookstack_recycle_bin_restore')?->description)
+        ->toContain('restore_count 0', 'removes the entry', 'stays deleted', 'Restoring the parent also restores its deleted contents.');
 });

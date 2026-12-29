@@ -108,6 +108,11 @@ stops() {
     printf '%s: exit %s and %s\n' "$*" "$status" "$text"
 }
 
+# A relative TMPDIR can hide a separator in the Git search limit.
+mkdir "$scratch/qa:dev"
+ln -s "$scratch/qa:dev" "$repo/temp"
+stops 1 'Set TMPDIR to a folder without ":"' env TMPDIR=temp bash "$PWD/tests/Integration/check-policy.sh"
+
 # A lock file that does not open stops the command before any check.
 rm "$lock"
 mkdir "$lock"

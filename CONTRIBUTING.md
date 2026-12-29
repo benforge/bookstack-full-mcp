@@ -82,6 +82,7 @@ You can also run each file on its own.
 
 - `tests/Integration/bookstack-watch.py`
 - `tests/Integration/bookstack-workflow.py`
+- `tests/Integration/build-failures.py`
 - `tests/Integration/ci-security.py`
 - `tests/Integration/ci-triggers.py`
 - `tests/Integration/composer-cache.py`
@@ -131,6 +132,8 @@ If no job exists and the push does not require an audit, they require a successf
 The integration script limits each command to 420 seconds by default.
 Use `--timeout S` to set a different limit in seconds.
 Use a positive integer. Zero exits with code 64 before any push.
+If the command times out or loses the API connection, it exits with code 75.
+Repeat the same command to resume.
 
 On a push to `main`, each workflow first looks for a successful push or pull request run of that workflow on the same commit.
 If the lookup fails or finds no match, the workflow runs its full checks.
@@ -264,10 +267,16 @@ The mutation batches run in their own jobs of the Composer workflow:
 - The nightly run runs all the batches.
 - A manual run runs the batches of its `mutation` input: `all`, or batch names separated by spaces. Without a value, it runs no batch.
 
-A first job checks the batch manifest and gives the batches of the run.
+For a manual run with batches, Composer looks for a successful push run on the same commit.
+If it finds one, it uses that result and skips the three harness jobs, including the coverage check.
+If the lookup fails or finds no match, all three harness jobs run.
+An empty input or an input with only spaces always runs the harness.
+
+The first job checks the manifest for the requested batches and gives their names to the mutation jobs.
 Each batch has a job on a 4-CPU runner in each resolution, `locked`, `lowest` and `latest`.
 At most 11 mutation jobs run at the same time. With the 3 Composer jobs and the 6 host jobs of the nightly run, the run stays within the limit of 20 jobs at the same time for the account.
 
+Wait for the Composer workflow on the push to pass before you start a manual run with batches.
 To run the `oauth-schema` batch on the branch `BRANCH`, use this command.
 
 ```sh

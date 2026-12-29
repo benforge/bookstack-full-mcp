@@ -17,3 +17,9 @@ it('names every tool family of a scope in its sign-in description', function (st
         expect($description)->toMatch('/\b' . preg_quote($family, '/') . '\b/i', "The {$scope} description must name {$family}.");
     }
 })->with(array_keys(Scopes::descriptions()));
+
+it('tells the user that a write approval can change content permissions or owners', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/connect.md');
+    $approval = explode("\n## ", explode("\n## Give write access\n", $guide)[1] ?? '')[0];
+    expect($approval)->toContain('change content permissions or owners');
+});

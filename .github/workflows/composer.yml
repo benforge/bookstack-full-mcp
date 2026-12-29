@@ -23,11 +23,52 @@ permissions:
   contents: read
 
 jobs:
+  # The mutation batches run each night, and on request with the mutation input of a manual run. A push
+  # or a pull request runs no batch. This job runs the manifest check once, before the mutation jobs,
+  # and gives the batches of the run as a JSON list. A later job makes its matrix from this output
+  # with fromJSON, section Using an output to define two matrices of
+  # https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations
+  batches:
+    name: Mutation batches of the run
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mutation != '')
+    runs-on: ubuntu-24.04
+    # The original estimate used 11 s of setup from a Composer job. The full manifest check
+    # took 7 s in run 52162706404. Keep the 5 min allowance for runner and PHP setup.
+    timeout-minutes: 5
+    env:
+      MUTATION_BATCHES: ${{ case(github.event_name == 'schedule', 'all', inputs.mutation) }}
+    outputs:
+      batches: ${{ steps.plan.outputs.batches }}
+    steps:
+      - &shallow-checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP 8.5 for the manifest check
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: composer:2.11.4
+
+      # The manifest check needs the autoloader of the repository classes only.
+      - name: Write the class autoloader
+        run: composer dump-autoload --dev --no-interaction
+
+      - name: Check the mutation manifest and give the batches of the run
+        id: plan
+        run: scripts/ci-mutation.sh
+
   previous:
+    needs: batches
     name: Find a previous successful Composer run
+    # Pushes skip the plan. Manual runs use the same list as the mutation matrix.
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_dispatch' && inputs.mutation != '')
+      ${{ !cancelled() && (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'workflow_dispatch' && needs.batches.result == 'success' &&
+         needs.batches.outputs.batches != '[]')) }}
     runs-on: ubuntu-24.04
     # The lookup took 8 s in run 52163070127. Allow time for checkout and the API request.
     timeout-minutes: 2
@@ -37,14 +78,11 @@ jobs:
     outputs:
       reuse: ${{ steps.lookup.outputs.reuse }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *shallow-checkout
 
       - name: Look for a successful run on this commit
         id: lookup
         env:
-          MUTATION_BATCHES: ${{ inputs.mutation }}
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-previous-success.sh
 
@@ -314,40 +352,6 @@ jobs:
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
           key: ${{ steps.composer-restore.outputs.cache-primary-key }}
-
-  # The mutation batches run each night, and on request with the mutation input of a manual run. A push
-  # or a pull request runs no batch. This job runs the manifest check once, before the mutation jobs,
-  # and gives the batches of the run as a JSON list. A later job makes its matrix from this output
-  # with fromJSON, section Using an output to define two matrices of
-  # https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations
-  batches:
-    name: Mutation batches of the run
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mutation != '')
-    runs-on: ubuntu-24.04
-    # The original estimate used 11 s of setup from a Composer job. The full manifest check
-    # took 7 s in run 52162706404. Keep the 5 min allowance for runner and PHP setup.
-    timeout-minutes: 5
-    env:
-      MUTATION_BATCHES: ${{ case(github.event_name == 'schedule', 'all', inputs.mutation) }}
-    outputs:
-      batches: ${{ steps.plan.outputs.batches }}
-    steps:
-      - *checkout
-
-      - name: Set up PHP 8.5 for the manifest check
-        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
-        with:
-          php-version: '8.5'
-          coverage: none
-          tools: composer:2.11.4
-
-      # The manifest check needs the autoloader of the repository classes only.
-      - name: Write the class autoloader
-        run: composer dump-autoload --dev --no-interaction
-
-      - name: Check the mutation manifest and give the batches of the run
-        id: plan
-        run: scripts/ci-mutation.sh
 
   mutation:
     name: Mutation batch ${{ matrix.batch }} (PHP 8.5, ${{ matrix.resolution }})

@@ -10,22 +10,12 @@ These three jobs count toward the [nine required checks for `main`](../CONTRIBUT
 The other six are `Composer harness` on PHP 8.5 (`locked`, `lowest`, `latest`) and `MCP conformance` (`2025-06-18`, `2025-11-25`, `2026-07-28`).
 On a push to `main`, the workflow can reuse a previous success on the same commit.
 
-Nightly and manual runs of `.github/workflows/bookstack.yml` add a `latest` job for each PHP version.
-To run all six host jobs, use the [GitHub CLI](https://cli.github.com/manual/gh_workflow_run).
-
-```sh
-gh workflow run bookstack.yml --ref BRANCH
-```
-
-Replace `BRANCH` with the branch name on GitHub.
+See [Standalone checks](../CONTRIBUTING.md#standalone-checks) to run all six host jobs and handle dependency advisories.
 
 - `locked` installs the exact lock file of BookStack v26.12.1 and compares it with the original.
 - `latest` resolves the BookStack production dependencies on the PHP version of the job.
   It runs `composer audit --locked --no-dev --no-interaction` in the BookStack folder.
   An advisory in the resolved lock fails the job before the ZIP build.
-
-If a `latest` host job fails only because of the BookStack dependency cooldown or advisories, no wait or fix is necessary.
-Fix any incompatibility between the module and BookStack.
 
 In a full run, each host job builds the ZIP of its commit with the same resolution as the host.
 

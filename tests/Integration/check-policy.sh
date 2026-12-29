@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-work=$(mktemp -d "${TMPDIR:?Set TMPDIR to a private directory on disk}/check-policy.XXXXXX")
+TMPDIR=$(cd -P -- "${TMPDIR:?Set TMPDIR to a private directory on disk}" && pwd -P)
+export TMPDIR
+work=$(mktemp -d "$TMPDIR/check-policy.XXXXXX")
 trap 'find "$work" -depth -delete' EXIT
 # The copies run outside Git, as in CI, also when TMPDIR is in a Git checkout.
 # Git reads GIT_CEILING_DIRECTORIES as a list separated by ":".
@@ -29,6 +31,12 @@ witness() {
     fi
     cp "$file" "$work/$file"
 }
+
+# The unit report includes the full path of the source file in an XML attribute.
+mkdir "$work/qa&dev"
+TMPDIR="$work/qa&dev" php "$work/scripts/check-policy.php" || failures=1
+witness scripts/check-line-coverage.php 's/if ($covered !== $executable)/if ($covered === 0)/' 'Coverage must require all executable lines'
+witness scripts/check-line-coverage.php 's|/unit.xml|/missing.xml|' 'Missing unit coverage report'
 
 witness phpstan.neon 's/level: 10/level: 5/' 'PHPStan level must be 10'
 witness scripts/check-source-bounds.php 's/MAX_METHOD_LINES = 30/MAX_METHOD_LINES = 300/' 'MAX_METHOD_LINES must be at most 30'
