@@ -102,6 +102,16 @@ test('says that the user approves the access that the client asks for', async ({
     )
 })
 
+test('names the audit log, the accounts, and the roles that an administrator can manage', async ({ page }) => {
+    await page.goto(base)
+    const feature = page.locator('.VPFeature').filter({ has: page.getByRole('heading', { name: 'Administer BookStack' }) })
+    await expect(feature.locator('.details')).toHaveText(
+        'Read the audit log, and list, create, change, and delete accounts and roles. '
+        + 'These actions need administrative access that you approve, and BookStack still checks your permissions.',
+    )
+    await expect(feature).toHaveAttribute('href', new RegExp(`^${base}docs/guide/use\\.html#manage-accounts$`))
+})
+
 for (const scheme of schemes) {
     test.describe(`identity in ${scheme}`, () => {
         test.use({ colorScheme: scheme })
