@@ -428,6 +428,13 @@ class Integration(TestCase):
                 self.assertIn(self.jobs[-1]["html_url"], report)
                 self.assertIn("zizmor runs", report)
 
+    def test_37_verifies_the_default_branch_before_deletion(self):
+        self.push(self.sha)
+        self.hook("post-receive", f"git update-ref refs/heads/trunk {self.base}")
+        self.assertIn("Could not verify", self.invoke("land", status=2))
+        self.assertEqual(self.base, self.head("trunk"))
+        self.assertEqual(self.sha, self.head())
+
 
 if __name__ == "__main__":
     main(verbosity=2)
