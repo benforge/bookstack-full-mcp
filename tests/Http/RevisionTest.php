@@ -132,34 +132,44 @@ function revisionState(int $page): array
     return [Database::rows('page_revisions'), $read->json()];
 }
 
-it('lists, reads, compares, restores and deletes page revisions as REST does', function (): void {
+/**
+ * Lists the revisions of a page, reads the first one and compares the second
+ * one with it, by MCP and by REST as the historian account.
+ *
+ * @param list<int> $revisions
+ */
+function expectRevisionReads(string $token, int $page, array $revisions): void
+{
     $fixtures = Fixtures::get();
-    $mcp = revisionPage('Revision cycle by MCP');
-    $rest = revisionPage('Revision cycle by REST');
-    $token = OAuth::token('historian', OAuth::WRITE)->accessToken;
-    [$first, $second, $third] = $mcp['revisions'];
-
-    $query = ['filter' => ['page_id' => $mcp['page']], 'sort' => 'id'];
+    $query = ['filter' => ['page_id' => $page], 'sort' => 'id'];
     $list = revisionResult($token, 'list', $query);
     expect($list)->toBe($fixtures->nativeReadAs('historian', 'revisions?' . http_build_query($query))->json())
         ->and(Json::get($list, 'total'))->toBe(3);
 
-    $read = revisionResult($token, 'read', ['id' => $first]);
-    expect($read)->toBe($fixtures->nativeReadAs('historian', 'revisions/' . $first)->json())
+    $read = revisionResult($token, 'read', ['id' => $revisions[0]]);
+    expect($read)->toBe($fixtures->nativeReadAs('historian', 'revisions/' . $revisions[0])->json())
         ->and(Json::get($read, 'markdown'))->toBe('First text')
         ->and(Json::string($read, 'raw_html'))->toContain('First text');
 
-    $changes = revisionResult($token, 'changes', ['id' => $second]);
-    expect($changes)->toBe($fixtures->nativeReadAs('historian', 'revisions/' . $second . '/changes')->json())
-        ->and(Json::get($changes, 'previous_revision_id'))->toBe($first)
+    $changes = revisionResult($token, 'changes', ['id' => $revisions[1]]);
+    expect($changes)->toBe($fixtures->nativeReadAs('historian', 'revisions/' . $revisions[1] . '/changes')->json())
+        ->and(Json::get($changes, 'previous_revision_id'))->toBe($revisions[0])
         ->and(Json::string($changes, 'html_diff'))->toContain('Second');
+}
+
+it('lists, reads, compares, restores and deletes page revisions as REST does', function (): void {
+    $mcp = revisionPage('Revision cycle by MCP');
+    $rest = revisionPage('Revision cycle by REST');
+    $token = OAuth::token('historian', OAuth::WRITE)->accessToken;
+    [$first, $second, $third] = $mcp['revisions'];
+    expectRevisionReads($token, $mcp['page'], $mcp['revisions']);
 
     revisionDone($token, 'restore', $first, $rest['revisions'][0]);
     $restored = revisionPageState($mcp['page']);
     expect($restored)->toBe(revisionPageState($rest['page']))
         ->and($restored['markdown'])->toBe('First text')
         ->and($restored['revision_count'])->toBe(4)
-        ->and($restored['history'][3])->toStartWith('Restored from #1');
+        ->and(Json::string($restored, 'history.3'))->toStartWith('Restored from #1');
 
     revisionDone($token, 'delete', $second, $rest['revisions'][1]);
     $remaining = revisionIds('historian', $mcp['page']);
@@ -246,7 +256,7 @@ it('explains revision access, restore and permanent deletion before consent', fu
     $read = OAuth::code('historian', OAuth::READ)['consent'];
     $write = OAuth::code('historian', OAuth::WRITE)['consent'];
 
-    expect($read)->toContain('compare revisions')
-        ->not->toContain('permanently deletes revisions');
+    expect($read)->toContain('compare revisions');
+    expect($read)->not->toContain('permanently deletes revisions');
     expect($write)->toContain('restore and delete revisions', 'permanently deletes revisions');
 });
