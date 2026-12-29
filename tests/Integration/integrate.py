@@ -118,6 +118,13 @@ class Integration(TestCase):
         file.write_text("#!/bin/sh\n" + commands + "\n")
         file.chmod(0o700)
 
+    def move_topic_on_rules_request(self):
+        def move():
+            self.git("--git-dir", str(self.remote), "update-ref", "refs/heads/topic", self.base)
+            return self.rules
+
+        self.routes["/repos/a/b/rules/branches/trunk"] = move
+
     def invoke(self, command, *args, status=0, sha=None, branch="topic", repo=True):
         sha = sha or self.sha
         self.routes[f"/repos/a/b/commits/{sha}/check-runs"] = {"check_runs": self.jobs}
@@ -321,11 +328,7 @@ class Integration(TestCase):
         self.push(self.sha)
         self.push(self.sha, "trunk")
 
-        def move():
-            self.git("--git-dir", str(self.remote), "update-ref", "refs/heads/topic", self.base)
-            return self.rules
-
-        self.routes["/repos/a/b/rules/branches/trunk"] = move
+        self.move_topic_on_rules_request()
         self.invoke("land", status=2)
         self.assertEqual(self.base, self.head())
 
@@ -343,6 +346,87 @@ class Integration(TestCase):
         self.assertIn(AUDIT, self.invoke("land", status=1))
         self.assertEqual(self.base, self.head("trunk"))
         self.assertEqual(self.sha, self.head())
+
+    def test_26_leases_deletion_against_a_last_second_change(self):
+        self.push(self.sha)
+        self.push(self.sha, "trunk")
+        # Move the branch after ls-remote, before receive-pack advertises its refs.
+        self.git("config", "remote.origin.receivepack",
+                 f"git --git-dir=a/b.git update-ref refs/heads/topic {self.base} && git receive-pack")
+        self.invoke("land", status=2)
+        self.assertEqual(self.base, self.head())
+
+    def test_27_detects_a_branch_restored_after_deletion(self):
+        self.push(self.sha)
+        self.push(self.sha, "trunk")
+        self.hook("post-receive", f"git update-ref refs/heads/topic {self.sha}")
+        self.assertIn("still exists", self.invoke("land", status=2))
+        self.assertEqual(self.sha, self.head())
+
+    def test_28_rechecks_the_candidate_after_ci(self):
+        self.move_topic_on_rules_request()
+        self.assertIn("changed during CI", self.invoke("ci", status=2))
+        self.assertEqual(self.base, self.head())
+
+    def test_29_ignores_success_on_another_sha(self):
+        self.jobs[0]["head_sha"] = self.base
+        self.assertIn("build", self.invoke("land", status=2))
+        self.assertEqual(self.base, self.head("trunk"))
+
+    def test_30_requires_the_checks_from_branch_rules(self):
+        self.rules[0]["parameters"]["required_status_checks"].append({"context": "package"})
+        self.assertIn("package", self.invoke("land", status=2))
+        self.assertEqual(self.base, self.head("trunk"))
+        self.jobs.append(job("package", 14))
+        self.assertIn(self.jobs[-1]["html_url"], self.invoke("land"))
+
+    def test_31_rejects_a_forbidden_term_before_push(self):
+        self.sha = self.commit("bad", "test: change for DEV-83")
+        self.assertIn("DEV-83", self.invoke("ci", status=2))
+        self.assertEqual("", self.head())
+
+    def test_32_refuses_empty_rules_even_with_an_audit(self):
+        self.rules.clear()
+        self.sha = self.commit(".github/workflows/new.yml")
+        self.jobs.append(job(AUDIT, 14))
+        for command in ("ci", "land"):
+            with self.subTest(command=command):
+                self.assertIn("required checks", self.invoke(command, status=2))
+                self.assertEqual(self.base, self.head("trunk"))
+
+    def test_33_explains_missing_workflows_on_non_candidate_branches(self):
+        self.jobs.clear()
+        for branch in ("topic", "DEV-1/change", "DEV-2"):
+            with self.subTest(branch=branch):
+                if branch != "topic":
+                    self.git("branch", branch)
+                error = self.invoke("ci", "--timeout", "1", branch=branch, status=75)
+                if branch == "DEV-2":
+                    self.assertNotIn("DEV-*", error)
+                else:
+                    self.assertIn(branch, error)
+                    self.assertIn("DEV-*", error)
+
+    def test_34_rejects_zero_timeout_before_any_push(self):
+        for command in ("check", "ci", "merge", "land"):
+            with self.subTest(command=command):
+                self.assertIn("timeout", self.invoke(command, "--timeout", "0", status=64))
+        self.assertEqual("", self.head())
+
+    def test_35_ci_rejects_a_failed_audit_despite_a_matching_tree(self):
+        self.push(self.sha)
+        self.jobs.append(job(AUDIT, 14, "failure"))
+        self.assertIn(AUDIT, self.invoke("ci", status=1))
+
+    def test_36_both_commands_use_the_current_audit_without_history(self):
+        self.push(self.sha)
+        self.jobs.append(job(AUDIT, 14))
+        self.runs.clear()
+        for command in ("ci", "land"):
+            with self.subTest(command=command):
+                report = self.invoke(command)
+                self.assertIn(self.jobs[-1]["html_url"], report)
+                self.assertIn("zizmor runs", report)
 
 
 if __name__ == "__main__":

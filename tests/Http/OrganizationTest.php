@@ -18,10 +18,9 @@ function organizationCall(string $token, string $resource, string $action, array
 {
     $tool = 'bookstack_' . $resource . '_' . $action;
     $response = Mcp::callTool($token, $tool, $arguments);
-    $result = Mcp::result($response);
     expect(Json::get($response->json(), 'error'))->toBeNull($tool);
 
-    return $result;
+    return Mcp::result($response);
 }
 
 /**

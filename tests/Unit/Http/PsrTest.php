@@ -19,3 +19,10 @@ it('gives the PSR-7 request the string values of each header as a list', functio
 
     expect(Psr::request($request)->getHeader('X-Values'))->toBe(['second']);
 });
+
+it('gives Laravel the original response body as a string', function (): void {
+    $message = Psr::newResponse();
+    $message->getBody()->write('response body');
+
+    expect(Psr::response($message)->getOriginalContent())->toBe('response body');
+});

@@ -57,8 +57,8 @@ final class OAuthRateLimit
      */
     private static function wait(Lock $lock, Closure $count): int
     {
-        foreach (range(1, 100) as $attempt) {
-            Sleep::usleep(10_000);
+        foreach (array_pad([], 100, 10_000) as $microseconds) {
+            Sleep::usleep($microseconds);
             $retryAfter = $lock->get($count);
 
             if (is_int($retryAfter)) {
