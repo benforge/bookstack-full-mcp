@@ -131,8 +131,14 @@ it('reserves admin access for a separate request after discovery', function (): 
 
 it('explains the sensitive data and immediate permission changes covered by admin consent', function (): void {
     expect(Scopes::descriptions()['mcp:admin'])->toContain(
-        'audit log', 'IP addresses', 'read accounts', 'email addresses', 'read roles',
-        'create, change, and delete accounts and roles', 'permissions of roles and accounts',
-        'your own account', 'immediately',
+        'audit log',
+        'IP addresses',
+        'read accounts',
+        'email addresses',
+        'read roles',
+        'create, change, and delete accounts and roles',
+        'permissions of roles and accounts',
+        'your own account',
+        'immediately',
     );
 });
