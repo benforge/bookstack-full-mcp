@@ -72,7 +72,7 @@ it('matches the REST refusal immediately after a permission is removed', functio
     $permissions = Json::array($fixtures->nativeApi('GET', $path)->json(), 'permissions');
 
     try {
-        $remaining = array_values(array_diff($permissions, [$removed]));
+        $remaining = array_values(array_filter($permissions, static fn (mixed $permission): bool => $permission !== $removed));
         expect($fixtures->nativeApi('PUT', $path, ['permissions' => $remaining])->status)->toBe(200);
         $rest = $fixtures->nativeReadAs('auditor', 'audit-log');
         expect($rest->status)->toBe(403);

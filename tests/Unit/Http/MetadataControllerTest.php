@@ -11,6 +11,6 @@ it('advertises only the initial scopes in both metadata documents', function ():
     $controller = new MetadataController();
 
     foreach ([$controller->protectedResource(), $controller->authorizationServer()] as $document) {
-        expect($document->getData(true)['scopes_supported'])->toBe(['mcp:read', 'mcp:write']);
+        expect($document->getData(true))->toHaveKey('scopes_supported', ['mcp:read', 'mcp:write']);
     }
 });
