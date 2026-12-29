@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Mcp\Catalog;
 use BookStackFullMcp\Tests\Http\Support\Accounts;
 use BookStackFullMcp\Tests\Http\Support\AuditLog;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
@@ -301,3 +302,52 @@ it('refuses a token without mcp:admin before BookStack on each account tool', fu
         ->and($response->header('WWW-Authenticate'))->toContain('error="insufficient_scope"', 'mcp:admin')
         ->and(Accounts::snapshot())->toBe($before);
 })->with([OAuth::READ, OAuth::WRITE])->with(['list', 'create', 'read', 'update', 'delete']);
+
+/**
+ * The field names that the description of the list tool gives for one use:
+ * "Filter by ..." or "Sort by ...". A sentence "Filter or sort by ..." gives
+ * the same names to both uses.
+ *
+ * @return list<string>
+ */
+function accountListFields(string $use): array
+{
+    $description = Catalog::find('bookstack_users_list')?->description ?? '';
+    $found = preg_match('/(?:' . $use . '|Filter or sort) by ([^.]+)\./', $description, $match);
+    $names = $found === 1 ? preg_split('/,\s*(?:or\s+)?|\s+or\s+/', $match[1]) : false;
+
+    return is_array($names) ? $names : [];
+}
+
+it('applies each field that the list description announces for a filter, as REST does', function (): void {
+    $fields = accountListFields('Filter');
+    $token = Accounts::token('usermanager');
+    $answers = [];
+
+    foreach ($fields as $field) {
+        $value = match (true) {
+            $field === 'id' => '0',
+            str_ends_with($field, '_at') => '2020-01-01',
+            default => 'a',
+        };
+        $arguments = ['filter' => [$field . ':gt' => $value]];
+        $answers[$field] = [Accounts::rest('usermanager', 'list', $arguments)[0], Accounts::mcp($token, 'list', $arguments)[0]];
+    }
+
+    expect($fields)->toContain('email')
+        ->and($answers)->toBe(array_fill_keys($fields, [200, 200]));
+});
+
+it('sorts by each field that the list description announces for a sort, as REST does', function (): void {
+    $fields = accountListFields('Sort');
+    $token = Accounts::token('usermanager');
+    $answers = [];
+
+    foreach ($fields as $field) {
+        $arguments = ['sort' => $field];
+        $answers[$field] = [Accounts::rest('usermanager', 'list', $arguments)[0], Accounts::mcp($token, 'list', $arguments)[0]];
+    }
+
+    expect($fields)->toContain('last_activity_at', 'created_at')
+        ->and($answers)->toBe(array_fill_keys($fields, [200, 200]));
+});
