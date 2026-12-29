@@ -482,9 +482,8 @@ it('runs again, on the original code and in their slot, the tests that killed th
 });
 
 /**
- * The tests of the batch oauth-revocation whose names the control run must pass to Pest as they are: a comma, quotes,
- * parentheses, the option separator and an equal sign. The first four killed mutants in the JUnit logs of this batch.
- * The decoys have the same start or the same data sets, and no mutant. The decoys are real tests of the batch too.
+ * Tests of the batch oauth-revocation, as its JUnit logs name them. Their names hold a comma, quotes, parentheses,
+ * the option separator and an equal sign, and each of them killed mutants in this batch.
  */
 const CONTROL_KILLERS = [
     'it deletes the codes, the tokens and the authorizations of a deleted account, and keeps those of the other accounts',
@@ -493,26 +492,30 @@ const CONTROL_KILLERS = [
     'it requires a value when the admin command receives a client option with data set "(\'--client=\')"',
 ];
 
-it('runs again exactly the tests that killed a mutant, whatever characters their names hold', function (): void {
-    $tests = <<<'PHP'
-        it('deletes the codes, the tokens and the authorizations of a deleted account, and keeps those of the other accounts', function (): void {
-            expect(true)->toBeTrue();
-        });
-        it('deletes the codes of a deleted account', function (): void {
-            expect(true)->toBeTrue();
-        });
-        it('can revoke tokens left without an authorization by an earlier version', function (string $kind): void {
-            expect($kind)->toBeString();
-        })->with(['access token' => 'a', 'refresh token' => 'r']);
-        it('uses the token type hint when both tables have the same fingerprint', function (string $hint): void {
-            expect($hint)->toBeString();
-        })->with(['access_token', 'refresh_token']);
-        it('requires a value when the admin command receives a client option', function (string $option): void {
-            expect($option)->toBeString();
-        })->with(['--client', '--client=']);
-        PHP;
+/**
+ * The Pest file of the real-names check: the killers above and decoys. A decoy has the same start as a killer or the
+ * same data sets, and no mutant.
+ */
+const CONTROL_TESTS = <<<'PHP'
+    it('deletes the codes, the tokens and the authorizations of a deleted account, and keeps those of the other accounts', function (): void {
+        expect(true)->toBeTrue();
+    });
+    it('rejects an unknown account in the admin command', function (): void {
+        expect(true)->toBeTrue();
+    });
+    it('can revoke tokens left without an authorization by an earlier version', function (string $kind): void {
+        expect($kind)->toBeString();
+    })->with(['access token' => 'a', 'refresh token' => 'r']);
+    it('uses the token type hint when both tables have the same fingerprint', function (string $hint): void {
+        expect($hint)->toBeString();
+    })->with(['access_token', 'refresh_token']);
+    it('requires a value when the admin command receives a client option', function (string $option): void {
+        expect($option)->toBeString();
+    })->with(['--client', '--client=']);
+    PHP;
 
-    [$output, $status] = runControlledBatch('real', fn (string $root) => realPestControl($root, $tests), 4, CONTROL_KILLERS, 4);
+it('runs again exactly the tests that killed a mutant, whatever characters their names hold', function (): void {
+    [$output, $status] = runControlledBatch('real', fn (string $root) => realPestControl($root, CONTROL_TESTS), 4, CONTROL_KILLERS, 4);
 
     preg_match_all('/^Ran: testcase name="(.*)"$/m', $output, $ran);
     $names = array_map(html_entity_decode(...), $ran[1]);
