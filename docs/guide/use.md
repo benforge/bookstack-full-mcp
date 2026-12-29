@@ -328,7 +328,9 @@ Let the Support role view the Operations book. Keep all other permissions as the
 You can also change the owner or ask BookStack to inherit permissions again.
 **A change to a book or chapter can remove access to its pages.** This includes your own access.
 Ask the client to keep the roles you still need when it changes the role permissions.
-If you ask the client to remove all role permissions, the fallback applies to every role.
+If you ask the client to remove all role permissions, BookStack removes the permissions that this item sets for specific roles.
+The other roles follow the fallback permissions of the item. Without fallback permissions, they follow the permissions that the item inherits, then the permissions of their role.
+The Admin role keeps its access.
 
 ## Delete
 
