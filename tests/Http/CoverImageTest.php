@@ -161,8 +161,27 @@ function httpCoverCreateTwins(string $token, string $resource, string $suffix, s
 }
 
 /**
- * Replaces the cover of both twins, and clears their tags and shelf links in
- * the same MCP call. A JSON update through REST clears them for the REST twin.
+ * A template page that the writer sees, for the default template of a book.
+ * The REST API cannot mark a page as a template, so the test sets the flag in
+ * the database.
+ */
+function httpCoverTemplate(): int
+{
+    $fixtures = Fixtures::get();
+    $page = $fixtures->nativeApi('POST', 'pages', ['book_id' => $fixtures->bookId(), 'name' => 'Cover template ' . bin2hex(random_bytes(4)), 'html' => '<p>Template</p>']);
+    expect($page->status)->toBe(200, $page->body);
+    $id = Json::int($page->json(), 'id');
+    $statement = Database::pdo()->prepare('UPDATE `' . $fixtures->database()['prefix'] . 'entity_page_data` SET `template` = 1 WHERE `page_id` = ?');
+    expect($statement->execute([$id]))->toBeTrue()
+        ->and($statement->rowCount())->toBe(1);
+
+    return $id;
+}
+
+/**
+ * Replaces the cover of both twins, and clears their tags and their shelf
+ * books or default template in the same MCP call. A JSON update through REST
+ * clears them for the REST twin.
  *
  * @param array{mcp: int, rest: int} $ids
  * @param list<string> $oldFiles
@@ -171,9 +190,11 @@ function expectCoverReplaced(string $token, string $resource, array $ids, array 
 {
     $fixtures = Fixtures::get();
     $links = $resource === 'shelves' ? 'books' : 'default_template_id';
+    $linked = $resource === 'shelves' ? [$fixtures->bookId()] : httpCoverTemplate();
     foreach ($ids as $id) {
-        $set = ['tags' => [['name' => 'Kind', 'value' => 'Old']]] + ($resource === 'shelves' ? ['books' => [$fixtures->bookId()]] : []);
-        expect($fixtures->nativeAs('writer', 'PUT', $resource . '/' . $id, $set)->status)->toBe(200);
+        expect($fixtures->nativeAs('writer', 'PUT', $resource . '/' . $id, ['tags' => [['name' => 'Kind', 'value' => 'Old']], $links => $linked])->status)->toBe(200);
+        $set = Json::get(httpCoverEntity($resource, $id), $links);
+        expect(is_array($set) ? array_column($set, 'id') : $set)->toBe($linked);
     }
 
     $empty = $resource === 'shelves' ? [] : null;
