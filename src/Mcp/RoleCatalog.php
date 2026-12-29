@@ -20,7 +20,7 @@ final class RoleCatalog
             $tools->read('Read a BookStack role, its permissions and its members.'),
             $tools->create('Create a BookStack role. BookStack ignores unknown permission names.', static fn (JsonSchema $schema): array => self::fields($schema, true)),
             $tools->update('Read the role first. A permissions list replaces the full list. An empty list clears it. BookStack ignores unknown names and keeps the five core Admin permissions. Changes apply immediately to every account with the role, including the signed-in account.', static fn (JsonSchema $schema): array => self::fields($schema, false)),
-            $tools->delete('Permanently delete a BookStack role. This removes the role from its members and removes its content permissions. BookStack protects Admin, Public and the default registration role.'),
+            $tools->delete('Delete a BookStack role permanently. This removes the role from its members and removes its content permissions. BookStack protects Admin, Public and the default registration role.'),
         ];
     }
 
