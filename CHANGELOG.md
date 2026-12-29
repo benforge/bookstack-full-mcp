@@ -1,5 +1,45 @@
 # Changelog
 
+## v0.5.0
+
+### Sign-in and permissions
+
+- Add the `mcp:admin` access for the audit log, accounts, and roles. A tool for them needs `mcp:read` and `mcp:admin`, not `mcp:write`. The consent page lists what this access allows and its risks. See [Give administrative access](docs/guide/connect.md#give-administrative-access).
+- Offer only `mcp:read` and `mcp:write` in the metadata of the protected resource and of the authorization server, and in the HTTP 401 challenge of a request without a token. A client gets `mcp:admin` when a request needs it and the client follows the HTTP 403 `insufficient_scope` challenge, or when you sign in with the scope. See [Give administrative access](docs/guide/connect.md#give-administrative-access).
+- Keep the scopes that an authorization already has in the HTTP 403 challenge, and add the first missing scope.
+- An authorization that a client got before this version has no `mcp:admin`: the administrative tools get HTTP 403 until the client gets the new scope with a new consent.
+
+### Audit log
+
+- Add a tool to list the entries of the BookStack audit log, with the account and the IP address of each event. It needs no write access to content. See [Read the audit log](docs/guide/use.md#read-the-audit-log).
+
+### Accounts
+
+- Add tools to list, read, create, update, and delete BookStack accounts, and to give an account its roles. See [Manage accounts](docs/guide/use.md#manage-accounts).
+
+### Roles
+
+- Add tools to list, read, create, update, and delete BookStack roles, with their permissions and members. See [Manage roles](docs/guide/use.md#manage-roles).
+
+### Content
+
+- When an argument is not one of its allowed values, list the allowed values in the refusal. This covers the type of a content permission, of a gallery image, and of the parent of an import.
+- Name the missing field when an item of a list lacks a required field, for example the name of a tag.
+- When the module cannot place a block of a Markdown page, say "block", not "heading", in the refusal.
+
+### Images
+
+- Check the access to a gallery image, a drawing, or a cover against the image whose stored path is exactly the path of the URL. A path that the database counts as equal, for example one that differs only in letter case, no longer takes the access of another image.
+
+### Reverse proxies
+
+- With the proxy in the `APP_PROXIES` line of the BookStack `.env` file, give the calls of the tools the client address that BookStack resolves, not the address of the proxy. BookStack then counts the API calls of each client address and writes this address in the audit log. See [Limit the OAuth requests](docs/guide/install.md#limit-the-oauth-requests).
+
+### Install and tests
+
+- Test BookStack v26.12.1 with PHP 8.3, 8.4, and 8.5, with and without the route cache.
+- Exercise MCP profiles 2026-07-28, 2025-11-25, and 2025-06-18 in the installed-module HTTP tests.
+
 ## v0.4.0
 
 ### Sign-in and permissions
