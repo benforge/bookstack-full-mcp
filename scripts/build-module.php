@@ -90,14 +90,25 @@ if (is_dir($output)) {
     exit(2);
 }
 
-mkdir($output, 0755, true);
+function createFolder(string $path): void
+{
+    if (! mkdir($path, 0755, true)) {
+        throw new RuntimeException("Cannot create $path.");
+    }
+}
+
+createFolder($output);
 
 $copy = static function (string $from, string $to) use (&$copy): void {
     if (is_dir($from)) {
-        mkdir($to, 0755, true);
+        createFolder($to);
 
         $entries = scandir($from);
-        foreach ($entries === false ? [] : $entries as $entry) {
+        if ($entries === false) {
+            throw new RuntimeException("Cannot list $from.");
+        }
+
+        foreach ($entries as $entry) {
             if ($entry !== '.' && $entry !== '..') {
                 $copy($from . '/' . $entry, $to . '/' . $entry);
             }
@@ -106,7 +117,9 @@ $copy = static function (string $from, string $to) use (&$copy): void {
         return;
     }
 
-    copy($from, $to);
+    if (! copy($from, $to)) {
+        throw new RuntimeException("Cannot copy $from to $to.");
+    }
 };
 
 foreach (['bookstack-module.json', 'functions.php', 'templates'] as $entry) {
@@ -143,7 +156,10 @@ if ($resolution === 'locked') {
     $moduleManifest['config']['platform'] = ['php' => '8.3.0'];
 }
 
-file_put_contents($output . '/composer.json', json_encode($moduleManifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+$json = json_encode($moduleManifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
+if (file_put_contents($output . '/composer.json', $json) !== strlen($json)) {
+    throw new RuntimeException("Cannot write $output/composer.json.");
+}
 
 $flags = match ($resolution) {
     'lowest' => ' --prefer-lowest --prefer-stable',
