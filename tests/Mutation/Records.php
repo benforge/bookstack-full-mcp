@@ -161,7 +161,7 @@ final readonly class Records
     /**
      * @return list<Record>
      */
-    private function read(): array
+    public function read(): array
     {
         $paths = glob($this->directory . '/*.record');
         $records = [];

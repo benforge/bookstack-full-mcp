@@ -321,7 +321,7 @@ function controlRunCommands(): string
                 [ "$previous" = --log-junit ] && journal=$argument
                 previous=$argument
             done
-            echo "Control: $2 seconds $*"
+            printf '%s\n' "Control: $2 seconds $*"
             outcome='<failure type="PHPUnit\Framework\ExpectationFailedException">it fails</failure>'
             [ "$FAKE_CONTROL" = pass ] && outcome=''
             [ "$FAKE_CONTROL" = nothing ] || echo "<testsuites><testcase name=\"it fails\" class=\"Tests\\Http\\OneTest\">$outcome</testcase></testsuites>" > "$journal"
@@ -396,7 +396,7 @@ it('applies the CPU limit, timeout and minimum for each batch', function (string
 ]);
 
 /**
- * Run the batch "one" with two mutants that the test "it fails" killed in slot 1. The control run of the
+ * Run the batch "one" with two mutants that escaped and two that the test "it fails" killed in slot 1. The control run of the
  * stand-in for Pest ends as FAKE_CONTROL says.
  *
  * @return array{string, int} The output and the exit code.
@@ -406,7 +406,7 @@ function runControlledBatch(string $control): array
     $root = oneModeMutationFixture();
 
     try {
-        prepareBatchTimeoutProbe($root, "  Mutations: 2 tested\n  Score:     100.00%\n  Parallel:  1 processes", 0, 2);
+        prepareBatchTimeoutProbe($root, "  Mutations: 2 untested, 2 tested\n  Score:     50.00%\n  Parallel:  1 processes", 2, 2);
         $process = proc_open(['taskset', '--cpu-list', '0-3', 'bash', 'scripts/check-mutation.sh'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, [
             'PATH' => "$root:" . (string) getenv('PATH'),
             'HTTP_TEST_WORK' => $root,
@@ -427,8 +427,8 @@ function runControlledBatch(string $control): array
 it('runs again, on the original code and in their slot, the tests that killed the mutants of a batch', function (): void {
     [$output, $status] = runControlledBatch('pass');
 
-    expect($output)->toContain('Control: ', ' --testsuite=one ', ' taskset --cpu-list 0 ', '--filter=^Tests\\\\Http\\\\OneTest::it fails$')
-        ->and($output)->toContain('Batch one: Score: 100.00%, minimum 50.00 %, exit 0')
+    expect($output)->toContain('Control: ', ' --testsuite=one ', ' taskset --cpu-list 0 ', '--filter=^Tests\\\\Http\\\\OneTest\\:\\:it fails$')
+        ->and($output)->toContain('Batch one: Score: 50.00%, minimum 50.00 %, exit 0')
         ->and($status)->toBe(0);
 });
 

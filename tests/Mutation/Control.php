@@ -1,0 +1,185 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BookStackFullMcp\Tests\Mutation;
+
+/**
+ * The control run of one mutation batch.
+ *
+ * A test can fail on a mutant for a reason of its slot, not of the mutant: a
+ * slot that is badly installed, an order dependence in the filtered tests, or
+ * a state that an earlier mutant left. The batch runs again, on the original
+ * code and in the slot of the mutant, each test that killed a mutant. This
+ * class gives the filter of each slot and reads the result.
+ *
+ * scripts/check-mutation.sh writes the result of the run of slot N in the
+ * folder of the records of the batch: "control-N.xml", the JUnit log, and
+ * "control-N.status", the exit code. The control fails closed: a missing or
+ * unreadable file refuses the batch.
+ */
+final readonly class Control
+{
+    /**
+     * @param string $records The folder with the records of the mutant processes of the batch.
+     * @param string $root The repository, to give the mutated files relative to it.
+     */
+    public function __construct(private string $records, private string $root)
+    {
+    }
+
+    /**
+     * The tests to run again, as a --filter pattern for each slot.
+     *
+     * @return array<int, string>
+     */
+    public function filters(): array
+    {
+        $filters = [];
+        foreach ($this->kills() as $kill) {
+            if ($kill->test !== null) {
+                $filters[$kill->slot][$kill->filter()] = $kill->filter();
+            }
+        }
+
+        ksort($filters);
+
+        return array_map(
+            static fn (array $patterns): string => implode('|', $patterns),
+            $filters,
+        );
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function problems(string $batch): array
+    {
+        $problems = [];
+        $named = [];
+        foreach ($this->kills() as $kill) {
+            if ($kill->test === null) {
+                $problems[] = sprintf(
+                    'Batch %s: the failed test of the mutant of %s in slot %d has no class or name, so the control run cannot select it.',
+                    $batch,
+                    $kill->file,
+                    $kill->slot,
+                );
+            } else {
+                $named[$kill->slot][$kill->test][$kill->file] = $kill->file;
+            }
+        }
+
+        ksort($named);
+        foreach ($named as $slot => $tests) {
+            $problems = [...$problems, ...$this->slotProblems($batch, $slot, $tests)];
+        }
+
+        return $problems;
+    }
+
+    /**
+     * @param array<string, array<string, string>> $tests The mutated files of each killing test.
+     *
+     * @return list<string>
+     */
+    private function slotProblems(string $batch, int $slot, array $tests): array
+    {
+        $outcomes = $this->outcomes($slot);
+        $code = $this->code($slot);
+        if ($outcomes === null) {
+            return [sprintf('Batch %s: the control run of slot %d has no readable JUnit log.', $batch, $slot)];
+        }
+
+        if ($code === null) {
+            return [sprintf('Batch %s: the control run of slot %d has no exit code.', $batch, $slot)];
+        }
+
+        $problems = [];
+        foreach ($tests as $test => $files) {
+            $problem = $this->testProblem($batch, $slot, $test, array_values($files), $outcomes[$test] ?? null);
+            if ($problem !== null) {
+                $problems[] = $problem;
+            }
+        }
+
+        return $problems === [] && $code !== 0
+            ? [$this->exitProblem($batch, $slot, $code)]
+            : $problems;
+    }
+
+    private function exitProblem(string $batch, int $slot, int $code): string
+    {
+        return sprintf(
+            'Batch %s: the control run of slot %d exited with code %d and has no failed test among the tests that killed mutants.',
+            $batch,
+            $slot,
+            $code,
+        );
+    }
+
+    /**
+     * @param list<string> $files
+     */
+    private function testProblem(string $batch, int $slot, string $test, array $files, ?string $outcome): ?string
+    {
+        $killed = (count($files) === 1 ? 'the mutant of ' : 'the mutants of ') . implode(', ', $files);
+
+        return match ($outcome) {
+            'passed' => null,
+            'failed' => sprintf('Batch %s: test %s killed %s in slot %d, but it fails on the original code in slot %d.', $batch, $test, $killed, $slot, $slot),
+            default => sprintf('Batch %s: the control run of slot %d did not run test %s, which killed %s.', $batch, $slot, $test, $killed),
+        };
+    }
+
+    /**
+     * @return array<string, string>|null
+     */
+    private function outcomes(int $slot): ?array
+    {
+        $file = "{$this->records}/control-{$slot}.xml";
+
+        return is_file($file) ? Journal::outcomes((string) file_get_contents($file)) : null;
+    }
+
+    private function code(int $slot): ?int
+    {
+        $file = "{$this->records}/control-{$slot}.status";
+        $content = is_file($file) ? (string) file_get_contents($file) : '';
+
+        return preg_match('/^(\d+)\n?$/D', $content, $match) === 1 ? (int) $match[1] : null;
+    }
+
+    /**
+     * @return list<Kill>
+     */
+    private function kills(): array
+    {
+        $kills = [];
+        foreach ((new Records($this->records))->read() as $record) {
+            $failure = $record->status === 0 || $record->journal === null
+                ? null
+                : Failure::first($record->journal);
+            if ($failure !== null) {
+                $kills[] = new Kill(
+                    (int) $record->slot,
+                    $this->relative($record->file),
+                    $failure->class === '' || $failure->name === ''
+                        ? null
+                        : "{$failure->class}::{$failure->name}",
+                );
+            }
+        }
+
+        return $kills;
+    }
+
+    private function relative(string $file): string
+    {
+        $prefix = rtrim($this->root, '/') . '/';
+
+        return str_starts_with($file, $prefix)
+            ? substr($file, strlen($prefix))
+            : $file;
+    }
+}
