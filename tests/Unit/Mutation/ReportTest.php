@@ -94,7 +94,7 @@ it('saves the killed mutants of an accepted report as the obligations of the con
     $records = mutationRecordsOf(1, 2);
 
     expect((new Report(mutationReport('1 untested, 2 tested'), $records))->problems('oauth-schema', 2, 66.66))->toBe([])
-        ->and(Plan::load($records)?->kills ?? [])->toHaveCount(2);
+        ->and(Plan::load($records)->kills ?? [])->toHaveCount(2);
 });
 
 it('saves no obligation for a refused report', function (): void {

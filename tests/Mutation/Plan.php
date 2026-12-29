@@ -92,9 +92,8 @@ final readonly class Plan
             return null;
         }
 
-        $rows = is_array($data) ? ($data['kills'] ?? null) : null;
         $kills = [];
-        foreach (is_array($rows) && array_is_list($rows) ? $rows : [null] as $row) {
+        foreach (self::rows($data) as $row) {
             $kill = is_array($row) ? self::kill($row) : null;
             if ($kill === null) {
                 return null;
@@ -104,6 +103,16 @@ final readonly class Plan
         }
 
         return new self($kills);
+    }
+
+    /**
+     * @return list<mixed> The rows of the plan. A plan that is not an object with a list of kills gives a row that is not a kill.
+     */
+    private static function rows(mixed $data): array
+    {
+        $rows = is_array($data) ? ($data['kills'] ?? null) : null;
+
+        return is_array($rows) && array_is_list($rows) ? $rows : [null];
     }
 
     /**

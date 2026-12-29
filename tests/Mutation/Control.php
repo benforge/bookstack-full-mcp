@@ -73,9 +73,25 @@ final readonly class Control
             return [sprintf('Batch %s: the plan of the control run changed since the report check saved it (%s).', $batch, Plan::FILE)];
         }
 
-        $problems = (new Drift($this->records, $this->root))->problems($batch, $plan->kills);
+        return [
+            ...(new Drift($this->records, $this->root))->problems($batch, $plan->kills),
+            ...$this->slots($batch, $plan->kills),
+            ...$this->unplanned($batch, $plan),
+        ];
+    }
+
+    /**
+     * The problems of the control run of each slot that has a planned test.
+     *
+     * @param list<Kill> $kills
+     *
+     * @return list<string>
+     */
+    private function slots(string $batch, array $kills): array
+    {
+        $problems = [];
         $named = [];
-        foreach ($plan->kills as $kill) {
+        foreach ($kills as $kill) {
             if ($kill->test === null) {
                 $problems[] = sprintf(
                     'Batch %s: the failed test of the mutant %s in slot %d has no class or name, so the control run cannot select it.',
@@ -93,7 +109,7 @@ final readonly class Control
             $problems = [...$problems, ...$this->slotProblems($batch, $slot, $tests)];
         }
 
-        return [...$problems, ...$this->unplanned($batch, $plan)];
+        return $problems;
     }
 
     /**
@@ -105,7 +121,8 @@ final readonly class Control
     {
         $planned = array_map(static fn (Kill $kill): int => $kill->slot, $plan->kills);
         $slots = [];
-        foreach (glob("{$this->records}/control-*") ?: [] as $path) {
+        $paths = glob("{$this->records}/control-*");
+        foreach ($paths === false ? [] : $paths as $path) {
             if (preg_match('/^control-(\d+)\.(?:xml|status)$/D', basename($path), $match) === 1 && ! in_array((int) $match[1], $planned, true)) {
                 $slots[(int) $match[1]] = (int) $match[1];
             }
@@ -140,19 +157,25 @@ final readonly class Control
         }
 
         $problems = [];
-        $failed = false;
         foreach ($tests as $test => $files) {
             $problem = $this->testProblem($batch, $slot, $test, $this->sorted($files), $outcomes[$test] ?? null);
             if ($problem !== null) {
                 $problems[] = $problem;
             }
-
-            $failed = $failed || ($outcomes[$test] ?? null) === 'failed';
         }
 
-        return $code !== 0 && ! $failed
+        return $code !== 0 && ! $this->failed($tests, $outcomes)
             ? [...$problems, $this->exitProblem($batch, $slot, $code, $killed)]
             : $problems;
+    }
+
+    /**
+     * @param array<string, array<string, string>> $tests The tests that killed a mutant in the slot.
+     * @param array<string, string> $outcomes
+     */
+    private function failed(array $tests, array $outcomes): bool
+    {
+        return array_intersect(array_keys($tests), array_keys($outcomes, 'failed', true)) !== [];
     }
 
     private function exitProblem(string $batch, int $slot, int $code, string $killed): string
