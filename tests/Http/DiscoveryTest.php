@@ -66,5 +66,6 @@ it('asks for content access only on first connection', function (): void {
         ->and($response->header('WWW-Authenticate'))->toContain('scope="mcp:read mcp:write"');
 
     $consent = OAuth::code('auditor', OAuth::WRITE)['consent'];
-    expect($consent)->toContain('mcp:read', 'mcp:write')->not->toContain('mcp:admin', 'audit log');
+    expect($consent)->toContain('mcp:read', 'mcp:write');
+    expect($consent)->not->toContain('mcp:admin', 'audit log');
 });
