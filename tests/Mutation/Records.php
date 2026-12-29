@@ -24,20 +24,12 @@ final readonly class Records
     }
 
     /**
+     * @param list<Record> $records The records that read() gave.
+     *
      * @return list<string>
      */
-    public function problems(string $batch, int $untested, int $tested): array
+    public function problems(string $batch, array $records, int $untested, int $tested): array
     {
-        try {
-            $records = $this->read();
-        } catch (UnexpectedValueException $unreadable) {
-            return [sprintf(
-                'Batch %s: the mutation record %s is unreadable.',
-                $batch,
-                $unreadable->getMessage(),
-            )];
-        }
-
         $counts = $this->countProblems($batch, $records, $untested, $tested);
         if ($counts !== []) {
             return $counts;

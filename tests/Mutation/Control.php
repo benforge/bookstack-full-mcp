@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Tests\Mutation;
 
-use UnexpectedValueException;
-
 /**
  * The control run of one mutation batch.
  *
@@ -33,28 +31,22 @@ final readonly class Control
 
     /**
      * Save the kills that the control run must check, from the records that the
-     * report check accepted. Refuse a batch whose records no longer give the
-     * killed mutants that the report counts.
+     * report check read and validated. Do not read the records again: a record
+     * that changes after the validation then shows in the final check as a
+     * change, not in the plan.
      *
-     * @param int $tested The number of killed mutants that the report counts.
-     *
-     * @return list<string> The problems of the batch.
+     * @param list<Record> $records
      */
-    public function save(string $batch, int $tested): array
+    public function save(array $records): void
     {
-        try {
-            $kills = $this->kills();
-        } catch (UnexpectedValueException $unreadable) {
-            return [sprintf('Batch %s: the mutation record %s is unreadable.', $batch, $unreadable->getMessage())];
-        }
-
-        if (count($kills) !== $tested) {
-            return [sprintf('Batch %s: the report counts %d killed mutants, but the records give %d killing tests.', $batch, $tested, count($kills))];
+        $kills = [];
+        foreach ($records as $record) {
+            if ($record->failure() !== null) {
+                $kills[] = Kill::observed($record, $this->root);
+            }
         }
 
         (new Plan($kills))->save($this->records);
-
-        return [];
     }
 
     /**
@@ -240,20 +232,5 @@ final readonly class Control
         $content = is_file($file) ? (string) file_get_contents($file) : '';
 
         return preg_match('/^(\d+)\n?$/D', $content, $match) === 1 ? (int) $match[1] : null;
-    }
-
-    /**
-     * @return list<Kill>
-     */
-    private function kills(): array
-    {
-        $kills = [];
-        foreach ((new Records($this->records))->read() as $record) {
-            if ($record->failure() !== null) {
-                $kills[] = Kill::observed($record, $this->root);
-            }
-        }
-
-        return $kills;
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use BookStackFullMcp\Tests\Mutation\Control;
 use BookStackFullMcp\Tests\Mutation\Plan;
+use BookStackFullMcp\Tests\Mutation\Records;
 
 /*
  * After a mutation batch, scripts/check-mutation.sh runs again, on the original
@@ -93,16 +94,11 @@ function controlFolder(array $mutants, array $controls = []): string
 }
 
 /**
- * What the check of the report does when it accepts the report: save the plan from the records.
- *
- * @return list<string> The problems that the save gives.
+ * What the check of the report does when it accepts the report: save the plan from the records that it read.
  */
-function controlSave(string $folder): array
+function controlSave(string $folder): void
 {
-    $files = glob("{$folder}/*.record");
-    $tested = count(array_filter($files === false ? [] : $files, static fn (string $file): bool => ! str_starts_with((string) file_get_contents($file), "0\t")));
-
-    return (new Control($folder, CONTROL_ROOT))->save('oauth-token', $tested);
+    (new Control($folder, CONTROL_ROOT))->save((new Records($folder))->read());
 }
 
 /**
@@ -142,8 +138,9 @@ it('plans one filter for each slot with the tests that killed a mutant there', f
         controlMutant(2, 'src/OAuth/Scopes.php', 'it escaped', 0),
     ]);
 
-    expect(controlSave($folder))->toBe([])
-        ->and(Plan::load($folder)?->filters())->toBe([
+    controlSave($folder);
+
+    expect(Plan::load($folder)?->filters())->toBe([
         1 => '^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$|^Tests\\\\Http\\\\TokenTest\\:\\:it reads \\(the\\) scopes$',
         2 => '^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$',
     ]);
@@ -231,8 +228,10 @@ it('plans and checks from the command line', function (): void {
         return [$code, implode(PHP_EOL, $lines)];
     };
 
-    expect($run('plan', $folder)[0])->toBe(1)
-        ->and(controlSave($folder))->toBe([])
+    $before = $run('plan', $folder)[0];
+    controlSave($folder);
+
+    expect($before)->toBe(1)
         ->and($run('plan', $folder))->toBe([0, "3\t^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$"])
         ->and($run('verify', 'oauth-token', $folder, controlDigest($folder))[0])->toBe(1)
         ->and($run('verify', 'oauth-token', $folder, controlDigest($folder))[1])->toContain('Batch oauth-token: test Tests\Http\TokenTest::it checks the token killed 1 mutant in slot 3: ')
@@ -307,7 +306,7 @@ function controlDigest(string $folder): string
 it('refuses a plan that is replaced or emptied after the control run starts', function (Closure $replace, string $problem): void {
     $passed = ['status' => '0', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed', 'Tests\Http\TokenTest::it reads the scopes' => 'passed'])];
     $folder = controlFolder([controlMutant(1), controlMutant(1, 'src/OAuth/Scopes.php', 'it reads the scopes')], [1 => $passed]);
-    expect(controlSave($folder))->toBe([]);
+    controlSave($folder);
     $digest = controlDigest($folder);
     $replace($folder);
 
