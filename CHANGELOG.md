@@ -1,5 +1,49 @@
 # Changelog
 
+## v0.3.0
+
+### Sign-in and permissions
+
+- Show on the consent page that the client can read and change attachments, images, and comments. The write scope also says that BookStack permanently deletes comments, images with their thumbnails, and attachments with their files.
+- Keep the 10 most recent consent pages of a BookStack session that wait for a decision. A decision on an older consent page gives an error, and the client gets no authorization code.
+- Delete the authorizations, codes, and tokens of an account when BookStack deletes the account. If the module cannot delete them, BookStack deletes the account all the same, and the module writes an error with the account ID in the BookStack log. If the BookStack log cannot write, the failure leaves no record: BookStack answers 204 and deletes the account, and the authorizations, codes, and tokens of the account stay.
+- Add `php artisan bookstack-full-mcp:purge` to delete the codes and tokens whose expiry date has passed, and the authorizations without a refresh token. A used refresh token that has not expired stays, so its replay still revokes its authorization. See [Delete expired data](docs/guide/install.md#delete-expired-data).
+- Record at most the first 2,048 characters of a client ID in the warnings of the module. For a client ID that is a URL, record only its origin and path, without the user information, the query, and the fragment, then keep at most the first 2,048 characters. For example, `https://name@example.test/client` gives `https://example.test/client`.
+
+### Content
+
+- Read the outline of a published page: its top-level headings, without the page text. Read one section of a page, with its subsections.
+- Append a paragraph to a published page, replace the body of a section and keep its heading, or replace a text that occurs exactly once on the page, with the same capital letters. Each change records a summary of up to 180 characters in the page history. See [Read or change part of a page](docs/guide/use.md#read-or-change-part-of-a-page).
+- In a page with Markdown source, the text to replace must match the source, Markdown formatting included. In a page with only HTML, the text must be in one HTML text node: for example, in `<p>Alpha <strong>Beta</strong></p>`, the module refuses to replace "Alpha Beta".
+- Stop a change of part of a page when the page changed after the last read. BookStack can still accept another edit between the last check and the save. Refuse a change to the page includes.
+- Accept images in base64 in the HTML or Markdown content of a page. BookStack moves each image to the image gallery of the page when the account has permission to create images. Without this permission, or for an image above the BookStack upload limit, BookStack removes the image from the page and gives no error.
+
+### Comments
+
+- Add tools to list, read, create, update, and delete the comments of the pages that the account can see. A comment read gives its direct replies. A new comment can refer to a selection on the page.
+- Reply to a comment. Archive and restore the first comment of a discussion. A reply cannot be archived.
+- Require the BookStack permissions to create, edit, or delete comments, also for the author of the comment. BookStack permanently deletes a comment and skips the recycle bin.
+
+### Attachments
+
+- Add tools to list, read, create, update, and delete the files and links attached to pages. Move an attachment to another page, with permission to view and edit both pages.
+- Send a file of up to 1,048,576 bytes that is also within the BookStack upload limit. Read a file of up to 1,048,576 bytes. Refuse a file above 1,048,576 bytes with its size and the limit. A file of up to 1,048,576 bytes that is above the BookStack upload limit gets the refusal of BookStack, as through the REST API. Refuse file content that is not valid base64.
+- Refuse an attached file or an image that BookStack gives with a length other than its declared length.
+- BookStack refuses a link that is not safe to open, for example a `javascript:` link. BookStack permanently deletes an attachment and its file, and skips the recycle bin.
+
+### Images
+
+- Set, replace, and remove the cover image of a book or a shelf from a JPEG, PNG, GIF, WebP, or AVIF file. A cover has the limits of an attached file. Refuse an image that BookStack cannot decode before any change, so the book or shelf keeps its current cover.
+- Add tools to list, read, create, update, and delete the images and draw.io drawings of the image gallery of pages. Add a JPEG, PNG, APNG, GIF, WebP, or AVIF image, or a PNG file with draw.io data, to the gallery of a page that the account can edit. An image file has the limits of an attached file.
+- Rename an image, with up to 180 characters, or replace its file with a file of the same extension. BookStack permanently deletes an image and its thumbnails, and pages that use it can show a broken link.
+- Read the bytes of a gallery image or drawing of up to 1,048,576 bytes by its ID. Read an image of up to 1,048,576 bytes by its BookStack URL: a gallery image, a drawing, a thumbnail, a book or shelf cover, or an avatar. For a gallery image, a drawing, or a cover, the account must see the related page, book, or shelf, also when BookStack keeps images in public storage.
+
+### Install and tests
+
+- Stop the install step before it creates anything when `APP_URL` uses plain HTTP on a host other than `localhost`, `127.0.0.1`, and `[::1]`. In plain HTTP, the codes and the tokens travel in clear text. An upgrade runs this step too. See [Install the module](docs/guide/install.md).
+- Test BookStack v26.12.1 with PHP 8.3, 8.4, and 8.5, with and without the route cache.
+- Exercise MCP profiles 2026-07-28, 2025-11-25, and 2025-06-18 in the installed-module HTTP tests.
+
 ## v0.2.0
 
 ### Sign-in and permissions
