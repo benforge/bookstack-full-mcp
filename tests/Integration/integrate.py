@@ -118,6 +118,13 @@ class Integration(TestCase):
         file.write_text("#!/bin/sh\n" + commands + "\n")
         file.chmod(0o700)
 
+    def move_topic_on_rules_request(self):
+        def move():
+            self.git("--git-dir", str(self.remote), "update-ref", "refs/heads/topic", self.base)
+            return self.rules
+
+        self.routes["/repos/a/b/rules/branches/trunk"] = move
+
     def invoke(self, command, *args, status=0, sha=None, branch="topic", repo=True):
         sha = sha or self.sha
         self.routes[f"/repos/a/b/commits/{sha}/check-runs"] = {"check_runs": self.jobs}
@@ -321,11 +328,7 @@ class Integration(TestCase):
         self.push(self.sha)
         self.push(self.sha, "trunk")
 
-        def move():
-            self.git("--git-dir", str(self.remote), "update-ref", "refs/heads/topic", self.base)
-            return self.rules
-
-        self.routes["/repos/a/b/rules/branches/trunk"] = move
+        self.move_topic_on_rules_request()
         self.invoke("land", status=2)
         self.assertEqual(self.base, self.head())
 
@@ -361,11 +364,7 @@ class Integration(TestCase):
         self.assertEqual(self.sha, self.head())
 
     def test_28_rechecks_the_candidate_after_ci(self):
-        def move():
-            self.git("--git-dir", str(self.remote), "update-ref", "refs/heads/topic", self.base)
-            return self.rules
-
-        self.routes["/repos/a/b/rules/branches/trunk"] = move
+        self.move_topic_on_rules_request()
         self.assertIn("changed during CI", self.invoke("ci", status=2))
         self.assertEqual(self.base, self.head())
 
