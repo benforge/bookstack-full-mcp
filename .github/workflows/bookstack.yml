@@ -39,9 +39,9 @@ jobs:
     if: ${{ !cancelled() }}
     name: BookStack host (PHP ${{ matrix.php }}, ${{ matrix.resolution }})
     runs-on: ubuntu-24.04
-    # Run 52093105778 took up to 12 min 53 s with the HTTP modes in sequence.
+    # The PHP 8.5 job with locked dependencies took 19 min 3 s in run 52579513200.
     # Allow at least 1.5 times that duration.
-    timeout-minutes: 20
+    timeout-minutes: ${{ case(matrix.php == '8.5' && matrix.resolution == 'locked', 29, 20) }}
     env:
       CACHE_ONLY: ${{ needs.previous.outputs.reuse }}
       # A fixed folder out of the Composer home. setup-php writes auth.json with the token in the
