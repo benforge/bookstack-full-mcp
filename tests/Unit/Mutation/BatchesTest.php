@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Mutation\Batches;
+use PHPUnit\Framework\ExpectationFailedException;
 
 /*
  * The mutation tests of the OAuth and rights domains run in batches, so that
@@ -295,7 +296,7 @@ it('refuses more CPUs for each route cache mode than the process can use', funct
  */
 function mutantRecordCommands(string $root, int $escaped, int $killed): string
 {
-    $journal = '<testsuites><testcase name="it fails" file="tests/Http/OneTest.php::it fails"><failure type="PHPUnit\Framework\ExpectationFailedException">it fails' . "\n" . 'at tests/Http/OneTest.php:5</failure></testcase></testsuites>';
+    $journal = '<testsuites><testcase name="it fails" file="tests/Http/OneTest.php::it fails"><failure type="' . ExpectationFailedException::class . '">it fails' . "\n" . 'at tests/Http/OneTest.php:5</failure></testcase></testsuites>';
     $records = '';
     foreach ([...array_fill(0, $escaped, 0), ...array_fill(0, $killed, 1)] as $index => $status) {
         $records .= sprintf("printf '%d\\t%s\\t1\\n' > \"\$BSFM_MUTATION_RECORDS/%d.record\"\n", $status, "$root/src/OAuth/A.php", $index);

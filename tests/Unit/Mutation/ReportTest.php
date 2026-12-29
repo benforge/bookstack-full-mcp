@@ -145,7 +145,7 @@ it('checks the report file of a batch', function (string $log, string $records, 
         mutationReport('9 tested'),
         mutationRecords(array_fill(0, 9, ['status' => 1, 'journal' => mutationJournal(BenchError::class, 'tests/Http/Support/Fixtures.php:31')])),
         1,
-        'Batch oauth-schema: the mutant of src/OAuth/Token.php was killed by a test bench error in slot 1, not by a test. Test tests/Http/RightsTest.php::it checks the rights failed with BookStackFullMcp\Tests\Http\Support\BenchError at tests/Http/Support/Fixtures.php:31.',
+        'Batch oauth-schema: the mutant of src/OAuth/Token.php was killed by a test bench error in slot 1, not by a test. Test tests/Http/RightsTest.php::it checks the rights failed with ' . BenchError::class . ' at tests/Http/Support/Fixtures.php:31.',
     ],
 ]);
 
@@ -156,7 +156,7 @@ it('refuses a mutant that a test bench error killed', function (): void {
     ]);
 
     expect((new Report(mutationReport('101 tested'), $records))->problems('rights-authenticate', 2, 100.0))->toBe([
-        'Batch rights-authenticate: the mutant of src/Auth/Authenticate.php was killed by a test bench error in slot 3, not by a test. Test tests/Http/RightsTest.php::it checks the rights failed with BookStackFullMcp\Tests\Http\Support\BenchError at tests/Http/Support/Fixtures.php:31.',
+        'Batch rights-authenticate: the mutant of src/Auth/Authenticate.php was killed by a test bench error in slot 3, not by a test. Test tests/Http/RightsTest.php::it checks the rights failed with ' . BenchError::class . ' at tests/Http/Support/Fixtures.php:31.',
     ]);
 });
 
