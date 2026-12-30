@@ -8,20 +8,6 @@ use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 
-/**
- * Gives the role of the "revocable" account its seeded rights minus the removed ones.
- *
- * @param list<string> $removed
- */
-function systemRevocableRights(array $removed = []): int
-{
-    $fixtures = Fixtures::get();
-
-    return $fixtures->nativeApi('PUT', 'roles/' . $fixtures->roleId('revocable'), [
-        'permissions' => array_values(array_diff($fixtures->contentPermissions(), $removed)),
-    ])->status;
-}
-
 it('reads the same instance details as REST without changing BookStack', function (): void {
     $token = OAuth::issue('reader', OAuth::READ)->accessToken;
     $before = AuditLog::read([]);
@@ -49,23 +35,28 @@ it('reads the same complete API documentation as REST without changing BookStack
 });
 
 it('gives no data after the account loses API access, as REST refuses it', function (string $tool, string $path): void {
-    $token = OAuth::issue('revocable', OAuth::READ)->accessToken;
-    expect(systemRevocableRights())->toBe(200)
+    $fixtures = Fixtures::get();
+    $role = 'roles/' . $fixtures->roleId('userdenied');
+    $permissions = Json::array($fixtures->nativeApi('GET', $role)->json(), 'permissions');
+    $token = OAuth::issue('userdenied', OAuth::READ)->accessToken;
+    expect($permissions)->toContain('access-api')
         ->and(Json::get(Mcp::result(Mcp::callTool($token, $tool, [])), 'isError'))->toBeFalse();
 
     try {
-        expect(systemRevocableRights(['access-api']))->toBe(200);
-        $rest = Fixtures::get()->nativeReadAs('revocable', $path);
+        $others = array_values(array_filter($permissions, static fn (mixed $permission): bool => $permission !== 'access-api'));
+        expect($fixtures->nativeApi('PUT', $role, ['permissions' => $others])->status)->toBe(200);
+        $rest = $fixtures->nativeReadAs('userdenied', $path);
         $before = AuditLog::read([]);
         $response = Mcp::callTool($token, $tool, []);
 
         expect($rest->status)->toBe(403)
             ->and($response->status)->toBe($rest->status)
             ->and($response->json())->not->toHaveKey('result')
-            ->and($response->body)->not->toContain('instance_id', 'getting-started')
+            ->and($response->body)->not->toContain('instance_id')
+            ->and($response->body)->not->toContain('getting-started')
             ->and(AuditLog::read([]))->toBe($before);
     } finally {
-        expect(systemRevocableRights())->toBe(200);
+        expect($fixtures->nativeApi('PUT', $role, ['permissions' => $permissions])->status)->toBe(200);
     }
 })->with([
     ['bookstack_system_read', 'system'],
