@@ -20,7 +20,7 @@ hero:
 
 features:
   - title: Find and read
-    details: Search all of BookStack or one book or chapter, then read the pages that you need.
+    details: Search all of BookStack or one book or chapter, then read the pages that you need. Read the details of your BookStack instance and its API documentation.
     link: /docs/guide/use#find-and-read
   - title: Write and organize
     details: Create, change, and delete pages, chapters, books, shelves, and comments. Move pages and chapters, set tags and cover images, attach files and links to pages, and manage the image gallery of pages. Review and restore page revisions, restore or purge recycle bin items, and change content permissions.
@@ -31,6 +31,9 @@ features:
   - title: Administer BookStack
     details: Read the audit log, and list, create, change, and delete accounts and roles. These actions need administrative access that you approve, and BookStack still checks your permissions.
     link: /docs/guide/use#manage-accounts
+  - title: Choose the tools
+    details: As an administrator, turn off the tool families that your users do not need.
+    link: /docs/guide/install#turn-off-tool-families
   - title: Keep your permissions
     details: Each call uses the BookStack account that signs in, with its roles and permissions. You approve the access that the client asks for.
     link: /docs/guide/connect
