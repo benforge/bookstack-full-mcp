@@ -259,6 +259,7 @@ def running_jobs(workflow, event):
         needs = job.get("needs", [])
         needs = [needs] if isinstance(needs, str) else needs
         ran[key] = evaluate(job_condition(job), context, [ran[need] for need in needs])
+        failed = False
         # The outputs of a job that did not run are empty.
         outputs = {name: None for name in job.get("outputs", {})}
         if ran[key]:
@@ -269,10 +270,15 @@ def running_jobs(workflow, event):
             timeouts = [evaluate(timeout, values, []) if "${{" in timeout else int(timeout) for values in contexts]
             if outputs:
                 [env] = envs
-                outputs = job_outputs(job, env, event, workflow.get("name"))
+                try:
+                    outputs = job_outputs(job, env, event, workflow.get("name"))
+                except subprocess.CalledProcessError:
+                    # A job whose output step fails fails. Its outputs stay empty.
+                    failed = True
             jobs[key] = {"checks": check_names(key, job, matrices), "matrices": matrices, "envs": envs, "timeouts": timeouts,
                          "max-parallel": int(job.get("strategy", {}).get("max-parallel", 0)), "outputs": outputs}
-        context[f"needs.{key}.result"] = "success" if ran[key] else "skipped"
+        context[f"needs.{key}.result"] = "failure" if failed else "success" if ran[key] else "skipped"
+        ran[key] = ran[key] and not failed
         context.update({f"needs.{key}.outputs.{name}": value for name, value in outputs.items()})
     return jobs
 
@@ -1075,6 +1081,13 @@ class ComposerMutation(TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("No mutation batch has the name no-such-batch.", result.stderr)
         self.assertEqual(output, "")
+
+    def test_runs_no_harness_job_after_a_manual_run_with_an_unknown_batch(self):
+        for ref in (CANDIDATE, MAIN):
+            with self.subTest(ref=ref):
+                event = Event("workflow_dispatch", ref, inputs={"mutation": "no-such-batch"})
+                jobs = running_jobs(workflows()["composer.yml"], event)
+                self.assertEqual(list(jobs), ["batches"])
 
     def test_refuses_a_domain_file_without_batch_before_the_mutation_jobs(self):
         with tempfile.TemporaryDirectory() as folder:
