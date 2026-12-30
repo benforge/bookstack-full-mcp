@@ -93,8 +93,8 @@ it('matches the REST refusal for accounts without both audit permissions', funct
 it('matches the REST refusal immediately after a permission is removed', function (string $removed): void {
     $fixtures = Fixtures::get();
     $token = OAuth::issue('auditor', 'mcp:read mcp:admin')->accessToken;
-    $read = static fn (): array => Mcp::result(Mcp::callTool($token, 'bookstack_audit_log_list', []));
-    expect(Json::get($read(), 'isError'))->toBeFalse();
+    $result = Mcp::result(Mcp::callTool($token, 'bookstack_audit_log_list', []));
+    expect(Json::get($result, 'isError'))->toBeFalse();
     $path = 'roles/' . $fixtures->roleId('auditor');
     $permissions = Json::array($fixtures->nativeApi('GET', $path)->json(), 'permissions');
 

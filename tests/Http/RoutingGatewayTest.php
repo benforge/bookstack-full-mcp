@@ -65,6 +65,7 @@ function loggedAddresses(string $forwarded): array
     return ['rest' => $addresses[0], 'tool' => $addresses[1]];
 }
 
+/** @param Closure(): void $check */
 function withTrustedProxy(Closure $check): void
 {
     $fixtures = Fixtures::get();

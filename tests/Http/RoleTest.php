@@ -141,8 +141,7 @@ it('attributes each role action to the same account as REST in the audit tool', 
 
 it('keeps protected roles intact on the same deletion errors as REST', function (string $name): void {
     $fixtures = Fixtures::get();
-    $where = $name === 'registration' ? ['display_name' => 'HTTP Registration'] : ['system_name' => $name];
-    $id = Json::int(Database::rows('roles', $where), '0.id');
+    $id = $name === 'registration' ? $fixtures->roleId('registration') : Json::int(Database::rows('roles', ['system_name' => $name]), '0.id');
     $before = readRole($id);
     $rest = $fixtures->nativeAs('rolemanager', 'DELETE', 'roles/' . $id);
     expectRoleRefusal(roleToken(), 'bookstack_roles_delete', ['id' => $id], $rest, 500);

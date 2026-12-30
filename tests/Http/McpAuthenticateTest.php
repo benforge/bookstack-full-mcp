@@ -40,8 +40,7 @@ it('keeps write access when it asks for read access, on a request without a tool
 it('asks for the scope of a tool only in a tools/call message', function (): void {
     $response = Mcp::legacy(OAuth::token('writer', OAuth::READ)->accessToken, 'tools/list', ['name' => 'bookstack_pages_create']);
 
-    expect($response->status)->toBe(200)
-        ->and(Json::get($response->json(), 'result.tools'))->toBeArray();
+    expect(Json::get(Mcp::result($response), 'tools'))->toBeArray();
 });
 
 it('binds the identity of an MCP request to this request only, in one application', function (): void {
