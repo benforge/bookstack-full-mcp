@@ -3,13 +3,14 @@
 import json
 import os
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 from unittest import TestCase, main
 from urllib.parse import urlsplit
 
@@ -50,9 +51,13 @@ class Api(BaseHTTPRequestHandler):
             self.close_connection = True
             return
         self.send_response(200)
+        if isinstance(data, bytes):
+            # Promise more bytes than the body holds, then close the connection.
+            self.send_header("Content-Length", str(len(data) + 50))
+            self.close_connection = True
         self.end_headers()
         try:
-            self.wfile.write(json.dumps(data).encode())
+            self.wfile.write(data if isinstance(data, bytes) else json.dumps(data).encode())
         except BrokenPipeError:
             pass
 
@@ -130,11 +135,11 @@ class Integration(TestCase):
 
         self.routes["/repos/a/b/rules/branches/trunk"] = move
 
-    def invoke(self, command, *args, status=0, sha=None, branch="topic", repo=True):
+    def invoke(self, command, *args, status=0, sha=None, branch="topic", repo=True, launcher=(str(SCRIPT),)):
         sha = sha or self.sha
         self.routes[f"/repos/a/b/commits/{sha}/check-runs"] = {"check_runs": self.jobs}
         options = ["--repo", "a/b"] if repo else []
-        result = subprocess.run([sys.executable, str(SCRIPT), command, branch, sha, *options, *args],
+        result = subprocess.run([sys.executable, *launcher, command, branch, sha, *options, *args],
                                 cwd=self.root, env=self.env, text=True, capture_output=True, timeout=8)
         self.assertNotIn(TOKEN, result.stdout + result.stderr)
         self.assertTrue(SCRIPT.is_file(), "Missing integration command")
@@ -458,6 +463,65 @@ class Integration(TestCase):
     def test_40_keeps_an_http_error_distinct_from_a_disconnect(self):
         del self.routes["/repos/a/b/rules/branches/trunk"]
         self.invoke("ci", status=2)
+
+    def test_41_resumes_ci_after_a_socket_timeout(self):
+        # A socket timeout comes from the kernel in a real run. Here the launcher sets one.
+        self.routes["/repos/a/b"] = lambda: time.sleep(2) or {"default_branch": "trunk"}
+        launcher = ("-c", "import runpy, socket, sys; socket.setdefaulttimeout(0.5); sys.argv = sys.argv[1:]; "
+                          "runpy.run_path(sys.argv[0], run_name='__main__')", str(SCRIPT))
+        self.assertIn("resume", self.invoke("ci", status=75, launcher=launcher))
+        self.assertEqual("", self.head())
+
+    def test_42_resumes_ci_after_a_truncated_response(self):
+        self.routes["/repos/a/b"] = b'{"default_branch": "tr'
+        self.assertIn("resume", self.invoke("ci", status=75))
+        self.assertEqual("", self.head())
+
+    def serve_tls(self, answer):
+        with socket.create_server(("127.0.0.1", 0)) as listener:
+            listener.settimeout(0.05)
+            stop = Event()
+
+            def serve():
+                while not stop.is_set():
+                    try:
+                        client, _ = listener.accept()
+                    except OSError:
+                        continue
+                    with client:
+                        try:
+                            answer(client)
+                        except OSError:
+                            pass
+
+            thread = Thread(target=serve)
+            thread.start()
+            self.addCleanup(thread.join)
+            self.addCleanup(stop.set)
+            self.env["GITHUB_API_URL"] = f"https://127.0.0.1:{listener.getsockname()[1]}"
+            return self.invoke("ci", status=2)
+
+    def test_43_stops_on_a_certificate_that_the_client_does_not_trust(self):
+        certificate = self.root / "api.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=127.0.0.1",
+                        "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", certificate, "-out", certificate],
+                       check=True, capture_output=True)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(certificate)
+        error = self.serve_tls(lambda client: context.wrap_socket(client, server_side=True).close())
+        self.assertIn("API TLS error: ", error)
+        self.assertIn("CERTIFICATE_VERIFY_FAILED", error)
+        self.assertNotIn("refused", error)
+        self.assertNotIn("resume", error)
+        self.assertEqual("", self.head())
+
+    def test_44_stops_on_a_handshake_that_the_server_interrupts(self):
+        # The server reads the ClientHello and closes the socket. A second attempt can succeed.
+        error = self.serve_tls(lambda client: client.recv(4096))
+        self.assertIn("API TLS error: ", error)
+        self.assertNotIn("refused", error)
+        self.assertNotIn("resume", error)
+        self.assertEqual("", self.head())
 
 
 if __name__ == "__main__":

@@ -129,7 +129,7 @@ it('leaves invalid permission changes to BookStack validation', function (string
     $args = ['contentType' => 'book', 'contentId' => $id] + $body;
     $result = Mcp::result(Mcp::callTool($token, 'bookstack_content_permissions_update', $args));
     expect(Json::get($result, 'isError'))->toBeTrue()
-        ->and(Json::string($result, 'content.0.text'))->toBe('BookStack returned HTTP 422: ' . Json::string($rest->json(), 'error.message'))
+        ->and(Json::string($result, 'content.0.text'))->toBe('BookStack returned HTTP 422: ' . Json::string($rest->json(), 'error.message') . $rest->validationDetails())
         ->and(readBookPermissions($id))->toBe($before);
 })->with([
     'unknown role' => ['role_permissions', [['role_id' => 99999999] + permissionFlags(true)]],

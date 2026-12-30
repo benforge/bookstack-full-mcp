@@ -134,8 +134,12 @@ If no job exists and the push does not require an audit, they require a successf
 The integration script limits each command to 420 seconds by default.
 Use `--timeout S` to set a different limit in seconds.
 Use a positive integer. Zero exits with code 64 before any push.
-If the command times out or loses the API connection, it exits with code 75.
+If the command times out or loses the API connection outside a TLS error, it exits with code 75.
 Repeat the same command to resume.
+If the API client reports a TLS error, the command exits with code 2 and prints the reason.
+This includes a TLS handshake that the server interrupts.
+Check the cause before you run the command again.
+For a certificate that the client does not trust, a repeat gives the same error until the certificate or the local trust changes.
 
 On a push to `main`, each workflow first looks for a successful push or pull request run of that workflow on the same commit.
 If the lookup fails or finds no match, the workflow runs its full checks.
@@ -143,11 +147,23 @@ If it finds a match, the workflow skips the checks. The `zizmor` and Documentati
 Each required job looks up its Composer cache key. If the key is missing, the job installs dependencies and builds the module.
 It checks the package archives before it saves the cache.
 
-Read the **BookStack API watch** report in the job log or the run summary in GitHub Actions.
-To update the baseline, run `php scripts/bookstack-inventory.php BOOKSTACK_PATH > tests/Fixtures/bookstack-api.json` on a clean BookStack installation.
-
 - [MCP conformance](docs/conformance.md) tells how CI runs the official MCP conformance suite.
 - [Release ZIP](docs/release-zip.md) tells how CI builds and tests the module ZIP.
+
+### Update the route matrix for a BookStack release
+
+1. Read the **BookStack API watch** report in GitHub Actions. `scripts/bookstack-watch.py` compares routes, validation rules and source files with the pinned inventory.
+2. Check the changed controllers for input, response and permission changes. Compare each affected tool with REST for the same account in `tests/Http/`.
+3. Generate the inventory from a clean installation of the target tag. Replace `BOOKSTACK_PATH` with its directory.
+
+   ```sh
+   php scripts/bookstack-inventory.php BOOKSTACK_PATH > tests/Fixtures/bookstack-api.json
+   ```
+
+4. Update the expected tag in [RouteInventoryTest.php](tests/Unit/Mcp/RouteInventoryTest.php) and the catalog for the supported release.
+5. Keep one row per method and path in the [route matrix](docs/routes.md). Include all tools, input and response variants, permissions and scopes.
+   Copy the exact Pest name from the HTTP test. Separate tools with a comma and space and test references with `<br>`.
+6. Run the [checks](#checks). The unit suite reports missing and extra routes and checks the tools and test references in each row.
 
 ### Documentation site
 
@@ -348,6 +364,7 @@ If the lookup fails or finds no match, all three harness jobs run.
 An empty input or an input with only spaces always runs the harness.
 
 The first job checks the manifest for the requested batches and gives their names to the mutation jobs.
+A manual run with a batch name that the manifest does not have fails this job and starts no other job.
 Each batch has a job on a 4-CPU runner in each resolution, `locked`, `lowest` and `latest`.
 At most 11 mutation jobs run at the same time. With the 3 Composer jobs and the 6 host jobs of the nightly run, the run stays within the limit of 20 jobs at the same time for the account.
 

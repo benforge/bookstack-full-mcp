@@ -7,6 +7,7 @@ use BookStackFullMcp\Tests\Http\Support\Http;
 use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
+use BookStackFullMcp\Tests\Http\Support\Script;
 use Illuminate\Process\Factory;
 use Illuminate\Process\PendingProcess;
 
@@ -64,7 +65,9 @@ function loggedAddresses(string $forwarded): array
     return ['rest' => $addresses[0], 'tool' => $addresses[1]];
 }
 
-it('logs the address of the client that a trusted proxy forwards, as REST does', function (): void {
+/** @param Closure(): void $check */
+function withTrustedProxy(Closure $check): void
+{
     $fixtures = Fixtures::get();
     $address = Http::useNewSourceAddress();
     $file = $fixtures->instancePath() . '/.env';
@@ -72,12 +75,40 @@ it('logs the address of the client that a trusted proxy forwards, as REST does',
     file_put_contents($file, $original . "APP_PROXIES=$address\n");
 
     try {
-        $logged = loggedAddresses('203.0.113.7');
+        $check();
     } finally {
         file_put_contents($file, $original);
     }
+}
 
-    expect($logged)->toBe(['rest' => '203.0.113.7', 'tool' => '203.0.113.7']);
+it('logs the address of the client that a trusted proxy forwards, as REST does', function (): void {
+    withTrustedProxy(static function (): void {
+        expect(loggedAddresses('203.0.113.7'))->toBe(['rest' => '203.0.113.7', 'tool' => '203.0.113.7']);
+    });
+});
+
+it('limits tool calls per client address behind a trusted proxy', function (): void {
+    $fixtures = Fixtures::get();
+    $token = OAuth::issue('writer', OAuth::READ)->accessToken;
+    $params = ['name' => 'bookstack_books_read', 'arguments' => ['id' => $fixtures->bookId()]];
+    $read = static fn (string $ip): array => Mcp::result(Mcp::legacy($token, 'tools/call', $params, Mcp::CURRENT, ['X-Forwarded-For' => $ip]));
+    $client = '203.0.113.8';
+    $limit = static fn (string $action): string => Script::run('api-limit.php', [$fixtures->instancePath(), $client, $action]);
+
+    withTrustedProxy(static function () use ($client, $limit, $read, $fixtures): void {
+        $limit('fill');
+        try {
+            $limited = $read($client);
+            expect(Json::get($limited, 'isError'))->toBeTrue()
+                ->and(Json::get($limited, 'structuredContent'))->toBeNull()
+                ->and(Json::string($limited, 'content.0.text'))->toStartWith('BookStack returned HTTP 429: ');
+            $other = $read('203.0.113.9');
+            expect(Json::get($other, 'isError'))->toBeFalse()
+                ->and(Json::int($other, 'structuredContent.id'))->toBe($fixtures->bookId());
+        } finally {
+            $limit('clear');
+        }
+    });
 });
 
 it('ignores X-Forwarded-For from a client that is not a trusted proxy, as REST does', function (): void {

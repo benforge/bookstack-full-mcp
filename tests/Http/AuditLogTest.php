@@ -74,25 +74,34 @@ it('reads the same audit events as REST without changing the log', function (): 
     }
 });
 
+function expectAuditRefusal(string $account, string $token): void
+{
+    $rest = Fixtures::get()->nativeReadAs($account, 'audit-log');
+    expect($rest->status)->toBe(403);
+    $before = AuditLog::read([]);
+    $result = Mcp::result(Mcp::callTool($token, 'bookstack_audit_log_list', []));
+    expect(Json::get($result, 'isError'))->toBeTrue()
+        ->and(Json::get($result, 'structuredContent'))->toBeNull()
+        ->and($result['content'])->toBe([['type' => 'text', 'text' => 'BookStack returned HTTP 403: ' . Json::string($rest->json(), 'error.message')]])
+        ->and(AuditLog::read([]))->toBe($before);
+}
+
+it('matches the REST refusal for accounts without both audit permissions', function (string $account): void {
+    expectAuditRefusal($account, OAuth::issue($account, 'mcp:read mcp:admin')->accessToken);
+})->with(['writer', 'settings', 'reader']);
+
 it('matches the REST refusal immediately after a permission is removed', function (string $removed): void {
     $fixtures = Fixtures::get();
     $token = OAuth::issue('auditor', 'mcp:read mcp:admin')->accessToken;
-    $read = static fn (): array => Mcp::result(Mcp::callTool($token, 'bookstack_audit_log_list', []));
-    expect(Json::get($read(), 'isError'))->toBeFalse();
+    $result = Mcp::result(Mcp::callTool($token, 'bookstack_audit_log_list', []));
+    expect(Json::get($result, 'isError'))->toBeFalse();
     $path = 'roles/' . $fixtures->roleId('auditor');
     $permissions = Json::array($fixtures->nativeApi('GET', $path)->json(), 'permissions');
 
     try {
         $remaining = array_values(array_filter($permissions, static fn (mixed $permission): bool => $permission !== $removed));
         expect($fixtures->nativeApi('PUT', $path, ['permissions' => $remaining])->status)->toBe(200);
-        $rest = $fixtures->nativeReadAs('auditor', 'audit-log');
-        expect($rest->status)->toBe(403);
-        $before = AuditLog::read([]);
-        $result = $read();
-        expect(Json::get($result, 'isError'))->toBeTrue()
-            ->and(Json::get($result, 'structuredContent'))->toBeNull()
-            ->and($result['content'])->toBe([['type' => 'text', 'text' => 'BookStack returned HTTP 403: ' . Json::string($rest->json(), 'error.message')]])
-            ->and(AuditLog::read([]))->toBe($before);
+        expectAuditRefusal('auditor', $token);
     } finally {
         expect($fixtures->nativeApi('PUT', $path, ['permissions' => $permissions])->status)->toBe(200);
     }

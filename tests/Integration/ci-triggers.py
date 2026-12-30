@@ -259,6 +259,7 @@ def running_jobs(workflow, event):
         needs = job.get("needs", [])
         needs = [needs] if isinstance(needs, str) else needs
         ran[key] = evaluate(job_condition(job), context, [ran[need] for need in needs])
+        failed = False
         # The outputs of a job that did not run are empty.
         outputs = {name: None for name in job.get("outputs", {})}
         if ran[key]:
@@ -269,10 +270,15 @@ def running_jobs(workflow, event):
             timeouts = [evaluate(timeout, values, []) if "${{" in timeout else int(timeout) for values in contexts]
             if outputs:
                 [env] = envs
-                outputs = job_outputs(job, env, event, workflow.get("name"))
+                try:
+                    outputs = job_outputs(job, env, event, workflow.get("name"))
+                except subprocess.CalledProcessError:
+                    # A job whose output step fails fails. Its outputs stay empty.
+                    failed = True
             jobs[key] = {"checks": check_names(key, job, matrices), "matrices": matrices, "envs": envs, "timeouts": timeouts,
                          "max-parallel": int(job.get("strategy", {}).get("max-parallel", 0)), "outputs": outputs}
-        context[f"needs.{key}.result"] = "success" if ran[key] else "skipped"
+        context[f"needs.{key}.result"] = "failure" if failed else "success" if ran[key] else "skipped"
+        ran[key] = ran[key] and not failed
         context.update({f"needs.{key}.outputs.{name}": value for name, value in outputs.items()})
     return jobs
 
@@ -979,14 +985,16 @@ DEFAULT_BATCH_SECONDS = 431
 BATCH_SECONDS = {"rights-module": 614, "rights-routing": 527}
 
 # Reference durations in minutes. See the workflow files for sources.
-# The PHP 8.5 host job with locked dependencies took 19 minutes and 3 seconds in run 52579513200.
+# The longest duration in seconds of each BookStack host job, over the 7 successful runs 52084632704, 52270577161,
+# 52425716323, 52437120516, 52493618139, 52579513200 and 52637094509. Each key is the PHP version and the resolution.
+HOST_SECONDS = {("8.3", "locked"): 580, ("8.3", "latest"): 560, ("8.4", "locked"): 912,
+                ("8.4", "latest"): 687, ("8.5", "locked"): 1143, ("8.5", "latest"): 552}
 # The mutation estimate uses the 8 minutes of a Composer job until its first batch, then its batch:
 # the longest batch, oauth-authorize, takes 1067 seconds with 1 CPU. The manifest estimate uses
 # 11 seconds for setup, checkout and setup-php in a Composer job.
 COMPOSER_MINUTES = 12 + 10 / 60
 MUTATION_MINUTES = 8 + SINGLE_CPU_SECONDS / 60
 PLAN_MINUTES = 11 / 60
-HOST_MINUTES = 19 + 3 / 60
 NO_BATCH_EVENTS = (Event("push", CANDIDATE, SOURCE_CHANGE), Event("push", MAIN, SOURCE_CHANGE),
                    Event("pull_request", "refs/pull/1/merge", SOURCE_CHANGE),
                    Event("workflow_dispatch", CANDIDATE), Event("workflow_dispatch", MAIN))
@@ -1075,6 +1083,13 @@ class ComposerMutation(TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("No mutation batch has the name no-such-batch.", result.stderr)
         self.assertEqual(output, "")
+
+    def test_runs_no_harness_job_after_a_manual_run_with_an_unknown_batch(self):
+        for ref in (CANDIDATE, MAIN):
+            with self.subTest(ref=ref):
+                event = Event("workflow_dispatch", ref, inputs={"mutation": "no-such-batch"})
+                jobs = running_jobs(workflows()["composer.yml"], event)
+                self.assertEqual(list(jobs), ["batches"])
 
     def test_refuses_a_domain_file_without_batch_before_the_mutation_jobs(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -1177,11 +1192,9 @@ class TimeLimits(TestCase):
             host = running_jobs(workflows()["bookstack.yml"], event)["host"]
             for matrix, timeout in zip(host["matrices"], host["timeouts"], strict=True):
                 with self.subTest(event=event, matrix=matrix):
-                    if matrix["php"] == "8.5" and matrix["resolution"] == "locked":
-                        self.assertGreaterEqual(timeout, 1.5 * HOST_MINUTES)
-                        self.assertLessEqual(timeout, 2 * HOST_MINUTES)
-                    else:
-                        self.assertEqual(timeout, 20)
+                    minutes = HOST_SECONDS[matrix["php"], matrix["resolution"]] / 60
+                    self.assertGreaterEqual(timeout, 1.5 * minutes)
+                    self.assertLess(timeout, 2 * minutes)
 
 
 class Model(TestCase):

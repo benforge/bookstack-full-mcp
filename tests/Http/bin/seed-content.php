@@ -10,6 +10,8 @@ declare(strict_types=1);
  * Usage: php seed-content.php <base-url> <admin-token-file> <fixtures-file> <cimd-origin> <instance-path> <run-path> <route-cache> <untrusted-cimd-origin> <slow-cimd-origin>
  */
 
+use Illuminate\Support\Facades\DB;
+
 require_once __DIR__ . '/host.php';
 
 $baseUrl = httpFixtureArgument(1);
@@ -142,6 +144,9 @@ foreach ($roles + ['revocation' => $reader] as $key => $roleId) {
     $users[$key] = ['id' => fixtureId($user), 'email' => $email, 'password' => $password];
 }
 
+// No account uses the registration role during the checks.
+$roles['registration'] = fixtureId(api($baseUrl, $adminToken, 'POST', 'roles', ['display_name' => 'HTTP Registration']));
+
 // The account that removes its own role keeps the API access of its second role.
 api($baseUrl, $adminToken, 'PUT', 'users/' . ($users['userself']['id'] ?? throw new RuntimeException('Missing userself account.')), [
     'roles' => [$roles['userself'] ?? throw new RuntimeException('Missing userself role.'), $roles['usersapi'] ?? throw new RuntimeException('Missing usersapi role.')],
@@ -200,6 +205,7 @@ foreach (['book' => fixtureId($hiddenBook), 'chapter' => fixtureId($hiddenChapte
 
 // The REST API does not upload avatars or site logos.
 $app = bootBookStackFixture($instancePath);
+DB::table('settings')->updateOrInsert(['setting_key' => 'registration-role'], ['value' => (string) $roles['registration']]);
 $images = $app->make(BookStack\Uploads\ImageService::class);
 $avatar = $images->saveNew('avatar.png', (string) file_get_contents($instancePath . '/public/user_avatar.png'), 'user');
 $writerId = $users['writer']['id'] ?? throw new RuntimeException('Missing writer account.');

@@ -52,10 +52,13 @@ class BuildFailures(TestCase):
         self.assertIn(diagnostic, result.stderr)
         self.assertNotIn("Module Composer resolution", result.stdout)
 
-    def test_release_output(self):
+    def git_commit(self):
         for args in (["init", "-q"], ["add", "."], ["-c", "user.name=test", "-c", "user.email=test@example.invalid",
                                                     "-c", "commit.gpgsign=false", "commit", "-qm", "fixture"]):
             subprocess.run(["git", *args], cwd=self.repo, check=True)
+
+    def test_release_output(self):
+        self.git_commit()
         # Even on a regression, never let git archive write /source.tar.
         git = self.work / "git"
         git.write_text(f'#!/bin/sh\ncase "$3" in status|rev-parse) exec "{shutil.which("git")}" "$@";; esac\nexit 2\n')
@@ -67,6 +70,30 @@ class BuildFailures(TestCase):
         ):
             with self.subTest(output=output):
                 self.refusal("release", output, diagnostic)
+
+    def test_release_evidence_write(self):
+        # The fake build scripts come from the commit, as in a real build.
+        # The fake check makes the target of the write a folder, so the write fails.
+        (self.repo / "module/bookstack-module.json").write_text('{"version":"1.0.0"}')
+        (self.repo / "scripts/build-module.php").write_text(
+            "<?php mkdir($argv[2], 0755, true);\n")
+        (self.repo / "scripts/zip-folder.php").write_text(
+            "<?php file_put_contents($argv[2], 'zip');\n")
+        for target in ("SHA256SUMS", "release.json"):
+            with self.subTest(target=target):
+                (self.repo / "scripts/check-module-zip.php").write_text(
+                    "<?php mkdir(dirname($argv[1]) . '/" + target + "');\n"
+                    "echo '{\"version\":\"1.0.0\"}';\n")
+                self.git_commit()
+                output = self.work / ("out-" + target)
+                result = subprocess.run(
+                    [shutil.which("php"), "-d", "display_errors=stderr", "scripts/build-release.php",
+                     self.host, output],
+                    cwd=self.repo, capture_output=True, text=True, timeout=20,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Cannot write " + str(output) + "/" + target, result.stderr)
+                self.assertNotIn('"module"', result.stdout)
 
     def test_module_directory(self):
         self.refusal("module", self.host / "version/out", "Cannot create")

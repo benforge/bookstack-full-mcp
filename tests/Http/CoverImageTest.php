@@ -256,7 +256,7 @@ function httpCoverRefusal(HttpResponse $rest): string
 {
     $message = Json::get($rest->json(), 'error.message');
 
-    return sprintf('BookStack returned HTTP %d: %s', $rest->status, is_string($message) ? $message : '');
+    return sprintf('BookStack returned HTTP %d: %s', $rest->status, (is_string($message) ? $message : '') . $rest->validationDetails());
 }
 
 /**

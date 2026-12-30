@@ -214,7 +214,7 @@ function galleryError(HttpResponse $rest): string
 {
     $body = $rest->json();
 
-    return sprintf('BookStack returned HTTP %d: %s', $rest->status, Json::string($body, 'error.message'));
+    return sprintf('BookStack returned HTTP %d: %s', $rest->status, Json::string($body, 'error.message') . $rest->validationDetails());
 }
 
 it('refuses a foreign image URL like REST', function (): void {

@@ -8,6 +8,7 @@ use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\Multipart;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 use BookStackFullMcp\Tests\Http\Support\Png;
+use BookStackFullMcp\Tests\Http\Support\Script;
 
 it('reads a scaled image only under the exact image folder', function (): void {
     $host = Fixtures::get();
@@ -34,4 +35,11 @@ it('reads a scaled image only under the exact image folder', function (): void {
         ->and(Json::get($read($other), 'content'))->toBe([
             ['type' => 'text', 'text' => 'Image not found or your account cannot see the related page, book, or shelf.'],
         ]);
+});
+
+it('loads all and only the image rows that match the path', function (): void {
+    $paths = Script::run('image-lookup.php', [Fixtures::get()->instancePath()]);
+    $path = '/uploads/images/system/lookup.png';
+
+    expect(json_decode($paths, true, flags: JSON_THROW_ON_ERROR))->toBe([$path, $path]);
 });

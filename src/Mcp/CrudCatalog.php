@@ -24,11 +24,11 @@ final readonly class CrudCatalog
         $this->writeScope = $scope ?? Scopes::WRITE;
     }
 
-    public function listing(string $items, string $filterExample, ?string $description = null): CatalogEntry
+    public function listing(string $items, string $filterExample, ?string $description = null, ?string $title = null): CatalogEntry
     {
         return new CatalogEntry(
             $this->operation('list', 'GET'),
-            'List ' . $this->path,
+            $title ?? 'List ' . $this->path,
             $description ?? 'List BookStack ' . $this->path . ' visible to the signed-in account.',
             $this->readScope,
             readOnly: true,

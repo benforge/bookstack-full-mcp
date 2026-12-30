@@ -133,14 +133,21 @@ it('explains the sensitive data and immediate permission changes covered by admi
     expect(Scopes::descriptions()['mcp:admin'])->toContain(
         'audit log',
         'IP addresses',
-        'read accounts',
-        'email addresses',
-        'read roles',
+        'email addresses of accounts',
+        'permissions and members of roles',
         'permanently deletes roles',
         'permissions of roles and accounts',
         'your own account',
         'immediately',
     );
+});
+
+it('presents the accounts, roles and members that the client can see as depending on the BookStack permissions and the operation', function (): void {
+    $description = Scopes::descriptions()['mcp:admin'];
+
+    expect($description)->toContain('Depending on the BookStack permissions of your account and the operation, the client can see the email addresses of accounts, and the permissions and members of roles.')
+        ->and($description)->not->toContain('The client sees')
+        ->and($description)->not->toContain('always');
 });
 
 it('tells that admin access can give the Admin role to any account and can remove your own right to manage accounts and roles', function (): void {
@@ -150,14 +157,19 @@ it('tells that admin access can give the Admin role to any account and can remov
     );
 });
 
-it('gives each admin action of an item family in one sentence only', function (): void {
+it('states each admin action once, and all of them in one sentence', function (): void {
     $text = Scopes::descriptions()['mcp:admin'];
-    $sentences = (array) preg_split('/(?<=\.) /', $text);
+    $actions = ['list', 'read', 'create', 'update', 'delete'];
 
-    foreach (['create', 'update', 'delete'] as $action) {
-        $stating = array_filter($sentences, static fn (mixed $sentence): bool => is_string($sentence) && preg_match('/\b' . $action . '\b/', $sentence) === 1);
-        expect($stating)->toHaveCount(1, "The admin description must state {$action} in one sentence.");
+    foreach ($actions as $action) {
+        expect(preg_match_all('/\b' . $action . '\b/i', $text))->toBe(1, "The admin description must state {$action} once.");
     }
 
-    expect($text)->not->toContain('create, change');
+    $stating = array_filter(
+        (array) preg_split('/(?<=\.) /', $text),
+        static fn (mixed $sentence): bool => is_string($sentence) && preg_match('/\b(' . implode('|', $actions) . ')\b/i', $sentence) === 1,
+    );
+
+    expect($stating)->toHaveCount(1)
+        ->and($text)->not->toContain('create, change');
 });
