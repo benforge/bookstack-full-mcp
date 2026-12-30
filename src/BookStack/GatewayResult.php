@@ -36,6 +36,24 @@ final readonly class GatewayResult
             default => $this->data['message'] ?? null,
         };
 
-        return is_string($message) ? $message : substr((string) json_encode($this->data), 0, 200);
+        $text = is_string($message) ? $message : substr((string) json_encode($this->data), 0, 200);
+
+        return $text . $this->validationDetails($error['validation'] ?? null);
+    }
+
+    private function validationDetails(mixed $validation): string
+    {
+        if ($this->status !== 422 || !is_array($validation)) {
+            return '';
+        }
+
+        $details = '';
+        foreach (array_filter($validation, is_array(...)) as $field => $messages) {
+            foreach (array_filter($messages, is_string(...)) as $message) {
+                $details .= "\n$field: $message";
+            }
+        }
+
+        return $details;
     }
 }
