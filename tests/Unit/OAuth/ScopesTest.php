@@ -142,6 +142,14 @@ it('explains the sensitive data and immediate permission changes covered by admi
     );
 });
 
+it('presents the accounts, roles and members that the client can see as depending on the BookStack permissions and the operation', function (): void {
+    $description = Scopes::descriptions()['mcp:admin'];
+
+    expect($description)->toContain('Depending on the BookStack permissions of your account and the operation, the client can see the email addresses of accounts, and the permissions and members of roles.')
+        ->and($description)->not->toContain('The client sees')
+        ->and($description)->not->toContain('always');
+});
+
 it('tells that admin access can give the Admin role to any account and can remove your own right to manage accounts and roles', function (): void {
     expect(Scopes::descriptions()['mcp:admin'])->toContain(
         'It can give the Admin role to any account, including your own.',
