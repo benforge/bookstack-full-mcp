@@ -292,3 +292,30 @@ it('asks for the read scope when a batch holds a message that is not a call to a
     'a tool list only' => [false, true],
     'an empty batch' => [false, false],
 ]);
+
+it('asks for the read scope when a batch holds only calls to disabled tools, as a list or as an object', function (bool $asObject): void {
+    $token = familiesToken('writer', 'mcp:write');
+    $calls = [
+        json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'bookstack_users_create', 'arguments' => familiesArguments('bookstack_users_create')]], JSON_THROW_ON_ERROR),
+        json_encode(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call', 'params' => ['name' => 'bookstack_pages_create', 'arguments' => familiesArguments('bookstack_pages_create')]], JSON_THROW_ON_ERROR),
+    ];
+    $body = $asObject ? '{"0":' . $calls[0] . ',"1":' . $calls[1] . '}' : '[' . implode(',', $calls) . ']';
+    $before = familiesCheckedState();
+    $response = null;
+
+    withDisabledFamilies(['users', 'write'], function () use ($token, $body, &$response): void {
+        $response = Http::send('POST', Mcp::url(), [
+            'Content-Type' => 'application/json',
+            'Accept' => 'application/json, text/event-stream',
+            'MCP-Protocol-Version' => Mcp::CODEX,
+            'Authorization' => 'Bearer ' . $token,
+        ], $body);
+    });
+
+    expect($response?->status)->toBe(403)
+        ->and($response?->header('WWW-Authenticate'))->toContain('error="insufficient_scope", scope="mcp:write mcp:read"')
+        ->and(familiesCheckedState())->toBe($before);
+})->with([
+    'a list of two calls' => [false],
+    'an object with the keys 0 and 1' => [true],
+]);

@@ -184,4 +184,5 @@ it('fails the install step with a diagnostic when disabled_tool_families is a JS
 })->with([
     'an empty object' => ['{}'],
     'an object with the keys of a list' => ['{"0": "users", "1": "write"}'],
+    'an object with a property name starting with NUL' => ['{"\\u0000x": 1}'],
 ]);

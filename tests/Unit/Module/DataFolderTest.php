@@ -69,3 +69,24 @@ it('reads no disabled family from a settings file without the key or with an emp
 it('reads the family names of a list from the settings file', function (): void {
     expect(settingsFromFile('{"disabled_tool_families": ["users", "write"]}')->disabledToolFamilies)->toBe(['users', 'write']);
 });
+
+it('reads a client of a settings file that holds a property name starting with NUL, as without this key', function (): void {
+    $settings = settingsFromFile('{"clients":[{"client_id":"app","redirect_uris":["https://client.test"],"\u0000x":1}]}');
+    $client = $settings->client('app');
+
+    expect($client)->not->toBeNull()
+        ->and($client?->redirectUris)->toBe(['https://client.test'])
+        ->and($settings->toArray()['disabled_tool_families'])->toBe([]);
+});
+
+it('refuses a disabled_tool_families JSON object with a property name starting with NUL', function (): void {
+    $allowed = implode(', ', ToolFamilies::names());
+
+    expect(fn (): Settings => settingsFromFile('{"disabled_tool_families":{"\u0000x":1}}'))
+        ->toThrow(InvalidSettings::class, 'Invalid BookStack Full MCP settings: disabled_tool_families is not a list of family names. The allowed names are: ' . $allowed . '.');
+});
+
+it('still refuses invalid JSON that holds a property name starting with NUL', function (): void {
+    expect(fn (): Settings => settingsFromFile('{"clients":[],"\u0000x":1'))
+        ->toThrow(InvalidSettings::class, 'the settings file is not valid JSON');
+});
