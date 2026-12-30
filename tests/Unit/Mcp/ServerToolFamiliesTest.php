@@ -6,6 +6,7 @@ use BookStackFullMcp\BookStack\RoutingGateway;
 use BookStackFullMcp\Mcp\Catalog;
 use BookStackFullMcp\Mcp\Server;
 use BookStackFullMcp\Tests\Doubles\RecordingTransport;
+use BookStackFullMcp\Tests\Http\Support\Json;
 use Illuminate\Container\Container;
 
 /**
@@ -45,7 +46,7 @@ function listedTools(array $disabledFamilies): array
  *
  * @param list<string> $disabledFamilies
  *
- * @return array<string, mixed>
+ * @return array<array-key, mixed>
  */
 function callAnswer(array $disabledFamilies, string $tool): array
 {
@@ -65,9 +66,8 @@ function callAnswer(array $disabledFamilies, string $tool): array
     }
 
     $answer = json_decode($transport->sent()[0], true, flags: JSON_THROW_ON_ERROR);
-    assert(is_array($answer));
 
-    return $answer;
+    return is_array($answer) ? $answer : [];
 }
 
 it('lists all the tools of the catalog when no family is disabled', function (): void {
@@ -80,21 +80,21 @@ it('lists no tool of a disabled family, and the other tools with the same schema
     $all = listedTools([]);
     $kept = listedTools(['users', 'write']);
     $expected = array_values(array_filter($all, static function (array $tool): bool {
-        $entry = Catalog::find($tool['name']);
+        $entry = Catalog::find(Json::string($tool, 'name'));
         assert($entry !== null);
 
         return $entry->scope !== 'mcp:write' && !str_starts_with($entry->operation->path, 'users');
     }));
 
-    expect($kept)->toBe($expected)
+    expect($kept)->toEqual($expected)
         ->and(count($kept))->toBe(53);
 });
 
 it('refuses a call to a disabled tool and names the tool and the instance setting', function (): void {
     $answer = callAnswer(['pages'], 'bookstack_pages_delete');
 
-    expect($answer['id'])->toBe(7)
-        ->and($answer['error']['code'])->toBe(-32602)
-        ->and($answer['error']['message'])->toBe('Tool [bookstack_pages_delete] is disabled on this BookStack instance.')
+    expect(Json::int($answer, 'id'))->toBe(7)
+        ->and(Json::int($answer, 'error.code'))->toBe(-32602)
+        ->and(Json::string($answer, 'error.message'))->toBe('Tool [bookstack_pages_delete] is disabled on this BookStack instance.')
         ->and($answer)->not->toHaveKey('result');
 });

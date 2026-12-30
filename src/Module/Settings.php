@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Module;
 
+use BookStackFullMcp\Mcp\ToolFamilies;
 use BookStackFullMcp\OAuth\ClientMetadata;
 use BookStackFullMcp\OAuth\ClientMetadataDocument;
 use BookStackFullMcp\OAuth\InvalidClientMetadata;
@@ -23,6 +24,10 @@ use BookStackFullMcp\OAuth\InvalidClientMetadata;
  * - clients: the preregistered public clients, with their redirect URIs.
  *   Each redirect URI must use HTTPS, or plain HTTP on a loopback host for
  *   a native client.
+ * - disabled_tool_families: the families of tools that this instance does
+ *   not expose. A family is a REST resource, such as "pages" or "users", or
+ *   an access level, "write" or "admin". A tool is disabled when it belongs
+ *   to at least one listed family.
  */
 final readonly class Settings
 {
@@ -30,16 +35,18 @@ final readonly class Settings
      * @param list<string> $clientMetadataOrigins
      * @param list<string> $nativeClientIds
      * @param array<string, ClientMetadata> $clients
+     * @param list<string> $disabledToolFamilies
      */
     private function __construct(
         public array $clientMetadataOrigins,
         private array $nativeClientIds,
         private array $clients,
+        public array $disabledToolFamilies,
     ) {}
 
     public static function defaults(): self
     {
-        return new self([], [], []);
+        return new self([], [], [], []);
     }
 
     /**
@@ -55,6 +62,7 @@ final readonly class Settings
             self::origins($settings['client_metadata_origins'] ?? []),
             $nativeClientIds,
             self::clients($settings['clients'] ?? [], $nativeClientIds),
+            self::toolFamilies(array_key_exists('disabled_tool_families', $settings) ? $settings['disabled_tool_families'] : []),
         );
     }
 
@@ -73,7 +81,7 @@ final readonly class Settings
     }
 
     /**
-     * @return array{client_metadata_origins: list<string>, native_client_ids: list<string>, clients: list<array{client_id: string, client_name: string, redirect_uris: list<string>}>}
+     * @return array{client_metadata_origins: list<string>, native_client_ids: list<string>, clients: list<array{client_id: string, client_name: string, redirect_uris: list<string>}>, disabled_tool_families: list<string>}
      */
     public function toArray(): array
     {
@@ -85,7 +93,44 @@ final readonly class Settings
                 'client_name' => $client->name,
                 'redirect_uris' => $client->redirectUris,
             ], $this->clients)),
+            'disabled_tool_families' => $this->disabledToolFamilies,
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function toolFamilies(mixed $families): array
+    {
+        if (!is_array($families) || !array_is_list($families)) {
+            throw self::invalidFamilies('is not a list of family names');
+        }
+
+        $allowed = ToolFamilies::names();
+        $valid = [];
+
+        foreach ($families as $family) {
+            if (!is_string($family)) {
+                throw self::invalidFamilies('must hold only text family names');
+            }
+
+            if (!in_array($family, $allowed, true)) {
+                throw self::invalidFamilies('names an unknown family');
+            }
+
+            if (in_array($family, $valid, true)) {
+                throw self::invalidFamilies('names "' . $family . '" twice');
+            }
+
+            $valid[] = $family;
+        }
+
+        return $valid;
+    }
+
+    private static function invalidFamilies(string $problem): InvalidSettings
+    {
+        return InvalidSettings::because('disabled_tool_families ' . $problem . '. The allowed names are: ' . implode(', ', ToolFamilies::names()));
     }
 
     /**
