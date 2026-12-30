@@ -38,7 +38,7 @@ final readonly class GatewayResult
 
         $text = is_string($message) ? $message : substr((string) json_encode($this->data), 0, 200);
 
-        return $text . $this->validationDetails($error['validation'] ?? null);
+        return is_array($error) ? $text . $this->validationDetails($error['validation'] ?? null) : $text;
     }
 
     private function validationDetails(mixed $validation): string
