@@ -62,6 +62,16 @@ function resolveFolder(string $path): string
 }
 
 /**
+ * Writes a whole file or stops the build, so a full disk gives no false success.
+ */
+function writeFile(string $path, string $contents): void
+{
+    if (file_put_contents($path, $contents) !== strlen($contents)) {
+        fail("Cannot write $path.");
+    }
+}
+
+/**
  * Runs a command and returns its standard output. Its errors go to STDERR.
  *
  * @param list<string> $command
@@ -177,6 +187,6 @@ $release = [
 ];
 $json = json_encode($release, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
 
-file_put_contents($output . '/SHA256SUMS', $sha256 . '  ' . $zipName . "\n");
-file_put_contents($output . '/release.json', $json);
+writeFile($output . '/SHA256SUMS', $sha256 . '  ' . $zipName . "\n");
+writeFile($output . '/release.json', $json);
 echo $json;
