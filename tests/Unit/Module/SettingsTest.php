@@ -5,6 +5,7 @@ declare(strict_types=1);
 use BookStackFullMcp\Mcp\ToolFamilies;
 use BookStackFullMcp\Module\InvalidSettings;
 use BookStackFullMcp\Module\Settings;
+use BookStackFullMcp\OAuth\ClientMetadataDocument;
 
 it('has no metadata origin, no client and no native client by default', function (): void {
     $settings = Settings::defaults();
@@ -120,3 +121,26 @@ it('refuses disabled tool families that it cannot apply safely, and lists the al
     'a name that is not text' => [['disabled_tool_families' => [1]], 'disabled_tool_families must hold only text family names.'],
     'a nested list' => [['disabled_tool_families' => [['write']]], 'disabled_tool_families must hold only text family names.'],
 ]);
+
+it('rejects an origin without a host without a PHP warning', function (): void {
+    set_error_handler(static function (int $severity, string $message): never {
+        throw new ErrorException($message, severity: $severity);
+    });
+
+    try {
+        expect(fn () => Settings::fromArray(['client_metadata_origins' => ['relative']]))
+            ->toThrow(InvalidSettings::class, 'client_metadata_origins');
+    } finally {
+        restore_error_handler();
+    }
+});
+
+it('rejects an empty client identifier', function (): void {
+    expect(fn () => Settings::fromArray(['clients' => [['client_id' => '', 'redirect_uris' => ['https://client.test']]]]))
+        ->toThrow(InvalidSettings::class, 'each client needs its own non-empty client_id');
+});
+
+it('names the client and the redirect URI rule in a settings error', function (): void {
+    expect(fn () => Settings::fromArray(['clients' => [['client_id' => 'desktop', 'redirect_uris' => ['/cb']]]]))
+        ->toThrow(InvalidSettings::class, 'the redirect_uris of client "desktop" are not valid: ' . ClientMetadataDocument::REDIRECT_URI_RULE);
+});

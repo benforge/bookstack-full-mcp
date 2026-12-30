@@ -53,6 +53,7 @@
             <file>tests/Unit/Module/SettingsTest.php</file>
             <file>tests/Unit/Module/ClientSettingsTest.php</file>
             <file>tests/Unit/Module/DataFolderTest.php</file>
+            <file>tests/Unit/Mcp/ServerMethodsTest.php</file>
         </testsuite>
         <testsuite name="oauth-client-metadata">
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>

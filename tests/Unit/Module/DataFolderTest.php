@@ -6,6 +6,7 @@ use BookStackFullMcp\Mcp\ToolFamilies;
 use BookStackFullMcp\Module\DataFolder;
 use BookStackFullMcp\Module\InvalidSettings;
 use BookStackFullMcp\Module\Settings;
+use Defuse\Crypto\Key;
 
 it('reports invalid JSON and leaves the settings file intact', function (): void {
     $data = new DataFolder(sys_get_temp_dir() . '/bsfm-' . bin2hex(random_bytes(12)));
@@ -63,6 +64,7 @@ it('reads no disabled family from a settings file without the key or with an emp
     expect(settingsFromFile($content)->disabledToolFamilies)->toBe([]);
 })->with([
     'no key' => ['{"client_metadata_origins": []}'],
+    'a JSON list' => ['[]'],
     'an empty list' => ['{"disabled_tool_families": []}'],
 ]);
 
@@ -97,3 +99,105 @@ it('reads the default settings from a settings file whose JSON is not an object 
     'a number' => ['42'],
     'null' => ['null'],
 ]);
+
+it('reads the settings file in the data folder only once per instance', function (): void {
+    $data = new DataFolder(sys_get_temp_dir() . '/bsfm-' . bin2hex(random_bytes(12)));
+    $data->createFolder();
+    $file = $data->path . '/settings.json';
+
+    try {
+        expect($data->file(DataFolder::SETTINGS))->toBe($file);
+        file_put_contents($file, '{}');
+        $settings = $data->settings();
+        file_put_contents($file, '{"disabled_tool_families":["pages"]}');
+
+        expect($data->settings())->toBe($settings);
+    } finally {
+        if (is_file($file)) {
+            unlink($file);
+        }
+
+        rmdir($data->path);
+    }
+});
+
+it('treats a directory at the settings path as a missing file', function (): void {
+    $data = new DataFolder(sys_get_temp_dir() . '/bsfm-' . bin2hex(random_bytes(12)));
+    $directory = $data->file(DataFolder::SETTINGS);
+    mkdir($directory, 0700, true);
+
+    try {
+        expect(fn () => $data->settings())->toThrow(InvalidSettings::class, 'the settings file is missing');
+    } finally {
+        rmdir($directory);
+        rmdir($data->path);
+    }
+});
+
+it('reads a key with whitespace on both sides', function (): void {
+    $data = new DataFolder(sys_get_temp_dir() . '/bsfm-' . bin2hex(random_bytes(12)));
+    $data->createFolder();
+    $key = Key::createNewRandomKey();
+
+    try {
+        $data->createOnce(DataFolder::ENCRYPTION_KEY, ' ' . $key->saveToAsciiSafeString() . "\n");
+        expect($data->encryptionKey())->toEqual($key);
+    } finally {
+        unlink($data->file(DataFolder::ENCRYPTION_KEY));
+        rmdir($data->path);
+    }
+});
+
+it('creates a private file once and restores the process mask', function (): void {
+    $data = new DataFolder(sys_get_temp_dir() . '/bsfm-' . bin2hex(random_bytes(12)));
+    $data->createFolder();
+    $file = $data->file(DataFolder::SETTINGS);
+    $mask = umask(0022);
+
+    try {
+        expect($data->createOnce(DataFolder::SETTINGS, '{}'))->toBeTrue()
+            ->and(umask())->toBe(0022)
+            ->and(fileperms($file) & 0777)->toBe(0600)
+            ->and($data->createOnce(DataFolder::SETTINGS, 'other'))->toBeFalse()
+            ->and(file_get_contents($file))->toBe('{}');
+    } finally {
+        umask($mask);
+        unlink($file);
+        rmdir($data->path);
+    }
+});
+
+it('creates private parent and data folders only once', function (): void {
+    $parent = sys_get_temp_dir() . '/bsfm-' . bin2hex(random_bytes(12));
+    $data = new DataFolder($parent . '/data');
+    $mask = umask(0);
+
+    try {
+        expect($data->createFolder())->toBeTrue()
+            ->and(fileperms($parent) & 0777)->toBe(0700)
+            ->and(fileperms($data->path) & 0777)->toBe(0700)
+            ->and($data->createFolder())->toBeFalse();
+    } finally {
+        umask($mask);
+        if (is_dir($data->path)) {
+            rmdir($data->path);
+        }
+
+        if (is_dir($parent)) {
+            rmdir($parent);
+        }
+    }
+});
+
+it('gives the owner full access even with a restrictive mask', function (): void {
+    $data = new DataFolder(sys_get_temp_dir() . '/bsfm-' . bin2hex(random_bytes(12)));
+    $mask = umask(0200);
+
+    try {
+        $data->createFolder();
+        expect(fileperms($data->path) & 0777)->toBe(0700);
+    } finally {
+        umask($mask);
+        rmdir($data->path);
+    }
+});
