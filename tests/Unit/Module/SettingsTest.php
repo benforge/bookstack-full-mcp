@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Mcp\ToolFamilies;
 use BookStackFullMcp\Module\InvalidSettings;
 use BookStackFullMcp\Module\Settings;
 
@@ -80,4 +81,42 @@ it('refuses settings that it cannot apply safely', function (array $settings, st
         ['client_id' => 'x', 'client_name' => 'x', 'redirect_uris' => ['https://client.example.test/cb']],
         ['client_id' => 'x', 'client_name' => 'y', 'redirect_uris' => ['https://client.example.test/cb']],
     ]], 'client_id'],
+]);
+
+it('disables no tool family by default and writes the key as an empty list', function (): void {
+    $settings = Settings::defaults();
+
+    expect($settings->disabledToolFamilies)->toBe([])
+        ->and($settings->toArray()['disabled_tool_families'])->toBe([])
+        ->and(Settings::fromArray([])->disabledToolFamilies)->toBe([])
+        ->and(Settings::fromArray(['disabled_tool_families' => []])->disabledToolFamilies)->toBe([]);
+});
+
+it('reads the disabled tool families in the order given and writes them back', function (): void {
+    $settings = Settings::fromArray(['disabled_tool_families' => ['users', 'write']]);
+
+    expect($settings->disabledToolFamilies)->toBe(['users', 'write'])
+        ->and($settings->toArray()['disabled_tool_families'])->toBe(['users', 'write'])
+        ->and(Settings::fromArray($settings->toArray()))->toEqual($settings);
+});
+
+it('accepts each family name of the catalog', function (): void {
+    expect(Settings::fromArray(['disabled_tool_families' => ToolFamilies::names()])->disabledToolFamilies)->toBe(ToolFamilies::names());
+});
+
+it('refuses disabled tool families that it cannot apply safely, and lists the allowed names', function (array $settings, string $reason): void {
+    $allowed = implode(', ', ToolFamilies::names());
+
+    expect(fn (): Settings => Settings::fromArray($settings))
+        ->toThrow(InvalidSettings::class, 'Invalid BookStack Full MCP settings: ' . $reason . ' The allowed names are: ' . $allowed . '.');
+})->with([
+    'an unknown name' => [['disabled_tool_families' => ['user']], 'disabled_tool_families names an unknown family.'],
+    'a name with another case' => [['disabled_tool_families' => ['Write']], 'disabled_tool_families names an unknown family.'],
+    'a known name next to an unknown one' => [['disabled_tool_families' => ['write', 'pagez']], 'disabled_tool_families names an unknown family.'],
+    'a duplicate' => [['disabled_tool_families' => ['write', 'pages', 'write']], 'disabled_tool_families names "write" twice.'],
+    'a value that is not a list' => [['disabled_tool_families' => 'write'], 'disabled_tool_families is not a list of family names.'],
+    'an object' => [['disabled_tool_families' => ['write' => true]], 'disabled_tool_families is not a list of family names.'],
+    'null' => [['disabled_tool_families' => null], 'disabled_tool_families is not a list of family names.'],
+    'a name that is not text' => [['disabled_tool_families' => [1]], 'disabled_tool_families must hold only text family names.'],
+    'a nested list' => [['disabled_tool_families' => [['write']]], 'disabled_tool_families must hold only text family names.'],
 ]);
