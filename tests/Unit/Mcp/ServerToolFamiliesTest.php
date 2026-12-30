@@ -98,3 +98,10 @@ it('refuses a call to a disabled tool and names the tool and the instance settin
         ->and(Json::string($answer, 'error.message'))->toBe('Tool [bookstack_pages_delete] is disabled on this BookStack instance.')
         ->and($answer)->not->toHaveKey('result');
 });
+
+it('gives the error that the troubleshoot guide quotes for a disabled tool', function (): void {
+    $message = Json::string(callAnswer(['pages'], 'bookstack_pages_delete'), 'error.message');
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/troubleshoot.md');
+
+    expect($guide)->toContain('`' . str_replace('bookstack_pages_delete', '<name>', $message) . '`');
+});
