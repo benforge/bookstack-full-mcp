@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+use BookStackFullMcp\Mcp\ToolFamilies;
+use BookStackFullMcp\Module\Settings;
+
+function toolFamiliesGuideSection(): string
+{
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/install.md');
+    expect($guide)->toContain('## Turn off tool families');
+
+    return explode("\n## ", explode('## Turn off tool families', $guide)[1])[0];
+}
+
+it('lists in the install guide the tool family names of the catalog, and no other', function (): void {
+    preg_match_all('/^\| `([^`]+)` \|/m', toolFamiliesGuideSection(), $matches);
+    $names = $matches[1];
+    sort($names);
+
+    expect($names)->toBe(ToolFamilies::names());
+});
+
+it('gives in the install guide an example that the settings accept', function (): void {
+    preg_match('/```json\n(.+?)\n```/s', toolFamiliesGuideSection(), $example);
+    $settings = json_decode($example[1] ?? '', true, flags: JSON_THROW_ON_ERROR);
+
+    expect(is_array($settings) ? Settings::fromArray($settings)->disabledToolFamilies : null)->toBe(['users', 'write']);
+});
