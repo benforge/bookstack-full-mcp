@@ -17,6 +17,26 @@ final readonly class HttpResponse
         public string $body,
     ) {}
 
+    public function validationDetails(): string
+    {
+        $body = $this->json();
+        if ($this->status !== 422 || Json::get($body, 'error.validation') === null) {
+            return '';
+        }
+
+        $details = '';
+        foreach (Json::array($body, 'error.validation') as $field => $messages) {
+            if (!is_array($messages)) {
+                throw new RuntimeException('Expected validation messages for ' . $field);
+            }
+            foreach (array_keys($messages) as $key) {
+                $details .= "\n$field: " . Json::string($messages, (string) $key);
+            }
+        }
+
+        return $details;
+    }
+
     public function header(string $name): ?string
     {
         return $this->headers[strtolower($name)][0] ?? null;

@@ -27,6 +27,7 @@ if [[ -z ${PEST_MUTATION_TESTING+set} || -z ${BSFM_MUTATION_RECORDS:-} ]] || [[ 
     exec "${command[@]}" "$@"
 fi
 
+# The random file name identifies the process. It gives no time order.
 record=$(mktemp --suffix=.record "$BSFM_MUTATION_RECORDS/XXXXXXXX")
 # Run PHP in the background so that a signal for this script reaches PHP at once.
 # The standard input stays that of this script.

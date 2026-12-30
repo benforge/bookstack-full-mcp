@@ -466,7 +466,8 @@ function realPestControl(string $root, string $tests): void
     $vendor = (string) realpath(MUTATION_ROOT . '/vendor');
     unlink("$root/vendor");
     mkdir("$root/vendor/bin", 0700, true);
-    file_put_contents("$root/vendor/autoload.php", "<?php\nreturn require '$vendor/autoload.php';\n");
+    $autoload = var_export("$vendor/autoload.php", true);
+    file_put_contents("$root/vendor/autoload.php", "<?php\nreturn require $autoload;\n");
     copy("$vendor/bin/pest", "$root/vendor/bin/pest");
     symlink("$vendor/pestphp", "$root/vendor/pestphp");
     file_put_contents("$root/tests/Http/OneTest.php", "<?php\n\n$tests");
@@ -476,7 +477,7 @@ function realPestControl(string $root, string $tests): void
 it('runs again, on the original code and in their slot, the tests that killed the mutants of a batch', function (): void {
     [$output, $status] = runControlledBatch('pass');
 
-    expect($output)->toContain('Control: ', ' --testsuite=one ', ' taskset --cpu-list 0 ', '--filter ^Tests\\\\Http\\\\OneTest\\:\\:it fails$')
+    expect($output)->toContain('Control: ', ' --testsuite=one ', ' taskset --cpu-list 0 ', '--filter /^Tests\\\\Http\\\\OneTest\\:\\:it fails$/')
         ->and($output)->toContain('Batch one: Score: 50.00%, minimum 50.00 %, exit 0')
         ->and($status)->toBe(0);
 });
@@ -513,6 +514,20 @@ const CONTROL_TESTS = <<<'PHP'
         expect($option)->toBeString();
     })->with(['--client', '--client=']);
     PHP;
+
+it('selects literal test names with data set separators', function (): void {
+    $tests = <<<'PHP'
+        it('reads #42', fn () => expect(true)->toBeTrue());
+        it('reads @home/path', fn () => expect(true)->toBeTrue());
+        it('reads @home/path twice', fn () => expect(true)->toBeTrue());
+        PHP;
+    $names = ['it reads #42', 'it reads @home/path'];
+    [$output, $status] = runControlledBatch('real', fn (string $root) => realPestControl($root, $tests), tests: $names);
+
+    preg_match_all('/^Ran: testcase name="(.*)"$/m', $output, $ran);
+    expect($ran[1])->toBe($names)
+        ->and($status)->toBe(0);
+});
 
 it('runs again exactly the tests that killed a mutant, whatever characters their names hold', function (): void {
     [$output, $status] = runControlledBatch('real', fn (string $root) => realPestControl($root, CONTROL_TESTS), 4, CONTROL_KILLERS, 4);
@@ -559,7 +574,7 @@ it('refuses a batch whose journals or records are lost between the check of the 
 
     expect($output)->toContain('Batch one: the record or the JUnit log of the mutant src/OAuth/A.php (record 2) in slot 1 is missing or unreadable since the plan')
         ->and($output)->toContain('Batch one: the record or the JUnit log of the mutant src/OAuth/A.php (record 3) in slot 1 is missing or unreadable since the plan')
-        ->and($output)->toContain('--filter ^Tests\\\\Http\\\\OneTest\\:\\:it fails$')
+        ->and($output)->toContain('--filter /^Tests\\\\Http\\\\OneTest\\:\\:it fails$/')
         ->and($output)->toContain('Batch one: Score: 50.00%, minimum 50.00 %, exit 1')
         ->and($status)->toBe(1);
 })->with(['the journals' => 'xml', 'the records' => 'record']);

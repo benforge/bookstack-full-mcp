@@ -83,7 +83,7 @@ function organizationError(array $mcp, HttpResponse $rest, int $status): void
         ->and(Json::get($mcp, 'isError'))->toBeTrue()
         ->and(Json::get($mcp, 'structuredContent'))->toBeNull()
         ->and(Json::string($mcp, 'content.0.text'))
-        ->toBe('BookStack returned HTTP ' . $status . ': ' . Json::string($rest->json(), 'error.message'));
+        ->toBe('BookStack returned HTTP ' . $status . ': ' . Json::string($rest->json(), 'error.message') . $rest->validationDetails());
 }
 
 /**

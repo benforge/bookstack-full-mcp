@@ -43,7 +43,7 @@ final readonly class ImageContent
         $path = '/uploads/images/' . implode('/', $parts);
 
         // The database can match paths that the file system treats as different files.
-        $image = Image::query()->where('path', $path)->cursor()
+        $image = Image::query()->where('path', $path)->get()
             ->first(static fn (Image $candidate): bool => $candidate->getAttribute('path') === $path);
 
         return $image !== null && self::canRead($image, $queries);
