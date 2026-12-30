@@ -90,3 +90,10 @@ it('still refuses invalid JSON that holds a property name starting with NUL', fu
     expect(fn (): Settings => settingsFromFile('{"clients":[],"\u0000x":1'))
         ->toThrow(InvalidSettings::class, 'the settings file is not valid JSON');
 });
+
+it('reads the default settings from a settings file whose JSON is not an object or a list', function (string $content): void {
+    expect(settingsFromFile($content)->toArray())->toBe(Settings::defaults()->toArray());
+})->with([
+    'a number' => ['42'],
+    'null' => ['null'],
+]);
