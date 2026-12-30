@@ -111,7 +111,7 @@ Both the protected resource and the authorization server advertise only these sc
 Clients that follow the [MCP scope selection strategy](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#scope-selection-strategy) request administrative access separately.
 
 Every MCP request needs `mcp:read`. Content changes also need `mcp:write`.
-The audit log needs `mcp:read` and `mcp:admin`.
+The audit log, the accounts, and the roles need `mcp:read` and [`mcp:admin`](guide/connect.md#give-administrative-access).
 On HTTP 403 with `insufficient_scope`, the [scope challenge](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#scope-challenge-handling) keeps the granted scopes and adds the missing scope.
 For example, a content writer who asks for the audit log gets `scope="mcp:read mcp:write mcp:admin"`.
 The client needs fresh consent to add a scope. A refresh can keep or reduce access.

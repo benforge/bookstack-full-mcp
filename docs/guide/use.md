@@ -443,7 +443,7 @@ List the roles. Show me the permissions and members of the Support role.
 ```
 
 Read the role before you change it. A list of permissions replaces the entire list.
-BookStack ignores names it does not recognize. An empty list removes all permissions except the five that Admin always keeps.
+BookStack ignores names it does not recognize. An empty list removes all permissions from the role. The Admin role always keeps its five core permissions.
 
 ```text
 Create a role called Support trainees. Let its members view all books.
