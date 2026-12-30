@@ -115,10 +115,16 @@ final readonly class McpAuthenticate
         $isList = is_array($body) && array_is_list($body);
         $entries = array_map($this->calledTool(...), $isList ? $body : [$body]);
 
-        if (!$isList && $entries[0] instanceof CatalogEntry && $this->disables($entries[0])) {
-            return [];
-        }
+        return !$isList && $this->disables($entries[0]) ? [] : $this->scopesOf($entries);
+    }
 
+    /**
+     * @param list<CatalogEntry|null> $entries the tool of each message
+     *
+     * @return list<string>
+     */
+    private function scopesOf(array $entries): array
+    {
         $scopes = [Scopes::READ];
 
         foreach ($entries as $entry) {
@@ -142,9 +148,9 @@ final readonly class McpAuthenticate
         return is_string($name) ? Catalog::find($name) : null;
     }
 
-    private function disables(CatalogEntry $entry): bool
+    private function disables(?CatalogEntry $entry): bool
     {
-        return ToolFamilies::disables($entry, $this->data->settings()->disabledToolFamilies);
+        return $entry instanceof CatalogEntry && ToolFamilies::disables($entry, $this->data->settings()->disabledToolFamilies);
     }
 
     private static function challenge(int $status, ?string $error, ?string $scope = null): Response
