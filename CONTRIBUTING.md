@@ -132,9 +132,12 @@ If no job exists and the push does not require an audit, they require a successf
 The integration script limits each command to 420 seconds by default.
 Use `--timeout S` to set a different limit in seconds.
 Use a positive integer. Zero exits with code 64 before any push.
-If the command times out or loses the API connection, it exits with code 75.
+If the command times out or loses the API connection outside a TLS error, it exits with code 75.
 Repeat the same command to resume.
-If the API client refuses the TLS connection, for example for a certificate that it does not trust, the command exits with code 2: a repeat gives the same refusal.
+If the API client reports a TLS error, the command exits with code 2 and prints the reason.
+This includes a TLS handshake that the server interrupts.
+Check the cause before you run the command again.
+For a certificate that the client does not trust, a repeat gives the same error until the certificate or the local trust changes.
 
 On a push to `main`, each workflow first looks for a successful push or pull request run of that workflow on the same commit.
 If the lookup fails or finds no match, the workflow runs its full checks.
