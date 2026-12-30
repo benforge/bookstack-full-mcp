@@ -191,7 +191,7 @@ it('checks the report file of a batch', function (string $log, string $records, 
         mutationReport('9 tested'),
         mutationRecords(array_fill(0, 9, ['status' => 1, 'journal' => mutationJournal(BenchError::class, 'tests/Http/Support/Fixtures.php:31')])),
         1,
-        'Batch oauth-schema: 9 mutants were killed by a test bench error, not by a test. The first of them failed test tests/Http/RightsTest.php::it checks the rights with ' . BenchError::class . ' at tests/Http/Support/Fixtures.php:31.',
+        'Batch oauth-schema: 9 mutants were killed by a test bench error, not by a test. One example is the failure of test tests/Http/RightsTest.php::it checks the rights with ' . BenchError::class . ' at tests/Http/Support/Fixtures.php:31.',
     ],
 ]);
 
@@ -202,7 +202,7 @@ it('refuses a mutant that a test bench error killed', function (): void {
     ]);
 
     expect((new Report(mutationReport('101 tested'), $records))->problems('rights-authenticate', 2, 100.0))->toBe([
-        'Batch rights-authenticate: 1 mutant was killed by a test bench error, not by a test. The first of them failed test tests/Http/RightsTest.php::it checks the rights with ' . BenchError::class . ' at tests/Http/Support/Fixtures.php:31.',
+        'Batch rights-authenticate: 1 mutant was killed by a test bench error, not by a test. One example is the failure of test tests/Http/RightsTest.php::it checks the rights with ' . BenchError::class . ' at tests/Http/Support/Fixtures.php:31.',
     ]);
 });
 
@@ -221,8 +221,8 @@ it('groups the mutants that a bench error killed at the same origin in one messa
     ]);
 
     expect((new Report(mutationReport('4 tested'), $records))->problems('rights-authenticate', 2, 100.0))->toBe([
-        'Batch rights-authenticate: 3 mutants were killed by a test bench error, not by a test. The first of them failed test tests/Http/RightsTest.php::it checks the rights with ' . BenchError::class . ' at tests/Http/Support/Fixtures.php:31.',
-        'Batch rights-authenticate: 1 mutant was killed by a test bench error, not by a test. The first of them failed test tests/Http/RightsTest.php::it checks the rights with ' . BenchError::class . ' at tests/Http/Support/Http.php:111.',
+        'Batch rights-authenticate: 3 mutants were killed by a test bench error, not by a test. One example is the failure of test tests/Http/RightsTest.php::it checks the rights with ' . BenchError::class . ' at tests/Http/Support/Fixtures.php:31.',
+        'Batch rights-authenticate: 1 mutant was killed by a test bench error, not by a test. One example is the failure of test tests/Http/RightsTest.php::it checks the rights with ' . BenchError::class . ' at tests/Http/Support/Http.php:111.',
     ]);
 });
 
