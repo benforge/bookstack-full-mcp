@@ -6,6 +6,7 @@ use BookStackFullMcp\Tests\ExpectedCatalog;
 use BookStackFullMcp\Tests\Http\Support\AuditLog;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\Installation;
+use BookStackFullMcp\Tests\Http\Support\Http;
 use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
@@ -202,4 +203,82 @@ it('still calls an enabled tool and refuses an unknown tool as not found', funct
 
     expect(Json::get(Mcp::result($answers[0]), 'isError'))->toBeFalse()
         ->and(Json::get($answers[1]->json(), 'error.message'))->toBe('Tool [bookstack_widgets_delete] not found.');
+});
+
+/**
+ * What BookStack and its audit log hold, each read checked with HTTP 200.
+ *
+ * @return array{array<array-key, mixed>, array<array-key, mixed>, array<array-key, mixed>}
+ */
+function familiesCheckedState(): array
+{
+    $fixtures = Fixtures::get();
+    $pages = $fixtures->nativeApi('GET', 'pages?count=500&sort=id');
+    $users = $fixtures->nativeApi('GET', 'users?count=500&sort=id');
+
+    expect($pages->status)->toBe(200)
+        ->and($users->status)->toBe(200);
+
+    return [AuditLog::read([]), $pages->json(), $users->json()];
+}
+
+it('refuses a call to a disabled tool by its name, with a token that has the write scope only', function (string $tool, string $family): void {
+    $arguments = $tool === 'bookstack_pages_export_pdf' ? ['id' => Fixtures::get()->pageId('shared')] : familiesArguments($tool);
+    $token = familiesToken('writer', 'mcp:write');
+    $before = familiesCheckedState();
+    $answers = [];
+
+    withDisabledFamilies([$family, 'write'], function () use ($token, $tool, $arguments, &$answers): void {
+        foreach ([Mcp::MODERN, Mcp::CURRENT, Mcp::CODEX] as $profile) {
+            $answers[] = Mcp::callTool($token, $tool, $arguments, $profile);
+        }
+    });
+
+    foreach ($answers as $answer) {
+        expect($answer->status)->toBe(400)
+            ->and(Json::get($answer->json(), 'error.code'))->toBe(-32602)
+            ->and(Json::get($answer->json(), 'error.message'))->toBe('Tool [' . $tool . '] is disabled on this BookStack instance.')
+            ->and($answer->header('WWW-Authenticate'))->toBeNull()
+            ->and($answer->json())->not->toHaveKey('result');
+    }
+
+    expect(familiesCheckedState())->toBe($before);
+})->with([
+    'a write tool of the pages family' => ['bookstack_pages_create', 'users'],
+    'a tool of the users family' => ['bookstack_users_create', 'users'],
+    'a read tool of a disabled family' => ['bookstack_pages_export_pdf', 'pages'],
+]);
+
+it('still asks a token with the write scope only for the read scope, when the call is not for a disabled tool', function (string $method, ?string $tool): void {
+    $token = familiesToken('writer', 'mcp:write');
+    $params = $tool === null ? [] : ['name' => $tool, 'arguments' => (object) []];
+    $response = null;
+
+    withDisabledFamilies(['users'], function () use ($token, $method, $params, &$response): void {
+        $response = Mcp::legacy($token, $method, $params);
+    });
+
+    expect($response?->status)->toBe(403)
+        ->and($response?->header('WWW-Authenticate'))->toContain('error="insufficient_scope", scope="mcp:write mcp:read"');
+})->with([
+    'an active read tool' => ['tools/call', 'bookstack_pages_read'],
+    'an active write tool' => ['tools/call', 'bookstack_pages_create'],
+    'the tool list' => ['tools/list', null],
+    'an unknown tool' => ['tools/call', 'bookstack_widgets_delete'],
+]);
+
+it('asks for the read scope when a message of the batch is not a call to a disabled tool', function (): void {
+    $token = familiesToken('writer', 'mcp:write');
+    $calls = [
+        ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'bookstack_users_create', 'arguments' => (object) []]],
+        ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'],
+    ];
+    $response = null;
+
+    withDisabledFamilies(['users'], function () use ($token, $calls, &$response): void {
+        $response = Http::json('POST', Mcp::url(), $calls, ['MCP-Protocol-Version' => Mcp::CODEX, 'Authorization' => 'Bearer ' . $token]);
+    });
+
+    expect($response?->status)->toBe(403)
+        ->and($response?->header('WWW-Authenticate'))->toContain('error="insufficient_scope", scope="mcp:write mcp:read"');
 });
