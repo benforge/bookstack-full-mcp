@@ -7,7 +7,8 @@ Use this page to find the cause of a common error and the action that removes it
 | The client cannot reach the server. | Check the MCP URL and the HTTPS certificate. For a hosted client, see [allow a hosted client](install.md#allow-a-hosted-client). |
 | The sign-in fails before the consent page. | Ask the administrator to [allow your client](install.md#allow-a-client). When the module refuses a client, it writes the reason in the BookStack log at the `info` level. |
 | `The BookStack account has no API access.` | Ask the administrator to add **Access system API** to your role. |
-| The client shows no BookStack tools. | Turn on the server or the connector for the session, then start a new session. |
+| The client shows no BookStack tools. | Turn on the server or the connector for the session, then start a new session. If this does not help, the administrator may have turned off every tool family. Then the list is empty on purpose, and no action on your side adds a tool. Ask the administrator. See [Turn off tool families](install.md#turn-off-tool-families). |
+| `Tool [<name>] is disabled on this BookStack instance.` | The administrator turned off this tool. Ask the administrator to turn it on. See [Turn off tool families](install.md#turn-off-tool-families). |
 | `BookStack returned HTTP 403` or `HTTP 404` | Check the names in your request. Then check that you have the [permissions that this request needs](use.md) in BookStack. |
 | HTTP 403 with `insufficient_scope` | For a content change, [give write access](connect.md#give-write-access). For the audit log, accounts, and roles, [give administrative access](connect.md#give-administrative-access). |
 | BookStack refuses access to the audit log after you approve administrative access. | Check both [audit log permissions](use.md#read-the-audit-log) on your BookStack account. |

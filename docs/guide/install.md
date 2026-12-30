@@ -180,9 +180,9 @@ Use these names:
 Restart the PHP workers after you change the file.
 
 - A client that lists the tools does not see a tool that is off. Every other tool stays in the list with the same description.
-- A client that calls a tool that is off gets an error. The error names the tool and says that this instance turned it off. The module sends no request to BookStack, and the BookStack data stays as it was. This holds with or without the access that the tool needs, so the client does not ask the user for more access.
+- A client that calls a tool that is off gets an error. The error names the tool and says that this instance turned it off. The module sends no request to BookStack, and the BookStack data stays as it was. When every call of the request is for a tool that is off, the module gives this error whatever access the client holds. A request that also calls a tool that is on, or that asks for anything else, still needs the access of that call.
 - The consent page does not change. It describes the whole access that a client asks for, also when the instance turns off some of its tools.
-- A name that is not in the table, or a name that the list holds twice, makes the settings invalid. The module then writes `Invalid BookStack Full MCP settings` with the names that you can use.
+- A name that is not in the table, a name that the list holds twice, or a value that is not a list makes the settings invalid. The module then writes `Invalid BookStack Full MCP settings` with the names that you can use.
 
 Without `disabled_tool_families`, or with an empty list, every tool stays on. The BookStack permissions of the signed-in account and the access that the user granted still apply to every tool that stays on.
 
