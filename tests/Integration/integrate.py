@@ -477,13 +477,7 @@ class Integration(TestCase):
         self.assertIn("resume", self.invoke("ci", status=75))
         self.assertEqual("", self.head())
 
-    def test_43_refuses_a_certificate_that_the_client_does_not_trust(self):
-        certificate = self.root / "api.pem"
-        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=127.0.0.1",
-                        "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", certificate, "-out", certificate],
-                       check=True, capture_output=True)
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(certificate)
+    def serve_tls(self, answer):
         with socket.create_server(("127.0.0.1", 0)) as listener:
             listener.settimeout(0.05)
             stop = Event()
@@ -496,7 +490,7 @@ class Integration(TestCase):
                         continue
                     with client:
                         try:
-                            context.wrap_socket(client, server_side=True).close()
+                            answer(client)
                         except OSError:
                             pass
 
@@ -505,7 +499,27 @@ class Integration(TestCase):
             self.addCleanup(thread.join)
             self.addCleanup(stop.set)
             self.env["GITHUB_API_URL"] = f"https://127.0.0.1:{listener.getsockname()[1]}"
-            error = self.invoke("ci", status=2)
+            return self.invoke("ci", status=2)
+
+    def test_43_stops_on_a_certificate_that_the_client_does_not_trust(self):
+        certificate = self.root / "api.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=127.0.0.1",
+                        "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", certificate, "-out", certificate],
+                       check=True, capture_output=True)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(certificate)
+        error = self.serve_tls(lambda client: context.wrap_socket(client, server_side=True).close())
+        self.assertIn("API TLS error: ", error)
+        self.assertIn("CERTIFICATE_VERIFY_FAILED", error)
+        self.assertNotIn("refused", error)
+        self.assertNotIn("resume", error)
+        self.assertEqual("", self.head())
+
+    def test_44_stops_on_a_handshake_that_the_server_interrupts(self):
+        # The server reads the ClientHello and closes the socket. A second attempt can succeed.
+        error = self.serve_tls(lambda client: client.recv(4096))
+        self.assertIn("API TLS error: ", error)
+        self.assertNotIn("refused", error)
         self.assertNotIn("resume", error)
         self.assertEqual("", self.head())
 
