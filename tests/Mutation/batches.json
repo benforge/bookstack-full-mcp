@@ -7,7 +7,11 @@
             "src/BookStack/CoverImage.php",
             "src/BookStack/ImageContent.php",
             "src/Module/Bootstrap.php",
-            "src/Module/AccountDeletion.php"
+            "src/Module/AccountDeletion.php",
+            "src/Mcp/ToolFamilies.php",
+            "src/Mcp/Server.php",
+            "src/Module/Settings.php",
+            "src/Module/DataFolder.php"
         ],
         "oauth": [
             "src/OAuth/",
@@ -48,6 +52,13 @@
             "mode": 0,
             "min": 100.00,
             "files": ["src/Module/Bootstrap.php", "src/Module/AccountDeletion.php"]
+        },
+        {
+            "name": "rights-tool-families",
+            "domain": "rights",
+            "mode": 0,
+            "min": 100.00,
+            "files": ["src/Mcp/ToolFamilies.php", "src/Mcp/Server.php", "src/Module/Settings.php", "src/Module/DataFolder.php"]
         },
         {
             "name": "oauth-client-metadata",

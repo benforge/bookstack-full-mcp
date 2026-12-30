@@ -46,6 +46,14 @@
             <file>tests/Http/BookStackPathTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>
         </testsuite>
+        <testsuite name="rights-tool-families">
+            <file>tests/Unit/Mcp/ToolFamiliesTest.php</file>
+            <file>tests/Unit/Mcp/ServerToolFamiliesTest.php</file>
+            <file>tests/Unit/Mcp/ServerTest.php</file>
+            <file>tests/Unit/Module/SettingsTest.php</file>
+            <file>tests/Unit/Module/ClientSettingsTest.php</file>
+            <file>tests/Unit/Module/DataFolderTest.php</file>
+        </testsuite>
         <testsuite name="oauth-client-metadata">
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
             <file>tests/Unit/OAuth/ClientMetadataRefusalTest.php</file>
