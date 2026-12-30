@@ -179,15 +179,30 @@ if not any('cmp bookstack/composer.lock "$RUNNER_TEMP/host-installed.lock"' in s
 WORK_PREFIX = "bookstack workflow "
 
 # A run-installed.sh that gives a worker instance to the slot of the worker, then waits for the stop file.
+# Like the real script, it prints the work folder. The instance has a server log in run/bookstack.log, as
+# php -S writes it: connection lines, a notice that is no failure, and a fatal error when the server stops.
+# The server stops on SIGTERM, as a server that a signal or a fatal error ends, and ends with the stop file.
 STUB_INSTANCE = """#!/usr/bin/env bash
 set -euo pipefail
-echo "worker log mode=$1 slot=$(basename "$BSFM_HTTP_WORKER_SLOT")"
-instance=$(mktemp "$STUB_WORK/instance-$1.XXXXXX")
+slot=$(basename "$BSFM_HTTP_WORKER_SLOT" .json)
+echo "worker log mode=$1 slot=$slot"
+instance=$(mktemp -d "$STUB_WORK/instance-$1.XXXXXX")
+echo "Work folder: $instance"
+mkdir "$instance/run"
+log="$instance/run/bookstack.log"
+printf '%s\\n' '[Tue Dec 29 00:00:00 2026] 127.0.0.1:50000 Accepted' \\
+    '[Tue Dec 29 00:00:00 2026] 127.0.0.1:50000 [404]: GET /missing - No such file or directory' \\
+    '[Tue Dec 29 00:00:00 2026] 127.0.0.1:50000 Closing' > "$log"
+(
+    trap 'echo "PHP Fatal error: stopped server mode=$1 slot=$slot" >> "$log"; exit 1' TERM
+    while [[ ! -e "$BSFM_HTTP_STOP" ]]; do
+        sleep .05
+    done
+) &
+echo $! > "$instance/run/bookstack.pid"
 printf '%s %s\\n' "$1" "$BSFM_HTTP_WORKER_SLOT" >> "$STUB_WORK/instances"
 ln -s "$instance" "$BSFM_HTTP_WORKER_SLOT"
-while [[ ! -e "$BSFM_HTTP_STOP" ]]; do
-    sleep .1
-done
+wait
 """
 # A Pest PHP that fails when its mode does not run at the same time as the other mode,
 # or when the cache folder of the mutation plugin is missing. Each Pest worker
@@ -210,7 +225,16 @@ if [[ ! -e "$STUB_WORK/started-$((1 - mode))" ]]; then
     exit 42
 fi
 echo "stub Pest route_cache=$mode fixtures=$HTTP_TEST_FIXTURES_DIR $*"
-[[ "$STUB_FAIL_MODE" != "$mode" ]]
+if [[ "$STUB_FAIL_MODE" == "$mode" ]]; then
+    # The servers of the failed mode stop during the suite. Wait until each one has logged why.
+    for slot in "$HTTP_TEST_FIXTURES_DIR"/*.json; do
+        kill -TERM "$(cat "$slot/run/bookstack.pid")"
+        until grep -q 'Fatal error' "$slot/run/bookstack.log"; do
+            sleep .05
+        done
+    done
+    exit 1
+fi
 """
 
 
@@ -253,13 +277,17 @@ for mode in ("0", "1"):
     failed, _ = run_http_step(http_step, mode)
     if failed.returncode == 0 or not both_modes_started(failed.stdout):
         raise SystemExit(f"A failed HTTP mode {mode} must fail the step, after both modes started:\n{failed.stdout}\n{failed.stderr}")
-    # The log of a worker shows why its server stopped: show each log of the failed mode, and no other.
-    shown = sorted(re.findall(r"^worker log mode=(\d) slot=(\d+)\.json$", failed.stdout + failed.stderr, re.M))
+    # The server log of a worker shows why its server stopped: show the lines that tell it, of each worker of the
+    # failed mode and of no other mode, and no connection line or status line below 500.
+    output = failed.stdout + failed.stderr
+    shown = sorted(re.findall(r"^PHP Fatal error: stopped server mode=(\d) slot=(\d+)$", output, re.M))
     if shown != [(mode, str(worker)) for worker in range(1, workers + 1)]:
-        raise SystemExit(f"Expected the logs of the {workers} workers of the failed HTTP mode {mode}, and no other log: {shown}\n{failed.stderr}")
+        raise SystemExit(f"Expected the server log lines of the {workers} workers of the failed HTTP mode {mode}, and no other: {shown}\n{failed.stderr}")
+    if re.search(r"Accepted|Closing|\[404\]", output):
+        raise SystemExit(f"Expected no connection line and no status line below 500 from the server logs:\n{output}")
 passed, instances = run_http_step(http_step, "")
-if re.search(r"^worker log ", passed.stdout + passed.stderr, re.M):
-    raise SystemExit(f"Expected no worker log when both HTTP modes pass:\n{passed.stdout}\n{passed.stderr}")
+if re.search(r"Fatal error|Accepted", passed.stdout + passed.stderr):
+    raise SystemExit(f"Expected no server log when both HTTP modes pass:\n{passed.stdout}\n{passed.stderr}")
 if passed.returncode != 0 or not both_modes_started(passed.stdout):
     raise SystemExit(f"Expected both HTTP modes to pass at the same time:\n{passed.stdout}\n{passed.stderr}")
 if sorted(line.split(maxsplit=1)[0] for line in instances) != ["0"] * workers + ["1"] * workers \
