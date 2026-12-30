@@ -985,14 +985,16 @@ DEFAULT_BATCH_SECONDS = 431
 BATCH_SECONDS = {"rights-module": 614, "rights-routing": 527}
 
 # Reference durations in minutes. See the workflow files for sources.
-# The PHP 8.5 host job with locked dependencies took 19 minutes and 3 seconds in run 52579513200.
+# The longest duration in seconds of each BookStack host job, over the 7 successful runs 52084632704, 52270577161,
+# 52425716323, 52437120516, 52493618139, 52579513200 and 52637094509. Each key is the PHP version and the resolution.
+HOST_SECONDS = {("8.3", "locked"): 580, ("8.3", "latest"): 560, ("8.4", "locked"): 912,
+                ("8.4", "latest"): 687, ("8.5", "locked"): 1143, ("8.5", "latest"): 552}
 # The mutation estimate uses the 8 minutes of a Composer job until its first batch, then its batch:
 # the longest batch, oauth-authorize, takes 1067 seconds with 1 CPU. The manifest estimate uses
 # 11 seconds for setup, checkout and setup-php in a Composer job.
 COMPOSER_MINUTES = 12 + 10 / 60
 MUTATION_MINUTES = 8 + SINGLE_CPU_SECONDS / 60
 PLAN_MINUTES = 11 / 60
-HOST_MINUTES = 19 + 3 / 60
 NO_BATCH_EVENTS = (Event("push", CANDIDATE, SOURCE_CHANGE), Event("push", MAIN, SOURCE_CHANGE),
                    Event("pull_request", "refs/pull/1/merge", SOURCE_CHANGE),
                    Event("workflow_dispatch", CANDIDATE), Event("workflow_dispatch", MAIN))
@@ -1190,11 +1192,9 @@ class TimeLimits(TestCase):
             host = running_jobs(workflows()["bookstack.yml"], event)["host"]
             for matrix, timeout in zip(host["matrices"], host["timeouts"], strict=True):
                 with self.subTest(event=event, matrix=matrix):
-                    if matrix["php"] == "8.5" and matrix["resolution"] == "locked":
-                        self.assertGreaterEqual(timeout, 1.5 * HOST_MINUTES)
-                        self.assertLessEqual(timeout, 2 * HOST_MINUTES)
-                    else:
-                        self.assertEqual(timeout, 20)
+                    minutes = HOST_SECONDS[matrix["php"], matrix["resolution"]] / 60
+                    self.assertGreaterEqual(timeout, 1.5 * minutes)
+                    self.assertLess(timeout, 2 * minutes)
 
 
 class Model(TestCase):
