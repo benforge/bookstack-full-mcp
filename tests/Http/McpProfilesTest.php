@@ -223,6 +223,8 @@ const HTTP_EXPECTED_SCHEMAS = [
     'bookstack_users_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
     'bookstack_users_read' => [['id' => 'integer'], ['id']],
     'bookstack_users_update' => [['id' => 'integer', 'name' => 'string', 'email' => 'string', 'external_auth_id' => 'string', 'language' => 'string', 'password' => 'string', 'roles' => 'array'], ['id']],
+    'bookstack_system_read' => [[], []],
+    'bookstack_api_docs_read' => [[], []],
 ];
 it('publishes the same closed schemas in each profile', function (string $profile): void {
     $token = OAuth::token('writer', OAuth::READ)->accessToken;

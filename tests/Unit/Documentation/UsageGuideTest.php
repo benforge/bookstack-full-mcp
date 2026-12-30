@@ -209,3 +209,14 @@ it('says in the HTTP 429 row that accounts behind a proxy share its address only
     expect($guide)->toContain('Behind a reverse proxy that is not in the `APP_PROXIES` line, all users share the address of the proxy. See [how to list the proxy](install.md#limit-the-oauth-requests).');
     expect($guide)->not->toContain('Behind a reverse proxy, all users have the address of the proxy.');
 });
+
+it('describes the two instance reads and the details of the instance that they show', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $reads = explode("\n## ", explode("\n## Read the instance details and the API documentation\n", $guide)[1] ?? '')[0];
+
+    expect($reads)->not->toBe('')
+        ->toContain('version', 'instance identifier', 'base address', 'application name', 'logo')
+        ->toContain('complete API documentation')
+        ->toContain('**Access system API**')
+        ->toContain('changes nothing in BookStack');
+});

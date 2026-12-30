@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BookStackFullMcp\Tests\Mutation;
 
 use JsonException;
+use stdClass;
 
 /**
  * The kills that the control run of a batch must check, as the plan step
@@ -43,7 +44,7 @@ final readonly class Plan
         ksort($filters);
 
         return array_map(
-            static fn (array $patterns): string => implode('|', $patterns),
+            static fn (array $patterns): string => '/' . implode('|', $patterns) . '/',
             $filters,
         );
     }
@@ -86,7 +87,7 @@ final readonly class Plan
         $file = "{$records}/" . self::FILE;
         try {
             $data = is_file($file)
-                ? json_decode((string) file_get_contents($file), true, 8, JSON_THROW_ON_ERROR)
+                ? json_decode((string) file_get_contents($file), false, 8, JSON_THROW_ON_ERROR)
                 : null;
         } catch (JsonException) {
             return null;
@@ -94,7 +95,7 @@ final readonly class Plan
 
         $kills = [];
         foreach (self::rows($data) as $row) {
-            $kill = is_array($row) ? self::kill($row) : null;
+            $kill = $row instanceof stdClass ? self::kill((array) $row) : null;
             if ($kill === null) {
                 return null;
             }
@@ -110,9 +111,9 @@ final readonly class Plan
      */
     private static function rows(mixed $data): array
     {
-        $rows = is_array($data) ? ($data['kills'] ?? null) : null;
+        $rows = $data instanceof stdClass ? ($data->kills ?? null) : null;
 
-        return is_array($rows) && array_is_list($rows) ? $rows : [null];
+        return is_array($rows) ? array_values($rows) : [null];
     }
 
     /**
