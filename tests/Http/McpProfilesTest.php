@@ -413,8 +413,8 @@ function expectUndeclaredMcpMethods(string $token, string $profile): void
 
     $answers = [];
     foreach ($undeclared as $method => $params) {
-        $response = httpRequest($token, $method, $params, $profile);
-        $answers[$method] = [Json::get($response->json(), 'error.code'), Json::get($response->json(), 'result')];
+        $body = httpRequest($token, $method, $params, $profile)->json();
+        $answers[$method] = [Json::get($body, 'error.code'), Json::get($body, 'result')];
     }
 
     // JSON-RPC "Method not found", with no result.
