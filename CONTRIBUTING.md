@@ -236,7 +236,7 @@ The check refuses a batch in each of these cases:
   The message gives the mutated file, the exit code and the slot of the process.
 - The first failure of the failed test is a test bench error. A test bench error is a condition that depends on no response of the module, on no data of the module and on no file that it changes, for example a missing fixture file.
   A real kill is a failed expectation or an error that depends on the module.
-  One message covers all the mutants that the same origin of failure killed. It gives their number, the first failed test and the origin of the failure.
+  One message covers all the mutants that the same origin of failure killed. It gives their number, one example of a failed test and the origin of the failure.
 
 The classes in `tests/Http/Support` throw `BenchError` for a test bench error, and only for this.
 Throw another exception when the condition depends on a response or on the data of the module, for example in `Json.php`.
