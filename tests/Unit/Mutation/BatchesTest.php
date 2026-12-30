@@ -514,6 +514,20 @@ const CONTROL_TESTS = <<<'PHP'
     })->with(['--client', '--client=']);
     PHP;
 
+it('selects literal test names with data set separators', function (): void {
+    $tests = <<<'PHP'
+        it('reads #42', fn () => expect(true)->toBeTrue());
+        it('reads @home/path', fn () => expect(true)->toBeTrue());
+        it('reads @home/path twice', fn () => expect(true)->toBeTrue());
+        PHP;
+    $names = ['it reads #42', 'it reads @home/path'];
+    [$output, $status] = runControlledBatch('real', fn (string $root) => realPestControl($root, $tests), tests: $names);
+
+    preg_match_all('/^Ran: testcase name="(.*)"$/m', $output, $ran);
+    expect($ran[1])->toBe($names)
+        ->and($status)->toBe(0);
+});
+
 it('runs again exactly the tests that killed a mutant, whatever characters their names hold', function (): void {
     [$output, $status] = runControlledBatch('real', fn (string $root) => realPestControl($root, CONTROL_TESTS), 4, CONTROL_KILLERS, 4);
 

@@ -276,7 +276,14 @@ it('refuses a batch that has no readable plan', function (?string $plan): void {
     expect((new Control($folder, CONTROL_ROOT))->problems('oauth-token', controlDigest($folder)))->toBe([
         'Batch oauth-token: the plan of the control run is missing or unreadable (control-plan.json).',
     ]);
-})->with(['no plan' => null, 'empty plan file' => '', 'plan that is not JSON' => 'PHP Fatal error', 'plan with a wrong shape' => '[{"slot":"x"}]']);
+})->with([
+    'no plan' => null,
+    'empty plan file' => '',
+    'plan that is not JSON' => 'PHP Fatal error',
+    'plan with a wrong shape' => '[{"slot":"x"}]',
+    'an empty object as kills' => '{"kills":{}}',
+    'an object with a numeric key as kills' => '{"kills":{"0":{"slot":1,"id":"0","status":1,"file":"X.php","test":null}}}',
+]);
 
 it('refuses from the command line a batch whose journal of a killed mutant is gone after the plan', function (): void {
     $passed = ['status' => '0', 'journal' => controlJournal(['Tests\Http\TokenTest::it checks the token' => 'passed'])];
