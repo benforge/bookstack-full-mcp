@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BookStackFullMcp\Mcp;
 
+use Illuminate\Support\Str;
 use stdClass;
 
 /**
@@ -30,6 +31,12 @@ final class CatalogArguments
             if ($refusal !== null) {
                 return $refusal;
             }
+        }
+
+        // Laravel skips the length rules for a blank optional string.
+        $summary = $arguments['changelog'] ?? null;
+        if (is_string($summary) && !in_array('changelog', $required, true) && Str::trim($summary) === '') {
+            return 'Give a change summary.';
         }
 
         return null;

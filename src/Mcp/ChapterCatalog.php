@@ -30,7 +30,7 @@ final class ChapterCatalog
         return [
             'book_id' => $schema->integer()->description('The ID of the parent book.')->required(),
             'name' => $schema->string()->max(255)->description('The chapter name.')->required(),
-            ...CatalogFields::description($schema),
+            ...self::chapterFields($schema),
         ];
     }
 
@@ -40,7 +40,18 @@ final class ChapterCatalog
         return [
             'book_id' => $schema->integer()->description('The ID of a new parent book. The chapter moves to this book with its pages.'),
             'name' => $schema->string()->min(1)->max(255)->description('The new chapter name.'),
+            ...self::chapterFields($schema),
+        ];
+    }
+
+    /** @return array<string, Type> */
+    private static function chapterFields(JsonSchema $schema): array
+    {
+        return [
             ...CatalogFields::description($schema),
+            'default_template_id' => $schema->integer()->nullable()
+                ->description('The ID of a visible page template for the chapter. On update, give null to clear it or omit it to keep it.'),
+            'priority' => CatalogFields::priority($schema),
         ];
     }
 }

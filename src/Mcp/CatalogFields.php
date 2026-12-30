@@ -39,6 +39,11 @@ final class CatalogFields
         ])->withoutAdditionalProperties()->description($description);
     }
 
+    public static function priority(JsonSchema $schema): Type
+    {
+        return $schema->integer()->description('The requested sort priority. BookStack can recalculate it.');
+    }
+
     public static function tags(JsonSchema $schema): Type
     {
         return $schema->array()->items($schema->object([
