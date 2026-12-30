@@ -17,6 +17,7 @@ BookStack Full MCP is an independent, unofficial project. It is not affiliated w
 ## Documentation
 
 - [User guide](docs/guide/index.md)
+- [REST routes, MCP tools and permissions](docs/routes.md)
 - [Contributing](CONTRIBUTING.md)
 - [Release notes](CHANGELOG.md)
 - [Security policy](SECURITY.md)
