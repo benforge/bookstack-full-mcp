@@ -8,6 +8,8 @@ use BookStack\Users\Models\User;
 use BookStackFullMcp\BookStack\AccountAccess;
 use BookStackFullMcp\BookStack\Identity;
 use BookStackFullMcp\Mcp\Catalog;
+use BookStackFullMcp\Mcp\ToolFamilies;
+use BookStackFullMcp\Module\DataFolder;
 use BookStackFullMcp\Module\Endpoints;
 use BookStackFullMcp\OAuth\GrantStore;
 use BookStackFullMcp\OAuth\Scopes;
@@ -29,6 +31,7 @@ final readonly class McpAuthenticate
         private Container $app,
         private GrantStore $store,
         private AccountAccess $accountAccess,
+        private DataFolder $data,
     ) {}
 
     /**
@@ -57,7 +60,7 @@ final readonly class McpAuthenticate
             return response()->json(['error' => 'forbidden', 'error_description' => 'The BookStack account has no API access.'], 403);
         }
 
-        $missingScope = self::missingScope($request, $grant);
+        $missingScope = $this->missingScope($request, $grant);
         if ($missingScope !== null) {
             return self::challenge(403, 'insufficient_scope', implode(' ', [...$grant->scopes, $missingScope]));
         }
@@ -65,9 +68,9 @@ final readonly class McpAuthenticate
         return $this->withIdentity($request, $next, new Identity($user, $grant->scopes));
     }
 
-    private static function missingScope(Request $request, StoredGrant $grant): ?string
+    private function missingScope(Request $request, StoredGrant $grant): ?string
     {
-        foreach (self::requiredScopes($request) as $scope) {
+        foreach ($this->requiredScopes($request) as $scope) {
             if (!$grant->allows($scope)) {
                 return $scope;
             }
@@ -97,17 +100,19 @@ final readonly class McpAuthenticate
 
     /**
      * Every MCP request needs the read scope. A tool of the catalog may need more.
+     * A tool that this instance disables needs no more: the server refuses the
+     * call, so the client gets no request for a scope that it cannot use.
      *
      * @return list<string>
      */
-    private static function requiredScopes(Request $request): array
+    private function requiredScopes(Request $request): array
     {
         $body = json_decode($request->getContent(), true);
         $messages = is_array($body) && array_is_list($body) ? $body : [$body];
         $scopes = [Scopes::READ];
 
         foreach ($messages as $message) {
-            $scope = self::toolScope($message);
+            $scope = $this->toolScope($message);
             if ($scope !== null) {
                 $scopes[] = $scope;
             }
@@ -116,7 +121,7 @@ final readonly class McpAuthenticate
         return $scopes;
     }
 
-    private static function toolScope(mixed $message): ?string
+    private function toolScope(mixed $message): ?string
     {
         if (!is_array($message) || ($message['method'] ?? null) !== 'tools/call') {
             return null;
@@ -125,7 +130,9 @@ final readonly class McpAuthenticate
         $params = $message['params'] ?? null;
         $name = is_array($params) ? ($params['name'] ?? null) : null;
 
-        return is_string($name) ? Catalog::find($name)?->scope : null;
+        $entry = is_string($name) ? Catalog::find($name) : null;
+
+        return $entry === null || ToolFamilies::disables($entry, $this->data->settings()->disabledToolFamilies) ? null : $entry->scope;
     }
 
     private static function challenge(int $status, ?string $error, ?string $scope = null): Response
