@@ -180,9 +180,11 @@ Use these names:
 Restart the PHP workers after you change the file.
 
 - A client that lists the tools does not see a tool that is off. Every other tool stays in the list with the same description.
-- A client that calls a tool that is off gets an error. The error names the tool and says that this instance turned it off. The module sends no request to BookStack, and the BookStack data stays as it was. When every call of the request is for a tool that is off, the module gives this error whatever access the client holds. A request that also calls a tool that is on, or that asks for anything else, still needs the access of that call.
+- A client that sends one call to a tool that is off gets an error that names the tool and says that this instance turned it off. The client gets it whatever access the user granted to it. The checks of the sign-in and of the BookStack account come first, and other checks of the protocol can answer before this error. The module sends no request to BookStack for this tool, and the BookStack data stays as it was.
+- The server does not process batches, which are several calls in one message. It refuses them, and a batch needs the same access as any other request.
+- Any other request needs read access first, then the access of each tool that is on and that the request calls.
 - The consent page does not change. It describes the whole access that a client asks for, also when the instance turns off some of its tools.
-- A name that is not in the table, a name that the list holds twice, or a value that is not a list makes the settings invalid. The module then writes `Invalid BookStack Full MCP settings` with the names that you can use.
+- A name that is not in the table, a name that the list holds twice, an object, or any other value that is not a list of the names in the table makes the settings invalid. The module then writes `Invalid BookStack Full MCP settings` with the names that you can use.
 
 Without `disabled_tool_families`, or with an empty list, every tool stays on. The BookStack permissions of the signed-in account and the access that the user granted still apply to every tool that stays on.
 

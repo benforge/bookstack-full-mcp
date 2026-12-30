@@ -77,9 +77,8 @@ The client opens the BookStack sign-in page in your browser.
 
 ## Give write access
 
-When you ask for a content change with a tool that is on, without write access, the module refuses the call and asks the client for `mcp:write`.
+When you ask for a content change without write access, the module refuses the call and asks the client for the first access that is missing: read access first, then `mcp:write`. A tool that the instance turned off can get another answer. See [Turn off tool families](install.md#turn-off-tool-families).
 If your client supports this request, it opens the consent page again. Approve the new access only if you want the client to create, change, move, import, delete, restore, or permanently purge content, or to change content permissions or owners.
-When the instance turned off the tool, the module refuses it by its name and asks for no access. New access does not turn the tool on. See [Turn off tool families](install.md#turn-off-tool-families).
 
 With Codex CLI, sign in again for read and write access. To keep administrative access, use [all three scopes](#give-administrative-access).
 
@@ -90,10 +89,9 @@ codex mcp login bookstack --scopes mcp:read,mcp:write
 ## Give administrative access
 
 At the first sign-in, the module suggests only read and write access to content.
-If you ask to read the audit log, [manage accounts](use.md#manage-accounts), or [manage roles](use.md#manage-roles) with a tool that is on, without administrative access, the module asks the client to add the access that is missing to your existing access: `mcp:admin` when you already have read access.
+If you ask to read the audit log, [manage accounts](use.md#manage-accounts), or [manage roles](use.md#manage-roles) without administrative access, the module asks the client to add the first access that is missing to your existing access: read access first, then `mcp:admin`. A tool that the instance turned off can get another answer. See [Turn off tool families](install.md#turn-off-tool-families).
 If your client supports this request, it opens the consent page again.
 Check the full list of permissions before you approve.
-When the instance turned off the tool, the module refuses it by its name and asks for no access. New access does not turn the tool on. See [Turn off tool families](install.md#turn-off-tool-families).
 
 With Codex CLI, sign in again for read and administrative access.
 
