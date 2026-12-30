@@ -7,6 +7,7 @@ use BookStackFullMcp\Tests\Http\Support\Accounts;
 use BookStackFullMcp\Tests\Http\Support\AuditLog;
 use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
+use BookStackFullMcp\Tests\Http\Support\HttpResponse;
 use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\LogLines;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
@@ -254,27 +255,42 @@ it('keeps the password out of results, errors, the audit log and the logs', func
     $second = 'Secret-' . bin2hex(random_bytes(8));
     $token = Accounts::token('usermanager');
     $email = 'password-probe@example.test';
-    $created = Accounts::mcp($token, 'create', ['password' => $first] + accountNew($email, 'Password Probe'));
-    $id = Json::int($created[1], 'id');
+    $call = static fn (string $action, array $args): HttpResponse => Accounts::response($token, $action, $args);
+    $created = $call('create', ['password' => $first] + accountNew($email, 'Password Probe'));
+    $id = Json::int($created->json(), 'result.structuredContent.id');
 
     try {
-        $answers = [
+        $responses = [
             $created,
-            Accounts::mcp($token, 'create', ['password' => $first] + accountNew($email, 'Password Probe Again')),
-            Accounts::mcp($token, 'update', ['id' => $id, 'password' => $second]),
-            Accounts::mcp($token, 'update', ['id' => $id, 'password' => $second, 'email' => $fixtures->email('usersapi')]),
-            Accounts::mcp($token, 'read', ['id' => $id]),
-            Accounts::mcp($token, 'list', ['filter' => ['email' => $email]]),
+            $call('create', ['password' => $first] + accountNew($email, 'Password Probe Again')),
+            $call('update', ['id' => $id, 'password' => $second]),
+            $call('update', ['id' => $id, 'password' => $second, 'email' => $fixtures->email('usersapi')]),
+            $call('read', ['id' => $id]),
+            $call('list', ['filter' => ['email' => $email]]),
         ];
+        $answers = array_map(Accounts::answer(...), $responses);
         expect(array_column($answers, 0))->toBe([200, 422, 200, 422, 200, 200])
             ->and(Accounts::state($id, $second)['password'])->toBeTrue();
-        $everything = json_encode([$answers, AuditLog::read(['count' => 100, 'sort' => '-id']), accountLogLines($laravel, $server)], JSON_THROW_ON_ERROR);
-        expect($everything)->not->toContain($first)
-            ->and($everything)->not->toContain($second);
+        $log = accountAudit(Accounts::token('auditor'), ['count' => 100, 'sort' => '-id']);
+        $everything = json_encode([$responses, $answers, $log, accountLogLines($laravel, $server)], JSON_THROW_ON_ERROR);
+        expect(str_contains($everything, $first))->toBeFalse()
+            ->and(str_contains($everything, $second))->toBeFalse();
     } finally {
         $fixtures->nativeApi('DELETE', 'users/' . $id);
     }
 });
+
+/**
+ * @param array<string, mixed> $query
+ * @return array<array-key, mixed>
+ */
+function accountAudit(string $token, array $query): array
+{
+    $result = Mcp::result(Mcp::callTool($token, 'bookstack_audit_log_list', $query));
+    expect(Json::get($result, 'isError'))->toBeFalse();
+
+    return $result;
+}
 
 it('attributes each account action to the account of the token', function (string $via): void {
     $fixtures = Fixtures::get();
@@ -286,9 +302,10 @@ it('attributes each account action to the account of the token', function (strin
     expect($call('update', ['id' => $id, 'name' => $name . ' renamed'])[0])->toBe(200)
         ->and($call('delete', ['id' => $id])[0])->toBe(204);
 
+    $auditor = Accounts::token('auditor');
     foreach (['user_create' => $name, 'user_update' => $name . ' renamed', 'user_delete' => $name . ' renamed'] as $type => $detail) {
-        $entries = AuditLog::read(['filter' => ['type' => $type, 'detail' => '(' . $id . ') ' . $detail]]);
-        expect(array_column(Json::array($entries, 'data'), 'user_id'))->toBe([$actor]);
+        $entries = accountAudit($auditor, ['filter' => ['type' => $type, 'detail' => '(' . $id . ') ' . $detail]]);
+        expect(array_column(Json::array($entries, 'structuredContent.data'), 'user_id'))->toBe([$actor]);
     }
 })->with(['rest', 'mcp']);
 
@@ -388,6 +405,7 @@ function accountRoleError(string $via): array
 
         return [
             'status' => $answer[0],
+            'body' => $answer[1],
             'roles' => Accounts::state($id, null)['roles'],
             'log' => accountLogEntries($id, 'Role Error ' . $via),
         ];

@@ -62,7 +62,19 @@ final class Accounts
      */
     public static function mcp(string $token, string $action, array $arguments): array
     {
-        $result = Mcp::result(Mcp::callTool($token, 'bookstack_users_' . $action, self::named($arguments)));
+        return self::answer(self::response($token, $action, $arguments));
+    }
+
+    /** @param array<array-key, mixed> $arguments */
+    public static function response(string $token, string $action, array $arguments): HttpResponse
+    {
+        return Mcp::callTool($token, 'bookstack_users_' . $action, self::named($arguments));
+    }
+
+    /** @return array{int, array<array-key, mixed>} */
+    public static function answer(HttpResponse $response): array
+    {
+        $result = Mcp::result($response);
 
         if (Json::get($result, 'isError') !== true) {
             $structured = Json::get($result, 'structuredContent');
