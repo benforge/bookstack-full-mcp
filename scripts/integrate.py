@@ -6,6 +6,7 @@ import json
 import os
 import re
 import signal
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -104,6 +105,9 @@ class Api:
             # An HTTP status error is also a URLError.
             raise
         except (URLError, ConnectionError, TimeoutError, IncompleteRead) as error:
+            if isinstance(getattr(error, "reason", None), ssl.SSLError):
+                # A repeat gives the same refusal, so it is not a resumable failure.
+                raise Stop(f"API TLS connection refused: {error.reason}.") from error
             raise Stop(f"API connection failed: {error}. Repeat the command to resume.", 75) from error
 
     def items(self, path, key=None, **params):
