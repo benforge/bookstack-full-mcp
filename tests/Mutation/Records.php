@@ -129,7 +129,7 @@ final readonly class Records
     {
         return sprintf(
             'Batch %s: %d %s killed by a test bench error, not by a test. '
-            . 'The first of them failed test %s with %s at %s.',
+            . 'One example is the failure of test %s with %s at %s.',
             $batch,
             count($failures),
             count($failures) === 1 ? 'mutant was' : 'mutants were',
@@ -164,7 +164,7 @@ final readonly class Records
     }
 
     /**
-     * Read each record that is readable and name the others.
+     * Read the records in file name order. The random names give no time order.
      *
      * @return array{list<Record>, list<string>} The records, and the file names of the records that are not readable.
      */
