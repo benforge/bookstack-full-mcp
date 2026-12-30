@@ -134,3 +134,37 @@ it('refuses to connect from another address when an earlier socket still uses th
         fclose($earlier);
     }
 });
+
+/**
+ * Stops the PHP server of the instance and its workers, so that no process
+ * accepts a connection or writes to the log. Runs the callback, then lets the
+ * server go on, also when the callback fails.
+ */
+function withStoppedServer(callable $callback): void
+{
+    $server = trim((string) file_get_contents(Fixtures::get()->runPath() . '/bookstack.pid'));
+    $children = (string) file_get_contents(sprintf('/proc/%s/task/%1$s/children', $server));
+    // No process ID 0: posix_kill() would stop the process group of Pest.
+    $processes = array_filter(array_map(intval(...), explode(' ', $server . ' ' . $children)), static fn (int $process): bool => $process > 0);
+    foreach ($processes as $process) {
+        posix_kill($process, SIGSTOP);
+    }
+
+    try {
+        $callback();
+    } finally {
+        foreach ($processes as $process) {
+            posix_kill($process, SIGCONT);
+        }
+    }
+}
+
+it('names the wait when the BookStack log does not get the Accepted event in time', function (): void {
+    $address = reusedClientAddress();
+    finishedConnection($address);
+
+    withStoppedServer(static function () use ($address): void {
+        expect(static fn (): array => stalledConnection($address))
+            ->toThrow(BenchError::class, sprintf('No line with "%s Accepted" in %s after a wait of 3 s.', $address, bookStackLog()));
+    });
+});
