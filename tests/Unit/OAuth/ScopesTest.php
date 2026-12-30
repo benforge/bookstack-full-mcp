@@ -133,9 +133,8 @@ it('explains the sensitive data and immediate permission changes covered by admi
     expect(Scopes::descriptions()['mcp:admin'])->toContain(
         'audit log',
         'IP addresses',
-        'read accounts',
-        'email addresses',
-        'read roles',
+        'email addresses of accounts',
+        'permissions and members of roles',
         'permanently deletes roles',
         'permissions of roles and accounts',
         'your own account',
