@@ -39,9 +39,18 @@ jobs:
     if: ${{ !cancelled() }}
     name: BookStack host (PHP ${{ matrix.php }}, ${{ matrix.resolution }})
     runs-on: ubuntu-24.04
-    # The PHP 8.5 job with locked dependencies took 19 min 3 s in run 52579513200.
-    # Allow at least 1.5 times that duration.
-    timeout-minutes: ${{ case(matrix.php == '8.5' && matrix.resolution == 'locked', 29, 20) }}
+    # Each limit is 1.5 times the longest duration of the variant, rounded up to the next minute.
+    # The durations come from the 7 successful runs 52084632704, 52270577161, 52425716323, 52437120516,
+    # 52493618139, 52579513200 and 52637094509. Longest duration of each variant, in seconds:
+    # PHP 8.3 locked 580 (run 52637094509), PHP 8.3 latest 560 (run 52084632704),
+    # PHP 8.4 locked 912 (run 52579513200), PHP 8.4 latest 687 (run 52084632704),
+    # PHP 8.5 locked 1143 (run 52579513200, 19 min 3 s), PHP 8.5 latest 552 (run 52084632704).
+    timeout-minutes: >-
+      ${{ case(matrix.php == '8.5' && matrix.resolution == 'locked', 29,
+               matrix.php == '8.4' && matrix.resolution == 'locked', 23,
+               matrix.php == '8.4', 18,
+               matrix.php == '8.3' && matrix.resolution == 'locked', 15,
+               14) }}
     env:
       CACHE_ONLY: ${{ needs.previous.outputs.reuse }}
       # A fixed folder out of the Composer home. setup-php writes auth.json with the token in the
