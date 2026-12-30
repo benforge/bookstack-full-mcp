@@ -82,6 +82,6 @@ final readonly class Kill
      */
     public function filter(): string
     {
-        return '^' . preg_quote((string) $this->test) . '$';
+        return '^' . preg_quote((string) $this->test, '/') . '$';
     }
 }

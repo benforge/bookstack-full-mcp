@@ -139,6 +139,8 @@ final class ExpectedCatalog
         ['tool' => 'bookstack_roles_create', 'route' => 'POST roles', 'scope' => 'mcp:admin', 'readOnlyHint' => false, 'destructiveHint' => false],
         ['tool' => 'bookstack_roles_update', 'route' => 'PUT roles/{id}', 'scope' => 'mcp:admin', 'readOnlyHint' => false, 'destructiveHint' => true],
         ['tool' => 'bookstack_roles_delete', 'route' => 'DELETE roles/{id}', 'scope' => 'mcp:admin', 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_system_read', 'route' => 'GET system', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+        ['tool' => 'bookstack_api_docs_read', 'route' => 'GET docs.json', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
     ];
 
     /** @return array<string, array{readOnlyHint: bool, destructiveHint: bool}> */

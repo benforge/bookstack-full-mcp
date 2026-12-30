@@ -11,6 +11,7 @@ Install these tools:
 - [PHP](https://www.php.net/manual/en/install.php). The harness runs on PHP 8.5, as in CI.
 - [Composer](https://getcomposer.org/download/). `composer check-platform-reqs --lock` lists the PHP extensions that the development tools need.
 - [Python](https://www.python.org/downloads/) and [PyYAML](https://pyyaml.org/wiki/PyYAMLDocumentation) for the checks in `tests/Integration`. Use Python 3.10 or later.
+- [jsonschema](https://python-jsonschema.readthedocs.io/) for the MCP Registry check. Install it where `python3 -I` can import it.
 - [zizmor](https://docs.zizmor.sh/installation/) for `tests/Integration/ci-security.py`. Use the version that `.github/workflows/zizmor.yml` sets.
 - [curl](https://curl.se/download.html) and a Linux system for `tests/Integration/conformance-runner.py`. This check reads `/proc`.
 - [Git](https://git-scm.com/downloads) and Bash. Some checks run them.
@@ -92,6 +93,7 @@ You can also run each file on its own.
 - `tests/Integration/contributing.py`
 - `tests/Integration/integrate.py`
 - `tests/Integration/release-replay.py`
+- `tests/Integration/server-json.py` (run with `python3 -I`)
 - `tests/Integration/test-doubles.sh`
 - `tests/Integration/testbench-vendor.py`
 
@@ -234,7 +236,7 @@ The check refuses a batch in each of these cases:
   The message gives the mutated file, the exit code and the slot of the process.
 - The first failure of the failed test is a test bench error. A test bench error is a condition that depends on no response of the module, on no data of the module and on no file that it changes, for example a missing fixture file.
   A real kill is a failed expectation or an error that depends on the module.
-  One message covers all the mutants that the same origin of failure killed. It gives their number, the first failed test and the origin of the failure.
+  One message covers all the mutants that the same origin of failure killed. It gives their number, one example of a failed test and the origin of the failure.
 
 The classes in `tests/Http/Support` throw `BenchError` for a test bench error, and only for this.
 Throw another exception when the condition depends on a response or on the data of the module, for example in `Json.php`.
@@ -374,6 +376,32 @@ On a push to `main` of a commit with a successful run, the job skips them, as it
 - `tests/Integration/run-installed.sh` needs the BookStack folder and the test database of the [HTTP checks](#http-checks-of-the-installed-module). Its header lists its settings. The `BookStack host (PHP 8.4, locked)` job runs it.
 - `tests/Integration/release-provenance.py` needs the BookStack folder of the HTTP checks in `HTTP_TEST_BOOKSTACK`. Its header lists its settings. The `Composer harness (PHP 8.5, locked)` job runs it.
 - `tests/Integration/provision-worktree.sh` runs `composer install` in a Git worktree without a `vendor` folder. Run it from the root of such a worktree. The `Composer harness (PHP 8.5, locked)` job runs it in a new worktree of its checkout.
+
+## Publish a release to the MCP Registry
+
+Set `version` in [server.json](server.json) to the exact version in [the module manifest](module/bookstack-module.json).
+Each BookStack installation has its own endpoint.
+The registry entry links to the [ZIP installation instructions](docs/guide/install.md#install-the-zip).
+
+1. Install `mcp-publisher` as described in the [official publishing guide](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/quickstart.mdx).
+2. Check the entry locally from the root of the repository.
+
+   ```sh
+   mcp-publisher validate --offline
+   ```
+
+3. Get the maintainer's approval to publish this version to the registry.
+4. Sign in with the GitHub account that owns the `io.github.benforge` namespace.
+
+   ```sh
+   mcp-publisher login github
+   ```
+
+5. Publish the approved entry.
+
+   ```sh
+   mcp-publisher publish
+   ```
 
 ## Report a bug
 

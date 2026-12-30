@@ -72,3 +72,16 @@ it('reads the README and the guide pages', function (): void {
 it('keeps version numbers out of the README and the guide', function (): void {
     expect(documentationVersionNumbers())->toBe([]);
 });
+
+it('keeps the MCP Registry version equal to the module version', function (): void {
+    $version = static function (string $file): mixed {
+        $manifest = json_decode((string) file_get_contents(DOCUMENTATION_ROOT . '/' . $file), true, flags: JSON_THROW_ON_ERROR);
+
+        return is_array($manifest) ? $manifest['version'] ?? null : null;
+    };
+
+    $module = $version('module/bookstack-module.json');
+
+    expect($module)->toBeString()
+        ->and($version('server.json'))->toBe($module);
+});

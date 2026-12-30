@@ -29,6 +29,8 @@ final class ScopeReach
             'content-permissions' => 'content permissions',
             'audit-log' => 'audit log entries',
             'users' => 'accounts',
+            'system' => 'system details',
+            'docs.json' => 'api documentation',
             default => $route,
         };
     }
@@ -210,7 +212,7 @@ final class ScopeReach
      */
     private static function words(string $text): array
     {
-        preg_match_all('/audit log entries\b|content permissions\b|recycle bin items\b|[a-z]+/', strtolower(explode('. ', $text, 2)[0]), $words);
+        preg_match_all('/audit log entries\b|content permissions\b|recycle bin items\b|system details\b|api documentation\b|[a-z]+/', strtolower(explode('. ', $text, 2)[0]), $words);
 
         return $words[0];
     }

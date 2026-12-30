@@ -50,7 +50,22 @@ it('publishes the input fields and required arguments for each tool', function (
     ['users_update', ['id', 'name', 'email', 'external_auth_id', 'language', 'password', 'roles'], ['id']],
     ['users_delete', ['id', 'migrate_ownership_id'], ['id']],
     ['tags_values_for_name', ['name', 'count', 'offset', 'sort', 'filter'], ['name']],
+    ['system_read', [], []],
+    ['api_docs_read', [], []],
 ]);
+
+it('publishes an empty input object, closed to any argument, for the tools without input', function (string $name): void {
+    $schema = catalogToolForSchema($name)->toArray()['inputSchema'];
+
+    expect(json_encode($schema, JSON_THROW_ON_ERROR))->toBe('{"type":"object","properties":{},"additionalProperties":false}');
+})->with(['system_read', 'api_docs_read']);
+
+it('refuses an argument of a tool without input before BookStack', function (string $name): void {
+    $schema = catalogToolForSchema($name)->toArray()['inputSchema'];
+
+    expect(CatalogArguments::refusal([], $schema))->toBeNull()
+        ->and(CatalogArguments::refusal(['unexpected' => true], $schema))->toBe('The tool has no "unexpected" argument.');
+})->with(['system_read', 'api_docs_read']);
 
 it('checks the item types in each list argument', function (): void {
     $shelf = catalogToolForSchema('shelves_update')->toArray()['inputSchema'];

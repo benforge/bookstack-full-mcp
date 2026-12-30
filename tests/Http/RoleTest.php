@@ -141,22 +141,11 @@ it('attributes each role action to the same account as REST in the audit tool', 
 
 it('keeps protected roles intact on the same deletion errors as REST', function (string $name): void {
     $fixtures = Fixtures::get();
-    $previous = Database::rows('settings', ['setting_key' => 'registration-role'])[0]['value'] ?? null;
-    $id = $name === 'registration' ? $fixtures->roleId('rolemember') : Json::int(Database::rows('roles', ['system_name' => $name]), '0.id');
-    if ($name === 'registration') {
-        Database::setting('registration-role', (string) $id);
-    }
-
-    try {
-        $before = readRole($id);
-        $rest = $fixtures->nativeAs('rolemanager', 'DELETE', 'roles/' . $id);
-        expectRoleRefusal(roleToken(), 'bookstack_roles_delete', ['id' => $id], $rest, 500);
-        expect(readRole($id))->toBe($before);
-    } finally {
-        if ($name === 'registration') {
-            Database::setting('registration-role', is_string($previous) ? $previous : null);
-        }
-    }
+    $id = $name === 'registration' ? $fixtures->roleId('registration') : Json::int(Database::rows('roles', ['system_name' => $name]), '0.id');
+    $before = readRole($id);
+    $rest = $fixtures->nativeAs('rolemanager', 'DELETE', 'roles/' . $id);
+    expectRoleRefusal(roleToken(), 'bookstack_roles_delete', ['id' => $id], $rest, 500);
+    expect(readRole($id))->toBe($before);
 })->with(['admin', 'public', 'registration']);
 
 it('keeps all five core Admin permissions when the request omits only those permissions', function (): void {
@@ -183,33 +172,42 @@ it('returns the REST validation error without saving a short role name', functio
     expect(Database::rows('roles'))->toBe($before);
 });
 
+/** @return array<string, list<array<string, mixed>>> */
+function roleState(): array
+{
+    return [
+        'roles' => Database::rows('roles'),
+        'members' => Database::rows('role_user'),
+        'permissions' => Database::rows('permission_role'),
+    ];
+}
+
 it('requires administrative scope before each role operation', function (string $scope): void {
     $fixtures = Fixtures::get();
     $token = OAuth::issue('rolemanager', $scope)->accessToken;
-    $before = Database::rows('roles');
+    $before = roleState();
     foreach (roleCalls($fixtures->roleId('rolemember')) as $action => [, $args]) {
         $response = Mcp::callTool($token, 'bookstack_roles_' . $action, $args);
         expect($response->status)->toBe(403)
             ->and($response->json())->toBe(['error' => 'insufficient_scope'])
             ->and($response->header('WWW-Authenticate'))->toContain('scope="' . $scope . ' mcp:admin"');
+        expect(roleState())->toBe($before);
     }
-
-    expect(Database::rows('roles'))->toBe($before);
 })->with([OAuth::READ, OAuth::WRITE]);
 
 it('returns only the REST refusal for each operation without Manage roles', function (): void {
     $fixtures = Fixtures::get();
     $token = roleToken('rolemember');
-    $before = Database::rows('roles');
+    $before = roleState();
     foreach (roleCalls($fixtures->roleId('rolemanager')) as $action => [$method, $args]) {
         $path = isset($args['id']) ? 'roles/' . $args['id'] : 'roles';
         $body = $args;
         unset($body['id']);
         $rest = $fixtures->nativeAs('rolemember', $method, $path, $body);
+        expect(roleState())->toBe($before);
         expectRoleRefusal($token, 'bookstack_roles_' . $action, $args, $rest, 403);
+        expect(roleState())->toBe($before);
     }
-
-    expect(Database::rows('roles'))->toBe($before);
 });
 
 it('rechecks the same token after the manager loses role access', function (string $via): void {
