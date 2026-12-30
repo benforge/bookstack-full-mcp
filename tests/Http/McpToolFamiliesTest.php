@@ -39,6 +39,18 @@ function withDisabledFamilies(?array $families, Closure $check): void
 }
 
 /**
+ * A token that only this file uses, so that no test of this file revokes the
+ * tokens that OAuth::token() keeps. Each account and scope asks for it once.
+ */
+function familiesToken(string $user, string $scope): string
+{
+    /** @var array<string, string> $tokens */
+    static $tokens = [];
+
+    return $tokens[$user . ' ' . $scope] ??= OAuth::issue($user, $scope)->accessToken;
+}
+
+/**
  * @return array<string, array<array-key, mixed>> the listed tools by name
  */
 function listedByName(string $token, string $profile): array
@@ -78,7 +90,7 @@ const FAMILY_PROFILES = [
 ];
 
 it('lists no tool of a disabled family and keeps the other tools with their schema', function (string $profile): void {
-    $token = OAuth::issue('writer', OAuth::READ)->accessToken;
+    $token = familiesToken('writer', OAuth::READ);
     $all = listedByName($token, $profile);
     $kept = [];
 
@@ -95,7 +107,7 @@ it('lists no tool of a disabled family and keeps the other tools with their sche
 })->with(FAMILY_PROFILES);
 
 it('lists every tool when the key is missing or the list is empty', function (bool $keyPresent): void {
-    $token = OAuth::issue('writer', OAuth::READ)->accessToken;
+    $token = familiesToken('writer', OAuth::READ);
     $names = [];
 
     withDisabledFamilies($keyPresent ? [] : null, function () use ($token, &$names): void {
@@ -139,7 +151,7 @@ function familiesArguments(string $tool): array
 
 it('refuses a call to a disabled tool before the scope, and leaves BookStack unchanged', function (string $scope, string $user, string $tool, string $family): void {
     $arguments = familiesArguments($tool);
-    $token = OAuth::issue($user, $scope)->accessToken;
+    $token = familiesToken($user, $scope);
     $before = familiesState();
     $answers = [];
 
@@ -165,7 +177,7 @@ it('refuses a call to a disabled tool before the scope, and leaves BookStack unc
 ]);
 
 it('asks for the scope of a tool that its family leaves enabled', function (): void {
-    $token = OAuth::issue('writer', OAuth::READ)->accessToken;
+    $token = familiesToken('writer', OAuth::READ);
     $response = null;
 
     withDisabledFamilies(['users'], function () use ($token, &$response): void {
@@ -177,7 +189,7 @@ it('asks for the scope of a tool that its family leaves enabled', function (): v
 });
 
 it('still calls an enabled tool and refuses an unknown tool as not found', function (): void {
-    $token = OAuth::issue('writer', OAuth::READ)->accessToken;
+    $token = familiesToken('writer', OAuth::READ);
     $page = Fixtures::get()->pageId('shared');
     $answers = [];
 
