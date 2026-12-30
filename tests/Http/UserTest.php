@@ -247,6 +247,21 @@ function accountLogSize(string $path): int
     return is_file($path) ? (int) filesize($path) : 0;
 }
 
+/**
+ * @param list<HttpResponse> $responses
+ * @param list<string> $lines
+ */
+function expectAccountPasswordsHidden(array $responses, int $id, string $first, string $second, array $lines): void
+{
+    $answers = array_map(Accounts::answer(...), $responses);
+    expect(array_column($answers, 0))->toBe([200, 422, 200, 422, 200, 200])
+        ->and(Accounts::state($id, $second)['password'])->toBeTrue();
+    $log = accountAudit(Accounts::token('auditor'), ['count' => 100, 'sort' => '-id']);
+    $everything = json_encode([$responses, $answers, $log, $lines], JSON_THROW_ON_ERROR);
+    expect(str_contains($everything, $first))->toBeFalse()
+        ->and(str_contains($everything, $second))->toBeFalse();
+}
+
 it('keeps the password out of results, errors, the audit log and the logs', function (): void {
     $fixtures = Fixtures::get();
     $laravel = accountLogSize($fixtures->instancePath() . '/storage/logs/laravel.log');
@@ -268,13 +283,7 @@ it('keeps the password out of results, errors, the audit log and the logs', func
             $call('read', ['id' => $id]),
             $call('list', ['filter' => ['email' => $email]]),
         ];
-        $answers = array_map(Accounts::answer(...), $responses);
-        expect(array_column($answers, 0))->toBe([200, 422, 200, 422, 200, 200])
-            ->and(Accounts::state($id, $second)['password'])->toBeTrue();
-        $log = accountAudit(Accounts::token('auditor'), ['count' => 100, 'sort' => '-id']);
-        $everything = json_encode([$responses, $answers, $log, accountLogLines($laravel, $server)], JSON_THROW_ON_ERROR);
-        expect(str_contains($everything, $first))->toBeFalse()
-            ->and(str_contains($everything, $second))->toBeFalse();
+        expectAccountPasswordsHidden($responses, $id, $first, $second, accountLogLines($laravel, $server));
     } finally {
         $fixtures->nativeApi('DELETE', 'users/' . $id);
     }
