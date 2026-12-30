@@ -66,24 +66,26 @@ final class DataFolder
             return [];
         }
 
-        $objects = $this->decodeObjects($content);
-
-        if ($objects instanceof stdClass && ($objects->disabled_tool_families ?? null) instanceof stdClass) {
-            $settings['disabled_tool_families'] = $objects->disabled_tool_families;
+        $families = $this->decodeObjects($content);
+        if ($families !== null) {
+            $settings['disabled_tool_families'] = $families;
         }
 
         return $settings;
     }
 
     /**
-     * Decodes the settings into objects. PHP cannot do it when a property name
-     * starts with NUL, although the JSON is valid: the file then stays as
-     * arrays only.
+     * Keep an object in disabled_tool_families distinct from a list.
+     * A property name that starts with NUL prevents object decoding.
+     * In that case, keep the settings from the array decoder.
      */
-    private function decodeObjects(string $content): mixed
+    private function decodeObjects(string $content): ?stdClass
     {
         try {
-            return json_decode($content, false, flags: JSON_THROW_ON_ERROR);
+            $settings = (array) json_decode($content, false, flags: JSON_THROW_ON_ERROR);
+            $families = $settings['disabled_tool_families'] ?? null;
+
+            return $families instanceof stdClass ? $families : null;
         } catch (JsonException) {
             return null;
         }
@@ -121,7 +123,7 @@ final class DataFolder
             return false;
         }
 
-        $umask = umask(0077);
+        $umask = umask(~self::directoryMode());
 
         try {
             file_put_contents($file, $content, LOCK_EX);
@@ -141,9 +143,14 @@ final class DataFolder
             return false;
         }
 
-        mkdir($this->path, 0700, true);
-        chmod($this->path, 0700);
+        mkdir($this->path, self::directoryMode(), true);
+        chmod($this->path, self::directoryMode());
 
         return true;
+    }
+
+    private static function directoryMode(): int
+    {
+        return 0700;
     }
 }

@@ -26,7 +26,7 @@ final class ToolFamilies
             $names[] = self::access($entry);
         }
 
-        $names = array_values(array_unique(array_filter($names, is_string(...))));
+        $names = array_unique(array_filter($names, is_string(...)));
         sort($names);
 
         return $names;
@@ -42,7 +42,7 @@ final class ToolFamilies
 
     private static function resource(CatalogEntry $entry): string
     {
-        return explode('/', $entry->operation->path, 2)[0];
+        return explode('/', $entry->operation->path)[0];
     }
 
     private static function access(CatalogEntry $entry): ?string

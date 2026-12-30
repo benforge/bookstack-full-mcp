@@ -38,24 +38,6 @@ final class Server extends McpServer
 
     protected string $instructions = 'Tools act on BookStack with the rights of the signed-in account.';
 
-    protected array $capabilities = [
-        self::CAPABILITY_TOOLS => ['listChanged' => false],
-    ];
-
-    /**
-     * The methods of the declared capabilities and of the protocol only. Laravel MCP
-     * also maps the methods of the prompts, resources and completions capabilities.
-     * The module does not declare them, so these methods answer "Method not found".
-     */
-    protected array $methods = [
-        'tools/list' => ListTools::class,
-        'tools/call' => CallTool::class,
-        'server/discover' => Discover::class,
-        'initialize' => Initialize::class,
-        'ping' => Ping::class,
-        'subscriptions/listen' => Listen::class,
-    ];
-
     private readonly JsonArguments $arguments;
 
     /**
@@ -64,6 +46,23 @@ final class Server extends McpServer
     public function __construct(Transport $transport, private readonly array $disabledFamilies = [])
     {
         parent::__construct($transport);
+        $this->capabilities = [
+            self::CAPABILITY_TOOLS => ['listChanged' => false],
+        ];
+
+        /*
+         * The methods of the declared capabilities and of the protocol only. Laravel MCP
+         * also maps the methods of the prompts, resources and completions capabilities.
+         * The module does not declare them, so these methods answer "Method not found".
+         */
+        $this->methods = [
+            'tools/list' => ListTools::class,
+            'tools/call' => CallTool::class,
+            'server/discover' => Discover::class,
+            'initialize' => Initialize::class,
+            'ping' => Ping::class,
+            'subscriptions/listen' => Listen::class,
+        ];
         $this->arguments = new JsonArguments();
     }
 
@@ -80,10 +79,10 @@ final class Server extends McpServer
 
     protected function boot(): void
     {
-        $entries = array_values(array_filter(
+        $entries = array_filter(
             Catalog::entries(),
             fn (CatalogEntry $entry): bool => !ToolFamilies::disables($entry, $this->disabledFamilies),
-        ));
+        );
         $registry = new ToolRegistry(
             Container::getInstance()->make(RoutingGateway::class),
             ...array_map(static fn (CatalogEntry $entry) => $entry->operation, $entries),
