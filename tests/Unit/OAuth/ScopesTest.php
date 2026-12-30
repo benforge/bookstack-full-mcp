@@ -150,14 +150,19 @@ it('tells that admin access can give the Admin role to any account and can remov
     );
 });
 
-it('gives each admin action of an item family in one sentence only', function (): void {
+it('states each admin action once, and all of them in one sentence', function (): void {
     $text = Scopes::descriptions()['mcp:admin'];
-    $sentences = (array) preg_split('/(?<=\.) /', $text);
+    $actions = ['list', 'read', 'create', 'update', 'delete'];
 
-    foreach (['create', 'update', 'delete'] as $action) {
-        $stating = array_filter($sentences, static fn (mixed $sentence): bool => is_string($sentence) && preg_match('/\b' . $action . '\b/', $sentence) === 1);
-        expect($stating)->toHaveCount(1, "The admin description must state {$action} in one sentence.");
+    foreach ($actions as $action) {
+        expect(preg_match_all('/\b' . $action . '\b/i', $text))->toBe(1, "The admin description must state {$action} once.");
     }
 
-    expect($text)->not->toContain('create, change');
+    $stating = array_filter(
+        (array) preg_split('/(?<=\.) /', $text),
+        static fn (mixed $sentence): bool => is_string($sentence) && preg_match('/\b(' . implode('|', $actions) . ')\b/i', $sentence) === 1,
+    );
+
+    expect($stating)->toHaveCount(1)
+        ->and($text)->not->toContain('create, change');
 });

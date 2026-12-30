@@ -136,3 +136,11 @@ it('describes the role fields and the immediate effect of replacing permissions'
     expect(Json::string(catalogToolForSchema('roles_update')->toArray(), 'description'))
         ->toContain('permissions', 'replaces the full list', 'ignores unknown', 'immediately', 'every account', 'signed-in account');
 });
+
+it('tells what the permissions list does when a role is created', function (): void {
+    $fields = Json::array(catalogToolForSchema('roles_create')->toArray(), 'inputSchema.properties');
+
+    expect(Json::string($fields, 'permissions.description'))
+        ->toContain('A new role that has no list gets no permissions.')
+        ->toContain('Omit this list on update to keep the current permissions.');
+});
