@@ -75,6 +75,7 @@
             "python3 tests/Integration/conformance-workflow.py",
             "python3 tests/Integration/integrate.py",
             "python3 tests/Integration/release-replay.py",
+            "python3 -I tests/Integration/server-json.py",
             "bash tests/Integration/test-doubles.sh",
             "python3 tests/Integration/testbench-vendor.py"
         ],

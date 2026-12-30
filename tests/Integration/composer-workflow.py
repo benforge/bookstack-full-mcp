@@ -111,6 +111,7 @@ if "@check-standalone" not in check:
     raise SystemExit("Expected composer check to run the standalone checks.")
 # Each file of tests/Integration is a standalone check or needs a host or a test environment.
 standalone_checks = {
+    "server-json.py",
     "bookstack-watch.py", "bookstack-workflow.py", "build-failures.py", "ci-security.py", "ci-triggers.py", "composer-cache.py", "composer-workflow.py",
     "conformance-runner.py", "conformance-workflow.py", "contributing.py", "integrate.py", "release-replay.py", "test-doubles.sh",
     "testbench-vendor.py",
@@ -126,7 +127,10 @@ if standalone_checks & environment_checks or standalone_checks | environment_che
                      f"{sorted(standalone_checks & environment_checks)}. Not in one group or not a file: "
                      f"{sorted(integration_files ^ (standalone_checks | environment_checks))}")
 interpreters = {".py": "python3", ".sh": "bash"}
-expected_standalone = sorted(f"{interpreters[Path(name).suffix]} tests/Integration/{name}" for name in standalone_checks)
+interpreters["server-json.py"] = "python3 -I"
+expected_standalone = sorted(
+    f"{interpreters.get(name, interpreters[Path(name).suffix])} tests/Integration/{name}" for name in standalone_checks
+)
 if sorted(manifest["scripts"]["check-standalone"]) != expected_standalone:
     raise SystemExit(f"Expected composer check-standalone to run exactly the standalone checks: {expected_standalone}")
 if "@bounds" not in check:
