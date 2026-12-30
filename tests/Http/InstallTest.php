@@ -161,3 +161,27 @@ it('installs as before with an HTTPS APP_URL or a plain HTTP loopback APP_URL', 
     '127.0.0.1' => 'http://127.0.0.1:8080',
     '::1' => 'http://[::1]:8080/wiki',
 ]);
+
+it('fails the install step with a diagnostic when disabled_tool_families is a JSON object', function (string $families): void {
+    $file = Installation::get()->dataPath() . '/settings.json';
+    $original = (string) file_get_contents($file);
+    $settings = json_decode($original, true, flags: JSON_THROW_ON_ERROR);
+    assert(is_array($settings));
+    unset($settings['disabled_tool_families']);
+    $json = rtrim(json_encode($settings, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), "}\n");
+
+    try {
+        file_put_contents($file, $json . ',"disabled_tool_families": ' . $families . "}\n");
+        [$status, $output] = httpInstallWith('https://bookstack.example.test');
+    } finally {
+        file_put_contents($file, $original);
+    }
+
+    expect($status)->toBe(1)
+        ->and($output)->toContain('Invalid BookStack Full MCP settings: disabled_tool_families is not a list of family names. The allowed names are: ')
+        ->toContain('pages');
+    expect($output)->not->toContain('kept encryption key');
+})->with([
+    'an empty object' => ['{}'],
+    'an object with the keys of a list' => ['{"0": "users", "1": "write"}'],
+]);
