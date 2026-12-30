@@ -8,19 +8,29 @@ use BookStackFullMcp\Mcp\Server;
 use BookStackFullMcp\Mcp\ToolFamilies;
 use Illuminate\Container\Container;
 use Illuminate\Http\Request;
+use Laravel\Mcp\Server\ServerContext;
 use Laravel\Mcp\Server\Transport\HttpTransport;
 
-it('gives the whole catalog on the first tools/list page by raising the Laravel MCP page limit', function (): void {
+/**
+ * @param list<string> $disabled
+ */
+function paginationContext(array $disabled): ServerContext
+{
     $container = Container::getInstance();
     $container->instance(RoutingGateway::class, new RoutingGateway($container));
 
     try {
-        $server = new Server(new HttpTransport(Request::create('/mcp', 'POST')));
+        $server = new Server(new HttpTransport(Request::create('/mcp', 'POST')), $disabled);
         $server->start();
-        $context = $server->createContext();
+
+        return $server->createContext();
     } finally {
         $container->forgetInstance(RoutingGateway::class);
     }
+}
+
+it('gives the whole catalog on the first tools/list page by raising the Laravel MCP page limit', function (): void {
+    $context = paginationContext([]);
 
     expect(count(Catalog::entries()))->toBe(90)
         ->and($context->defaultPaginationLength)->toBe(90)
@@ -30,16 +40,7 @@ it('gives the whole catalog on the first tools/list page by raising the Laravel 
 });
 
 it('keeps the default page size when all tool families are disabled', function (): void {
-    $container = Container::getInstance();
-    $container->instance(RoutingGateway::class, new RoutingGateway($container));
-
-    try {
-        $server = new Server(new HttpTransport(Request::create('/mcp', 'POST')), ToolFamilies::names());
-        $server->start();
-        $context = $server->createContext();
-    } finally {
-        $container->forgetInstance(RoutingGateway::class);
-    }
+    $context = paginationContext(ToolFamilies::names());
 
     expect($context->tools())->toBeEmpty()
         ->and($context->defaultPaginationLength)->toBe(15)

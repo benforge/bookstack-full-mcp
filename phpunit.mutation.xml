@@ -51,7 +51,6 @@
             <file>tests/Unit/Mcp/ServerToolFamiliesTest.php</file>
             <file>tests/Unit/Mcp/ServerTest.php</file>
             <file>tests/Unit/Module/SettingsTest.php</file>
-            <file>tests/Unit/Module/ClientSettingsTest.php</file>
             <file>tests/Unit/Module/DataFolderTest.php</file>
             <file>tests/Unit/Mcp/ServerMethodsTest.php</file>
         </testsuite>

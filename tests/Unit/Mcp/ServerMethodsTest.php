@@ -6,11 +6,41 @@ use BookStackFullMcp\Mcp\Server;
 use BookStackFullMcp\Module\DataFolder;
 use BookStackFullMcp\Tests\Doubles\RecordingTransport;
 use BookStackFullMcp\Tests\Http\Support\Json;
+use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
+use Illuminate\Filesystem\FilesystemServiceProvider;
+use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
-use Orchestra\Testbench\TestCase;
+use Illuminate\Support\Facades\Facade;
+use Illuminate\Translation\ArrayLoader;
+use Illuminate\Translation\Translator;
+use Illuminate\Validation\ValidationServiceProvider;
+use Illuminate\View\ViewServiceProvider;
 
-pest()->extend(TestCase::class);
+/**
+ * @param Closure(Application): void $check
+ */
+function withServerApplication(Closure $check): void
+{
+    $previous = Container::getInstance();
+    $facadeApp = Facade::getFacadeApplication();
+    $app = new Application();
+
+    try {
+        $app->instance('config', new Repository(['view' => ['paths' => []]]));
+        $app->instance('translator', new Translator(new ArrayLoader(), 'en'));
+        $app->register(ValidationServiceProvider::class);
+        $app->register(FilesystemServiceProvider::class);
+        $app->register(ViewServiceProvider::class);
+        Facade::clearResolvedInstances();
+        Facade::setFacadeApplication($app);
+        $check($app);
+    } finally {
+        Facade::clearResolvedInstances();
+        Facade::setFacadeApplication($facadeApp);
+        Container::setInstance($previous);
+    }
+}
 
 /**
  * @param array<string, mixed> $params
@@ -51,9 +81,11 @@ it('reports an unknown method for capabilities that it does not advertise', func
 })->with(['prompts/list', 'resources/list']);
 
 it('checks the original JSON arguments of an enabled tool', function (): void {
-    $answer = serverAnswer('tools/call', ['name' => 'bookstack_pages_list', 'arguments' => ['unexpected' => true]]);
+    withServerApplication(function (): void {
+        $answer = serverAnswer('tools/call', ['name' => 'bookstack_pages_list', 'arguments' => ['unexpected' => true]]);
 
-    expect(Json::string($answer, 'result.content.0.text'))->toBe('The tool has no "unexpected" argument.');
+        expect(Json::string($answer, 'result.content.0.text'))->toBe('The tool has no "unexpected" argument.');
+    });
 });
 
 it('lists the tools allowed by the settings file on the HTTP transport', function (): void {
@@ -62,13 +94,16 @@ it('lists the tools allowed by the settings file on the HTTP transport', functio
 
     try {
         $data->createOnce(DataFolder::SETTINGS, '{"disabled_tool_families":["users","write"]}');
-        Container::getInstance()->instance(DataFolder::class, $data);
-        $request = Request::create('/mcp', 'POST', content: '{"jsonrpc":"2.0","id":7,"method":"tools/list"}');
-        $answer = json_decode((string) Server::serve($request)->getContent(), true, flags: JSON_THROW_ON_ERROR);
-        $tools = Json::array((array) $answer, 'result.tools');
+        withServerApplication(function (Application $app) use ($data): void {
+            $app->instance(DataFolder::class, $data);
+            $request = Request::create('/mcp', 'POST', content: '{"jsonrpc":"2.0","id":7,"method":"tools/list"}');
+            $app->instance('request', $request);
+            $answer = json_decode((string) Server::serve($request)->getContent(), true, flags: JSON_THROW_ON_ERROR);
+            $tools = Json::array((array) $answer, 'result.tools');
 
-        expect($tools)->toHaveCount(53)
-            ->and(array_column($tools, 'name'))->not->toContain('bookstack_users_list', 'bookstack_pages_delete');
+            expect($tools)->toHaveCount(53)
+                ->and(array_column($tools, 'name'))->not->toContain('bookstack_users_list', 'bookstack_pages_delete');
+        });
     } finally {
         unlink($data->file(DataFolder::SETTINGS));
         rmdir($data->path);
