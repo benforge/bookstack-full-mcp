@@ -70,4 +70,35 @@ final class LogLines
 
         return $lines;
     }
+
+    /**
+     * The lines of a log file after a byte offset, when one of them contains
+     * the text. Waits as when() does, then fails with a bench error that
+     * names the text and the wait.
+     *
+     * @return list<string>
+     */
+    public static function withText(string $path, int $offset, string $text): array
+    {
+        $lines = self::when($path, $offset, static fn (array $lines): bool => self::contains($lines, $text));
+
+        if (! self::contains($lines, $text)) {
+            throw new BenchError(sprintf(
+                'No line with "%s" in %s after a wait of %d s.',
+                $text,
+                $path,
+                intdiv(self::WAIT_NANOSECONDS, 1_000_000_000),
+            ));
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param list<string> $lines
+     */
+    private static function contains(array $lines, string $text): bool
+    {
+        return str_contains(implode("\n", $lines), $text);
+    }
 }

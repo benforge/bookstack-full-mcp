@@ -82,8 +82,9 @@ function finishedConnection(string $clientAddress): void
 /**
  * Opens a connection from the client address and leaves its headers open, so
  * that the server waits for the rest of the request. Waits until the log shows
- * the new connection. Reads the log from its position before the connection:
- * an earlier connection from the same address stays out.
+ * the new connection, else fails with a bench error that names the wait. Reads
+ * the log from its position before the connection: an earlier connection from
+ * the same address stays out.
  *
  * @return array{resource, list<string>} the socket and the lines that the log got
  */
@@ -91,8 +92,7 @@ function stalledConnection(string $clientAddress): array
 {
     $socket = connectFrom($clientAddress);
     fwrite($socket, "GET / HTTP/1.1\r\n");
-    $accepted = $clientAddress . ' Accepted';
-    $lines = LogLines::when(bookStackLog(), Http::logStart($socket), static fn (array $lines): bool => str_contains(implode("\n", $lines), $accepted));
+    $lines = LogLines::withText(bookStackLog(), Http::logStart($socket), $clientAddress . ' Accepted');
     stream_set_timeout($socket, 0, 100_000);
 
     return [$socket, $lines];
