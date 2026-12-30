@@ -180,8 +180,8 @@ Use these names:
 Restart the PHP workers after you change the file.
 
 - A client that lists the tools does not see a tool that is off. Every other tool stays in the list with the same description.
-- A client that sends one call to a tool that is off gets an error that names the tool and says that this instance turned it off. The client gets it whatever access the user granted to it. The checks of the sign-in and of the BookStack account come first, and other checks of the protocol can answer before this error. The module sends no request to BookStack for this tool, and the BookStack data stays as it was.
-- The server does not process batches, which are several calls in one message. It refuses them, and a batch needs the same access as any other request.
+- A client that sends one call to a tool that is off, as one JSON object and not in a list, gets an error that names the tool and says that this instance turned it off. The client gets it whatever access the user granted to it. The checks of the sign-in and of the BookStack account come first, and other checks of the protocol can answer before this error. The module sends no request to BookStack for this tool, and the BookStack data stays as it was.
+- A batch is a list of messages, even when the list holds only one call. The module checks the access of a batch like the access of any other request, as the next point says. The server then runs no call of a batch, and a batch never gets the error that names a tool that is off.
 - Any other request needs read access first, then the access of each tool that is on and that the request calls.
 - The consent page does not change. It describes the whole access that a client asks for, also when the instance turns off some of its tools.
 - A name that is not in the table, a name that the list holds twice, an object, or any other value that is not a list of the names in the table makes the settings invalid. The module then writes `Invalid BookStack Full MCP settings` with the names that you can use.
