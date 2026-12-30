@@ -18,6 +18,16 @@ final class LogLines
     private const int POLL_MICROSECONDS = 50_000;
 
     /**
+     * The size of a log file in bytes. A file that does not exist yet has size 0.
+     */
+    public static function size(string $path): int
+    {
+        clearstatcache(true, $path);
+
+        return is_file($path) ? (int) filesize($path) : 0;
+    }
+
+    /**
      * The lines of a log file after a byte offset.
      *
      * @return list<string>

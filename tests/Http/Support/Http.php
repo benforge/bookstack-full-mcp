@@ -18,6 +18,14 @@ final class Http
     private static string $sourceAddress = '127.0.0.1';
 
     /**
+     * The size of the BookStack log before each connection, by resource ID.
+     * The events of a connection are the lines after this size.
+     *
+     * @var array<int, int>
+     */
+    private static array $logStarts = [];
+
+    /**
      * Sends the next requests from another loopback address. Linux routes all
      * of 127.0.0.0/8 to the loopback interface.
      */
@@ -88,6 +96,41 @@ final class Http
     }
 
     /**
+     * Opens a connection from a client address, for example 127.0.0.1:0. Reads
+     * the size of the BookStack log first, so that a failed read names the
+     * events of this connection only. A client address with a port can have
+     * served an earlier connection.
+     *
+     * @param string $server host:port of the server
+     *
+     * @return resource
+     */
+    public static function connect(string $server, string $clientAddress)
+    {
+        $logStart = LogLines::size(self::logPath());
+        $context = stream_context_create(['socket' => ['bindto' => $clientAddress, 'so_reuseaddr' => true]]);
+        $socket = stream_socket_client('tcp://' . $server, $errorCode, $errorMessage, 10, STREAM_CLIENT_CONNECT, $context);
+
+        if ($socket === false) {
+            throw new BenchError(sprintf('Cannot connect to %s from %s: %s', $server, $clientAddress, $errorMessage));
+        }
+
+        self::$logStarts[get_resource_id($socket)] = $logStart;
+
+        return $socket;
+    }
+
+    /**
+     * The size of the BookStack log before the connection opened.
+     *
+     * @param resource $socket a socket that connect() opened
+     */
+    public static function logStart($socket): int
+    {
+        return self::$logStarts[get_resource_id($socket)] ?? throw new BenchError('The socket did not come from Http::connect().');
+    }
+
+    /**
      * @param array<string, string> $headers
      * @param array<string, string>|string|null $body
      *
@@ -104,12 +147,7 @@ final class Http
         $port = $parts['port'] ?? 80;
         $target = ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '');
         $request = self::wireRequest($method, $parts['host'], $port, $target, $headers, $body, $cookies);
-        $context = stream_context_create(['socket' => ['bindto' => self::$sourceAddress . ':0']]);
-        $socket = stream_socket_client(sprintf('tcp://%s:%d', $parts['host'], $port), $errorCode, $errorMessage, 10, STREAM_CLIENT_CONNECT, $context);
-
-        if ($socket === false) {
-            throw new BenchError(sprintf('%s %s failed: %s', $method, $url, $errorMessage));
-        }
+        $socket = self::connect(sprintf('%s:%d', $parts['host'], $port), self::$sourceAddress . ':0');
 
         stream_set_timeout($socket, 30);
         fwrite($socket, $request);
@@ -177,22 +215,28 @@ final class Http
         $raw = (string) stream_get_contents($socket);
         $timedOut = stream_get_meta_data($socket)['timed_out'];
         $address = (string) stream_socket_get_name($socket, false);
+        $logStart = self::logStart($socket);
+        unset(self::$logStarts[get_resource_id($socket)]);
         fclose($socket);
 
         if ($timedOut || $raw === '') {
             $reason = $timedOut ? 'HTTP read timed out' : 'Empty HTTP response';
-            throw new RuntimeException(sprintf('%s (%d bytes, client %s). BookStack log: %s', $reason, strlen($raw), $address, self::serverEvents($address)));
+            throw new RuntimeException(sprintf('%s (%d bytes, client %s). BookStack log: %s', $reason, strlen($raw), $address, self::serverEvents($address, $logStart)));
         }
 
         return $raw;
     }
 
-    private static function serverEvents(string $address): string
+    private static function logPath(): string
+    {
+        return Fixtures::get()->runPath() . '/bookstack.log';
+    }
+
+    private static function serverEvents(string $address, int $logStart): string
     {
         // Only show connection events. Request URLs can contain private data.
-        $path = Fixtures::get()->runPath() . '/bookstack.log';
         $pattern = '/^(?:\[\d+\] )?\[[a-zA-Z0-9 :]+\] ' . preg_quote($address, '/') . ' (Accepted|Closing)$/';
-        $events = array_filter(LogLines::after($path, 0), static fn (string $line): bool => preg_match($pattern, $line) === 1);
+        $events = array_filter(LogLines::after(self::logPath(), $logStart), static fn (string $line): bool => preg_match($pattern, $line) === 1);
 
         return $events !== [] ? implode(' | ', $events) : 'no matching connection events';
     }

@@ -54,14 +54,7 @@ function reusedClientAddress(): string
  */
 function connectFrom(string $clientAddress)
 {
-    $context = stream_context_create(['socket' => ['bindto' => $clientAddress, 'so_reuseaddr' => true]]);
-    $url = str_replace('http://', 'tcp://', Fixtures::get()->baseUrl());
-    $socket = stream_socket_client($url, $code, $message, 10, STREAM_CLIENT_CONNECT, $context);
-    if ($socket === false) {
-        throw new RuntimeException('Cannot connect to BookStack: ' . $message);
-    }
-
-    return $socket;
+    return Http::connect(substr(Fixtures::get()->baseUrl(), strlen('http://')), $clientAddress);
 }
 
 function bookStackLog(): string
@@ -85,18 +78,31 @@ function finishedConnection(string $clientAddress): void
     expect(implode("\n", $lines))->toContain($closing);
 }
 
+/**
+ * Opens a connection from the client address and leaves its headers open, so
+ * that the server waits for the rest of the request. Waits until the log shows
+ * the new connection. Reads the log from its position before the connection:
+ * an earlier connection from the same address stays out.
+ *
+ * @return array{resource, list<string>} the socket and the lines that the log got
+ */
+function stalledConnection(string $clientAddress): array
+{
+    $socket = connectFrom($clientAddress);
+    fwrite($socket, "GET / HTTP/1.1\r\n");
+    $accepted = $clientAddress . ' Accepted';
+    $lines = LogLines::when(bookStackLog(), Http::logStart($socket), static fn (array $lines): bool => str_contains(implode("\n", $lines), $accepted));
+    stream_set_timeout($socket, 0, 100_000);
+
+    return [$socket, $lines];
+}
+
 it('reports a read timeout with the connection event from the BookStack log', function (): void {
     $address = reusedClientAddress();
     finishedConnection($address);
-    $socket = connectFrom($address);
-
-    // Leave the headers open so that the server waits for the rest of the request.
-    fwrite($socket, "GET / HTTP/1.1\r\n");
-    $accepted = $address . ' Accepted';
-    $lines = LogLines::when(bookStackLog(), 0, static fn (array $lines): bool => str_contains(implode("\n", $lines), $accepted));
-    $events = array_filter($lines, static fn (string $line): bool => str_ends_with($line, $accepted));
+    [$socket, $lines] = stalledConnection($address);
+    $events = array_filter($lines, static fn (string $line): bool => str_ends_with($line, $address . ' Accepted'));
     expect($events)->toHaveCount(1);
-    stream_set_timeout($socket, 0, 100_000);
 
     // The server can log Closing as soon as the client closes the socket.
     $prefix = sprintf('HTTP read timed out (0 bytes, client %s). BookStack log: %s', $address, end($events));
@@ -108,16 +114,10 @@ it('reports a read timeout with the connection event from the BookStack log', fu
 it('does not report the events of an earlier connection from the same client address', function (): void {
     $address = reusedClientAddress();
     finishedConnection($address);
-    clearstatcache(true, bookStackLog());
-    $start = (int) filesize(bookStackLog());
-    $socket = connectFrom($address);
-    fwrite($socket, "GET / HTTP/1.1\r\n");
-    $accepted = $address . ' Accepted';
-    $lines = LogLines::when(bookStackLog(), $start, static fn (array $lines): bool => str_contains(implode("\n", $lines), $accepted));
-    expect(implode("\n", $lines))->toContain($accepted);
-    stream_set_timeout($socket, 0, 100_000);
+    [$socket] = stalledConnection($address);
 
     expect(fn () => Http::readBytes($socket))->toThrow(function (RuntimeException $error) use ($address): void {
         expect(substr_count($error->getMessage(), $address . ' Accepted'))->toBe(1);
+        expect(substr_count($error->getMessage(), $address . ' Closing'))->toBeLessThanOrEqual(1);
     });
 });
