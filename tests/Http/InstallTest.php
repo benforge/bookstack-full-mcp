@@ -7,6 +7,7 @@ use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\Installation;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
+use BookStackFullMcp\Tests\Http\Support\Script;
 use Illuminate\Filesystem\Filesystem;
 
 const HTTP_MODULE_TABLES = ['full_mcp_access_tokens', 'full_mcp_auth_codes', 'full_mcp_authorizations', 'full_mcp_refresh_tokens'];
@@ -25,6 +26,30 @@ it('creates no table at boot and installs the schema with an explicit and idempo
         ->toContain('kept encryption key')
         ->and(Database::moduleTables())->toBe(HTTP_MODULE_TABLES);
     expect($installation->secondInstallOutput())->not->toContain('created');
+});
+
+it('writes an empty disabled_tool_families list in new settings and keeps settings without the key', function (): void {
+    $file = Installation::get()->dataPath() . '/settings.json';
+    $original = (string) file_get_contents($file);
+    $instance = Fixtures::get()->instancePath();
+
+    try {
+        unlink($file);
+        $created = Script::run('install-step.sh', [$instance]);
+        $written = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+
+        file_put_contents($file, $original);
+        $kept = Script::run('install-step.sh', [$instance]);
+        $unchanged = (string) file_get_contents($file);
+    } finally {
+        file_put_contents($file, $original);
+    }
+
+    expect($created)->toContain('created settings')
+        ->and($written)->toBeArray()->toHaveKey('disabled_tool_families', [])
+        ->and($original)->not->toContain('disabled_tool_families')
+        ->and($kept)->toContain('kept settings')
+        ->and($unchanged)->toBe($original);
 });
 
 it('keeps the module data outside the module folder, with private file modes', function (): void {

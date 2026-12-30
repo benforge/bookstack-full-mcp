@@ -1,0 +1,193 @@
+<?php
+
+declare(strict_types=1);
+
+use BookStackFullMcp\Tests\ExpectedCatalog;
+use BookStackFullMcp\Tests\Http\Support\AuditLog;
+use BookStackFullMcp\Tests\Http\Support\Fixtures;
+use BookStackFullMcp\Tests\Http\Support\Installation;
+use BookStackFullMcp\Tests\Http\Support\Json;
+use BookStackFullMcp\Tests\Http\Support\Mcp;
+use BookStackFullMcp\Tests\Http\Support\OAuth;
+
+/**
+ * Runs a check with the given disabled_tool_families in the settings of the
+ * installed module, or without the key when the list is null. The settings
+ * come back when the check ends.
+ *
+ * @param list<string>|null $families
+ */
+function withDisabledFamilies(?array $families, Closure $check): void
+{
+    $file = Installation::get()->dataPath() . '/settings.json';
+    $original = (string) file_get_contents($file);
+    $settings = json_decode($original, true, flags: JSON_THROW_ON_ERROR);
+    assert(is_array($settings));
+    unset($settings['disabled_tool_families']);
+
+    if ($families !== null) {
+        $settings['disabled_tool_families'] = $families;
+    }
+
+    file_put_contents($file, json_encode($settings, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+
+    try {
+        $check();
+    } finally {
+        file_put_contents($file, $original);
+    }
+}
+
+/**
+ * @return array<string, array<array-key, mixed>> the listed tools by name
+ */
+function listedByName(string $token, string $profile): array
+{
+    $response = $profile === Mcp::MODERN ? Mcp::modern($token, 'tools/list') : Mcp::legacy($token, 'tools/list', [], $profile);
+    $tools = [];
+
+    foreach (Json::array(Mcp::result($response), 'tools') as $tool) {
+        $tools[Json::string((array) $tool, 'name')] = (array) $tool;
+    }
+
+    return $tools;
+}
+
+/**
+ * @return list<string>
+ */
+function toolsNotInFamilies(bool $write, bool $users): array
+{
+    $names = [];
+
+    foreach (ExpectedCatalog::ENTRIES as $entry) {
+        $disabled = ($write && $entry['scope'] === 'mcp:write') || ($users && str_contains($entry['route'], ' users'));
+
+        if (!$disabled) {
+            $names[] = $entry['tool'];
+        }
+    }
+
+    return $names;
+}
+
+const FAMILY_PROFILES = [
+    '2026-07-28 with server/discover' => [Mcp::MODERN],
+    '2025-11-25 with initialize' => [Mcp::CURRENT],
+    '2025-06-18 for Codex with initialize' => [Mcp::CODEX],
+];
+
+it('lists no tool of a disabled family and keeps the other tools with their schema', function (string $profile): void {
+    $token = OAuth::issue('writer', OAuth::READ)->accessToken;
+    $all = listedByName($token, $profile);
+    $kept = [];
+
+    withDisabledFamilies(['users', 'write'], function () use ($token, $profile, &$kept): void {
+        $kept = listedByName($token, $profile);
+    });
+
+    $expected = toolsNotInFamilies(true, true);
+
+    expect(count($all))->toBe(90)
+        ->and(count($expected))->toBe(53)
+        ->and(array_keys($kept))->toBe(array_values(array_filter(array_keys($all), static fn (string $name): bool => in_array($name, $expected, true))))
+        ->and($kept)->toBe(array_intersect_key($all, $kept));
+})->with(FAMILY_PROFILES);
+
+it('lists every tool when the key is missing or the list is empty', function (bool $keyPresent): void {
+    $token = OAuth::issue('writer', OAuth::READ)->accessToken;
+    $names = [];
+
+    withDisabledFamilies($keyPresent ? [] : null, function () use ($token, &$names): void {
+        $names = array_keys(listedByName($token, Mcp::CURRENT));
+    });
+
+    expect($names)->toBe(array_column(ExpectedCatalog::ENTRIES, 'tool'));
+})->with([
+    'no key' => [false],
+    'an empty list' => [true],
+]);
+
+/**
+ * What BookStack and its audit log hold, for the comparison before and after
+ * a refused call.
+ *
+ * @return array{array<array-key, mixed>, array<array-key, mixed>, array<array-key, mixed>}
+ */
+function familiesState(): array
+{
+    $fixtures = Fixtures::get();
+
+    return [
+        AuditLog::read([]),
+        $fixtures->nativeApi('GET', 'pages?count=500&sort=id')->json(),
+        $fixtures->nativeApi('GET', 'users?count=500&sort=id')->json(),
+    ];
+}
+
+/**
+ * The arguments of a call that would change BookStack if the module accepted it.
+ *
+ * @return array<string, mixed>
+ */
+function familiesArguments(string $tool): array
+{
+    return $tool === 'bookstack_pages_create'
+        ? ['book_id' => Fixtures::get()->bookId(), 'name' => 'Disabled family page', 'markdown' => 'Text']
+        : ['name' => 'Disabled Family', 'email' => 'disabled-family@example.test', 'password' => 'Disabled-family-1'];
+}
+
+it('refuses a call to a disabled tool before the scope, and leaves BookStack unchanged', function (string $scope, string $user, string $tool, string $family): void {
+    $arguments = familiesArguments($tool);
+    $token = OAuth::issue($user, $scope)->accessToken;
+    $before = familiesState();
+    $answers = [];
+
+    withDisabledFamilies([$family], function () use ($token, $tool, $arguments, &$answers): void {
+        foreach ([Mcp::MODERN, Mcp::CURRENT, Mcp::CODEX] as $profile) {
+            $answers[] = Mcp::callTool($token, $tool, $arguments, $profile);
+        }
+    });
+
+    foreach ($answers as $answer) {
+        expect($answer->status)->toBe(200)
+            ->and(Json::get($answer->json(), 'error.code'))->toBe(-32602)
+            ->and(Json::get($answer->json(), 'error.message'))->toBe('Tool [' . $tool . '] is disabled on this BookStack instance.')
+            ->and($answer->json())->not->toHaveKey('result');
+    }
+
+    expect(familiesState())->toBe($before);
+})->with([
+    'a write tool, with the write scope' => [OAuth::WRITE, 'writer', 'bookstack_pages_create', 'write'],
+    'a write tool, without the write scope' => [OAuth::READ, 'writer', 'bookstack_pages_create', 'pages'],
+    'an admin tool, with the admin scope' => ['mcp:read mcp:admin', 'auditor', 'bookstack_users_create', 'users'],
+    'an admin tool, without the admin scope' => [OAuth::READ, 'auditor', 'bookstack_users_create', 'admin'],
+]);
+
+it('asks for the scope of a tool that its family leaves enabled', function (): void {
+    $token = OAuth::issue('writer', OAuth::READ)->accessToken;
+    $response = null;
+
+    withDisabledFamilies(['users'], function () use ($token, &$response): void {
+        $response = Mcp::callTool($token, 'bookstack_pages_create', familiesArguments('bookstack_pages_create'));
+    });
+
+    expect($response?->status)->toBe(403)
+        ->and($response?->header('WWW-Authenticate'))->toContain('error="insufficient_scope", scope="mcp:read mcp:write"');
+});
+
+it('still calls an enabled tool and refuses an unknown tool as not found', function (): void {
+    $token = OAuth::issue('writer', OAuth::READ)->accessToken;
+    $page = Fixtures::get()->pageId('shared');
+    $answers = [];
+
+    withDisabledFamilies(['users', 'write'], function () use ($token, $page, &$answers): void {
+        $answers = [
+            Mcp::callTool($token, 'bookstack_pages_read', ['id' => $page]),
+            Mcp::callTool($token, 'bookstack_widgets_delete', []),
+        ];
+    });
+
+    expect(Json::get(Mcp::result($answers[0]), 'isError'))->toBeFalse()
+        ->and(Json::get($answers[1]->json(), 'error.message'))->toBe('Tool [bookstack_widgets_delete] not found.');
+});
