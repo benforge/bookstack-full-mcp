@@ -6,6 +6,7 @@ namespace BookStackFullMcp\Module;
 
 use Defuse\Crypto\Key;
 use JsonException;
+use stdClass;
 
 /**
  * The private data of the module: settings and encryption key.
@@ -41,12 +42,36 @@ final class DataFolder
         $content = $this->readPrivateFile(self::SETTINGS, 'the settings file is missing; run "php artisan bookstack-full-mcp:install"');
 
         try {
-            $settings = json_decode($content, true, flags: JSON_THROW_ON_ERROR);
+            $settings = $this->decodeSettings($content);
         } catch (JsonException) {
             throw InvalidSettings::because('the settings file is not valid JSON');
         }
 
-        return $this->settings = Settings::fromArray(is_array($settings) ? $settings : []);
+        return $this->settings = Settings::fromArray($settings);
+    }
+
+    /**
+     * Decodes the settings into arrays, but keeps the disabled families as an
+     * object when the file holds one: an array cannot tell {} from [].
+     *
+     * @return array<array-key, mixed>
+     *
+     * @throws JsonException
+     */
+    private function decodeSettings(string $content): array
+    {
+        $settings = json_decode($content, true, flags: JSON_THROW_ON_ERROR);
+        $objects = json_decode($content, false, flags: JSON_THROW_ON_ERROR);
+
+        if (!is_array($settings)) {
+            return [];
+        }
+
+        if ($objects instanceof stdClass && ($objects->disabled_tool_families ?? null) instanceof stdClass) {
+            $settings['disabled_tool_families'] = $objects->disabled_tool_families;
+        }
+
+        return $settings;
     }
 
     public function encryptionKey(): Key
