@@ -27,11 +27,11 @@
 
 ### Documentation
 
-- Add the [route matrix](docs/routes.md). Use it to find the MCP tools, the BookStack permissions, and the access of a BookStack REST route.
+- Add the [route matrix](https://github.com/benforge/bookstack-full-mcp/blob/main/docs/routes.md). Use it to find the MCP tools, the BookStack permissions, and the access of a BookStack REST route.
 
 ### MCP Registry
 
-- Add [server.json](server.json), the entry that describes this module for the MCP Registry. It links to [Install the ZIP](docs/guide/install.md#install-the-zip).
+- Add [server.json](https://github.com/benforge/bookstack-full-mcp/blob/main/server.json), the entry that describes this module for the MCP Registry. It links to [Install the ZIP](docs/guide/install.md#install-the-zip).
 
 ### Install and tests
 
