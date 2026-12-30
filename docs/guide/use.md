@@ -23,10 +23,24 @@ In the Draft procedures chapter of the Operations book, create a page called Bac
 ```
 
 ```text
-Rename the Restore checklist page in the Operations book to Restore procedure.
+Rename the Restore checklist page in the Operations book to Restore procedure. Use "Clarify the title" as the change summary.
 ```
 
 BookStack saves the new page in the chapter or changes the existing page. To create a page or chapter, you need permission to view its parent and create that type of item there. To create a book or a shelf, your role needs permission to create books or shelves. To modify an item, you need permission to view and edit it. If a change times out, check BookStack before you ask again.
+
+You can include a change summary when you create or edit a page. Use 1 to 180 characters. Include at least one visible character.
+
+You can set a default page template when you create or edit a chapter. Choose a template you can see.
+
+```text
+Use the Procedure template as the default for the Draft procedures chapter in Operations.
+```
+
+```text
+Remove the default template from the Draft procedures chapter in Operations.
+```
+
+You can also request a sort priority for a page or chapter. BookStack can change the priority when it sorts the book.
 
 ## Read or change part of a page
 
