@@ -18,6 +18,22 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# Print the lines of the server log of one worker that can tell why its server stopped: not the
+# connection lines of php -S, and not a status line below 500, which the tests provoke on purpose.
+# The worker log gives the work folder of the worker.
+# Usage: show_server_log <mode> <worker> <worker log>
+show_server_log() {
+    local folder log
+    folder=$(sed -n 's/^Work folder: //p' "$3" | head -n 1)
+    log="$folder/run/bookstack.log"
+    printf '\nServer log of worker %s in HTTP mode %s, last 40 lines of interest\n' "$2" "$1" >&2
+    if [[ -z "$folder" || ! -f "$log" ]]; then
+        echo "No server log: the worker log has no work folder with run/bookstack.log." >&2
+        return
+    fi
+    { grep -Ev ' (Accepted|Closing)$| \[[1-4][0-9]{2}\]: ' "$log" || true; } | tail -n 40 >&2
+}
+
 # All workers install the same archive into separate copies of BookStack.
 if [[ -z "${HTTP_TEST_MODULE_ZIP:-}" ]]; then
     "$BSFM_COVERAGE_PHP" scripts/build-module.php "$HTTP_TEST_BOOKSTACK" "$reports/build/bookstack-full-mcp"
@@ -56,10 +72,10 @@ for mode in 0 1; do
     cat "$reports/pest-$mode.log"
     if (( suite_status != 0 )); then
         status=$suite_status
-        # A server that stopped during the suite shows why only in its worker log.
+        # A server that stopped during the suite shows why in its own log, run/bookstack.log of the
+        # work folder of its worker. The folder goes away with the worker, so read the log now.
         for ((worker = 1; worker <= processes; worker++)); do
-            printf '\nLog of worker %s in HTTP mode %s\n' "$worker" "$mode" >&2
-            cat "${worker_logs[mode * processes + worker - 1]}" >&2
+            show_server_log "$mode" "$worker" "${worker_logs[mode * processes + worker - 1]}"
         done
     fi
 done
