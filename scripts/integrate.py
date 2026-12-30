@@ -106,8 +106,9 @@ class Api:
             raise
         except (URLError, ConnectionError, TimeoutError, IncompleteRead) as error:
             if isinstance(getattr(error, "reason", None), ssl.SSLError):
-                # A repeat gives the same refusal, so it is not a resumable failure.
-                raise Stop(f"API TLS connection refused: {error.reason}.") from error
+                # Every TLS error exits with 2, a handshake that the server interrupts included.
+                # The command stops at each decision, and a TLS error needs a look at its cause first.
+                raise Stop(f"API TLS error: {error.reason}.") from error
             raise Stop(f"API connection failed: {error}. Repeat the command to resume.", 75) from error
 
     def items(self, path, key=None, **params):
