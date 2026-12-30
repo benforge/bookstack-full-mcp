@@ -150,7 +150,7 @@ it('refuses a call to a disabled tool before the scope, and leaves BookStack unc
     });
 
     foreach ($answers as $answer) {
-        expect($answer->status)->toBe(200)
+        expect($answer->status)->toBe(400)
             ->and(Json::get($answer->json(), 'error.code'))->toBe(-32602)
             ->and(Json::get($answer->json(), 'error.message'))->toBe('Tool [' . $tool . '] is disabled on this BookStack instance.')
             ->and($answer->json())->not->toHaveKey('result');
