@@ -134,6 +134,7 @@ Use `--timeout S` to set a different limit in seconds.
 Use a positive integer. Zero exits with code 64 before any push.
 If the command times out or loses the API connection, it exits with code 75.
 Repeat the same command to resume.
+If the API client refuses the TLS connection, for example for a certificate that it does not trust, the command exits with code 2: a repeat gives the same refusal.
 
 On a push to `main`, each workflow first looks for a successful push or pull request run of that workflow on the same commit.
 If the lookup fails or finds no match, the workflow runs its full checks.
@@ -346,6 +347,7 @@ If the lookup fails or finds no match, all three harness jobs run.
 An empty input or an input with only spaces always runs the harness.
 
 The first job checks the manifest for the requested batches and gives their names to the mutation jobs.
+A manual run with a batch name that the manifest does not have fails this job and starts no other job.
 Each batch has a job on a 4-CPU runner in each resolution, `locked`, `lowest` and `latest`.
 At most 11 mutation jobs run at the same time. With the 3 Composer jobs and the 6 host jobs of the nightly run, the run stays within the limit of 20 jobs at the same time for the account.
 
