@@ -8,6 +8,7 @@ use BookStack\Users\Models\User;
 use BookStackFullMcp\BookStack\AccountAccess;
 use BookStackFullMcp\BookStack\Identity;
 use BookStackFullMcp\Mcp\Catalog;
+use BookStackFullMcp\Mcp\CatalogEntry;
 use BookStackFullMcp\Mcp\ToolFamilies;
 use BookStackFullMcp\Module\DataFolder;
 use BookStackFullMcp\Module\Endpoints;
@@ -99,9 +100,10 @@ final readonly class McpAuthenticate
     }
 
     /**
-     * Every MCP request needs the read scope. A tool of the catalog may need more.
-     * A tool that this instance disables needs no more: the server refuses the
-     * call, so the client gets no request for a scope that it cannot use.
+     * Every MCP request needs the read scope. A tool of the catalog may need
+     * more. A request in which every message calls a tool that this instance
+     * disables needs no scope: the server refuses each call by the name of its
+     * tool, and that refusal reads and writes no data.
      *
      * @return list<string>
      */
@@ -109,19 +111,25 @@ final readonly class McpAuthenticate
     {
         $body = json_decode($request->getContent(), true);
         $messages = is_array($body) && array_is_list($body) ? $body : [$body];
+        $entries = array_map($this->calledTool(...), $messages);
+        $disabled = array_filter($entries, fn (?CatalogEntry $entry): bool => $entry instanceof CatalogEntry && $this->disables($entry));
+
+        if (count($disabled) === count($entries) && $entries !== []) {
+            return [];
+        }
+
         $scopes = [Scopes::READ];
 
-        foreach ($messages as $message) {
-            $scope = $this->toolScope($message);
-            if ($scope !== null) {
-                $scopes[] = $scope;
+        foreach ($entries as $entry) {
+            if ($entry instanceof CatalogEntry && !$this->disables($entry)) {
+                $scopes[] = $entry->scope;
             }
         }
 
         return $scopes;
     }
 
-    private function toolScope(mixed $message): ?string
+    private function calledTool(mixed $message): ?CatalogEntry
     {
         if (!is_array($message) || ($message['method'] ?? null) !== 'tools/call') {
             return null;
@@ -130,9 +138,12 @@ final readonly class McpAuthenticate
         $params = $message['params'] ?? null;
         $name = is_array($params) ? ($params['name'] ?? null) : null;
 
-        $entry = is_string($name) ? Catalog::find($name) : null;
+        return is_string($name) ? Catalog::find($name) : null;
+    }
 
-        return $entry === null || ToolFamilies::disables($entry, $this->data->settings()->disabledToolFamilies) ? null : $entry->scope;
+    private function disables(CatalogEntry $entry): bool
+    {
+        return ToolFamilies::disables($entry, $this->data->settings()->disabledToolFamilies);
     }
 
     private static function challenge(int $status, ?string $error, ?string $scope = null): Response
