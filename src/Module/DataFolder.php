@@ -61,17 +61,32 @@ final class DataFolder
     private function decodeSettings(string $content): array
     {
         $settings = json_decode($content, true, flags: JSON_THROW_ON_ERROR);
-        $objects = json_decode($content, false, flags: JSON_THROW_ON_ERROR);
 
         if (!is_array($settings)) {
             return [];
         }
+
+        $objects = $this->decodeObjects($content);
 
         if ($objects instanceof stdClass && ($objects->disabled_tool_families ?? null) instanceof stdClass) {
             $settings['disabled_tool_families'] = $objects->disabled_tool_families;
         }
 
         return $settings;
+    }
+
+    /**
+     * Decodes the settings into objects. PHP cannot do it when a property name
+     * starts with NUL, although the JSON is valid: the file then stays as
+     * arrays only.
+     */
+    private function decodeObjects(string $content): mixed
+    {
+        try {
+            return json_decode($content, false, flags: JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return null;
+        }
     }
 
     public function encryptionKey(): Key

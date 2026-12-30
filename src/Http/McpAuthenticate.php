@@ -101,20 +101,21 @@ final readonly class McpAuthenticate
 
     /**
      * Every MCP request needs the read scope. A tool of the catalog may need
-     * more. A request in which every message calls a tool that this instance
-     * disables needs no scope: the server refuses each call by the name of its
-     * tool, and that refusal reads and writes no data.
+     * more. A request that is one JSON-RPC message, which calls a tool that
+     * this instance disables, needs no scope: the server refuses the call by
+     * the name of its tool, and that refusal reads and writes no data. A list
+     * of messages is no such request, even when it holds only such calls, and
+     * neither is an object that decodes as a list.
      *
      * @return list<string>
      */
     private function requiredScopes(Request $request): array
     {
         $body = json_decode($request->getContent(), true);
-        $messages = is_array($body) && array_is_list($body) ? $body : [$body];
-        $entries = array_map($this->calledTool(...), $messages);
-        $disabled = array_filter($entries, fn (?CatalogEntry $entry): bool => $entry instanceof CatalogEntry && $this->disables($entry));
+        $isList = is_array($body) && array_is_list($body);
+        $entries = array_map($this->calledTool(...), $isList ? $body : [$body]);
 
-        if (count($disabled) === count($entries) && $entries !== []) {
+        if (!$isList && $entries[0] instanceof CatalogEntry && $this->disables($entries[0])) {
             return [];
         }
 
