@@ -1,5 +1,43 @@
 # Changelog
 
+## v1.0.0
+
+### Sign-in and permissions
+
+- On the consent page, the read access names the details of the BookStack instance and the BookStack API documentation. See [Sign in](docs/guide/connect.md#sign-in).
+- On the consent page, the administrative access describes what the client can see of accounts and roles with the BookStack permissions of the account. See [Sign in](docs/guide/connect.md#sign-in).
+
+### Instance details and API documentation
+
+- Add tools to read the details of the BookStack instance, such as its version, and the API documentation that BookStack publishes. See [Read the instance details and the API documentation](docs/guide/use.md#read-the-instance-details-and-the-api-documentation).
+
+### Tool families
+
+- Let the BookStack administrator turn off the families of tools that the users do not need. See [Turn off tool families](docs/guide/install.md#turn-off-tool-families).
+
+### Audit log, accounts, and roles
+
+- Name the read access, the administrative access, and the BookStack permissions of the operation in the description of each tool for the audit log, accounts, and roles. The client reads this description. See [Read the audit log](docs/guide/use.md#read-the-audit-log), [Manage accounts](docs/guide/use.md#manage-accounts), and [Manage roles](docs/guide/use.md#manage-roles).
+
+### Content
+
+- Give a change summary and a sort priority when you create or update a page. See [Create and modify](docs/guide/use.md#create-and-modify).
+- Set the default page template of a chapter and request its sort priority when you create or update it. An update can also remove the template. See [Create and modify](docs/guide/use.md#create-and-modify).
+- When BookStack refuses a call with errors for specific fields, the tool error lists these errors. See [Troubleshoot](docs/guide/troubleshoot.md).
+
+### Documentation
+
+- Add the [route matrix](https://github.com/benforge/bookstack-full-mcp/blob/main/docs/routes.md). Use it to find the MCP tools, the BookStack permissions, and the access of a BookStack REST route.
+
+### MCP Registry
+
+- Add [server.json](https://github.com/benforge/bookstack-full-mcp/blob/main/server.json), the entry that describes this module for the MCP Registry. It links to [Install the ZIP](docs/guide/install.md#install-the-zip).
+
+### Install and tests
+
+- Test BookStack v26.12.1 with PHP 8.3, 8.4, and 8.5, with and without the route cache.
+- Exercise MCP profiles 2026-07-28, 2025-11-25, and 2025-06-18 in the installed-module HTTP tests.
+
 ## v0.5.0
 
 ### Sign-in and permissions
