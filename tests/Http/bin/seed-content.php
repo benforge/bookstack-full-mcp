@@ -234,7 +234,8 @@ $fixtures = [
     ],
     'content_permissions' => $contentPermissions,
     'roles' => $roles,
-    'users' => $users,
+    // The failed login test needs credentials for an account that does not exist.
+    'users' => $users + ['absent' => ['email' => 'absent@example.test', 'password' => bin2hex(random_bytes(12))]],
     'book_id' => fixtureId($book),
     'second_book_id' => fixtureId($secondBook),
     'chapter_id' => fixtureId($chapter),
