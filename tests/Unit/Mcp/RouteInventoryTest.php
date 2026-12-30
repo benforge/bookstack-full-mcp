@@ -42,3 +42,43 @@ it('maps the catalog to exactly the pinned REST routes', function (): void {
         'extra' => array_values(array_diff($actual, $expected)),
     ])->toBe(['missing' => [], 'extra' => []]);
 });
+
+function assertHttpExample(string $reference): void
+{
+    Assert::assertMatchesRegularExpression('/^[A-Za-z]+Test\.php: .+$/', $reference);
+    [$file, $name] = explode(': ', $reference, 2);
+    $path = __DIR__ . '/../../Http/' . $file;
+    Assert::assertFileExists($path);
+    $source = file_get_contents($path);
+    Assert::assertIsString($source);
+    Assert::assertMatchesRegularExpression("/^it\\('" . preg_quote($name, '/') . "',/m", $source, $reference);
+}
+
+it('documents each pinned route once with its catalog tools and HTTP parity tests', function (): void {
+    $path = __DIR__ . '/../../../docs/routes.md';
+    Assert::assertFileExists($path);
+    $lines = file($path);
+    Assert::assertIsArray($lines);
+    $catalog = toolsByRoute();
+    $routes = [];
+
+    foreach ($lines as $line) {
+        if (!str_starts_with($line, '| `')) {
+            continue;
+        }
+
+        $cells = array_map(trim(...), explode('|', trim($line, "| \r\n")));
+        Assert::assertCount(7, $cells, $line);
+        Assert::assertNotContains('', $cells, $line);
+        $route = trim($cells[0], '`');
+        $routes[] = $route;
+        Assert::assertArrayHasKey($route, $catalog);
+        $tools = explode(', ', str_replace('`', '', $cells[1]));
+        Assert::assertEqualsCanonicalizing($catalog[$route], $tools, $route);
+        foreach (explode('<br>', $cells[6]) as $reference) {
+            assertHttpExample(trim($reference, '`'));
+        }
+    }
+
+    Assert::assertEqualsCanonicalizing(pinnedRoutes(), $routes);
+});
