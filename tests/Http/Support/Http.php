@@ -99,7 +99,7 @@ final class Http
      * Opens a connection from a client address, for example 127.0.0.1:0. Reads
      * the size of the BookStack log first, so that a failed read names the
      * events of this connection only. A client address with a port can have
-     * served an earlier connection.
+     * served an earlier connection: ClientAddress waits until it is free.
      *
      * @param string $server host:port of the server
      *
@@ -107,8 +107,9 @@ final class Http
      */
     public static function connect(string $server, string $clientAddress)
     {
+        ClientAddress::waitUntilFree($clientAddress);
         $logStart = LogLines::size(self::logPath());
-        $context = stream_context_create(['socket' => ['bindto' => $clientAddress, 'so_reuseaddr' => true]]);
+        $context = stream_context_create(['socket' => ['bindto' => $clientAddress]]);
         $socket = stream_socket_client('tcp://' . $server, $errorCode, $errorMessage, 10, STREAM_CLIENT_CONNECT, $context);
 
         if ($socket === false) {
