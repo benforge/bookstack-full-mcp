@@ -42,7 +42,7 @@ it('covers every top-level REST input across the tools for its route', function 
         $missing[$route] = array_diff($fields, array_keys($properties[$route] ?? []));
     }
 
-    expect(array_filter($missing))->toBe([]);
+    expect(array_filter($missing, static fn (array $keys): bool => $keys !== []))->toBe([]);
 });
 
 /** @return array<string, list<string>> */

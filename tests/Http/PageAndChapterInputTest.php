@@ -62,8 +62,9 @@ it('records page summaries and priorities as REST does', function (): void {
     $input = ['name' => 'Procedure', 'markdown' => 'First', 'changelog' => 'Initial steps', 'priority' => 17];
     [$mcp, $rest] = createPriorityTwins('pages', $input);
     $summaries = [1 => $input['changelog']];
-    expect(pageRevisionState($mcp))->toBe(pageRevisionState($rest))
-        ->and(pageRevisionState($mcp)['summaries'])->toBe($summaries);
+    $state = pageRevisionState($mcp);
+    expect($state)->toBe(pageRevisionState($rest))
+        ->and($state['summaries'])->toBe($summaries);
 
     foreach ([['changelog' => 'Reviewed'], ['markdown' => 'Second', 'priority' => 42, 'changelog' => str_repeat('é', 180)]] as $change) {
         updatePriorityTwins('pages', $mcp, $rest, $change);
@@ -86,11 +87,13 @@ it('refuses invalid page summaries without a write', function (string $summary):
     foreach (['create' => $input, 'update' => ['id' => $id, 'markdown' => 'Changed']] as $action => $fields) {
         $result = Mcp::result(Mcp::callTool($token, 'bookstack_pages_' . $action, $fields + ['changelog' => $summary]));
         expect(Json::get($result, 'isError'))->toBeTrue()
-            ->and(Json::string($result, 'content.0.text'))->not->toContain('has no')
+            ->and(Json::string($result, 'content.0.text'))->toStartWith(
+                trim($summary) === '' ? 'Give a change summary.' : 'BookStack returned HTTP 422',
+            )
             ->and(Database::rows('entities', ['book_id' => $book]))->toBe($before)
             ->and(pageRevisionState($id))->toBe($state);
     }
-})->with(['', str_repeat('x', 181)]);
+})->with(['', " \t ", str_repeat('x', 181)]);
 
 /** @return array{int, mixed} */
 function chapterPriorityAndTemplate(int $id): array
