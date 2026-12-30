@@ -3,10 +3,11 @@
 declare(strict_types=1);
 
 use BookStackFullMcp\Mcp\Catalog;
+use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use PHPUnit\Framework\Assert;
 
-/** @return list<string> */
-function pinnedRoutes(): array
+/** @return array<string, list<string>> */
+function pinnedRouteFields(): array
 {
     $source = file_get_contents(__DIR__ . '/../../Fixtures/bookstack-api.json');
     Assert::assertIsString($source);
@@ -15,11 +16,34 @@ function pinnedRoutes(): array
     Assert::assertSame('v26.12.1', $inventory['version']);
     Assert::assertIsArray($inventory['routes']);
 
-    $routes = array_keys($inventory['routes']);
-    Assert::assertContainsOnlyString($routes);
+    $fields = [];
+    foreach ($inventory['routes'] as $route => $definition) {
+        Assert::assertIsString($route);
+        Assert::assertIsArray($definition);
+        Assert::assertIsArray($definition['rules']);
+        $keys = array_keys($definition['rules']);
+        Assert::assertContainsOnlyString($keys);
+        $fields[$route] = array_map(static fn (string $key): string => explode('.', $key, 2)[0], $keys);
+    }
 
-    return $routes;
+    return $fields;
 }
+
+it('covers every top-level REST input across the tools for its route', function (): void {
+    $properties = [];
+    foreach (Catalog::entries() as $entry) {
+        $route = $entry->operation->method . ' /api/' . $entry->operation->path;
+        $properties[$route] ??= [];
+        $properties[$route] += ($entry->schema)(new JsonSchemaTypeFactory());
+    }
+
+    $missing = [];
+    foreach (pinnedRouteFields() as $route => $fields) {
+        $missing[$route] = array_diff($fields, array_keys($properties[$route] ?? []));
+    }
+
+    expect(array_filter($missing))->toBe([]);
+});
 
 /** @return array<string, list<string>> */
 function toolsByRoute(): array
@@ -34,7 +58,7 @@ function toolsByRoute(): array
 }
 
 it('maps the catalog to exactly the pinned REST routes', function (): void {
-    $expected = pinnedRoutes();
+    $expected = array_keys(pinnedRouteFields());
     $actual = array_keys(toolsByRoute());
 
     expect([
@@ -80,5 +104,5 @@ it('documents each pinned route once with its catalog tools and HTTP parity test
         }
     }
 
-    Assert::assertEqualsCanonicalizing(pinnedRoutes(), $routes);
+    Assert::assertEqualsCanonicalizing(array_keys(pinnedRouteFields()), $routes);
 });

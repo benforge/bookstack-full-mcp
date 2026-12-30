@@ -151,7 +151,7 @@ const HTTP_EXPECTED_SCHEMAS = [
     'bookstack_books_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
     'bookstack_books_read' => [['id' => 'integer'], ['id']],
     'bookstack_books_update' => [['id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'image' => ['object', 'null'], 'default_template_id' => ['integer', 'null']], ['id']],
-    'bookstack_chapters_create' => [['book_id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array'], ['book_id', 'name']],
+    'bookstack_chapters_create' => [['book_id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'default_template_id' => ['integer', 'null'], 'priority' => 'integer'], ['book_id', 'name']],
     'bookstack_chapters_delete' => [['id' => 'integer'], ['id']],
     'bookstack_chapters_export_html' => [['id' => 'integer'], ['id']],
     'bookstack_chapters_export_markdown' => [['id' => 'integer'], ['id']],
@@ -160,7 +160,7 @@ const HTTP_EXPECTED_SCHEMAS = [
     'bookstack_chapters_export_zip' => [['id' => 'integer'], ['id']],
     'bookstack_chapters_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
     'bookstack_chapters_read' => [['id' => 'integer'], ['id']],
-    'bookstack_chapters_update' => [['id' => 'integer', 'book_id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array'], ['id']],
+    'bookstack_chapters_update' => [['id' => 'integer', 'book_id' => 'integer', 'name' => 'string', 'description' => 'string', 'description_html' => 'string', 'tags' => 'array', 'default_template_id' => ['integer', 'null'], 'priority' => 'integer'], ['id']],
     'bookstack_comments_create' => [['page_id' => 'integer', 'reply_to' => ['integer', 'null'], 'html' => 'string', 'content_ref' => 'string'], ['page_id', 'html']],
     'bookstack_comments_delete' => [['id' => 'integer'], ['id']],
     'bookstack_comments_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
@@ -178,7 +178,7 @@ const HTTP_EXPECTED_SCHEMAS = [
     'bookstack_imports_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
     'bookstack_imports_read' => [['id' => 'integer'], ['id']],
     'bookstack_imports_run' => [['id' => 'integer', 'parent_type' => 'string', 'parent_id' => 'integer'], ['id']],
-    'bookstack_pages_create' => [['book_id' => 'integer', 'chapter_id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string', 'tags' => 'array'], ['name']],
+    'bookstack_pages_create' => [['book_id' => 'integer', 'chapter_id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string', 'tags' => 'array', 'changelog' => 'string', 'priority' => 'integer'], ['name']],
     'bookstack_pages_delete' => [['id' => 'integer'], ['id']],
     'bookstack_pages_outline' => [['id' => 'integer'], ['id']],
     'bookstack_pages_read_section' => [['id' => 'integer', 'section' => 'string'], ['id', 'section']],
@@ -192,7 +192,7 @@ const HTTP_EXPECTED_SCHEMAS = [
     'bookstack_pages_export_zip' => [['id' => 'integer'], ['id']],
     'bookstack_pages_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
     'bookstack_pages_read' => [['id' => 'integer'], ['id']],
-    'bookstack_pages_update' => [['id' => 'integer', 'book_id' => 'integer', 'chapter_id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string', 'tags' => 'array'], ['id']],
+    'bookstack_pages_update' => [['id' => 'integer', 'book_id' => 'integer', 'chapter_id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string', 'tags' => 'array', 'changelog' => 'string', 'priority' => 'integer'], ['id']],
     'bookstack_content_permissions_read' => [['contentType' => 'string', 'contentId' => 'integer'], ['contentType', 'contentId']],
     'bookstack_content_permissions_update' => [['contentType' => 'string', 'contentId' => 'integer', 'owner_id' => 'integer', 'role_permissions' => 'array', 'fallback_permissions' => ['object', 'null']], ['contentType', 'contentId']],
     'bookstack_recycle_bin_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
@@ -340,6 +340,11 @@ it('refuses write arguments outside the closed schemas in each profile, before a
 /** @param array<string, array<array-key, mixed>> $schemas */
 function expectProfileNameAndDescriptionLimits(array $schemas): void
 {
+    foreach (['bookstack_pages_create', 'bookstack_pages_update'] as $tool) {
+        $summary = Json::array($schemas[$tool] ?? [], 'properties.changelog');
+        expect([$summary['minLength'] ?? null, $summary['maxLength'] ?? null])->toBe([1, 180]);
+    }
+
     // The native rules of the page name: required with at most 255 characters on create, at least 1 on update.
     $createName = Json::array($schemas['bookstack_pages_create'] ?? [], 'properties.name');
     $updateName = Json::array($schemas['bookstack_pages_update'] ?? [], 'properties.name');
@@ -451,13 +456,13 @@ function invalidProfilePageArguments(Fixtures $fixtures, int $page, string $name
 
     return [
         ['bookstack_pages_create', $create + ['tags' => [['value' => 'Test']]], 'The "name" field is required in the "tags" argument.'],
-        ['bookstack_pages_create', $create + ['priority' => 1], 'no "priority" argument'],
+        ['bookstack_pages_create', $create + ['priority' => 1.5], '"priority" argument must be of type integer'],
         ['bookstack_pages_create', ['book_id' => (string) $fixtures->bookId()] + $create, 'must be of type integer'],
         ['bookstack_pages_create', ['book_id' => $fixtures->bookId(), 'html' => '<p>Refused.</p>'], '"name" argument is required'],
         ['bookstack_pages_update', ['id' => $page, 'book_id' => (string) $fixtures->secondBookId(), 'name' => $name], 'must be of type integer'],
         ['bookstack_pages_update', ['id' => $page, 'chapter_id' => (string) $fixtures->chapterId(), 'name' => $name], 'must be of type integer'],
         ['bookstack_pages_update', ['id' => $page, 'tags' => (object) [], 'name' => $name], 'must be of type array'],
-        ['bookstack_pages_update', ['id' => $page, 'priority' => 1, 'name' => $name], 'no "priority" argument'],
+        ['bookstack_pages_update', ['id' => $page, 'priority' => 1.5, 'name' => $name], '"priority" argument must be of type integer'],
         ['bookstack_pages_update', ['id' => (string) $page, 'name' => $name], 'must be of type integer'],
         ['bookstack_pages_update', ['name' => $name], '"id" argument is required'],
         ['bookstack_pages_delete', ['id' => $page, 'name' => $name], 'no "name" argument'],
@@ -474,8 +479,8 @@ function invalidProfileChapterArguments(Fixtures $fixtures, int $chapterId, stri
     return [
         ['bookstack_chapters_create', ['name' => $name], '"book_id" argument is required'],
         ['bookstack_chapters_create', ['book_id' => $fixtures->bookId()], '"name" argument is required'],
-        ['bookstack_chapters_create', $chapter + ['priority' => 1], 'no "priority" argument'],
-        ['bookstack_chapters_create', $chapter + ['default_template_id' => 1], 'no "default_template_id" argument'],
+        ['bookstack_chapters_create', $chapter + ['priority' => 1.5], '"priority" argument must be of type integer'],
+        ['bookstack_chapters_create', $chapter + ['default_template_id' => 1.5], '"default_template_id" argument must be of type integer'],
         ['bookstack_chapters_create', $chapter + ['description' => 1], 'must be of type string'],
         ['bookstack_chapters_create', $chapter + ['tags' => ['name' => 'Kind']], 'must be of type array'],
         ['bookstack_chapters_create', $chapter + ['tags' => 'Kind'], 'must be of type array'],
@@ -547,7 +552,8 @@ function invalidExistingChapterArguments(Fixtures $fixtures, int $chapterId, str
         ['bookstack_chapters_update', ['id' => $chapterId, 'tags' => [[]]], '"tags" argument must be of type array with the items'],
         ['bookstack_chapters_update', ['id' => $chapterId, 'tags' => (object) []], 'must be of type array'],
         ['bookstack_chapters_update', ['id' => $chapterId, 'tags' => (object) [['name' => 'Kind']]], 'must be of type array'],
-        ['bookstack_chapters_update', ['id' => $chapterId, 'priority' => 1], 'no "priority" argument'],
+        ['bookstack_chapters_update', ['id' => $chapterId, 'priority' => 1.5], '"priority" argument must be of type integer'],
+        ['bookstack_chapters_update', ['id' => $chapterId, 'default_template_id' => 1.5], '"default_template_id" argument must be of type integer'],
         ['bookstack_chapters_update', ['name' => $name], '"id" argument is required'],
         ['bookstack_chapters_delete', ['id' => $chapterId, 'name' => $name], 'no "name" argument'],
         ['bookstack_chapters_delete', ['id' => (string) $chapterId], 'must be of type integer'],
