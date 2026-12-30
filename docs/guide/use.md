@@ -369,6 +369,24 @@ If you restore an item while its parent is in the recycle bin, BookStack restore
 Purge the Old procedures chapter I deleted yesterday from the Operations book.
 ```
 
+## Read the instance details and the API documentation
+
+```text
+Which version of BookStack does this site run?
+```
+
+```text
+Read the BookStack API documentation and tell me which fields a page has.
+```
+
+The client can read the details of the BookStack instance: the version, the instance identifier, the application name, the address of the logo, and the base address of the site.
+BookStack gives no logo address when the logo is turned off.
+The version, the instance identifier, and the base address describe your installation.
+Share them only with people who may know them.
+The client can also read the complete API documentation that BookStack publishes. It is long, so ask the client a precise question about it.
+You need **Access system API** in BookStack and no other permission.
+The client needs only `mcp:read`. Reading changes nothing in BookStack.
+
 ## Read the audit log
 
 ```text

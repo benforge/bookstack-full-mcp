@@ -100,7 +100,7 @@ function importRefusal(HttpResponse $rest): string
     $body = $rest->json();
     $message = Json::get($body, 'error.message') ?? Json::get($body, 'error') ?? Json::get($body, 'message');
 
-    return sprintf('BookStack returned HTTP %d: %s', $rest->status, is_string($message) ? $message : '');
+    return sprintf('BookStack returned HTTP %d: %s', $rest->status, (is_string($message) ? $message : '') . $rest->validationDetails());
 }
 
 /** @param array<array-key, mixed> $result */
@@ -282,7 +282,7 @@ it('refuses each import tool as REST does without permission to import content',
 it('lists pending imports for each owner and for the settings manager as REST does', function (): void {
     $host = Fixtures::get();
     $name = 'Import visibility ' . bin2hex(random_bytes(4));
-    $bytes = importZipWithData(json_encode(['book' => ['name' => $name]], JSON_THROW_ON_ERROR), 1);
+    $bytes = importZipWithData(json_encode(['book' => ['name' => $name]], JSON_THROW_ON_ERROR));
     $query = ['sort' => 'id', 'filter' => ['name' => $name]];
     $first = Json::int(importUpload('importer', 'first.zip', $bytes)->json(), 'id');
     $second = Json::int(importUpload('importview', 'second.zip', $bytes)->json(), 'id');
@@ -304,8 +304,10 @@ it('lists pending imports for each owner and for the settings manager as REST do
                 ->and(importState())->toBe($before);
         }
     } finally {
-        expect($host->nativeApi('PUT', $user, ['roles' => [$settings]])->status)->toBe(200);
+        $restored = $host->nativeApi('PUT', $user, ['roles' => [$settings]]);
     }
+
+    expect($restored->status)->toBe(200);
 });
 
 it('refuses a valid ZIP above the BookStack limit as REST does and keeps the stored state', function (): void {

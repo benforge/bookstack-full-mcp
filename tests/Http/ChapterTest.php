@@ -524,7 +524,7 @@ function expectInvalidChapterRefusals(Fixtures $fixtures, string $token, int $ta
             ->and(Json::get($result, 'isError'))->toBeTrue()
             ->and(Json::get($result, 'structuredContent'))->toBeNull()
             ->and(Json::string($result, 'content.0.text'))
-            ->toBe(sprintf('BookStack returned HTTP %d: %s', $status, Json::string($rest->json(), 'error.message')))
+            ->toBe(sprintf('BookStack returned HTTP %d: %s', $status, Json::string($rest->json(), 'error.message') . $rest->validationDetails()))
             ->and($mcp->body)->not->toContain('HTTP Checks Hidden');
     }
 }

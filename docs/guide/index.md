@@ -9,6 +9,8 @@ BookStack Full MCP is an independent, unofficial project. It is not affiliated w
 3. [Use BookStack from your client](use.md).
 4. [Troubleshoot](troubleshoot.md).
 
+For the permissions that each operation needs, see the [route matrix](https://github.com/benforge/bookstack-full-mcp/blob/main/docs/routes.md).
+
 ## Report a problem
 
 Open an issue on [GitHub](https://github.com/benforge/bookstack-full-mcp/issues).

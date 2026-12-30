@@ -44,6 +44,7 @@ final class Catalog
             ...UserCatalog::entries(),
             self::auditLogEntry(),
             ...RoleCatalog::entries(),
+            ...SystemCatalog::entries(),
         ];
     }
 
