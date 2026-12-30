@@ -82,9 +82,9 @@ it('reports an unknown method for capabilities that it does not advertise', func
 
 it('checks the original JSON arguments of an enabled tool', function (): void {
     withServerApplication(function (): void {
-        $answer = serverAnswer('tools/call', ['name' => 'bookstack_pages_list', 'arguments' => ['unexpected' => true]]);
+        $answer = serverAnswer('tools/call', ['name' => 'bookstack_pages_read', 'arguments' => ['id' => 'bad']]);
 
-        expect(Json::string($answer, 'result.content.0.text'))->toBe('The tool has no "unexpected" argument.');
+        expect(Json::string($answer, 'result.content.0.text'))->toBe('The "id" argument must be of type integer.');
     });
 });
 
