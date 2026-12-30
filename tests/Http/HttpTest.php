@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\Http\Support\BenchError;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\Http;
 use BookStackFullMcp\Tests\Http\Support\LogLines;
@@ -120,4 +121,16 @@ it('does not report the events of an earlier connection from the same client add
         expect(substr_count($error->getMessage(), $address . ' Accepted'))->toBe(1);
         expect(substr_count($error->getMessage(), $address . ' Closing'))->toBeLessThanOrEqual(1);
     });
+});
+
+it('refuses to connect from another address when an earlier socket still uses the client address', function (): void {
+    $address = reusedClientAddress();
+    $earlier = connectFrom($address);
+
+    try {
+        expect(static fn () => connectFrom($address))
+            ->toThrow(BenchError::class, sprintf('The client address %s is still in use after a wait of 1 s.', $address));
+    } finally {
+        fclose($earlier);
+    }
 });
