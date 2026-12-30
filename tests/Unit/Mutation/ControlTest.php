@@ -141,8 +141,8 @@ it('plans one filter for each slot with the tests that killed a mutant there', f
     controlSave($folder);
 
     expect(Plan::load($folder)?->filters())->toBe([
-        1 => '^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$|^Tests\\\\Http\\\\TokenTest\\:\\:it reads \\(the\\) scopes$',
-        2 => '^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$',
+        1 => '/^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$|^Tests\\\\Http\\\\TokenTest\\:\\:it reads \\(the\\) scopes$/',
+        2 => '/^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$/',
     ]);
 });
 
@@ -177,7 +177,7 @@ it('gives one reference for each mutant, also when the same test killed several 
     expect(controlProblems($folder))->toBe([
         'Batch oauth-token: test Tests\Http\TokenTest::it checks the token killed 3 mutants in slot 2: src/OAuth/Token.php (record 0), src/OAuth/Token.php (record 1), src/OAuth/Token.php (record 2), but it fails on the original code in slot 2.',
     ])
-        ->and(Plan::load($folder)?->filters())->toBe([2 => '^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$']);
+        ->and(Plan::load($folder)?->filters())->toBe([2 => '/^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$/']);
 });
 
 it('refuses a test that does not run in the control run', function (string $outcome): void {
@@ -232,7 +232,7 @@ it('plans and checks from the command line', function (): void {
     controlSave($folder);
 
     expect($before)->toBe(1)
-        ->and($run('plan', $folder))->toBe([0, "3\t^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$"])
+        ->and($run('plan', $folder))->toBe([0, "3\t/^Tests\\\\Http\\\\TokenTest\\:\\:it checks the token$/"])
         ->and($run('verify', 'oauth-token', $folder, controlDigest($folder))[0])->toBe(1)
         ->and($run('verify', 'oauth-token', $folder, controlDigest($folder))[1])->toContain('Batch oauth-token: test Tests\Http\TokenTest::it checks the token killed 1 mutant in slot 3: ')
         ->and($run('plan', $folder . '-missing')[0])->toBe(1)
