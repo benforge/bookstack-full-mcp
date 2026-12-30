@@ -87,8 +87,11 @@ jobs:
         run: bash scripts/ci-previous-success.sh
 
   check:
-    needs: previous
-    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || needs.previous.outputs.reuse != 'true') }}
+    # A manual run with an unknown batch name fails the plan, and then runs no other job.
+    needs: [batches, previous]
+    if: >-
+      ${{ !cancelled() && needs.batches.result != 'failure' &&
+          (github.event_name != 'workflow_dispatch' || needs.previous.outputs.reuse != 'true') }}
     name: Composer harness (PHP 8.5, ${{ matrix.resolution }})
     strategy:
       fail-fast: false
