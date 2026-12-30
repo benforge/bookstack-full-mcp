@@ -42,7 +42,7 @@ function expectRoleRefusal(string $token, string $tool, array $args, HttpRespons
     $result = Mcp::result(Mcp::callTool($token, $tool, $args));
     expect(Json::get($result, 'isError'))->toBeTrue()
         ->and(Json::get($result, 'structuredContent'))->toBeNull()
-        ->and($result['content'])->toBe([['type' => 'text', 'text' => "BookStack returned HTTP $status: " . Json::string($rest->json(), 'error.message')]]);
+        ->and($result['content'])->toBe([['type' => 'text', 'text' => "BookStack returned HTTP $status: " . Json::string($rest->json(), 'error.message') . $rest->validationDetails()]]);
 }
 
 /** @return array<string, array{string, array{id?: int, display_name?: string, description?: string}}> */

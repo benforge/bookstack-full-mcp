@@ -103,7 +103,7 @@ function httpAttachmentRefusal(HttpResponse $rest): string
     $body = $rest->json();
     $message = Json::get($body, 'error.message') ?? Json::get($body, 'message');
 
-    return sprintf('BookStack returned HTTP %d: %s', $rest->status, is_string($message) ? $message : '');
+    return sprintf('BookStack returned HTTP %d: %s', $rest->status, (is_string($message) ? $message : '') . $rest->validationDetails());
 }
 
 /**

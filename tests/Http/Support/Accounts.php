@@ -26,7 +26,7 @@ final class Accounts
 
     /**
      * The answer of the native REST API: the status, and the body. An error
-     * body keeps its message only.
+     * body keeps its message and validation details.
      *
      * @param array<array-key, mixed> $arguments
      *
@@ -47,7 +47,7 @@ final class Accounts
 
         return match (true) {
             $response->status === 204 => [204, []],
-            $response->status >= 400 => [$response->status, ['error' => ['message' => Json::string($response->json(), 'error.message')]]],
+            $response->status >= 400 => [$response->status, ['error' => ['message' => Json::string($response->json(), 'error.message') . $response->validationDetails()]]],
             default => [$response->status, $response->json()],
         };
     }
