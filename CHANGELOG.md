@@ -17,12 +17,12 @@
 
 ### Audit log, accounts, and roles
 
-- Name the access and the BookStack permissions that each tool for the audit log, accounts, and roles needs in the description of the tool, which the client reads. See [Read the audit log](docs/guide/use.md#read-the-audit-log), [Manage accounts](docs/guide/use.md#manage-accounts), and [Manage roles](docs/guide/use.md#manage-roles).
+- Name the read access, the administrative access, and the BookStack permissions of the operation in the description of each tool for the audit log, accounts, and roles. The client reads this description. See [Read the audit log](docs/guide/use.md#read-the-audit-log), [Manage accounts](docs/guide/use.md#manage-accounts), and [Manage roles](docs/guide/use.md#manage-roles).
 
 ### Content
 
 - Give a change summary and a sort priority when you create or update a page. See [Create and modify](docs/guide/use.md#create-and-modify).
-- Set the default page template and the sort priority of a chapter when you create or update it. An update can also remove the template. See [Create and modify](docs/guide/use.md#create-and-modify).
+- Set the default page template of a chapter and request its sort priority when you create or update it. An update can also remove the template. See [Create and modify](docs/guide/use.md#create-and-modify).
 - When BookStack refuses a call with errors for specific fields, the tool error lists these errors. See [Troubleshoot](docs/guide/troubleshoot.md).
 
 ### Documentation
