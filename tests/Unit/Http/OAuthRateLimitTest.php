@@ -143,12 +143,46 @@ it('waits 10 ms before each of the 100 retries for a busy lock of the address', 
     }
 });
 
+/**
+ * Sends one request through the limit, and gives its result and its duration in seconds. Stops a wait
+ * that does not end after 4 s, 1.5 s after the longest accepted wait.
+ *
+ * @return array{array{int, mixed}, float}
+ */
+function rateLimitTimedRequest(): array
+{
+    $handler = pcntl_signal_get_handler(SIGALRM);
+    if (!pcntl_signal(SIGALRM, static function (): never {
+        throw new RuntimeException('The request did not end within 4 s.');
+    })) {
+        throw new RuntimeException('Cannot set the request alarm.');
+    }
+
+    $async = pcntl_async_signals(true);
+    pcntl_alarm(4);
+    $started = microtime(true);
+    try {
+        $result = rateLimitRequest();
+    } finally {
+        pcntl_alarm(0);
+        pcntl_async_signals($async);
+        if (!pcntl_signal(SIGALRM, $handler)) {
+            throw new RuntimeException('Cannot restore the signal handler.');
+        }
+    }
+
+    return [$result, microtime(true) - $started];
+}
+
 it('answers 429 with Retry-After 1 when the lock of the address stays taken for about 1 s', function (): void {
     Cache::lock(rateLimitLockName('192.0.2.10'), 10)->get();
-    $started = microtime(true);
 
-    expect(rateLimitRequest())->toBe([429, 1])
-        ->and(microtime(true) - $started)->toBeGreaterThan(0.95)->toBeLessThan(1.6)
+    [$result, $elapsed] = rateLimitTimedRequest();
+
+    // 100 retries, 10 ms apart, took 1.042 to 1.049 s in 5 runs on the development server.
+    // Allow more than 1 s for a loaded runner: a CI runner took 0.308 s more than a 3 s wait of CimdServerTest.
+    expect($result)->toBe([429, 1])
+        ->and($elapsed)->toBeGreaterThan(0.95)->toBeLessThan(2.5)
         ->and(rateLimitRequest('192.0.2.20'))->toBe([200, null]);
 });
 
