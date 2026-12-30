@@ -139,6 +139,53 @@ Keep only the lists that you need. Restart the PHP workers after you change the 
 
 Give your users the MCP URL: `BOOKSTACK_URL/mcp`. `BOOKSTACK_URL` is the value of `APP_URL`.
 
+## Turn off tool families
+
+Turn off the tools that your users do not need. No client then sees these tools, and no client can call them.
+
+Add `disabled_tool_families` to `storage/bookstack-full-mcp/settings.json`. This example turns off the tools for accounts and every tool that changes content:
+
+```json
+{
+    "disabled_tool_families": ["users", "write"]
+}
+```
+
+The list holds family names. A tool is off when it belongs to at least one family in the list.
+Use these names:
+
+| Family | Turns off |
+| --- | --- |
+| `attachments` | The tools for attachments |
+| `audit-log` | The tool for the audit log |
+| `books` | The tools for books, and the book exports |
+| `chapters` | The tools for chapters, and the chapter exports |
+| `comments` | The tools for comments |
+| `content-permissions` | The tools for the permissions of content |
+| `docs.json` | The tool for the BookStack API documentation |
+| `image-gallery` | The tools for images |
+| `imports` | The tools for imports |
+| `pages` | The tools for pages, and the page exports |
+| `recycle-bin` | The tools for the recycle bin |
+| `revisions` | The tools for page revisions |
+| `roles` | The tools for roles |
+| `search` | The tools for search |
+| `shelves` | The tools for shelves |
+| `system` | The tool for the BookStack version and the instance details |
+| `tags` | The tools for tag names and tag values |
+| `users` | The tools for accounts |
+| `write` | Every tool that creates, changes, or deletes content. The tools for accounts and roles are in `admin`, not in `write`. |
+| `admin` | Every tool for accounts and roles, and the tool for the audit log |
+
+Restart the PHP workers after you change the file.
+
+- A client that lists the tools does not see a tool that is off. Every other tool stays in the list with the same description.
+- A client that calls a tool that is off gets an error. The error names the tool and says that this instance turned it off. The module sends no request to BookStack, and the BookStack data stays as it was. This holds with or without the access that the tool needs, so the client does not ask the user for more access.
+- The consent page does not change. It describes the whole access that a client asks for, also when the instance turns off some of its tools.
+- A name that is not in the table, or a name that the list holds twice, makes the settings invalid. The module then writes `Invalid BookStack Full MCP settings` with the names that you can use.
+
+Without `disabled_tool_families`, or with an empty list, every tool stays on. The BookStack permissions of the signed-in account and the access that the user granted still apply to every tool that stays on.
+
 ## Limit the OAuth requests
 
 The module accepts 30 OAuth requests per minute from each client address.
