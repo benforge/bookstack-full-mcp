@@ -69,6 +69,32 @@ The BookStack host provides some of them, such as `laravel/framework` and `guzzl
 Its vendor folder holds only the packages that the host does not provide.
 The lock file of the host does not change.
 
+### Prepare the release lock
+
+Refresh the lock before each module release and when you change the reference BookStack version or production requirements.
+On `main`, [release/composer.lock](release/composer.lock) lists the packages for the next release.
+For a published release, use its tag and the lock in its ZIP.
+
+1. Get the BookStack tag in the `version` field of [the API inventory](tests/Fixtures/bookstack-api.json).
+2. In a clean copy of that tag, install the host packages.
+
+   ```sh
+   composer install --no-dev
+   ```
+
+3. From the module repository root, regenerate both Composer files in `release/`.
+
+   ```sh
+   php scripts/build-module.php BOOKSTACK_FOLDER --refresh-lock
+   ```
+
+   Replace `BOOKSTACK_FOLDER` with the path to that copy of BookStack.
+   The script checks the host version and uses PHP 8.3.0 as the Composer platform.
+   It copies the production requirements and uses [replace](https://getcomposer.org/doc/04-schema.md#replace) for packages that BookStack supplies.
+
+4. Review and commit the changes to `release/composer.json` and `release/composer.lock` together.
+5. [Build and check the release ZIP](docs/release-zip.md) from the clean commit.
+
 ### Standalone checks
 
 `composer check` runs all the standalone checks.
@@ -163,7 +189,8 @@ It checks the package archives before it saves the cache.
 4. Update the expected tag in [RouteInventoryTest.php](tests/Unit/Mcp/RouteInventoryTest.php) and the catalog for the supported release.
 5. Keep one row per method and path in the [route matrix](docs/routes.md). Include all tools, input and response variants, permissions and scopes.
    Copy the exact Pest name from the HTTP test. Separate tools with a comma and space and test references with `<br>`.
-6. Run the [checks](#checks). The unit suite reports missing and extra routes and checks the tools and test references in each row.
+6. [Prepare the release lock](#prepare-the-release-lock) with the target tag.
+7. Run the [checks](#checks). The unit suite reports missing and extra routes and checks the tools and test references in each row.
 
 ### Documentation site
 
