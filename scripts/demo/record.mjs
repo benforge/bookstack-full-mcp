@@ -6,7 +6,12 @@
 // The log gives only the step, the lengths and the reason of a failure, never
 // a request or a captured text. After each failure, also a refusal of the
 // privacy check, the recorder checks what it captured, then removes every
-// output: the captures, the raw video and the film.
+// output: the captures, the raw video and the film. It removes them also when
+// the check fails, and names each output that it cannot remove.
+//
+// The terminal capture has each screen that the terminal showed, with a line
+// that has only a NUL character between two screens: the privacy check reads
+// the lines of one screen together.
 //
 // Usage: node scripts/demo/record.mjs <scenario.json> <output-folder>
 //
@@ -33,12 +38,13 @@
 // The browser comes from the Playwright of site/ (npm ci, then
 // npx playwright install chromium in site/).
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { connect, createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { findWaits, makeFilm } from './film.mjs'
+import { JsonFileError, readJsonFile } from './json-file.mjs'
 
 const require = createRequire(new URL('../../site/package.json', import.meta.url))
 const { chromium } = require('@playwright/test')
@@ -49,9 +55,7 @@ if (!scenarioFile || !outputFolder || !process.env.DEMO_URL) {
     console.error('Usage: DEMO_URL=<BookStack URL> node scripts/demo/record.mjs <scenario.json> <output-folder>')
     process.exit(2)
 }
-const scenario = JSON.parse(readFileSync(scenarioFile, 'utf8'))
 const site = new URL(process.env.DEMO_URL)
-const terminal = JSON.parse(process.env.DEMO_TERMINAL ?? '["claude", "--allowedTools", "mcp__bookstack-demo"]')
 const settle = Number(process.env.DEMO_SETTLE ?? 5) * 1000
 const timeout = Number(process.env.DEMO_TIMEOUT ?? 600) * 1000
 const folder = resolve(outputFolder)
@@ -68,8 +72,13 @@ const sleep = (milliseconds) => new Promise((done) => setTimeout(done, milliseco
 class FilmError extends Error {}
 
 const outputs = ['raw', 'film.mp4', 'film.gif', 'cuts.txt', 'terminal.txt', 'bookstack.txt']
+// The line between two screens or two pages in a capture file.
+const separator = '\n\0\n'
 const began = Date.now()
 let step = 'the start'
+let scenario
+let terminal
+let password
 let ttyd
 let browser
 let sampler
@@ -126,13 +135,13 @@ async function stopTtyd(child) {
 }
 
 async function signIn() {
-    const { DEMO_ACCOUNTS: accounts, DEMO_EMAIL: email } = process.env
-    if (!accounts || !email) return undefined
+    const email = process.env.DEMO_EMAIL
+    if (password === undefined) return undefined
     const context = await browser.newContext()
     const page = await context.newPage()
     await page.goto(new URL('/login', site).href)
     await page.fill('input[name=email]', email)
-    await page.fill('input[name=password]', JSON.parse(readFileSync(accounts, 'utf8'))[email])
+    await page.fill('input[name=password]', password)
     await Promise.all([page.waitForNavigation(), page.click('#login-form button')])
     const state = await context.storageState()
     await context.close()
@@ -171,7 +180,7 @@ function screenLines() {
 // capture is then incomplete, and the recorder refuses the film.
 class Sampler {
     constructor(terminalFrame, siteFrame, startedAt) {
-        Object.assign(this, { terminalFrame, siteFrame, startedAt, samples: [], terminalPairs: new Set(), siteTexts: new Set() })
+        Object.assign(this, { terminalFrame, siteFrame, startedAt, samples: [], terminalScreens: new Set(), siteTexts: new Set() })
         this.screen = ''
         this.siteText = ''
         this.changedAt = Date.now()
@@ -191,11 +200,10 @@ class Sampler {
         const lines = await this.terminalFrame.evaluate(screenLines).catch(() => {
             throw new FilmError('the capture of the terminal is incomplete')
         })
-        // Each line with the line under it, before the recorder removes the duplicates: the privacy check also reads
-        // a value that a line cut hides.
-        for (const [index, line] of lines.entries()) {
-            if (line.trim()) this.terminalPairs.add(`${line}\n${lines[index + 1] ?? ''}`)
-        }
+        // The whole screen, before the recorder removes the busy lines: the privacy check reads its lines together,
+        // and so also a value that a line cut hides or a JSON field on several lines.
+        const visible = lines.join('\n')
+        if (visible.trim()) this.terminalScreens.add(visible)
         const screen = lines.filter((line) => !busy.test(line) && !spinner.test(line)).join('\n')
         if (screen !== this.screen) this.changedAt = Date.now()
         this.screen = screen
@@ -299,19 +307,68 @@ async function film(port) {
     }
 }
 
-// Writes the captures in private files, then runs the privacy check on them.
+// Writes the captures in private files, then runs the privacy check on them. True when the check accepts them.
 function checkCaptures() {
     checked = true
-    writeFileSync(join(folder, 'terminal.txt'), [...sampler.terminalPairs].join('\n\n') + '\n', { mode: 0o600 })
-    writeFileSync(join(folder, 'bookstack.txt'), [...sampler.siteTexts].join('\n\n') + '\n', { mode: 0o600 })
-    const check = spawnSync('python3', ['-I', join(here, 'privacy-check.py'), 'terminal.txt', 'bookstack.txt'],
-        { cwd: folder, encoding: 'utf8' })
+    let check
+    try {
+        writeFileSync(join(folder, 'terminal.txt'), [...sampler.terminalScreens].join(separator) + '\n', { mode: 0o600 })
+        writeFileSync(join(folder, 'bookstack.txt'), [...sampler.siteTexts].join(separator) + '\n', { mode: 0o600 })
+        check = spawnSync('python3', ['-I', join(here, 'privacy-check.py'), 'terminal.txt', 'bookstack.txt'],
+            { cwd: folder, encoding: 'utf8' })
+    } catch (error) {
+        throw new FilmError(`the privacy check of the capture failed: ${error?.code ?? error?.name ?? 'error'}`)
+    }
+    if (check.error) throw new FilmError(`the privacy check of the capture failed: ${check.error.code ?? check.error.name}`)
     process.stdout.write((check.stdout ?? '') + (check.stderr ?? ''))
     return check.status === 0
 }
 
+// Removes each output, also when the removal of another output fails. Names each output that stays, without its
+// content. True when no output stays.
 function removeOutputs() {
-    for (const name of outputs) rmSync(join(folder, name), { recursive: true, force: true })
+    let removed = true
+    for (const name of outputs) {
+        try {
+            rmSync(join(folder, name), { recursive: true, force: true })
+        } catch (error) {
+            console.error(`Cannot remove the output ${name}: ${error?.code ?? error?.name ?? 'error'}.`)
+            removed = false
+        }
+    }
+    return removed
+}
+
+// The film is not valid: check what the recorder captured, then remove every output, also when the check fails.
+function cleanUp() {
+    try {
+        if (!checked && sampler) checkCaptures()
+    } catch (error) {
+        const reason = error instanceof FilmError ? error.message : 'the privacy check of the capture failed'
+        console.error(`${reason[0].toUpperCase()}${reason.slice(1)}.`)
+    } finally {
+        removeOutputs()
+    }
+}
+
+// The scenario, the terminal command and the password of the account. Each value that is not valid stops the
+// recorder before ttyd starts.
+function readSettings() {
+    const { DEMO_ACCOUNTS: accounts, DEMO_EMAIL: email } = process.env
+    if (accounts && email) {
+        password = readJsonFile(accounts, 'accounts file')?.[email]
+        if (typeof password !== 'string') throw new FilmError('the accounts file has no password for DEMO_EMAIL')
+    }
+    scenario = readJsonFile(scenarioFile, 'scenario file')
+    if (!Array.isArray(scenario?.requests)) throw new FilmError('the scenario file has no list of requests')
+    try {
+        terminal = JSON.parse(process.env.DEMO_TERMINAL ?? '["claude", "--allowedTools", "mcp__bookstack-demo"]')
+    } catch {
+        terminal = undefined
+    }
+    if (!Array.isArray(terminal) || terminal.length === 0 || !terminal.every((part) => typeof part === 'string')) {
+        throw new FilmError('DEMO_TERMINAL is not a JSON array of strings')
+    }
 }
 
 async function record() {
@@ -328,9 +385,11 @@ async function record() {
 }
 
 async function main() {
-    mkdirSync(folder, { recursive: true, mode: 0o700 })
-    removeOutputs()
+    let filmed = false
     try {
+        readSettings()
+        mkdirSync(folder, { recursive: true, mode: 0o700 })
+        if (!removeOutputs()) throw new FilmError('an output of an earlier film cannot be removed')
         const result = await record()
         step = 'the privacy check'
         if (!checkCaptures()) throw new FilmError('the film shows a real address or a token')
@@ -340,11 +399,9 @@ async function main() {
             .filter((cut) => cut.to - cut.from > 0.05 && cut.from >= 0)
         const raw = join(folder, 'raw', readdirSync(join(folder, 'raw')).find((name) => name.endsWith('.webm')))
         for (const line of makeFilm(raw, result.duration, mergeCuts(cuts), folder)) console.log(line)
-    } catch (error) {
-        // The film is not valid: check what the recorder captured, then remove every output.
-        if (!checked && sampler) checkCaptures()
-        removeOutputs()
-        throw error
+        filmed = true
+    } finally {
+        if (!filmed) cleanUp()
     }
 }
 
@@ -373,6 +430,6 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     })
 }
 main().catch((error) => {
-    fail(error instanceof FilmError ? error.message : `unexpected ${error?.name ?? 'error'}`)
+    fail(error instanceof FilmError || error instanceof JsonFileError ? error.message : `unexpected ${error?.name ?? 'error'}`)
     process.exitCode = 1
 })

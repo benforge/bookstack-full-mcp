@@ -12,8 +12,8 @@
 // The browser comes from the Playwright of site/ (npm ci, then
 // npx playwright install chromium in site/).
 import { spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { JsonFileError, readJsonFile } from './json-file.mjs'
 
 const require = createRequire(new URL('../../site/package.json', import.meta.url))
 const { chromium } = require('@playwright/test')
@@ -23,7 +23,14 @@ if (!server || !accountsFile || !email || !process.env.CLAUDE_CONFIG_DIR) {
     console.error('Usage: CLAUDE_CONFIG_DIR=<profile> node scripts/demo/connect.mjs <server> <accounts-file> <email>')
     process.exit(2)
 }
-const password = JSON.parse(readFileSync(accountsFile, 'utf8'))[email]
+// The message of an error gives the file and the reason only, never a part of the file.
+let password
+try {
+    password = readJsonFile(accountsFile, 'accounts file')?.[email]
+} catch (error) {
+    console.error(`Connection failed at the start: ${error instanceof JsonFileError ? error.message : 'unexpected error'}.`)
+    process.exit(1)
+}
 if (typeof password !== 'string') {
     console.error('The accounts file has no password for this account.')
     process.exit(2)
