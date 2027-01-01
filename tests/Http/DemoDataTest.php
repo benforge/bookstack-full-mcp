@@ -13,7 +13,7 @@ use BookStackFullMcp\Tests\Http\Support\Json;
 afterAll(fn () => DemoCompany::remove());
 
 /** @return array<string, int> The ID of each account, by e-mail address. */
-function demoAccounts(DemoCompany $company): array
+function companyAccounts(DemoCompany $company): array
 {
     $accounts = [];
     foreach ($company->rows('users') as $user) {
@@ -26,7 +26,7 @@ function demoAccounts(DemoCompany $company): array
 }
 
 /** @return list<string> The role names of one account. */
-function demoRolesOf(DemoCompany $company, int $user): array
+function companyRolesOf(DemoCompany $company, int $user): array
 {
     $roles = [];
     foreach ($company->column('role_user', 'role_id', ['user_id' => $user]) as $role) {
@@ -37,7 +37,7 @@ function demoRolesOf(DemoCompany $company, int $user): array
 }
 
 /** @return list<string> "Name=Value" for each tag of one page. */
-function demoTagsOf(DemoCompany $company, int $page): array
+function companyTagsOf(DemoCompany $company, int $page): array
 {
     $tags = [];
     foreach ($company->rows('tags') as $tag) {
@@ -50,13 +50,13 @@ function demoTagsOf(DemoCompany $company, int $page): array
 }
 
 /** @return list<string> The names of the pages with the tag Status=Draft, by last update before or after the date. */
-function demoDrafts(DemoCompany $company, string $comparison, string $date): array
+function companyDrafts(DemoCompany $company, string $comparison, string $date): array
 {
     $names = [];
     foreach ($company->entities('page') as $name => $page) {
         $updated = Json::string($page, 'updated_at');
         $match = $comparison === 'before' ? $updated < $date : $updated > $date;
-        if ($match && in_array('Status=Draft', demoTagsOf($company, Json::int($page, 'id')), true)) {
+        if ($match && in_array('Status=Draft', companyTagsOf($company, Json::int($page, 'id')), true)) {
             $names[] = $name;
         }
     }
@@ -66,12 +66,12 @@ function demoDrafts(DemoCompany $company, string $comparison, string $date): arr
 
 it('creates four accounts under example.com, each with its role', function (): void {
     $company = DemoCompany::get();
-    $accounts = demoAccounts($company);
+    $accounts = companyAccounts($company);
 
     expect(array_keys($accounts))->toBe([
         'morgan.lee@example.com', 'alex.carter@example.com', 'jordan.blake@example.com', 'sam.rivera@example.com',
     ]);
-    expect(array_map(fn (int $id): array => demoRolesOf($company, $id), $accounts))->toBe([
+    expect(array_map(fn (int $id): array => companyRolesOf($company, $id), $accounts))->toBe([
         'morgan.lee@example.com' => ['Admin'],
         'alex.carter@example.com' => ['Editor'],
         'jordan.blake@example.com' => ['HR'],
@@ -114,18 +114,18 @@ it('creates 3 shelves, 8 books and 40 pages with absolute dates', function (): v
 it('tags drafts that nobody updated since June 2026 and drafts updated later', function (): void {
     $company = DemoCompany::get();
 
-    expect(demoDrafts($company, 'before', '2026-06-01'))->toBe([
+    expect(companyDrafts($company, 'before', '2026-06-01'))->toBe([
         'Network switch restart', 'Old firewall rules', 'Dashboard guide', 'Slow file share', 'Remote work',
         'Cloud migration plan',
     ]);
-    expect(demoDrafts($company, 'after', '2026-07-01'))->toBe([
+    expect(companyDrafts($company, 'after', '2026-07-01'))->toBe([
         'Patch day notes', 'Remote support sessions', 'Laptop refresh',
     ]);
 });
 
 it('keeps the dated revisions of the backup retention on the Restore procedure page', function (): void {
     $company = DemoCompany::get();
-    $accounts = array_flip(demoAccounts($company));
+    $accounts = array_flip(companyAccounts($company));
     $page = $company->entities('page')['Restore procedure'];
     $where = ['page_id' => Json::int($page, 'id')];
 

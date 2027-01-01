@@ -28,11 +28,20 @@ $action = httpFixtureArgument(2);
 
 bootBookStackFixture($instance);
 
-/** @return list<array<array-key, mixed>> */
-function demoRows(string $table, string $order, string ...$columns): array
+/**
+ * The rows of one table, in the order of the given columns.
+ *
+ * @param list<string> $columns
+ * @return list<array<array-key, mixed>>
+ */
+function demoRows(string $table, array $columns): array
 {
+    $query = DB::table($table);
+    foreach ($columns as $column) {
+        $query->orderBy($column);
+    }
     $rows = [];
-    foreach (DB::table($table)->orderBy($order)->get($columns) as $row) {
+    foreach ($query->get($columns) as $row) {
         $rows[] = (array) $row;
     }
 
@@ -58,34 +67,63 @@ function demoVisiblePages(): array
     return $visible;
 }
 
-function demoState(): string
+/** @return array<string, mixed> The accounts, the roles and their permissions. */
+function demoPeople(): array
 {
-    $state = [
-        'users' => demoRows('users', 'id', 'id', 'name', 'email', 'system_name', 'email_confirmed', 'created_at', 'updated_at'),
-        'role_user' => demoRows('role_user', 'user_id', 'user_id', 'role_id'),
-        'roles' => demoRows('roles', 'id', 'id', 'display_name', 'description', 'system_name', 'created_at', 'updated_at'),
+    $users = ['id', 'name', 'email', 'system_name', 'email_confirmed', 'created_at', 'updated_at'];
+    $roles = ['id', 'display_name', 'description', 'system_name', 'created_at', 'updated_at'];
+
+    return [
+        'users' => demoRows('users', $users),
+        'role_user' => demoRows('role_user', ['user_id', 'role_id']),
+        'roles' => demoRows('roles', $roles),
         'role_permissions' => DB::table('permission_role')
             ->join('role_permissions', 'role_permissions.id', '=', 'permission_role.permission_id')
             ->orderBy('permission_role.role_id')->orderBy('role_permissions.name')
             ->get(['permission_role.role_id', 'role_permissions.name']),
-        'entities' => DB::table('entities')
-            ->leftJoin('entity_container_data', static function (JoinClause $join): void {
-                $join->on('entity_container_data.entity_id', '=', 'entities.id')
-                    ->on('entity_container_data.entity_type', '=', 'entities.type');
-            })
-            ->leftJoin('entity_page_data', 'entity_page_data.page_id', '=', 'entities.id')
-            ->orderBy('entities.type')->orderBy('entities.id')
-            ->get(['entities.*', 'entity_container_data.description_html', 'entity_page_data.draft',
-                'entity_page_data.revision_count', 'entity_page_data.editor', 'entity_page_data.html',
-                'entity_page_data.text']),
-        'shelf_books' => demoRows('bookshelves_books', 'bookshelf_id', 'bookshelf_id', 'book_id', 'order'),
-        'tags' => demoRows('tags', 'id', 'id', 'entity_id', 'entity_type', 'name', 'value', 'order', 'created_at'),
-        'revisions' => demoRows('page_revisions', 'id', 'id', 'page_id', 'revision_number', 'name', 'text',
-            'changelog', 'slug', 'book_slug', 'created_by', 'created_at'),
-        'activities' => demoRows('activities', 'id', 'id', 'type', 'detail', 'user_id', 'loggable_id',
-            'loggable_type', 'created_at'),
-        'entity_permissions' => demoRows('entity_permissions', 'id', 'entity_id', 'entity_type', 'role_id', 'view',
-            'create', 'update', 'delete'),
+    ];
+}
+
+/** @return iterable<object> The shelves, books, chapters and pages, with their container or page data. */
+function demoEntities(): iterable
+{
+    return DB::table('entities')
+        ->leftJoin('entity_container_data', static function (JoinClause $join): void {
+            $join->on('entity_container_data.entity_id', '=', 'entities.id')
+                ->on('entity_container_data.entity_type', '=', 'entities.type');
+        })
+        ->leftJoin('entity_page_data', 'entity_page_data.page_id', '=', 'entities.id')
+        ->orderBy('entities.type')->orderBy('entities.id')
+        ->get(['entities.*', 'entity_container_data.description_html', 'entity_page_data.draft',
+            'entity_page_data.revision_count', 'entity_page_data.editor', 'entity_page_data.html',
+            'entity_page_data.text',
+        ]);
+}
+
+/** @return array<string, list<array<array-key, mixed>>> The tags, revisions, audit log and entity permissions. */
+function demoHistory(): array
+{
+    $tags = ['id', 'entity_id', 'entity_type', 'name', 'value', 'order', 'created_at'];
+    $revisions = ['id', 'page_id', 'revision_number', 'name', 'text', 'changelog', 'slug', 'book_slug',
+        'created_by', 'created_at'];
+    $activities = ['id', 'type', 'detail', 'user_id', 'loggable_id', 'loggable_type', 'created_at'];
+    $permissions = ['entity_id', 'entity_type', 'role_id', 'view', 'create', 'update', 'delete'];
+
+    return [
+        'shelf_books' => demoRows('bookshelves_books', ['bookshelf_id', 'book_id', 'order']),
+        'tags' => demoRows('tags', $tags),
+        'revisions' => demoRows('page_revisions', $revisions),
+        'activities' => demoRows('activities', $activities),
+        'entity_permissions' => demoRows('entity_permissions', $permissions),
+    ];
+}
+
+function demoState(): string
+{
+    $state = [
+        ...demoPeople(),
+        'entities' => demoEntities(),
+        ...demoHistory(),
         'visible_pages' => demoVisiblePages(),
         'comments' => DB::table('comments')->count(),
         'search_terms' => DB::table('search_terms')->count(),
@@ -99,22 +137,28 @@ function demoChange(): void
 {
     $now = now();
     $book = DB::table('entities')->insertGetId(['type' => 'book', 'name' => 'Disaster recovery',
-        'slug' => 'disaster-recovery', 'created_at' => $now, 'updated_at' => $now]);
+        'slug' => 'disaster-recovery', 'created_at' => $now, 'updated_at' => $now,
+    ]);
     DB::table('entity_container_data')->insert(['entity_id' => $book, 'entity_type' => 'book',
-        'description' => '', 'description_html' => '']);
+        'description' => '', 'description_html' => '',
+    ]);
     $user = DB::table('users')->insertGetId(['name' => 'Dana Smith', 'email' => 'dana.smith@example.com',
-        'password' => '', 'slug' => 'dana-smith', 'created_at' => $now, 'updated_at' => $now]);
+        'password' => '', 'slug' => 'dana-smith', 'created_at' => $now, 'updated_at' => $now,
+    ]);
     $role = DB::table('roles')->insertGetId(['display_name' => 'Contractor', 'description' => '',
-        'created_at' => $now, 'updated_at' => $now]);
+        'created_at' => $now, 'updated_at' => $now,
+    ]);
     DB::table('role_user')->insert(['user_id' => $user, 'role_id' => $role]);
     $page = DB::table('entities')->where('type', '=', 'page')->orderBy('id')->value('id');
     DB::table('entities')->where('id', '=', $page)->update(['book_id' => $book, 'updated_at' => $now]);
     DB::table('tags')->insert(['entity_id' => $page, 'entity_type' => 'page', 'name' => 'Review',
-        'value' => 'Needed', 'order' => 9]);
+        'value' => 'Needed', 'order' => 9,
+    ]);
     DB::table('entities')->where('type', '=', 'page')->where('id', '>', $page)->limit(1)
         ->update(['deleted_at' => $now]);
     DB::table('activities')->insert(['type' => 'page_move', 'detail' => '', 'user_id' => $user,
-        'loggable_id' => $page, 'loggable_type' => 'page', 'ip' => '127.0.0.1', 'created_at' => $now]);
+        'loggable_id' => $page, 'loggable_type' => 'page', 'ip' => '127.0.0.1', 'created_at' => $now,
+    ]);
 }
 
 if ($action === 'state') {
@@ -122,6 +166,6 @@ if ($action === 'state') {
 } elseif ($action === 'change') {
     demoChange();
 } else {
-    fwrite(STDERR, "Unknown action $action\n");
+    fwrite(STDERR, "Unknown action {$action}\n");
     exit(2);
 }

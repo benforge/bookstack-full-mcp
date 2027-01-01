@@ -54,7 +54,7 @@ function demoBoot(string $instance): Application
 {
     require_once $instance . '/vendor/autoload.php';
     $app = require $instance . '/bootstrap/app.php';
-    if (!$app instanceof Application) {
+    if (! $app instanceof Application) {
         throw new RuntimeException('BookStack did not return a Laravel application.');
     }
     $app->make(ConsoleKernel::class)->bootstrap();
@@ -69,11 +69,12 @@ function demoJson(string $file): array
 {
     $data = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
 
-    return is_array($data) ? $data : throw new RuntimeException("$file is not a JSON object.");
+    return is_array($data) ? $data : throw new RuntimeException("{$file} is not a JSON object.");
 }
 
 /**
  * @param array<array-key, mixed> $item
+ *
  * @return list<array<array-key, mixed>>
  */
 function demoList(array $item, string $key): array
@@ -86,7 +87,9 @@ function demoList(array $item, string $key): array
  * to the roles that it creates, and no system name to the other rows.
  *
  * @template T of \Illuminate\Database\Eloquent\Model
+ *
  * @param \Illuminate\Database\Eloquent\Builder<T> $query
+ *
  * @return \Illuminate\Database\Eloquent\Builder<T>
  */
 function demoWithoutSystemName(Illuminate\Database\Eloquent\Builder $query): Illuminate\Database\Eloquent\Builder
@@ -107,6 +110,7 @@ function demoActAs(User $user, string $date): void
  * Creates or updates the roles of the data file.
  *
  * @param list<array<array-key, mixed>> $roles
+ *
  * @return array<string, int> The ID of each role, by name, with the Admin role.
  */
 function demoRoles(Application $app, array $roles): array
@@ -117,7 +121,8 @@ function demoRoles(Application $app, array $roles): array
         Carbon::setTestNow(Carbon::parse(Arr::string($role, 'created')));
         $name = Arr::string($role, 'name');
         $input = ['display_name' => $name, 'description' => Arr::string($role, 'description'),
-            'permissions' => Arr::array($role, 'permissions')];
+            'permissions' => Arr::array($role, 'permissions'),
+        ];
         $existing = demoWithoutSystemName(Role::query())->where('display_name', '=', $name)->first();
         $ids[$name] = $existing instanceof Role
             ? $repository->updateRole($existing->id, $input)->id
@@ -131,6 +136,7 @@ function demoRoles(Application $app, array $roles): array
  * Reads the passwords of the accounts file, and adds one for each new account.
  *
  * @param list<array<array-key, mixed>> $accounts
+ *
  * @return array<string, string> The password of each account, by e-mail address.
  */
 function demoPasswords(array $accounts, string $file): array
@@ -155,6 +161,7 @@ function demoPasswords(array $accounts, string $file): array
  * @param list<array<array-key, mixed>> $accounts
  * @param array<string, int> $roles
  * @param array<string, string> $passwords
+ *
  * @return array<string, User> Each account, by e-mail address.
  */
 function demoAccounts(Application $app, array $accounts, array $roles, array $passwords): array
@@ -165,11 +172,12 @@ function demoAccounts(Application $app, array $accounts, array $roles, array $pa
         Carbon::setTestNow(Carbon::parse(Arr::string($account, 'created')));
         $email = Arr::string($account, 'email');
         $input = ['name' => Arr::string($account, 'name'), 'email' => $email,
-            'roles' => [$roles[Arr::string($account, 'role')]]];
+            'roles' => [$roles[Arr::string($account, 'role')]],
+        ];
         $user = User::query()->where('email', '=', $email)->first();
-        if (!$user instanceof User) {
+        if (! $user instanceof User) {
             $user = $repository->createWithoutActivity([...$input, 'password' => $passwords[$email]], true);
-        } elseif (!Hash::check($passwords[$email], Arr::string($user->getAttributes(), 'password'))) {
+        } elseif (! Hash::check($passwords[$email], Arr::string($user->getAttributes(), 'password'))) {
             $user = $repository->updateWithoutActivity($user, [...$input, 'password' => $passwords[$email]], true);
         } else {
             $user = $repository->updateWithoutActivity($user, $input, true);
@@ -190,17 +198,17 @@ function demoAccounts(Application $app, array $accounts, array $roles, array $pa
 function demoRemoveOthers(Application $app, array $accounts, array $roles): void
 {
     $owner = reset($accounts);
-    if (!$owner instanceof User) {
+    if (! $owner instanceof User) {
         throw new RuntimeException('The data file has no account.');
     }
     Auth::setUser($owner);
     foreach (demoWithoutSystemName(User::query())->get() as $user) {
-        if (!in_array($user->getAttribute('email'), array_keys($accounts), true)) {
+        if (! in_array($user->getAttribute('email'), array_keys($accounts), true)) {
             $app->make(UserRepo::class)->destroy($user, $owner->id);
         }
     }
     foreach (demoWithoutSystemName(Role::query())->get() as $role) {
-        if (!in_array($role->id, $roles, true)) {
+        if (! in_array($role->id, $roles, true)) {
             $app->make(PermissionsRepo::class)->deleteRole($role->id);
         }
     }
@@ -218,6 +226,7 @@ function demoClearContent(): void
 
 /**
  * @param array<array-key, mixed> $item
+ *
  * @return list<array{name: string, value: string}>
  */
 function demoTags(array $item): array
@@ -232,6 +241,7 @@ function demoTags(array $item): array
 
 /**
  * @param array<array-key, mixed> $change
+ *
  * @return array{name: string, html: string, changelog: string}
  */
 function demoPageInput(string $name, array $change): array
@@ -239,7 +249,8 @@ function demoPageInput(string $name, array $change): array
     $markdown = implode("\n", array_filter(Arr::array($change, 'markdown'), is_string(...)));
 
     return ['name' => $name, 'html' => (new MarkdownToHtml($markdown))->convert(),
-        'changelog' => Arr::string($change, 'changelog')];
+        'changelog' => Arr::string($change, 'changelog'),
+    ];
 }
 
 /**
@@ -254,10 +265,12 @@ function demoPage(Application $app, Entity $parent, array $page, array $accounts
     $repository = $app->make(PageRepo::class);
     $name = Arr::string($page, 'name');
     $history = demoList($page, 'history');
-    $first = array_shift($history) ?? throw new RuntimeException("The page $name has no history.");
+    $first = array_shift($history) ?? throw new RuntimeException("The page {$name} has no history.");
     demoActAs($accounts[Arr::string($first, 'by')], Arr::string($first, 'at'));
-    $created = $repository->publishDraft($repository->getNewDraftPage($parent),
-        [...demoPageInput($name, $first), 'tags' => demoTags($page)]);
+    $created = $repository->publishDraft(
+        $repository->getNewDraftPage($parent),
+        [...demoPageInput($name, $first), 'tags' => demoTags($page)]
+    );
     foreach ($history as $change) {
         demoActAs($accounts[Arr::string($change, 'by')], Arr::string($change, 'at'));
         $created = $repository->update($created, demoPageInput($name, $change));
@@ -282,7 +295,8 @@ function demoRestrict(Page $page, array $visibleTo, array $roles): void
     }
     foreach ($rows as $row) {
         DB::table('entity_permissions')->insert([...$row, 'entity_id' => $page->id, 'entity_type' => 'page',
-            'create' => false, 'update' => false, 'delete' => false]);
+            'create' => false, 'update' => false, 'delete' => false,
+        ]);
     }
     $page->rebuildPermissions();
 }
@@ -290,6 +304,7 @@ function demoRestrict(Page $page, array $visibleTo, array $roles): void
 /**
  * @param array<array-key, mixed> $item
  * @param array<string, User> $accounts
+ *
  * @return array{name: string, description: string, tags: list<array{name: string, value: string}>}
  */
 function demoContainer(array $item, array $accounts): array
@@ -298,7 +313,8 @@ function demoContainer(array $item, array $accounts): array
     demoActAs($accounts[Arr::string($created, 'by')], Arr::string($created, 'at'));
 
     return ['name' => Arr::string($item, 'name'), 'description' => Arr::string($item, 'description'),
-        'tags' => demoTags($item)];
+        'tags' => demoTags($item),
+    ];
 }
 
 /**
@@ -358,5 +374,9 @@ demoClearContent();
 demoContent($app, demoList($data, 'shelves'), $accounts, $roles);
 Carbon::setTestNow();
 
-printf("Demonstration data of %s: %d accounts, %d pages.\n", Arr::string($data, 'company'), count($accounts),
-    DB::table('entities')->where('type', '=', 'page')->count());
+printf(
+    "Demonstration data of %s: %d accounts, %d pages.\n",
+    Arr::string($data, 'company'),
+    count($accounts),
+    DB::table('entities')->where('type', '=', 'page')->count()
+);

@@ -24,7 +24,9 @@ final class DemoCompany
      * @param array<array-key, mixed> $first
      * @param array<array-key, mixed> $second
      */
-    private function __construct(public readonly array $first, public readonly array $second) {}
+    private function __construct(public readonly array $first, public readonly array $second)
+    {
+    }
 
     public static function get(): self
     {
@@ -76,6 +78,7 @@ final class DemoCompany
      * The values of one column of the rows of one part that match the given column values.
      *
      * @param array<string, mixed> $where
+     *
      * @return list<mixed>
      */
     public function column(string $part, string $column, array $where = []): array
@@ -159,9 +162,13 @@ final class DemoCompany
             ->timeout(300)
             ->run($command);
 
-        if (!$result->successful()) {
-            throw new RuntimeException(sprintf('%s exited with %d: %s', implode(' ', array_slice($command, 0, 3)),
-                $result->exitCode() ?? -1, substr($result->output() . $result->errorOutput(), -1500)));
+        if (! $result->successful()) {
+            throw new RuntimeException(sprintf(
+                '%s exited with %d: %s',
+                implode(' ', array_slice($command, 0, 3)),
+                $result->exitCode() ?? -1,
+                substr($result->output() . $result->errorOutput(), -1500)
+            ));
         }
 
         return $result->output();
