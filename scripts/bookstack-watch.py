@@ -27,6 +27,50 @@ BASELINE = Path(__file__).resolve().parents[1] / "tests/Fixtures/bookstack-api.j
 STABLE = re.compile(r"v[0-9]{2}\.(?:0[1-9]|1[0-2])(?:\.[0-9]+)?")
 
 
+UPSTREAM = "https://github.com/BookStackApp/BookStack.git"
+
+
+def check_tag(tag):
+    if not STABLE.fullmatch(tag):
+        raise SystemExit("Invalid stable tag. Use vYY.MM or vYY.MM.PATCH.")
+
+
+def resolve():
+    tag = os.environ.get("BOOKSTACK_TAG", "")
+    if tag:
+        check_tag(tag)
+        ref = f"refs/tags/{tag}"
+        # An annotated tag has a separate line for the commit it points to.
+        lines = subprocess.check_output(
+            ["git", "ls-remote", "--tags", UPSTREAM, ref, ref + "^{}"], text=True, timeout=60,
+        )
+        refs = {name: sha for sha, name in (line.split() for line in lines.splitlines())}
+        if ref not in refs:
+            raise SystemExit(f"Unknown BookStack tag {tag}")
+        commit = refs.get(ref + "^{}", refs[ref])
+    else:
+        reference = json.loads(BASELINE.read_text())
+        tag, commit = reference["version"], reference["commit"]
+        check_tag(tag)
+    if not re.fullmatch("[0-9a-f]{40}", commit):
+        raise SystemExit("Invalid BookStack commit")
+    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        print(f"version={tag}\ncommit={commit}", file=output)
+
+
+def fetch(path):
+    tag, commit = os.environ["BOOKSTACK_VERSION"], os.environ["BOOKSTACK_COMMIT"]
+    subprocess.run(["git", "init", "-q", path], check=True)
+    subprocess.run(["git", "-C", path, "fetch", "--depth", "1", UPSTREAM, commit], check=True, timeout=180)
+    subprocess.run(["git", "-C", path, "checkout", "--detach", commit], check=True)
+    actual = Path(path, "version").read_text().rstrip("\n")
+    if actual != tag:
+        raise SystemExit(f"Expected BookStack {tag}, got {actual}")
+    print(f"bookstack/version = {tag} ({commit})")
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+        print(f"BookStack `{tag}` (`{commit}`)\n", file=summary)
+
+
 def version(tag):
     return tuple(map(int, tag[1:].split(".")))
 
@@ -83,9 +127,13 @@ def discover():
 
 if __name__ == "__main__":
     match sys.argv[1:]:
+        case ["resolve"]:
+            resolve()
+        case ["fetch", path]:
+            fetch(path)
         case ["tags"]:
             discover()
         case ["compare", baseline, candidate]:
             sys.exit(compare(json.loads(Path(baseline).read_text()), json.loads(Path(candidate).read_text())))
         case _:
-            raise SystemExit("Expected tags or compare BASELINE CANDIDATE")
+            raise SystemExit("Expected resolve, fetch PATH, tags or compare BASELINE CANDIDATE")

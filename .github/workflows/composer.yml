@@ -137,6 +137,11 @@ jobs:
           # https://github.com/actions/checkout#fetch-all-history-for-all-tags-and-branches
           fetch-depth: ${{ case(env.CHECK_COMMITS == 'true', 0, 1) }}
 
+      - &bookstack
+        name: Select the BookStack commit
+        id: bookstack
+        run: python3 scripts/bookstack-watch.py resolve
+
       - &setup-php
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
@@ -164,7 +169,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: ${{ runner.os }}-composer-composer-check-${{ matrix.resolution }}-bookstack-e3198608d9f6c797ab31fec8b3fa38821ed45f33-${{ hashFiles('composer.lock') }}
+          key: ${{ runner.os }}-composer-composer-check-${{ matrix.resolution }}-bookstack-${{ steps.bookstack.outputs.commit }}-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-composer-check-${{ matrix.resolution }}-
           lookup-only: ${{ env.CACHE_ONLY == 'true' }}
 
@@ -205,10 +210,11 @@ jobs:
         name: Install the locked BookStack host
         if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         env:
+          BOOKSTACK_VERSION: ${{ steps.bookstack.outputs.version }}
+          BOOKSTACK_COMMIT: ${{ steps.bookstack.outputs.commit }}
           COMPOSER_RESOLUTION: locked
         run: |
-          git init "$RUNNER_TEMP/bookstack-source"
-          git -C "$RUNNER_TEMP/bookstack-source" fetch --depth 1 https://github.com/BookStackApp/BookStack.git e3198608d9f6c797ab31fec8b3fa38821ed45f33
+          python3 scripts/bookstack-watch.py fetch "$RUNNER_TEMP/bookstack-source"
           mkdir "$RUNNER_TEMP/bookstack"
           git -C "$RUNNER_TEMP/bookstack-source" archive FETCH_HEAD | tar -xf - -C "$RUNNER_TEMP/bookstack"
           harness="$PWD/scripts/ci-composer.sh"
@@ -393,6 +399,7 @@ jobs:
     services: *services
     steps:
       - *checkout
+      - *bookstack
       - *setup-php
       - *locate-cache
       - *restore-cache

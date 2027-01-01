@@ -11,6 +11,10 @@ on:
     - cron: '41 3 * * 1'
   workflow_dispatch:
     inputs:
+      bookstack:
+        description: Stable BookStack tag (leave empty for the reference version)
+        type: string
+        default: ''
       suite:
         description: Suite to run (latest requires main)
         type: choice
@@ -121,6 +125,13 @@ jobs:
           path: bookstack-full-mcp
           persist-credentials: false
 
+      - name: Select the BookStack commit
+        id: bookstack
+        working-directory: bookstack-full-mcp
+        env:
+          BOOKSTACK_TAG: ${{ inputs.bookstack }}
+        run: python3 scripts/bookstack-watch.py resolve
+
       # The development tools, BookStack and the module use the same PHP version.
       - name: Set up PHP 8.5
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
@@ -148,7 +159,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: ${{ runner.os }}-composer-conformance-conformance-${{ matrix.profile }}-bookstack-e3198608d9f6c797ab31fec8b3fa38821ed45f33-${{ hashFiles('bookstack-full-mcp/composer.lock') }}
+          key: ${{ runner.os }}-composer-conformance-conformance-${{ matrix.profile }}-bookstack-${{ steps.bookstack.outputs.commit }}-${{ hashFiles('bookstack-full-mcp/composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-conformance-conformance-${{ matrix.profile }}-
           lookup-only: ${{ env.CACHE_ONLY == 'true' }}
 
@@ -164,6 +175,14 @@ jobs:
         env:
           COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
         run: scripts/check-composer-cache.sh --list "$COMPOSER_CACHE_FILES"
+
+      - name: Fetch BookStack
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
+        env:
+          BOOKSTACK_VERSION: ${{ steps.bookstack.outputs.version }}
+          BOOKSTACK_COMMIT: ${{ steps.bookstack.outputs.commit }}
+        run: |
+          python3 bookstack-full-mcp/scripts/bookstack-watch.py fetch bookstack
 
       - name: Install the development tools
         if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
@@ -199,13 +218,6 @@ jobs:
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
           npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
           echo "CONFORMANCE_SUITE=$folder/node_modules/.bin/conformance" >> "$GITHUB_ENV"
-
-      - name: Fetch BookStack v26.12.1
-        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
-        run: |
-          git init bookstack
-          git -C bookstack fetch --depth 1 https://github.com/BookStackApp/BookStack.git e3198608d9f6c797ab31fec8b3fa38821ed45f33
-          git -C bookstack checkout --detach FETCH_HEAD
 
       - name: Install and check the locked host dependencies
         if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'

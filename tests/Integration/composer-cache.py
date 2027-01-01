@@ -8,6 +8,7 @@ archives: each Composer job restores it, and only main saves it.
 import copy
 import hashlib
 import itertools
+import json
 import os
 import re
 import runpy
@@ -78,7 +79,8 @@ ALLOWED_ACTIONS = (
     "actions/cache/save",
 )
 REFUSED_ACTIONS = ("actions/upload-artifact", "actions/download-artifact", "actions/cache")
-BOOKSTACK_FETCH = re.compile(r"github\.com/BookStackApp/BookStack\.git ([0-9a-f]{40})")
+BOOKSTACK_COMMIT = "${{ steps.bookstack.outputs.commit }}"
+REFERENCE = Path("tests/Fixtures/bookstack-api.json")
 # A command of a step that can run Composer.
 COMPOSER_COMMAND = re.compile(r"\bcomposer\b(?!\.lock)|\.(?:sh|php)\b")
 PIN = re.compile(r"^\s*(?:-\s+)?uses:\s*(actions/cache/(?:restore|save)@[0-9a-f]{40})\s*#\s*(v\d+\.\d+\.\d+)\s*$", re.M)
@@ -170,8 +172,7 @@ def expected_prefix(workflow_name, key, job):
 
 def expected_key(workflow_name, key, job):
     """The primary key: the restore key, the pinned BookStack commit and the hash of composer.lock."""
-    commands = "\n".join(step.get("run", "") for step in job["steps"])
-    bookstack = "".join(f"bookstack-{sha}-" for sha in sorted(set(BOOKSTACK_FETCH.findall(commands))))
+    bookstack = f"bookstack-{BOOKSTACK_COMMIT}-"
     checkout = job["steps"][0].get("with", {}).get("path", ".")
     lock = "composer.lock" if checkout == "." else f"{checkout}/composer.lock"
     return f"{expected_prefix(workflow_name, key, job)}{bookstack}${{{{ hashFiles('{lock}') }}}}"
@@ -213,9 +214,11 @@ def composer_job_problems(where, workflow_name, key, job, key_job):
     locate, restore, check = steps[located[0]], steps[restores[0]], steps[checks[0]]
 
     first = [action(step) for step in steps[:restores[0]]]
-    if first != ["actions/checkout", "shivammathur/setup-php", ""] or located[0] != restores[0] - 1:
+    if first != ["actions/checkout", "", "shivammathur/setup-php", ""] or located[0] != restores[0] - 1:
         problems.append(f"{where}: expected the restore before the first Composer command, "
                         f"after the checkout, setup-php and the locate step")
+    if steps[1].get("id") != "bookstack" or steps[1].get("run") != "python3 scripts/bookstack-watch.py resolve":
+        problems.append(f"{where}: expected the BookStack commit before the restore")
     if not re.fullmatch(r'dir=\$\(composer config cache-files-dir\)\necho "dir=\$dir" >> "\$GITHUB_OUTPUT"\n?',
                         locate.get("run", "")):
         problems.append(f"{where}: expected the locate step to give the output of composer config cache-files-dir")
@@ -328,7 +331,8 @@ class Workflows(TestCase):
                 keys.append(expand(primary).replace("${{ runner.os }}", "Linux"))
                 prefixes.append(expand(prefix).replace("${{ runner.os }}", "Linux"))
             with self.subTest(job=key):
-                self.assertRegex(primary, r"bookstack-[0-9a-f]{40}-\$\{\{ hashFiles\('[\w./-]*composer\.lock'\) \}\}$")
+                commit = json.loads((ROOT / REFERENCE).read_text())["commit"]
+                self.assertRegex(primary.replace(BOOKSTACK_COMMIT, commit), r"bookstack-[0-9a-f]{40}-\$\{\{ hashFiles\('[\w./-]*composer\.lock'\) \}\}$")
         self.assertEqual(len(keys), 12)
         self.assertEqual(len(set(keys)), len(keys))
         for prefix in prefixes:
@@ -518,7 +522,7 @@ class Guard(TestCase):
 
     def test_refuses_a_key_without_the_lock_hash_or_a_matrix_value(self):
         for removed in ("-${{ hashFiles('composer.lock') }}", "${{ matrix.resolution }}-",
-                        "bookstack-e3198608d9f6c797ab31fec8b3fa38821ed45f33-", "${{ runner.os }}-"):
+                        f"bookstack-{BOOKSTACK_COMMIT}-", "${{ runner.os }}-"):
             def change(checked):
                 restore = find(steps_of(checked), "actions/cache/restore")
                 restore["with"]["key"] = restore["with"]["key"].replace(removed, "")
@@ -1022,7 +1026,7 @@ def host_keys(checkout):
                                .replace("${{ matrix.resolution }}", "locked"))
         key = expand(expected_key("bookstack.yml", "host", job)).replace(
             "${{ hashFiles('bookstack-full-mcp/composer.lock') }}", hash_files(checkout / "composer.lock"))
-        keys[expand(job["name"])] = key
+        keys[expand(job["name"])] = key.replace(BOOKSTACK_COMMIT, json.loads((checkout / REFERENCE).read_text())["commit"])
     return keys
 
 
@@ -1066,6 +1070,8 @@ class FirstRun(TestCase):
         self.checkout = self.work / "checkout"
         (self.checkout / ".github/workflows").mkdir(parents=True)
         shutil.copy(WORKFLOWS / "bookstack.yml", self.checkout / ".github/workflows/bookstack.yml")
+        (self.checkout / REFERENCE).parent.mkdir(parents=True)
+        shutil.copy(ROOT / REFERENCE, self.checkout / REFERENCE)
         shutil.copy(ROOT / "composer.lock", self.checkout / "composer.lock")
         (self.checkout / "scripts").mkdir()
         shutil.copy(ROOT / FIRST_RUN_SCRIPT, self.checkout / FIRST_RUN_SCRIPT)
@@ -1213,10 +1219,9 @@ class FirstRun(TestCase):
         self.assertTrue(result.stdout.endswith("The three keys are the expected keys.\n"), result.stdout)
 
     def test_computes_the_keys_from_the_checkout(self):
-        workflow = self.checkout / ".github/workflows/bookstack.yml"
-        text = workflow.read_text(encoding="utf-8")
-        commit = BOOKSTACK_FETCH.search(text)[1]
-        workflow.write_text(text.replace(commit, "f" * 40), encoding="utf-8")
+        reference = self.checkout / REFERENCE
+        data = json.loads(reference.read_text())
+        reference.write_text(json.dumps({**data, "commit": "f" * 40}))
         (self.checkout / "composer.lock").write_text("{}\n", encoding="utf-8")
         keys, result = self.run_with()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

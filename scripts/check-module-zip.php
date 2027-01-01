@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * Checks a module ZIP before it is installed or kept as a release candidate.
  *
- * 1. Measures the ZIP as the installer of BookStack v26.12.1 does: the sum of
+ * 1. Measures the ZIP as the BookStack installer (see tests/Fixtures/bookstack-api.json) does: the sum of
  *    the uncompressed sizes of all entries. The installer refuses a sum over
  *    50 × 1024² bytes (ThemeModuleZip::getContentsSize() and
  *    InstallModuleCommand).

@@ -1,9 +1,9 @@
 <?php
 
 /*
- * Signatures of the BookStack v26.12.1 classes that the module uses. The host
+ * Signatures of the BookStack classes that the module uses. The host
  * provides the real classes. PHPStan reads this file only to know them.
- * https://github.com/BookStackApp/BookStack/tree/v26.12.1/app
+ * See tests/Fixtures/bookstack-api.json for the source tag and commit.
  */
 
 namespace BookStack\Permissions {

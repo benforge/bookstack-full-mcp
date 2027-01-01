@@ -10,6 +10,11 @@ on:
   schedule:
     - cron: '23 2 * * *'
   workflow_dispatch:
+    inputs:
+      bookstack:
+        description: Stable BookStack tag (leave empty for the reference version)
+        type: string
+        default: ''
 
 jobs:
   previous:
@@ -93,6 +98,13 @@ jobs:
           path: bookstack-full-mcp
           persist-credentials: false
 
+      - name: Select the BookStack commit
+        id: bookstack
+        working-directory: bookstack-full-mcp
+        env:
+          BOOKSTACK_TAG: ${{ inputs.bookstack }}
+        run: python3 scripts/bookstack-watch.py resolve
+
       # Pest and the other development tools need PHP 8.4 or later.
       - name: Set up PHP 8.5 for the development tools
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
@@ -120,7 +132,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-bookstack-e3198608d9f6c797ab31fec8b3fa38821ed45f33-${{ hashFiles('bookstack-full-mcp/composer.lock') }}
+          key: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-bookstack-${{ steps.bookstack.outputs.commit }}-${{ hashFiles('bookstack-full-mcp/composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-
           lookup-only: ${{ env.CACHE_ONLY == 'true' }}
 
@@ -137,6 +149,16 @@ jobs:
           COMPOSER_CACHE_FILES: ${{ steps.composer-cache.outputs.dir }}
         run: scripts/check-composer-cache.sh --list "$COMPOSER_CACHE_FILES"
 
+      - name: Fetch BookStack
+        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
+        env:
+          BOOKSTACK_VERSION: ${{ steps.bookstack.outputs.version }}
+          BOOKSTACK_COMMIT: ${{ steps.bookstack.outputs.commit }}
+        run: |
+          python3 bookstack-full-mcp/scripts/bookstack-watch.py fetch bookstack-source
+          mkdir bookstack
+          git -C bookstack-source archive HEAD | tar -xf - -C bookstack
+
       - name: Install the development tools
         if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
         working-directory: bookstack-full-mcp
@@ -152,15 +174,6 @@ jobs:
           extensions: curl, dom, fileinfo, gd, mbstring, pdo_mysql, simplexml, xml, zip
           coverage: ${{ case(matrix.php == '8.5' && matrix.resolution == 'locked', 'pcov', 'none') }}
           tools: composer:2.11.4
-
-      - name: Fetch BookStack v26.12.1
-        if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'
-        run: |
-          git init bookstack-source
-          git -C bookstack-source fetch --depth 1 https://github.com/BookStackApp/BookStack.git e3198608d9f6c797ab31fec8b3fa38821ed45f33
-          git -C bookstack-source checkout --detach FETCH_HEAD
-          mkdir bookstack
-          git -C bookstack-source archive HEAD | tar -xf - -C bookstack
 
       - name: Install and check the host dependencies
         if: env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'

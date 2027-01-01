@@ -35,7 +35,7 @@ UNWATCHED_CHANGES = (SOURCE_CHANGE, DOCUMENTATION_CHANGE)
 NIGHTLY = "23 2 * * *"
 WATCH_CRON = "17 5 * * 2"
 WATCH_PLAN = {"Find stable BookStack tags"}
-WATCH = WATCH_PLAN | {"Compare BookStack v27.01"}
+WATCH = WATCH_PLAN | {"Compare BookStack v17.01"}
 WEEKLY = "41 3 * * 1"
 
 COMPOSER = {f"Composer harness (PHP 8.5, {resolution})" for resolution in ("locked", "lowest", "latest")}
@@ -125,7 +125,7 @@ class Event:
     cron: str = ""
     inputs: dict = field(default_factory=dict)
     successful_workflows: tuple = ()
-    tags: tuple = ("v27.01",)
+    tags: tuple = ("v17.01",)
 
 
 def load(path):
@@ -384,9 +384,9 @@ class CacheOnlyPush(TestCase):
                     "List the restored files of the Composer cache",
                     *{
                         "composer.yml": ["Install the locked BookStack host", "Install harness dependencies for the cache"],
-                        "bookstack.yml": ["Install the development tools", "Set up PHP ${{ matrix.php }} for BookStack",
-                                          "Fetch BookStack v26.12.1", "Install and check the host dependencies"],
-                        "conformance.yml": ["Install the development tools", "Fetch BookStack v26.12.1",
+                        "bookstack.yml": ["Fetch BookStack", "Install the development tools",
+                                          "Set up PHP ${{ matrix.php }} for BookStack", "Install and check the host dependencies"],
+                        "conformance.yml": ["Fetch BookStack", "Install the development tools",
                                             "Install and check the locked host dependencies"],
                     }[filename],
                     "Build the module for the Composer cache",
@@ -596,8 +596,8 @@ class Schedule(TestCase):
         self.assertEqual(step["run"], "python3 scripts/bookstack-watch.py tags")
         self.assertEqual(checks(Event("schedule", cron=WATCH_CRON)), WATCH)
         self.assertEqual(checks(Event("schedule", cron=WATCH_CRON, tags=())), WATCH_PLAN)
-        self.assertEqual(checks(Event("schedule", cron=WATCH_CRON, tags=("v27.01", "v27.02"))),
-                         WATCH | {"Compare BookStack v27.02"})
+        self.assertEqual(checks(Event("schedule", cron=WATCH_CRON, tags=("v17.01", "v17.02"))),
+                         WATCH | {"Compare BookStack v17.02"})
 
     def test_runs_the_composer_and_host_matrices_and_all_the_mutation_batches_each_night(self):
         self.assertEqual(checks(Event("schedule", cron=NIGHTLY)), COMPOSER | HOST | HOST_LATEST | PLAN | mutation_checks(BATCHES))
@@ -956,7 +956,7 @@ class RequiredChecks(TestCase):
         self.assertEqual(len(REQUIRED), 9)
         # The context of the nightly run gives the matrix of all the mutation batches.
         nightly = running_jobs(workflows()["composer.yml"], Event("schedule", cron=NIGHTLY))
-        context = {"github.event_name": "schedule", "needs.discover.outputs.tags": json.dumps(["v27.01"]),
+        context = {"github.event_name": "schedule", "needs.discover.outputs.tags": json.dumps(["v17.01"]),
                    "needs.batches.outputs.batches": nightly["batches"]["outputs"]["batches"]}
         names = [name for workflow in workflows().values() for key, job in workflow["jobs"].items()
                  if key != "previous" for name in check_names(key, job, matrix_values(job, context))]

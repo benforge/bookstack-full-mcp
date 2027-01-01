@@ -8,7 +8,7 @@
 # PHP version to check first in PATH. Pest can run on another PHP version.
 #
 # Environment:
-#   HTTP_TEST_BOOKSTACK     BookStack v26.12.1 with its production dependencies
+#   HTTP_TEST_BOOKSTACK     BookStack (see tests/Fixtures/bookstack-api.json) with its production dependencies
 #                           (default /tmp/bookstack-full-mcp-http/bookstack-base).
 #   HTTP_TEST_ROOT          Work folder outside the repository (default /tmp/bookstack-full-mcp-http).
 #   HTTP_TEST_PORT          HTTP port of the instance (default 8044).
@@ -67,7 +67,7 @@ for variable in DB_DATABASE DB_USERNAME DB_PASSWORD; do
     [ -n "${!variable:-}" ] || { echo "$variable is not set." >&2; exit 2; }
 done
 export DB_DATABASE DB_USERNAME
-[ -f "$base/vendor/autoload.php" ] || { echo "Install BookStack v26.12.1 in $base first." >&2; exit 2; }
+[ -f "$base/vendor/autoload.php" ] || { echo "Install BookStack in $base first. See tests/Fixtures/bookstack-api.json." >&2; exit 2; }
 
 module_zip=${HTTP_TEST_MODULE_ZIP:-}
 if [ "$with_module" = 1 ] && [ -n "$module_zip" ]; then

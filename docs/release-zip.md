@@ -10,9 +10,10 @@ These three jobs count toward the [nine required checks for `main`](../CONTRIBUT
 The other six are `Composer harness` on PHP 8.5 (`locked`, `lowest`, `latest`) and `MCP conformance` (`2025-06-18`, `2025-11-25`, `2026-07-28`).
 On a push to `main`, the workflow can reuse a previous success on the same commit.
 
+By default, the jobs use the [reference BookStack version](../tests/Fixtures/bookstack-api.json).
 See [Standalone checks](../CONTRIBUTING.md#standalone-checks) to run all six host jobs and handle dependency advisories.
 
-- `locked` installs the exact lock file of BookStack v26.12.1 and compares it with the original.
+- `locked` installs the exact lock file of the selected BookStack version and compares it with the original.
 - `latest` resolves the BookStack production dependencies on the PHP version of the job.
   It runs `composer audit --locked --no-dev --no-interaction` in the BookStack folder.
   An advisory in the resolved lock fails the job before the ZIP build.

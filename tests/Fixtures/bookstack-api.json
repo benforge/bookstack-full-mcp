@@ -1,5 +1,6 @@
 {
     "version": "v26.12.1",
+    "commit": "e3198608d9f6c797ab31fec8b3fa38821ed45f33",
     "routes": {
         "DELETE /api/attachments/{id}": {
             "action": "BookStack\\Uploads\\Controllers\\AttachmentApiController@delete",

@@ -11,7 +11,8 @@ The workflow has one job for each profile:
 - `2025-11-25`, with `initialize`.
 - `2025-06-18`, with `initialize`, for Codex.
 
-When the suite runs, each job builds a disposable BookStack v26.12.1 instance with test accounts and test content, on PHP 8.5.
+When the suite runs, each job builds a disposable BookStack instance with test accounts and test content, on PHP 8.5.
+By default, the job uses the [reference BookStack version](../tests/Fixtures/bookstack-api.json).
 It writes the suite version, source commit, profile status and scenario verdicts to the job summary.
 The public summary omits check details and raw suite output.
 

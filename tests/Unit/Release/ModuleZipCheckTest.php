@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * scripts/check-module-zip.php measures a module ZIP as the BookStack
  * installer does: the sum of the uncompressed sizes of all entries. The
- * installer of BookStack v26.12.1 refuses a sum over 50 × 1024² bytes.
+ * installer (see tests/Fixtures/bookstack-api.json) refuses a sum over 50 × 1024² bytes.
  */
 
 const MODULE_ZIP_LIMIT = 50 * 1024 * 1024;

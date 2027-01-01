@@ -32,6 +32,8 @@ grep -E 'Module ZIP: |zip_sha256' <<< "$log"
 caches=$(gh api --paginate "repos/{owner}/{repo}/actions/caches" --jq '.actions_caches[] | [.ref, .key] | @tsv')
 template=$(sed -n 's/^ *key: \(.*hashFiles.*\)$/\1/p' .github/workflows/bookstack.yml)
 lock=$(openssl dgst -sha256 -binary composer.lock | sha256sum | cut -d ' ' -f 1)
+commit=$(python3 -c 'import json; print(json.load(open("tests/Fixtures/bookstack-api.json"))["commit"])') || exit 2
+template=${template//'${{ steps.bookstack.outputs.commit }}'/$commit}
 failed=0
 for php in 8.3 8.4 8.5; do
     job="BookStack host (PHP $php, locked)"

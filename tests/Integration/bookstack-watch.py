@@ -19,20 +19,20 @@ FILES = ["app/Api/ApiTokenGuard.php", "app/Http/Middleware/ApiAuthenticate.php",
 class BookStackWatch(TestCase):
     def test_all_new_stable_tags_in_version_order(self):
         select = runpy.run_path(str(WATCH))["newer_tags"]
-        tags = ["v27.01", "v26.12.1", "v26.12.10", "v27.02-beta", "release", "v26.12.2", "v26.09"]
-        self.assertEqual(select(tags, "v26.12.1"), ["v26.12.2", "v26.12.10", "v27.01"])
-        self.assertEqual(select(tags, "v27.01"), [])
+        tags = ["v17.01", "v16.12.1", "v16.12.10", "v17.02-beta", "release", "v16.12.2", "v16.09"]
+        self.assertEqual(select(tags, "v16.12.1"), ["v16.12.2", "v16.12.10", "v17.01"])
+        self.assertEqual(select(tags, "v17.01"), [])
 
     def test_manual_tag(self):
         with tempfile.TemporaryDirectory() as folder:
             output, summary = Path(folder, "output"), Path(folder, "summary")
-            for tag in ("v27.01-rc1", "v26.09.3\nextra", "../main", "v26.09.3"):
+            for tag in ("v17.01-rc1", "v16.09.3\nextra", "../main", "v16.09.3"):
                 env = dict(os.environ, GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary), TAG=tag)
                 result = subprocess.run(["python3", WATCH, "tags"], env=env, text=True, capture_output=True)
-                if tag == "v26.09.3":
+                if tag == "v16.09.3":
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertEqual(output.read_text(), 'tags=["v26.09.3"]\n')
-                    self.assertEqual(result.stdout, "Selected stable tag: v26.09.3\n")
+                    self.assertEqual(output.read_text(), 'tags=["v16.09.3"]\n')
+                    self.assertEqual(result.stdout, "Selected stable tag: v16.09.3\n")
                     self.assertEqual(summary.read_text(), result.stdout)
                 else:
                     self.assertNotEqual(result.returncode, 0)
@@ -52,8 +52,8 @@ class BookStackWatch(TestCase):
         step = next(s for s in job["steps"] if s.get("name") == "Report API changes")
         self.assertEqual(step.get("shell", job["defaults"]["run"]["shell"]), "bash")
         candidate = json.loads(BASELINE.read_text())
-        candidate["version"] = "v27.01"
-        header = "## BookStack v27.01 compared with v26.12.1\n\n"
+        header = f"## BookStack v17.01 compared with {candidate['version']}\n\n"
+        candidate["version"] = "v17.01"
         for code, report in [(0, "No changes.\n"), (1, "- Removed: `GET /api/docs.json`\n")]:
             with self.subTest(code=code), tempfile.TemporaryDirectory() as folder:
                 if code:
@@ -91,7 +91,7 @@ class BookStackWatch(TestCase):
 
     def test_pinned_inventory(self):
         data = json.loads(BASELINE.read_text())
-        self.assertEqual(data["version"], "v26.12.1")
+        self.assertIsNotNone(runpy.run_path(str(WATCH))["STABLE"].fullmatch(data["version"]))
         self.assertEqual(set(data["files"]), set(FILES))
         self.assertEqual(len(data["routes"]), 85)
         route = data["routes"]["POST /api/users"]
@@ -110,10 +110,10 @@ class BookStackWatch(TestCase):
         def create(rule):
             return {"action": "Books@create", "rules": {"name": [rule]}}
 
-        before = {"version": "v26.12.1", "files": {}, "routes": {
+        before = {"version": json.loads(BASELINE.read_text())["version"], "files": {}, "routes": {
             "POST /api/books": create("string"), "GET /api/books": {"action": "Books@list", "rules": {}},
         }}
-        after = {"version": "v27.01", "files": {}, "routes": {
+        after = {"version": "v17.01", "files": {}, "routes": {
             "POST /api/books": create("required"), "GET /api/pages": {"action": "Pages@list", "rules": {}},
         }}
         result = self.compare(before, after)
@@ -121,12 +121,12 @@ class BookStackWatch(TestCase):
         self.assertIn("Added: `GET /api/pages`", result.stdout)
         self.assertIn("Modified: `POST /api/books`", result.stdout)
         self.assertIn("Removed: `GET /api/books`", result.stdout)
-        result = self.compare(before, {**before, "version": "v27.01"})
+        result = self.compare(before, {**before, "version": "v17.01"})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("No changes", result.stdout)
 
     def test_file_changes_alone_fail_the_check(self):
-        before = {"version": "v26.12.1", "files": dict.fromkeys(FILES, "old"), "routes": {}}
+        before = {"version": json.loads(BASELINE.read_text())["version"], "files": dict.fromkeys(FILES, "old"), "routes": {}}
         result = self.compare(before, {**before, "files": dict.fromkeys(FILES, "new")})
         self.assertEqual(result.returncode, 1, result.stderr)
         for path in FILES:

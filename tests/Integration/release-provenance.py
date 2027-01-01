@@ -18,7 +18,7 @@ Git reads GIT_CEILING_DIRECTORIES as a list separated by ":". The build must
 refuse an output folder whose path holds ":", before it writes any file.
 
 Environment:
-  HTTP_TEST_BOOKSTACK  BookStack v26.12.1 with its production dependencies.
+  HTTP_TEST_BOOKSTACK  BookStack with its production dependencies. See tests/Fixtures/bookstack-api.json.
   HTTP_TEST_WORK       Parent of the disposable folder (default TMPDIR, else /tmp).
 
 Usage: python3 -I tests/Integration/release-provenance.py
@@ -153,7 +153,7 @@ def check_refusal(name: str, checkout: Path, host: str, output: Path) -> list[st
 def main() -> int:
     host = os.environ.get("HTTP_TEST_BOOKSTACK", "")
     if not Path(host, "version").is_file():
-        print("Set HTTP_TEST_BOOKSTACK to BookStack v26.12.1 with its production dependencies.", file=sys.stderr)
+        print("Set HTTP_TEST_BOOKSTACK to BookStack with its production dependencies. See tests/Fixtures/bookstack-api.json.", file=sys.stderr)
         return 2
 
     parent = os.environ.get("HTTP_TEST_WORK") or os.environ.get("TMPDIR") or "/tmp"

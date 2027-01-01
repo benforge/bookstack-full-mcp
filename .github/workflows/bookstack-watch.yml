@@ -75,6 +75,11 @@ jobs:
           path: bookstack-full-mcp
           persist-credentials: false
 
+      - name: Select the BookStack commit
+        id: bookstack
+        working-directory: bookstack-full-mcp
+        run: python3 scripts/bookstack-watch.py resolve
+
       - name: Set up PHP 8.5 for BookStack
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
@@ -101,7 +106,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-bookstack-e3198608d9f6c797ab31fec8b3fa38821ed45f33-${{ hashFiles('bookstack-full-mcp/composer.lock') }}
+          key: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-bookstack-${{ steps.bookstack.outputs.commit }}-${{ hashFiles('bookstack-full-mcp/composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-bookstack-host-${{ matrix.php }}-${{ matrix.resolution }}-
           lookup-only: ${{ env.CACHE_ONLY == 'true' }}
 

@@ -14,7 +14,8 @@ function pinnedRouteFields(): array
     Assert::assertIsString($source);
     $inventory = json_decode($source, true, flags: JSON_THROW_ON_ERROR);
     Assert::assertIsArray($inventory);
-    Assert::assertSame('v26.12.1', $inventory['version']);
+    Assert::assertIsString($inventory['version']);
+    Assert::assertIsString($inventory['commit']);
     Assert::assertIsArray($inventory['routes']);
 
     $fields = [];

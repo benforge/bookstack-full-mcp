@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * The README and the guide give no product or dependency version.
  * The release notes keep the versions. A version number has two or three
- * numeric parts, with an optional prefix or suffix: v26.12.1, ^8.3, 8.3+,
+ * numeric parts, with an optional prefix or suffix: v12.03.4, ^8.3, 8.3+,
  * 1.4.x, 0.1.0-dev. A number with four parts, such as 127.0.0.1, is not a
  * version number.
  */
@@ -54,7 +54,7 @@ it('finds a version number', function (string $text): void {
 })->with([
     '1.2', '1.2.3', 'v1.2.3', 'V1.2', 'PHP 8.3', 'PHP 8.3.', '^8.3', '>=8.3', '~1.4.0',
     '8.3+', '1.4.x', '0.1.0-dev', '1.4.0-beta.1', '1.2.3+build', '8.3/8.4',
-    'https://example.com/blob/v26.12.1/routes/api.php',
+    'https://example.com/blob/v12.03.4/routes/api.php',
 ]);
 
 it('ignores numbers that are not version numbers', function (string $text): void {
