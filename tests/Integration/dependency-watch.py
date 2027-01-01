@@ -167,7 +167,8 @@ def package(name, version, source):
 def module_zip(lock=None, installed=None):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("bookstack-full-mcp/composer.json", json.dumps({"name": "benforge/bookstack-full-mcp"}))
+        archive.writestr("bookstack-full-mcp/composer.json", json.dumps(
+            {"name": "benforge/bookstack-full-mcp", "config": {"platform": {"php": "8.3.0"}}}))
         if lock is not None:
             archive.writestr("bookstack-full-mcp/composer.lock", json.dumps({"packages": lock, "packages-dev": []}))
         if installed is not None:
@@ -241,9 +242,11 @@ class Registry:
         versions = self.packagist.get(match[1])
         if versions is None:
             return 404, {"message": "Not Found"}
+        # Each entry: the version, its age in days and its PHP constraint.
         return 200, {"minified": "composer/2.0", "packages": {match[1]: [
-            {"version": version, "version_normalized": normalized(version), "time": stamp(days)}
-            for version, days in versions]}}
+            {"name": match[1], "version": version, "version_normalized": normalized(version), "time": stamp(days),
+             "require": {"php": php[0] if php else "^8.2"}, "type": "library"}
+            for version, days, *php in versions]}}
 
     def pypi_versions(self, match, query):
         versions = self.pypi.get(match[1])
@@ -297,7 +300,8 @@ class LocalRegistries(TestCase):
         write(self.folder, {"composer/config.json": json.dumps({
             "repositories": [{"type": "composer", "url": f"{self.urls['api']}/packagist"}, {"packagist.org": False}],
             "config": {"secure-http": False}})})
-        self.registry.packagist.update({"lcobucci/jwt": [("5.6.2", 40), ("5.6.3", 2)],
+        # The module ZIP and composer.json require PHP 8.3: lcobucci/jwt 5.7 is not a candidate.
+        self.registry.packagist.update({"lcobucci/jwt": [("5.6.2", 40), ("5.6.3", 2), ("5.7.2", 20, "~8.4.0")],
                                         "psr/http-server-handler": [("1.0.2", 400)]})
         self.use_release([package("lcobucci/jwt", "5.6.3", JWT_SOURCE)])
 
@@ -389,6 +393,8 @@ class LocalRegistries(TestCase):
         self.registry.node.append(("24.25.0", 8, True))
         self.registry.composer.append(("2.11.5", 1, False))
         self.registry.global_advisories[("pip", "PyYAML@6.0.3")] = ["GHSA-1111-2222-3333"]
+        self.registry.packagist["laravel/mcp"].append(("2.0.0", 30, ">=8.4"))
+        self.registry.packagist["league/oauth2-server"].append(("9.6.0", 30, "^8.1"))
         result, rows = self.run_check()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertEqual(rows["`library/mysql` (Docker Hub)"], ("8.4.13", "8.4.13.1", "not checked", "outdated"))
@@ -397,8 +403,9 @@ class LocalRegistries(TestCase):
         self.assertEqual(rows["`composer/composer` (GitHub releases)"],
                          ("2.11.4", "2.11.5", "none", "new version under 7 days"))
         self.assertEqual(rows["`PyYAML` (PyPI)"], ("6.0.3", "6.0.3", "GHSA-1111-2222-3333", "vulnerable; up to date"))
-        self.assertEqual(rows["`league/oauth2-server` (Packagist)"], ("9.5.0", "9.5.0", "none", "up to date"))
-        self.assertIn("3 finding(s).", result.stdout)
+        self.assertEqual(rows["`laravel/mcp` (Packagist)"], ("1.4.0", "1.4.0", "none", "up to date"))
+        self.assertEqual(rows["`league/oauth2-server` (Packagist)"], ("9.5.0", "9.6.0", "none", "outdated"))
+        self.assertIn("4 finding(s).", result.stdout)
 
     def test_the_token_goes_to_the_github_api_only(self):
         result, _ = self.run_check(GH_TOKEN="fixture-token")
@@ -425,7 +432,9 @@ class Logic(TestCase):
         cases = [("5.6.2", "<= 5.6.2", True), ("5.6.3", "<= 5.6.2", False), ("5.7.0", ">= 5.7.0, < 5.7.1", True),
                  ("5.7.1", ">= 5.7.0, < 5.7.1", False), ("4.0.3", several, True), ("4.0.4", several, False),
                  ("3.3.9", several, False), ("v2.4.0", "= 2.4.0", True), ("1.0.0", "1.0.0", True),
-                 ("1.0.1", "> 1.0.0 || < 0.1", True), ("1.0.0", "!= 1.0.0", False)]
+                 ("1.0.1", "> 1.0.0 || < 0.1", True), ("1.0.0", "!= 1.0.0", False),
+                 ("1.0.0", ">= 1.0.0-beta.1, < 1.1.0", True), ("0.9.0", ">= 1.0.0-beta.1, < 1.1.0", False),
+                 ("1.0.0-beta.2", ">= 1.0.0-beta.1, < 1.1.0", True), ("1.1.0", ">= 1.0.0-beta.1, < 1.1.0", False)]
         for version, ranges, expected in cases:
             with self.subTest(version=version, ranges=ranges):
                 self.assertIs(WATCH["affected"](version, ranges), expected)
