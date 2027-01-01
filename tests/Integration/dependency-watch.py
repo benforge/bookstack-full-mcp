@@ -395,7 +395,7 @@ class LocalRegistries(TestCase):
         result, rows = self.run_check()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"],
-                         ("5.6.2", "5.6.3", "GHSA-fj46-qx9r-97pg", "vulnerable; new version under 7 days"))
+                         ("5.6.2", "5.7.2", "GHSA-fj46-qx9r-97pg", "vulnerable; outdated; latest installable: 5.6.3"))
         self.assertEqual(rows["`psr/http-server-handler` (ZIP v9.9.9)"], ("1.0.2", "1.0.2", "none", "up to date"))
         paths = {path for _, _, path, _ in self.registry.requests}
         self.assertLessEqual({"/github/repos/lcobucci/jwt/security-advisories", "/packagist/api/security-advisories/",
@@ -415,7 +415,8 @@ class LocalRegistries(TestCase):
             "severity": "high"}]
         result, rows = self.run_check(ZIP=f"{self.urls['downloads']}/trial/trial.zip")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertEqual(rows["`lcobucci/jwt` (ZIP trial.zip)"][2:], ("GHSA-aaaa-bbbb-cccc", "vulnerable; up to date"))
+        self.assertEqual(rows["`lcobucci/jwt` (ZIP trial.zip)"][1:],
+                         ("5.7.2", "GHSA-aaaa-bbbb-cccc", "vulnerable; outdated; latest installable: 5.6.3"))
         self.assertEqual(rows["`psr/http-server-handler` (ZIP trial.zip)"][2:], ("CVE-2027-0001", "vulnerable; up to date"))
         self.assertEqual(rows["`laravel/mcp` (Packagist)"], ("1.4.0", "1.4.0", "GHSA-dddd-eeee-ffff", "vulnerable; up to date"))
         self.assertNotIn("/github/repos/owner/module/releases/latest", {path for _, _, path, _ in self.registry.requests})
@@ -432,7 +433,8 @@ class LocalRegistries(TestCase):
         self.registry.repository_advisories["lcobucci/jwt"] = JWT_ADVISORIES
         result, rows = self.run_check()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"][2:], ("GHSA-fj46-qx9r-97pg", "vulnerable; new version under 7 days"))
+        self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"][2:],
+                         ("GHSA-fj46-qx9r-97pg", "vulnerable; outdated; latest installable: 5.6.3"))
 
     def test_a_zip_without_a_package_list_or_a_url_fails(self):
         self.use_release()
@@ -467,9 +469,10 @@ class LocalRegistries(TestCase):
         self.assertEqual(rows["`composer/composer` (GitHub releases)"],
                          ("2.11.4", "2.11.5", "none", "new version under 7 days"))
         self.assertEqual(rows["`PyYAML` (PyPI)"], ("6.0.3", "6.0.3", "GHSA-1111-2222-3333", "vulnerable; up to date"))
-        self.assertEqual(rows["`laravel/mcp` (Packagist)"], ("1.4.0", "1.4.0", "none", "up to date"))
+        self.assertEqual(rows["`laravel/mcp` (Packagist)"],
+                         ("1.4.0", "2.0.0", "none", "outdated; latest installable: 1.4.0"))
         self.assertEqual(rows["`league/oauth2-server` (Packagist)"], ("9.5.0", "9.6.0", "none", "outdated"))
-        self.assertIn("4 finding(s).", result.stdout)
+        self.assertIn("5 finding(s).", result.stdout)
 
     def test_a_docker_tag_fails_seven_days_after_its_push(self):
         for days, code, verdict in [(1, 0, "new version under 7 days"), (7, 1, "outdated")]:
@@ -492,6 +495,42 @@ class LocalRegistries(TestCase):
         for element, version in [("`library/mysql` (Docker Hub)", "8.4.13"), ("`node` (Node.js)", "24.24.0")]:
             with self.subTest(element=element):
                 self.assertEqual((rows[element][1], rows[element][3]), ("—", f"error: the source does not list {version}"))
+
+    def test_latest_is_the_latest_stable_release_even_for_a_newer_php(self):
+        for days, code, verdict in [(3, 0, "new version under 7 days"), (30, 1, "outdated")]:
+            with self.subTest(days=days):
+                self.registry.packagist["laravel/mcp"] = [("1.4.0", 40), ("1.5.0", 40, ">=8.4"), ("2.0.0", days, ">=8.4")]
+                result, rows = self.run_check()
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertEqual(rows["`laravel/mcp` (Packagist)"],
+                                 ("1.4.0", "2.0.0", "none", f"{verdict}; latest installable: 1.4.0"))
+
+    def test_the_source_repository_comes_from_the_dist_url_or_the_check_is_incomplete(self):
+        self.registry.repository_advisories["lcobucci/jwt"] = JWT_ADVISORIES
+        cases = [("https://api.github.com/repos/lcobucci/jwt/zipball/example", "GHSA-fj46-qx9r-97pg",
+                  "vulnerable; outdated; latest installable: 5.6.3"),
+                 ("https://example.test/lcobucci-jwt-5.6.2.zip", "—",
+                  "outdated; latest installable: 5.6.3; error: no GitHub repository for the advisories of lcobucci/jwt")]
+        for url, advisory, verdict in cases:
+            with self.subTest(url=url):
+                item = {key: value for key, value in package("lcobucci/jwt", "5.6.2", None).items() if key != "source"}
+                self.use_release([{**item, "dist": {"type": "zip", "url": url, "reference": "example"}}])
+                result, rows = self.run_check()
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"], ("5.6.2", "5.7.2", advisory, verdict))
+        self.assertIn("\nIncomplete check: 1 row(s) with a source error.\n", result.stdout)
+
+    def test_an_advisory_stays_in_the_report_when_another_source_fails(self):
+        self.use_release([package("lcobucci/jwt", "5.6.2", JWT_SOURCE)])
+        self.registry.repository_advisories["lcobucci/jwt"] = JWT_ADVISORIES
+        self.registry.failures.add("/github/advisories")
+        result, rows = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        version, latest, advisory, verdict = rows["`lcobucci/jwt` (ZIP v9.9.9)"]
+        self.assertEqual((version, latest, advisory), ("5.6.2", "5.7.2", "GHSA-fj46-qx9r-97pg"))
+        self.assertRegex(verdict, r"^vulnerable; outdated; latest installable: 5\.6\.3; error: HTTP 500 from "
+                                  rf"{re.escape(self.urls['api'])}/github/advisories\?")
+        self.assertRegex(result.stdout, r"\nIncomplete check: \d+ row\(s\) with a source error\.\n")
 
     def test_the_token_goes_to_the_github_api_only(self):
         result, _ = self.run_check(GH_TOKEN="fixture-token")
@@ -601,14 +640,15 @@ class Logic(TestCase):
     def test_report_table(self):
         row = WATCH["Row"]
         rows = [row("`zizmor` (PyPI)", "1.33.1", "1.34.0", "none", "new version under 7 days", False),
-                row("Module ZIP", "—", "—", "—", "error: a | b", True)]
+                row("Module ZIP", "—", "—", "—", "error: a | b", True, True)]
         self.assertEqual(WATCH["render"](rows), (
             "## Dependency watch\n\n"
             "| Element | Version | Latest | Advisory | Verdict |\n"
             "| --- | --- | --- | --- | --- |\n"
             "| `zizmor` (PyPI) | 1.33.1 | 1.34.0 | none | new version under 7 days |\n"
             "| Module ZIP | — | — | — | error: a \\| b |\n"
-            "\n1 finding(s).\n"))
+            "\n1 finding(s).\nIncomplete check: 1 row(s) with a source error.\n"))
+        self.assertTrue(WATCH["render"](rows[:1]).endswith("\nNo finding.\n"))
 
 
 def load(path):
