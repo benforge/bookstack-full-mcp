@@ -5,9 +5,11 @@ declare(strict_types=1);
 use BookStackFullMcp\Tests\Http\Support\Browser;
 use BookStackFullMcp\Tests\Http\Support\CimdCache;
 use BookStackFullMcp\Tests\Http\Support\CimdServer;
+use BookStackFullMcp\Tests\Http\Support\Client;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
+use BookStackFullMcp\Tests\Http\Support\TokenSet;
 
 /*
  * The module keeps a validated client metadata document for 5 minutes in the
@@ -88,4 +90,56 @@ it('reads a refused client metadata document again at each request', function ()
 
     expect(CimdServer::readsAtLeast('mismatch.json', $before + 2) - $before)->toBe(2)
         ->and(CimdCache::files(Fixtures::get()->cimdClientId('mismatch.json')))->toBe([]);
+});
+
+it('exchanges a code without reading the expired client document', function (): void {
+    $code = OAuth::code('writer', OAuth::READ);
+    CimdCache::expire(Fixtures::get()->cimdClientId());
+    $before = CimdServer::reads('client.json');
+
+    $response = OAuth::exchange($code['code'], $code['verifier']);
+
+    expect($response->status)->toBe(200)
+        ->and($response->json())->toHaveKeys(['access_token', 'refresh_token'])
+        ->and(CimdServer::reads('client.json'))->toBe($before);
+});
+
+it('rotates both tokens without reading the expired client document', function (): void {
+    $client = new Client(Fixtures::get()->cimdClientId('cached.json'), Fixtures::get()->cimdClient()->redirectUri);
+    $tokens = OAuth::issue('writer', OAuth::READ, $client);
+    CimdCache::expire($client->id);
+    $before = CimdServer::reads('cached.json');
+
+    $response = OAuth::refresh($tokens->refreshToken, ['client_id' => $client->id]);
+
+    expect($response->status)->toBe(200);
+    $rotated = TokenSet::from($response->json());
+    expect($rotated->accessToken)->not->toBe($tokens->accessToken)
+        ->and($rotated->refreshToken)->not->toBe($tokens->refreshToken)
+        ->and(CimdServer::reads('cached.json'))->toBe($before);
+});
+
+it('refuses a code from another client without reading either document', function (): void {
+    $code = OAuth::code('writer', OAuth::READ);
+    CimdCache::clear();
+    $before = CimdServer::reads('client.json');
+    $other = CimdServer::reads('cached.json');
+
+    $response = OAuth::exchange($code['code'], $code['verifier'], ['client_id' => Fixtures::get()->cimdClientId('cached.json')]);
+
+    expect($response->status)->toBe(400)
+        ->and(CimdServer::reads('client.json'))->toBe($before)
+        ->and(CimdServer::reads('cached.json'))->toBe($other)
+        ->and($response->json())->toMatchArray(['error' => 'invalid_grant']);
+});
+
+it('refuses a token request from an unlisted origin without reading the document', function (): void {
+    $clientId = str_replace('127.0.0.1', 'localhost', Fixtures::get()->cimdClientId());
+    $before = CimdServer::reads('client.json');
+
+    $response = OAuth::exchange('not-a-code', OAuth::pkce()['verifier'], ['client_id' => $clientId]);
+
+    expect($response->status)->toBe(401)
+        ->and($response->json())->toMatchArray(['error' => 'invalid_client'])
+        ->and(CimdServer::reads('client.json'))->toBe($before);
 });
