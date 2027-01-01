@@ -240,7 +240,8 @@ class Registry:
         pinned, _ = WATCH["read_pins"](ROOT)
         self.packagist = {pin.name: [(pin.version, 40)] for pin in pinned if pin.source == "packagist"}
         self.pypi = {pin.name: [(pin.version, 40)] for pin in pinned if pin.source == "pypi"}
-        self.docker = ["8.4.13", "8.4", "8.4.13-oracle", "9.5.0", "latest"]
+        # Each tag: its name and the age of its last push in days, None if Docker Hub gives no date.
+        self.docker = [("8.4.13", 40), ("8.4", 40), ("8.4.13-oracle", 40), ("9.5.0", 40), ("latest", 40)]
         self.node = [("24.24.0", 40, False), ("26.1.0", 5, True)]
         self.composer = [("2.11.4", 40, False), ("2.12.0-RC1", 30, True)]
         self.global_advisories, self.repository_advisories, self.packagist_advisories = {}, {}, {}
@@ -285,7 +286,8 @@ class Registry:
             (r"/packagist/p2/([\w.-]+/[\w.-]+)\.json", self.packagist_versions),
             (r"/docker/v2/namespaces/library/repositories/mysql/tags", lambda m, q: (200, {
                 "count": len(self.docker), "next": None, "previous": None,
-                "results": [{"name": name} for name in self.docker]})),
+                "results": [{"name": name, "last_updated": days and stamp(days), "tag_last_pushed": days and stamp(days)}
+                            for name, days in self.docker]})),
             (r"/node/index.json", lambda m, q: (200, [
                 {"version": f"v{version}", "date": stamp(days)[:10], "lts": "Krypton", "security": security}
                 for version, days, security in self.node] + [
@@ -451,7 +453,7 @@ class LocalRegistries(TestCase):
                 self.assertEqual(rows["`zizmor` (PyPI)"], ("1.33.1", "1.34.0", "none", verdict))
 
     def test_each_source_of_the_pinned_versions(self):
-        self.registry.docker.append("8.4.13.1")
+        self.registry.docker.append(("8.4.13.1", 10))
         self.registry.node.append(("24.25.0", 8, True))
         self.registry.composer.append(("2.11.5", 1, False))
         self.registry.global_advisories[("pip", "PyYAML@6.0.3")] = ["GHSA-1111-2222-3333"]
@@ -468,6 +470,28 @@ class LocalRegistries(TestCase):
         self.assertEqual(rows["`laravel/mcp` (Packagist)"], ("1.4.0", "1.4.0", "none", "up to date"))
         self.assertEqual(rows["`league/oauth2-server` (Packagist)"], ("9.5.0", "9.6.0", "none", "outdated"))
         self.assertIn("4 finding(s).", result.stdout)
+
+    def test_a_docker_tag_fails_seven_days_after_its_push(self):
+        for days, code, verdict in [(1, 0, "new version under 7 days"), (7, 1, "outdated")]:
+            with self.subTest(days=days):
+                self.registry.docker = [("8.4.13", 30), ("8.4.14", days)]
+                result, rows = self.run_check()
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertEqual(rows["`library/mysql` (Docker Hub)"], ("8.4.13", "8.4.14", "not checked", verdict))
+
+    def test_a_docker_tag_without_a_date_is_an_incomplete_check(self):
+        self.registry.docker = [("8.4.13", 30), ("8.4.14", None)]
+        result, rows = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(rows["`library/mysql` (Docker Hub)"][3], "error: no release date for 8.4.14")
+
+    def test_a_source_without_the_current_version_is_an_incomplete_check(self):
+        self.registry.docker, self.registry.node = [], []
+        result, rows = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        for element, version in [("`library/mysql` (Docker Hub)", "8.4.13"), ("`node` (Node.js)", "24.24.0")]:
+            with self.subTest(element=element):
+                self.assertEqual((rows[element][1], rows[element][3]), ("—", f"error: the source does not list {version}"))
 
     def test_the_token_goes_to_the_github_api_only(self):
         result, _ = self.run_check(GH_TOKEN="fixture-token")
@@ -512,13 +536,26 @@ class Logic(TestCase):
             ("1.33.1", [release("1.33.1", old), release("1.34.0", recent)], ("1.34.0", "new version under 7 days", False)),
             ("1.33.1", [release("1.34.0", now - 7 * DAY)], ("1.34.0", "outdated", True)),
             ("1.33.1", [release("1.33.2", now - 10 * DAY), release("1.34.0", now - DAY)], ("1.34.0", "outdated", True)),
-            ("8.4.13", [release("8.4.13.1", None)], ("8.4.13.1", "outdated", True)),
+            ("8.4.13", [release("8.4.13", None), release("8.4.13.1", now - 8 * DAY), release("8.4.14", None)],
+             ("8.4.14", "outdated", True)),
             ("1.33.1", [release("1.33.1", old), release("1.33.0", old)], ("1.33.1", "up to date", False)),
-            ("v2.4.0", [], ("v2.4.0", "up to date", False)),
+            ("v2.4.0", [release("2.4.0", old)], ("v2.4.0", "up to date", False)),
         ]
         for current, releases, expected in cases:
             with self.subTest(current=current, releases=releases):
                 self.assertEqual(WATCH["version_verdict"](current, releases, now), expected)
+
+    def test_a_verdict_without_a_reference_or_a_date_is_an_error(self):
+        release = WATCH["Release"]
+        now = datetime.datetime(2027, 1, 1, tzinfo=UTC)
+        cases = [("v2.4.0", [], "the source does not list v2.4.0"),
+                 ("8.4.13", [release("8.4.12", now - 40 * DAY)], "the source does not list 8.4.13"),
+                 ("8.4.13", [release("8.4.13", None), release("8.4.13.1", None)], "no release date for 8.4.13.1"),
+                 ("8.4.13", [release("8.4.13", None), release("8.4.13.1", now - DAY), release("8.4.14", None)],
+                  "no release date for 8.4.14")]
+        for current, releases, message in cases:
+            with self.subTest(current=current, releases=releases), self.assertRaisesRegex(ValueError, f"^{message}$"):
+                WATCH["version_verdict"](current, releases, now)
 
     def test_stable_releases_of_each_source(self):
         minified = {"minified": "composer/2.0", "packages": {"acme/x": [
@@ -533,8 +570,13 @@ class Logic(TestCase):
         self.assertEqual(WATCH["expand"](minified["packages"]["acme/x"])[2],
                          {"name": "acme/x", "version": "v1.9.0", "version_normalized": "1.9.0.0",
                           "time": "2026-12-20T00:00:00+00:00"})
-        tags = ["8.4.13", "8.4.13.1", "8.4.13-oracle", "8.4", "8.0.44", "9.5.0", "latest", "8.4.14.rc", "18.4.1"]
-        self.assertEqual([r.version for r in WATCH["docker_releases"](tags, "8.4.13")], ["8.4.13", "8.4.13.1", "8.4"])
+        tags = [{"name": name, "last_updated": "2026-12-22T05:03:03.89154Z", "tag_last_pushed": "2026-12-22T05:03:03.89154Z"}
+                for name in ["8.4.13", "8.4.13-oracle", "8.4", "8.0.44", "9.5.0", "latest", "8.4.14.rc", "18.4.1"]]
+        tags.insert(1, {"name": "8.4.13.1", "last_updated": "2026-12-30T00:00:00Z", "tag_last_pushed": "2026-12-20T00:00:00Z"})
+        tags.append({"name": "8.4.14", "last_updated": None, "tag_last_pushed": None})
+        self.assertEqual([(r.version, r.date and r.date.isoformat()) for r in WATCH["docker_releases"](tags, "8.4.13")],
+                         [("8.4.13", "2026-12-22T05:03:03.891540+00:00"), ("8.4.13.1", "2026-12-20T00:00:00+00:00"),
+                          ("8.4", "2026-12-22T05:03:03.891540+00:00"), ("8.4.14", None)])
         index = [{"version": "v27.0.0-alpha.0.6.0", "date": "2026-12-29", "lts": False, "security": False},
                  {"version": "v26.1.0", "date": "2026-12-20", "lts": "Lion", "security": True},
                  {"version": "v24.25.0", "date": "2026-12-21", "lts": "Krypton", "security": True},
