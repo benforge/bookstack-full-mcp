@@ -139,7 +139,8 @@ it('counts the request once and stops waiting as soon as a retry gets the lock',
     try {
         $waits = 0;
         Sleep::whenFakingSleep(static function () use ($lock, &$waits): void {
-            if (++$waits === 3) {
+            ++$waits;
+            if ($waits === 3) {
                 $lock->release();
             }
         });
