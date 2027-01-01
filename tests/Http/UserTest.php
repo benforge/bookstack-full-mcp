@@ -291,6 +291,7 @@ it('keeps the password out of results, errors, the audit log and the logs', func
 
 /**
  * @param array<string, mixed> $query
+ *
  * @return array<array-key, mixed>
  */
 function accountAudit(string $token, array $query): array

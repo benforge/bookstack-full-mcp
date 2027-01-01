@@ -20,7 +20,7 @@ final class RevokeController
         $token = $request->input('token');
         $clientId = $request->input('client_id');
 
-        if (!is_string($token) || $token === '' || !is_string($clientId) || $clientId === '') {
+        if (! is_string($token) || $token === '' || ! is_string($clientId) || $clientId === '') {
             return response()->json(['error' => 'invalid_request'], 400);
         }
 

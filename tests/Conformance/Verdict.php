@@ -28,6 +28,7 @@ namespace BookStackFullMcp\Tests\Conformance;
  * command line. The table never shows the output of the suite.
  *
  * @phpstan-import-type Check from Reports
+ *
  * @phpstan-type Row array{scenario: string, verdict: string, ok: bool, detail: string}
  */
 final class Verdict
@@ -58,6 +59,7 @@ final class Verdict
      * @param array<string, mixed> $results The reports of the scenarios that ran, as results() gives them.
      * @param array<string, int> $codes The exit codes of the suite for each scenario that ran.
      * @param array<string, string> $outputs The output of the suite for each scenario that ran.
+     *
      * @return list<Row>
      */
     public static function judge(array $leg, array $listed, array $results, array $codes, array $outputs): array
@@ -88,6 +90,7 @@ final class Verdict
 
     /**
      * @param array<array-key, mixed> $entry
+     *
      * @return Row
      */
     private static function required(string $scenario, array $entry, bool $reported, mixed $report, ?int $code, ?string $output): array
@@ -122,6 +125,7 @@ final class Verdict
 
     /**
      * @param list<Check> $checks
+     *
      * @return list<string>
      */
     private static function problems(?int $code, ?string $output, array $checks, ScenarioChecks $summary): array
@@ -167,6 +171,7 @@ final class Verdict
 
     /**
      * @param array<array-key, mixed> $entry
+     *
      * @return Row
      */
     private static function expectedVerdict(string $scenario, array $entry, string $exit, string $expected, ScenarioChecks $summary): array

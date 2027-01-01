@@ -11,32 +11,26 @@ use DOMText;
 
 final readonly class PageSource
 {
-    private function __construct(public int $revision, private string $html, private ?string $markdown) {}
+    private function __construct(public int $revision, private string $html, private ?string $markdown)
+    {
+    }
 
     public static function from(GatewayResult $response): self
     {
         $page = $response->data;
-        if (!is_array($page) || ($page['draft'] ?? true) !== false || !is_int($page['revision_count'] ?? null)) {
+        if (! is_array($page) || ($page['draft'] ?? true) !== false || ! is_int($page['revision_count'] ?? null)) {
             throw new DomainException('Select a published page.');
         }
 
         $html = $page['raw_html'] ?? null;
         $markdown = $page['markdown'] ?? null;
-        if (!is_string($html) || !is_string($markdown)) {
+        if (! is_string($html) || ! is_string($markdown)) {
             throw new DomainException('The page source is unavailable.');
         }
 
         $source = self::markdownSource($markdown, $html, ($page['editor'] ?? null) === 'markdown');
 
         return new self($page['revision_count'], $html, $source);
-    }
-
-    private static function markdownSource(string $markdown, string $html, bool $markdownEditor): ?string
-    {
-        // BookStack can keep the Markdown editor when a writer saves only HTML.
-        $usesMarkdown = $markdown !== '' || ($html === '' && $markdownEditor);
-
-        return $usesMarkdown ? $markdown : null;
     }
 
     public function checkRevision(mixed $expected): void
@@ -76,6 +70,14 @@ final readonly class PageSource
         return [$this->markdown === null ? 'html' : 'markdown' => $changed];
     }
 
+    private static function markdownSource(string $markdown, string $html, bool $markdownEditor): ?string
+    {
+        // BookStack can keep the Markdown editor when a writer saves only HTML.
+        $usesMarkdown = $markdown !== '' || ($html === '' && $markdownEditor);
+
+        return $usesMarkdown ? $markdown : null;
+    }
+
     private function editMarkdown(string $source, PageAction $action, string $content, string $section, string $find): string
     {
         $changed = match ($action) {
@@ -110,7 +112,7 @@ final readonly class PageSource
         $document = new HtmlDocument($this->html);
         $match = null;
         foreach ($document->queryXPath('//body//text()') as $node) {
-            if (!$node instanceof DOMText || !str_contains($node->data, $find)) {
+            if (! $node instanceof DOMText || ! str_contains($node->data, $find)) {
                 continue;
             }
 
@@ -121,7 +123,7 @@ final readonly class PageSource
             $match = $node;
         }
 
-        if (!$match instanceof DOMText) {
+        if (! $match instanceof DOMText) {
             throw new DomainException('The text must occur exactly once.');
         }
 

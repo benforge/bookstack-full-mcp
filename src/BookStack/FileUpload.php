@@ -13,7 +13,9 @@ use Illuminate\Http\UploadedFile;
  */
 final readonly class FileUpload
 {
-    public function __construct(public string $name, public FileBytes $content) {}
+    public function __construct(public string $name, public FileBytes $content)
+    {
+    }
 
     /**
      * The file of a tool argument: {"name": ..., "content_base64": ...}.
@@ -23,7 +25,7 @@ final readonly class FileUpload
         $name = is_array($argument) ? ($argument['name'] ?? null) : null;
         $content = is_array($argument) ? ($argument['content_base64'] ?? null) : null;
 
-        if (!is_string($name) || !is_string($content)) {
+        if (! is_string($name) || ! is_string($content)) {
             throw new FileTransferFailed('The file argument needs a name and a content_base64 string.');
         }
 

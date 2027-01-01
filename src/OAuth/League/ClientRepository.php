@@ -14,7 +14,9 @@ use LogicException;
  */
 final readonly class ClientRepository implements ClientRepositoryInterface
 {
-    public function __construct(private ClientResolver $resolver) {}
+    public function __construct(private ClientResolver $resolver)
+    {
+    }
 
     public function getClientEntity(string $clientIdentifier): ?ClientEntityInterface
     {

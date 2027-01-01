@@ -39,7 +39,7 @@ final class HostMutation
      */
     public static function serialFirstRun(): void
     {
-        if (self::reports() === null || getenv(self::MUTANT_ORIGINAL) !== false || !  is_array($_SERVER['argv'] ?? null)) {
+        if (self::reports() === null || getenv(self::MUTANT_ORIGINAL) !== false || ! is_array($_SERVER['argv'] ?? null)) {
             return;
         }
 
@@ -154,7 +154,7 @@ final class HostMutation
 
         // OPcache of the host compares modification times: give each copy a new one.
         $previous = filemtime($to);
-        if (file_put_contents($to, $content) !== strlen($content) || !  touch($to, max(time(), (int) $previous + 1))) {
+        if (file_put_contents($to, $content) !== strlen($content) || ! touch($to, max(time(), (int) $previous + 1))) {
             throw new BenchError("Cannot write $to.");
         }
 

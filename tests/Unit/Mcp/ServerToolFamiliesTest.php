@@ -83,7 +83,7 @@ it('lists no tool of a disabled family, and the other tools with the same schema
         $entry = Catalog::find(Json::string($tool, 'name'));
         assert($entry !== null);
 
-        return $entry->scope !== 'mcp:write' && !str_starts_with($entry->operation->path, 'users');
+        return $entry->scope !== 'mcp:write' && ! str_starts_with($entry->operation->path, 'users');
     }));
 
     expect($kept)->toEqual($expected)

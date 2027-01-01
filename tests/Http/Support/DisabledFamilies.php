@@ -22,7 +22,7 @@ final class DisabledFamilies
         $file = Installation::get()->dataPath() . '/settings.json';
         $original = (string) file_get_contents($file);
         $settings = json_decode($original, true, flags: JSON_THROW_ON_ERROR);
-        if (!is_array($settings)) {
+        if (! is_array($settings)) {
             throw new RuntimeException('The module settings are not a JSON object.');
         }
 

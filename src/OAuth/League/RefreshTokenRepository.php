@@ -21,7 +21,8 @@ final readonly class RefreshTokenRepository implements RefreshTokenRepositoryInt
     public function __construct(
         private GrantStore $store,
         private ResourceContext $context,
-    ) {}
+    ) {
+    }
 
     public function getNewRefreshToken(): RefreshTokenEntityInterface
     {

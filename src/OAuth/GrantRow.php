@@ -20,7 +20,7 @@ final class GrantRow
      */
     public static function usable(mixed $row): ?StoredGrant
     {
-        if (!$row instanceof stdClass || self::revoked($row)) {
+        if (! $row instanceof stdClass || self::revoked($row)) {
             return null;
         }
 
@@ -41,7 +41,7 @@ final class GrantRow
 
     public static function revoked(stdClass $row): bool
     {
-        return !in_array($row->revoked ?? null, [0, '0', false], true);
+        return ! in_array($row->revoked ?? null, [0, '0', false], true);
     }
 
     public static function userId(stdClass $row): int

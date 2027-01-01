@@ -19,12 +19,12 @@ final class Endpoints
      */
     public static function isSecureIssuer(mixed $url): bool
     {
-        if (!is_string($url)) {
+        if (! is_string($url)) {
             return false;
         }
 
         $parts = parse_url($url);
-        if (!isset($parts['scheme'], $parts['host'])) {
+        if (! isset($parts['scheme'], $parts['host'])) {
             return false;
         }
 
@@ -41,7 +41,7 @@ final class Endpoints
     {
         $url = config('app.url');
 
-        if (!is_string($url) || $url === '') {
+        if (! is_string($url) || $url === '') {
             throw new LogicException('BookStack has no APP_URL.');
         }
 

@@ -31,7 +31,7 @@ function callExportTool(string $format, Closure $outcome): Response
 {
     $response = callCatalogTool('bookstack_pages_export_' . $format, $outcome);
 
-    if (!$response instanceof Response) {
+    if (! $response instanceof Response) {
         throw new LogicException('The export tool returned structured content.');
     }
 

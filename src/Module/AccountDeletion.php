@@ -30,7 +30,7 @@ final class AccountDeletion
      */
     public static function handle(string $type, mixed $detail): void
     {
-        if ($type !== ActivityType::USER_DELETE || !$detail instanceof User) {
+        if ($type !== ActivityType::USER_DELETE || ! $detail instanceof User) {
             return;
         }
 

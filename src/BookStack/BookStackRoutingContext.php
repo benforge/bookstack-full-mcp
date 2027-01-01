@@ -17,5 +17,6 @@ final readonly class BookStackRoutingContext
         public AuthManager $auth,
         public Dispatcher $events,
         public Router $router,
-    ) {}
+    ) {
+    }
 }

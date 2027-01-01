@@ -22,7 +22,7 @@ function loadBookStackFixture(string $instance): Application
 {
     require_once $instance . '/vendor/autoload.php';
     $app = require $instance . '/bootstrap/app.php';
-    if (!$app instanceof Application) {
+    if (! $app instanceof Application) {
         throw new RuntimeException('BookStack did not return a Laravel application.');
     }
 

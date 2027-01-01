@@ -11,6 +11,7 @@ use BookStackFullMcp\Tests\Http\Support\OAuth;
 
 /**
  * @param array<array-key, mixed> $result
+ *
  * @return array<string, array{readOnlyHint: mixed, destructiveHint: mixed}>
  */
 function httpToolHints(array $result): array
@@ -438,7 +439,7 @@ function expectProfileReadRights(Fixtures $fixtures, int $page, array $arguments
         $visible = $account === 'writer';
 
         expect($nativeRead->status)->toBe($visible ? 200 : 404)
-            ->and(Json::get($read, 'isError'))->toBe(!$visible);
+            ->and(Json::get($read, 'isError'))->toBe(! $visible);
 
         if ($visible) {
             expect(Json::get($read, 'structuredContent'))->toBe($nativeRead->json());

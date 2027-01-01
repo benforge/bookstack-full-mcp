@@ -10,13 +10,15 @@ use BookStack\Users\Models\User;
 
 final readonly class AccountAccess
 {
-    public function __construct(private LoginService $loginService) {}
+    public function __construct(private LoginService $loginService)
+    {
+    }
 
     public function allows(?User $user): bool
     {
         return $user instanceof User
             && $user->can(Permission::AccessApi)
             && $user->hasAppAccess()
-            && !$this->loginService->awaitingEmailConfirmation($user);
+            && ! $this->loginService->awaitingEmailConfirmation($user);
     }
 }

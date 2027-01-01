@@ -230,7 +230,7 @@ function expectPageExportLimit(Fixtures $fixtures, string $token, int $id, strin
         }
 
         $mcp = Mcp::result(Mcp::callTool($token, 'bookstack_pages_export_' . $format, ['id' => $id]));
-        expect(Json::get($mcp, 'isError'))->toBe(!$allowed)
+        expect(Json::get($mcp, 'isError'))->toBe(! $allowed)
             ->and(Json::get($mcp, 'structuredContent'))->toBeNull();
         $text = Json::string($mcp, 'content.0.text');
         if ($format === 'zip') {

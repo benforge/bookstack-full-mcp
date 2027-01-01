@@ -16,6 +16,7 @@ function roleToken(string $account = 'rolemanager'): string
 
 /**
  * @param array<string, mixed> $arguments
+ *
  * @return array<array-key, mixed>
  */
 function roleResult(string $token, string $action, array $arguments): array
@@ -73,6 +74,7 @@ it('lists and reads the same roles and members as REST', function (): void {
 
 /**
  * @param array<array-key, mixed> $role
+ *
  * @return array<array-key, mixed>
  */
 function roleFields(array $role): array

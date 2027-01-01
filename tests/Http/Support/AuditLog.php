@@ -8,6 +8,7 @@ final class AuditLog
 {
     /**
      * @param array<string, mixed> $query
+     *
      * @return array<array-key, mixed>
      */
     public static function read(array $query): array

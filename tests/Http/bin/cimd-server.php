@@ -337,7 +337,7 @@ for (;;) {
     $document = is_string($path) ? ($documents[$path] ?? null) : null;
 
     if (is_string($path) && ($document !== null || $path === '/redirect.json')) {
-        if (fwrite($requests, $path . "\n") !== strlen($path) + 1 || !fflush($requests)) {
+        if (fwrite($requests, $path . "\n") !== strlen($path) + 1 || ! fflush($requests)) {
             throw new RuntimeException('Cannot record the metadata request.');
         }
     }
@@ -405,7 +405,7 @@ for (;;) {
     if (isset($document['drippingHeaders'])) {
         $complete = sendDripping($connection, $headers, $document['drippingHeaders']);
     } else {
-        $complete = !$closedBeforeHeaders && send($connection, $headers . "\r\n") === strlen($headers) + 2;
+        $complete = ! $closedBeforeHeaders && send($connection, $headers . "\r\n") === strlen($headers) + 2;
     }
     $sent = 0;
 

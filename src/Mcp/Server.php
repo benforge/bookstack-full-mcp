@@ -77,11 +77,20 @@ final class Server extends McpServer
         parent::handle($rawMessage);
     }
 
+    public static function serve(Request $request): Response
+    {
+        $disabled = Container::getInstance()->make(DataFolder::class)->settings()->disabledToolFamilies;
+        $transport = new HttpTransport($request);
+        (new self($transport, $disabled))->start();
+
+        return $transport->run();
+    }
+
     protected function boot(): void
     {
         $entries = array_filter(
             Catalog::entries(),
-            fn (CatalogEntry $entry): bool => !ToolFamilies::disables($entry, $this->disabledFamilies),
+            fn (CatalogEntry $entry): bool => ! ToolFamilies::disables($entry, $this->disabledFamilies),
         );
         $registry = new ToolRegistry(
             Container::getInstance()->make(RoutingGateway::class),
@@ -120,14 +129,5 @@ final class Server extends McpServer
         }
 
         return parent::runMethodHandle($request, $context);
-    }
-
-    public static function serve(Request $request): Response
-    {
-        $disabled = Container::getInstance()->make(DataFolder::class)->settings()->disabledToolFamilies;
-        $transport = new HttpTransport($request);
-        (new self($transport, $disabled))->start();
-
-        return $transport->run();
     }
 }

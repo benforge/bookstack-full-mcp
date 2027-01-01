@@ -18,7 +18,7 @@ final class Json
         $value = $data;
 
         foreach (explode('.', $path) as $key) {
-            if (!is_array($value) || !array_key_exists($key, $value)) {
+            if (! is_array($value) || ! array_key_exists($key, $value)) {
                 return null;
             }
 
@@ -35,7 +35,7 @@ final class Json
     {
         $value = self::get($data, $path);
 
-        if (!is_string($value)) {
+        if (! is_string($value)) {
             throw new RuntimeException(sprintf('Expected a string at "%s" in %s', $path, self::encode($data)));
         }
 
@@ -49,7 +49,7 @@ final class Json
     {
         $value = self::get($data, $path);
 
-        if (!is_int($value)) {
+        if (! is_int($value)) {
             throw new RuntimeException(sprintf('Expected an integer at "%s" in %s', $path, self::encode($data)));
         }
 
@@ -65,7 +65,7 @@ final class Json
     {
         $value = self::get($data, $path);
 
-        if (!is_array($value)) {
+        if (! is_array($value)) {
             throw new RuntimeException(sprintf('Expected an array at "%s" in %s', $path, self::encode($data)));
         }
 

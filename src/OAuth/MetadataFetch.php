@@ -69,7 +69,7 @@ final class MetadataFetch
 
     private static function configure(CurlHandle|false $handle, string $url, MetadataTransfer $transfer): CurlHandle
     {
-        if ($handle === false || !curl_setopt_array($handle, self::options($url, $transfer))) {
+        if ($handle === false || ! curl_setopt_array($handle, self::options($url, $transfer))) {
             throw MetadataTransfer::failure(CURLE_FAILED_INIT);
         }
 

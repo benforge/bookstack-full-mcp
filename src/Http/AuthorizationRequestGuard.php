@@ -24,7 +24,7 @@ final class AuthorizationRequestGuard
     {
         $challenge = $request->query('code_challenge');
 
-        if (!is_string($challenge) || $challenge === '' || $request->query('code_challenge_method') !== 'S256') {
+        if (! is_string($challenge) || $challenge === '' || $request->query('code_challenge_method') !== 'S256') {
             return self::refuse('invalid_request', 'PKCE with the S256 method is required.');
         }
 

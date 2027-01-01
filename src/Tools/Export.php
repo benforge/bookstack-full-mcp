@@ -6,7 +6,9 @@ namespace BookStackFullMcp\Tools;
 
 final readonly class Export
 {
-    public function __construct(public ExportFamily $family, public ExportFormat $format) {}
+    public function __construct(public ExportFamily $family, public ExportFormat $format)
+    {
+    }
 
     public function operation(): Operation
     {

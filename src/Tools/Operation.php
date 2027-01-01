@@ -18,5 +18,6 @@ final readonly class Operation
         public ?Export $export = null,
         public ?PageAction $pageAction = null,
         public ?AccountLookup $accountLookup = null,
-    ) {}
+    ) {
+    }
 }

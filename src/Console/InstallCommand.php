@@ -28,7 +28,7 @@ final class InstallCommand extends Command
 
     public function handle(DataFolder $data): int
     {
-        if (!Endpoints::isSecureIssuer(config('app.url'))) {
+        if (! Endpoints::isSecureIssuer(config('app.url'))) {
             $this->error('APP_URL must use HTTPS. An OAuth issuer in plain HTTP sends the codes and the tokens in clear text. Only localhost, 127.0.0.1 and [::1] can use plain HTTP. Correct APP_URL in the BookStack .env file, then run this command again.');
 
             return self::FAILURE;

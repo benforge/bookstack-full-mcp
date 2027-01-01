@@ -11,4 +11,6 @@ use League\OAuth2\Server\Exception\OAuthServerException;
  * invalid_grant, as for any refused refresh token, but the token endpoint
  * commits the revocation of the authorization before it answers.
  */
-final class ReplayedRefreshToken extends OAuthServerException {}
+final class ReplayedRefreshToken extends OAuthServerException
+{
+}

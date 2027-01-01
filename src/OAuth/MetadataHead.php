@@ -15,7 +15,8 @@ final readonly class MetadataHead
         /** The values of the Content-Encoding headers, or null without this header. */
         public ?string $contentCoding,
         public bool $delimited,
-    ) {}
+    ) {
+    }
 
     /**
      * @param string $head the status line and the header lines, each with its CRLF, then an empty line
@@ -33,7 +34,7 @@ final readonly class MetadataHead
         $headers = self::headers(array_slice($lines, 1));
         $transferCoding = strtolower(implode(', ', $headers['transfer-encoding'] ?? []));
 
-        if (!in_array($transferCoding, ['', 'chunked'], true)) {
+        if (! in_array($transferCoding, ['', 'chunked'], true)) {
             throw InvalidClientMetadata::because('the response has another transfer coding than chunked');
         }
 
@@ -63,7 +64,7 @@ final readonly class MetadataHead
             throw InvalidClientMetadata::because('the document has a content coding, but the client asks for none (Accept-Encoding: identity)');
         }
 
-        if (!$this->delimited) {
+        if (! $this->delimited) {
             throw InvalidClientMetadata::because('the response has neither a Content-Length nor the chunked transfer coding');
         }
     }

@@ -39,11 +39,11 @@ final class AuthorizationLock
 
         do {
             // The old command can finish without ever waiting on a code.
-            $expected = $revocation !== null && !$revocation->running() ? $count - 1 : $count;
+            $expected = $revocation !== null && ! $revocation->running() ? $count - 1 : $count;
             $processes = Database::pdo()->query('SHOW FULL PROCESSLIST');
             $rows = $processes === false ? [] : $processes->fetchAll(PDO::FETCH_ASSOC);
             $locking = array_filter($rows, static function (mixed $process) use ($database, $table): bool {
-                if (!is_array($process)) {
+                if (! is_array($process)) {
                     return false;
                 }
 
@@ -64,7 +64,7 @@ final class AuthorizationLock
 
     private static function isAuthorizationLockQuery(mixed $process, string $schema, string $table, string $id): bool
     {
-        if (!is_array($process) || $process['db'] !== $schema) {
+        if (! is_array($process) || $process['db'] !== $schema) {
             return false;
         }
 

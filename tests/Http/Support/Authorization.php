@@ -12,5 +12,6 @@ final readonly class Authorization
     public function __construct(
         public HttpResponse $response,
         public ?string $consentPage,
-    ) {}
+    ) {
+    }
 }

@@ -20,7 +20,8 @@ final readonly class StoredGrant
         public array $scopes,
         public string $resource,
         public ?string $authorizationId = null,
-    ) {}
+    ) {
+    }
 
     public function withAuthorization(string $authorizationId): self
     {

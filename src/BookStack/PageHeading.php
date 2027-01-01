@@ -12,7 +12,8 @@ final readonly class PageHeading
         public int $level,
         public int $start,
         public int $end,
-    ) {}
+    ) {
+    }
 
     /** @return array{id: string, title: string, level: int} */
     public function summary(): array

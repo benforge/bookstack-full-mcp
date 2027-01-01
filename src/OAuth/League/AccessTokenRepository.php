@@ -19,7 +19,8 @@ final readonly class AccessTokenRepository implements AccessTokenRepositoryInter
     public function __construct(
         private GrantStore $store,
         private ResourceContext $context,
-    ) {}
+    ) {
+    }
 
     public function getNewToken(ClientEntityInterface $clientEntity, array $scopes, ?string $userIdentifier = null): AccessTokenEntityInterface
     {

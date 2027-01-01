@@ -42,7 +42,8 @@ final readonly class Settings
         private array $nativeClientIds,
         private array $clients,
         public array $disabledToolFamilies,
-    ) {}
+    ) {
+    }
 
     public static function defaults(): self
     {
@@ -102,7 +103,7 @@ final readonly class Settings
      */
     private static function toolFamilies(mixed $families): array
     {
-        if (!is_array($families) || !array_is_list($families)) {
+        if (! is_array($families) || ! array_is_list($families)) {
             throw self::invalidFamilies('is not a list of family names');
         }
 
@@ -110,11 +111,11 @@ final readonly class Settings
         $valid = [];
 
         foreach ($families as $family) {
-            if (!is_string($family)) {
+            if (! is_string($family)) {
                 throw self::invalidFamilies('must hold only text family names');
             }
 
-            if (!in_array($family, $allowed, true)) {
+            if (! in_array($family, $allowed, true)) {
                 throw self::invalidFamilies('names an unknown family');
             }
 
@@ -138,14 +139,14 @@ final readonly class Settings
      */
     private static function origins(mixed $origins): array
     {
-        if (!is_array($origins) || !array_is_list($origins)) {
+        if (! is_array($origins) || ! array_is_list($origins)) {
             throw InvalidSettings::because('client_metadata_origins is not a list');
         }
 
         $valid = [];
 
         foreach ($origins as $origin) {
-            if (!is_string($origin) || !self::isHttpsOrigin($origin)) {
+            if (! is_string($origin) || ! self::isHttpsOrigin($origin)) {
                 throw InvalidSettings::because('client_metadata_origins must hold HTTPS origins without a path, such as "https://claude.ai"');
             }
 
@@ -168,14 +169,14 @@ final readonly class Settings
      */
     private static function nativeClientIds(mixed $clientIds): array
     {
-        if (!is_array($clientIds) || !array_is_list($clientIds)) {
+        if (! is_array($clientIds) || ! array_is_list($clientIds)) {
             throw InvalidSettings::because('native_client_ids is not a list');
         }
 
         $valid = [];
 
         foreach ($clientIds as $clientId) {
-            if (!is_string($clientId) || $clientId === '') {
+            if (! is_string($clientId) || $clientId === '') {
                 throw InvalidSettings::because('native_client_ids must hold non-empty client_id values');
             }
 
@@ -192,14 +193,14 @@ final readonly class Settings
      */
     private static function clients(mixed $clients, array $nativeClientIds): array
     {
-        if (!is_array($clients) || !array_is_list($clients)) {
+        if (! is_array($clients) || ! array_is_list($clients)) {
             throw InvalidSettings::because('clients is not a list');
         }
 
         $valid = [];
 
         foreach ($clients as $client) {
-            if (!is_array($client)) {
+            if (! is_array($client)) {
                 throw InvalidSettings::because('each client needs its own non-empty client_id');
             }
 
@@ -216,12 +217,13 @@ final readonly class Settings
 
     /**
      * @param array<array-key, mixed> $client
+     *
      * @return non-empty-string
      */
     private static function clientId(array $client): string
     {
         $id = $client['client_id'] ?? null;
-        if (!is_string($id) || $id === '') {
+        if (! is_string($id) || $id === '') {
             throw InvalidSettings::because('each client needs its own non-empty client_id');
         }
 

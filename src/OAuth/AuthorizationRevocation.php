@@ -69,6 +69,26 @@ final class AuthorizationRevocation
         });
     }
 
+    public static function lock(string $id): ?stdClass
+    {
+        return DB::table(Schema::AUTHORIZATIONS)->where('id', $id)->lockForUpdate()->first();
+    }
+
+    /**
+     * Call inside a transaction with the authorization row locked. Read current
+     * token rows so that a pair issued while waiting for the lock is also revoked.
+     */
+    public static function revokeLocked(string $id): int
+    {
+        $count = DB::table(Schema::AUTHORIZATIONS)->where('id', $id)->where('revoked', false)->update(['revoked' => true]);
+        $refreshTokens = DB::table(Schema::REFRESH_TOKENS)->where('authorization_id', $id);
+        $accessTokens = (clone $refreshTokens)->lockForUpdate()->pluck('access_token_fingerprint');
+        $refreshTokens->update(['revoked' => true]);
+        DB::table(Schema::ACCESS_TOKENS)->whereIn('fingerprint', $accessTokens)->update(['revoked' => true]);
+
+        return $count;
+    }
+
     private static function revokeUnusedCodes(int $userId, ?string $clientId): int
     {
         $ids = DB::table(Schema::AUTH_CODES)
@@ -101,25 +121,5 @@ final class AuthorizationRevocation
         if ($table === Schema::REFRESH_TOKENS && is_string($row->access_token_fingerprint)) {
             DB::table(Schema::ACCESS_TOKENS)->where('fingerprint', $row->access_token_fingerprint)->update(['revoked' => true]);
         }
-    }
-
-    public static function lock(string $id): ?stdClass
-    {
-        return DB::table(Schema::AUTHORIZATIONS)->where('id', $id)->lockForUpdate()->first();
-    }
-
-    /**
-     * Call inside a transaction with the authorization row locked. Read current
-     * token rows so that a pair issued while waiting for the lock is also revoked.
-     */
-    public static function revokeLocked(string $id): int
-    {
-        $count = DB::table(Schema::AUTHORIZATIONS)->where('id', $id)->where('revoked', false)->update(['revoked' => true]);
-        $refreshTokens = DB::table(Schema::REFRESH_TOKENS)->where('authorization_id', $id);
-        $accessTokens = (clone $refreshTokens)->lockForUpdate()->pluck('access_token_fingerprint');
-        $refreshTokens->update(['revoked' => true]);
-        DB::table(Schema::ACCESS_TOKENS)->whereIn('fingerprint', $accessTokens)->update(['revoked' => true]);
-
-        return $count;
     }
 }

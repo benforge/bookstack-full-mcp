@@ -102,7 +102,7 @@ $filler = fillQueue($address);
 echo "Listening on $address\n";
 
 for (;;) {
-    while (!is_file($trigger)) {
+    while (! is_file($trigger)) {
         usleep(50_000);
     }
 

@@ -19,6 +19,7 @@ function emptyParentBook(): int
 
 /**
  * @param array<string, mixed> $input
+ *
  * @return array{int, int}
  */
 function createPriorityTwins(string $resource, array $input): array

@@ -85,13 +85,13 @@ function fileUploadWithSizeLimit(int $bytes, Closure $call): mixed
 
     return fileUploadWithoutSigxfsz(static function () use ($bytes, $soft, $hard, $call): mixed {
         try {
-            if (!posix_setrlimit(POSIX_RLIMIT_FSIZE, $bytes, $hard)) {
+            if (! posix_setrlimit(POSIX_RLIMIT_FSIZE, $bytes, $hard)) {
                 throw new RuntimeException('The test cannot set the file size limit.');
             }
 
             return $call();
         } finally {
-            if (!posix_setrlimit(POSIX_RLIMIT_FSIZE, $soft, $hard)) {
+            if (! posix_setrlimit(POSIX_RLIMIT_FSIZE, $soft, $hard)) {
                 throw new RuntimeException('The test cannot put back the file size limit.');
             }
         }
@@ -112,14 +112,14 @@ function fileUploadWithSizeLimit(int $bytes, Closure $call): mixed
 function fileUploadWithoutSigxfsz(Closure $call): mixed
 {
     $signal = pcntl_signal_get_handler(SIGXFSZ);
-    if (!pcntl_signal(SIGXFSZ, SIG_IGN)) {
+    if (! pcntl_signal(SIGXFSZ, SIG_IGN)) {
         throw new RuntimeException('The test cannot ignore SIGXFSZ.');
     }
 
     try {
         return $call();
     } finally {
-        if (!pcntl_signal(SIGXFSZ, $signal)) {
+        if (! pcntl_signal(SIGXFSZ, $signal)) {
             throw new RuntimeException('The test cannot put back the SIGXFSZ handler.');
         }
     }

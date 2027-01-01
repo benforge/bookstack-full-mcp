@@ -29,7 +29,8 @@ final class CatalogTool extends Tool
         private readonly CatalogEntry $entry,
         private readonly ToolRegistry $registry,
         private readonly JsonArguments $json,
-    ) {}
+    ) {
+    }
 
     public function name(): string
     {
@@ -159,7 +160,7 @@ final class CatalogTool extends Tool
             return Response::error('BookStack has no export link for this page.');
         }
 
-        if ($result->status !== 200 || !is_string($result->data) || $result->data === '') {
+        if ($result->status !== 200 || ! is_string($result->data) || $result->data === '') {
             return Response::error('The BookStack export did not complete.');
         }
 

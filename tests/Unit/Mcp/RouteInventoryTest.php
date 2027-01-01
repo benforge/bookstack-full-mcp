@@ -52,7 +52,7 @@ function toolsByRoute(): array
     $tools = [];
     foreach (Catalog::entries() as $entry) {
         $operation = $entry->operation;
-        if (!in_array($operation->toolName, ExpectedCatalog::TOOLS_WITHOUT_REST_ROUTE, true)) {
+        if (! in_array($operation->toolName, ExpectedCatalog::TOOLS_WITHOUT_REST_ROUTE, true)) {
             $tools[$operation->method . ' /api/' . $operation->path][] = $operation->toolName;
         }
     }

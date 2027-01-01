@@ -25,7 +25,7 @@ it('matches each catalog operation to a pinned BookStack REST route, except the 
     $withoutRoute = [];
     foreach (Catalog::entries() as $entry) {
         $operation = $entry->operation;
-        if (!in_array($operation->method . ' ' . $operation->path, $native, true)) {
+        if (! in_array($operation->method . ' ' . $operation->path, $native, true)) {
             $withoutRoute[] = $operation->toolName;
             expect($operation->accountLookup)->not->toBeNull($operation->toolName);
         }
@@ -39,6 +39,7 @@ it('matches each catalog operation to a pinned BookStack REST route, except the 
  *
  * @param array<string, mixed> $query
  * @param array<string, int> $routeArguments
+ *
  * @return array<array-key, mixed>
  */
 function searchAndTagsRead(

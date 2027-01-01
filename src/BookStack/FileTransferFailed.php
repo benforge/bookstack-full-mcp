@@ -6,4 +6,6 @@ namespace BookStackFullMcp\BookStack;
 
 use RuntimeException;
 
-final class FileTransferFailed extends RuntimeException {}
+final class FileTransferFailed extends RuntimeException
+{
+}

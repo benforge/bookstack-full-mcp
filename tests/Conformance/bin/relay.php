@@ -30,12 +30,12 @@ foreach (apache_request_headers() as $name => $value) {
     $lower = strtolower((string) $name);
     $authorization = $authorization || $lower === 'authorization';
 
-    if (is_string($value) && !in_array($lower, $hopByHop, true)) {
+    if (is_string($value) && ! in_array($lower, $hopByHop, true)) {
         $request .= $name . ': ' . $value . "\r\n";
     }
 }
 
-if (!$authorization) {
+if (! $authorization) {
     $request .= 'Authorization: Bearer ' . $token . "\r\n";
 }
 
@@ -66,7 +66,7 @@ foreach (array_slice($lines, 1) as $line) {
     $chunked = $chunked || ($name === 'transfer-encoding' && str_contains(strtolower($line), 'chunked'));
 
     // The built-in server of the instance adds Host and X-Powered-By. The relay adds its own.
-    if (str_contains($line, ':') && !in_array($name, [...$hopByHop, 'host', 'x-powered-by'], true)) {
+    if (str_contains($line, ':') && ! in_array($name, [...$hopByHop, 'host', 'x-powered-by'], true)) {
         header($line, false);
     }
 }

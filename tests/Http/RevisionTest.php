@@ -43,6 +43,7 @@ function revisionIds(string $account, int $page): array
 
 /**
  * @param array<string, mixed> $arguments
+ *
  * @return array<array-key, mixed>
  */
 function revisionResult(string $token, string $action, array $arguments): array

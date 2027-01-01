@@ -23,11 +23,13 @@ final class ClientResolver
      */
     private array $resolved = [];
 
-    public function __construct(private readonly DataFolder $data) {}
+    public function __construct(private readonly DataFolder $data)
+    {
+    }
 
     public function resolve(string $clientId): ?ClientMetadata
     {
-        if (!array_key_exists($clientId, $this->resolved)) {
+        if (! array_key_exists($clientId, $this->resolved)) {
             $this->resolved[$clientId] = $this->data->settings()->client($clientId) ?? $this->document($clientId);
         }
 
@@ -40,7 +42,7 @@ final class ClientResolver
      */
     private function document(string $clientId): ?ClientMetadata
     {
-        if (!ClientMetadataDocument::acceptsUrl($clientId, $this->data->settings()->clientMetadataOrigins)) {
+        if (! ClientMetadataDocument::acceptsUrl($clientId, $this->data->settings()->clientMetadataOrigins)) {
             return $this->refuse($clientId, 'not a preregistered client nor an HTTPS metadata URL of an allowed origin');
         }
 
@@ -67,7 +69,7 @@ final class ClientResolver
     {
         $document = Cache::get($key);
 
-        if (!is_string($document)) {
+        if (! is_string($document)) {
             return null;
         }
 

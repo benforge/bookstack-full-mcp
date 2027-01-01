@@ -41,7 +41,7 @@ function cimdTransferLine(array $transfer): string
 function cimdExpectMissingTransfer(string $log, int $offset): void
 {
     $handler = pcntl_signal_get_handler(SIGALRM);
-    if (!pcntl_signal(SIGALRM, static function (): never {
+    if (! pcntl_signal(SIGALRM, static function (): never {
         throw new RuntimeException('The transfer wait did not stop within 7 s.');
     })) {
         throw new RuntimeException('Cannot set the transfer wait alarm.');
@@ -55,7 +55,7 @@ function cimdExpectMissingTransfer(string $log, int $offset): void
     } finally {
         pcntl_alarm(0);
         pcntl_async_signals($async);
-        if (!pcntl_signal(SIGALRM, $handler)) {
+        if (! pcntl_signal(SIGALRM, $handler)) {
             throw new RuntimeException('Cannot restore the signal handler.');
         }
     }

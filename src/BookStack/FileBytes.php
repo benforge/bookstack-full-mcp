@@ -20,7 +20,9 @@ final readonly class FileBytes
      */
     private const int MAX_BASE64 = 1398104;
 
-    private function __construct(public string $bytes) {}
+    private function __construct(public string $bytes)
+    {
+    }
 
     /**
      * The bytes of a client file in standard base64 with padding, without
@@ -36,21 +38,6 @@ final readonly class FileBytes
         self::bounded(strlen($bytes));
 
         return new self($bytes);
-    }
-
-    /**
-     * The number of bytes of standard base64 with padding, from its length
-     * only, so that text far above the limit is not decoded. Only the last
-     * four characters are decoded, to refuse unused bits that are not zero.
-     */
-    private static function base64Size(string $base64): int
-    {
-        $length = strlen($base64);
-        if ($length % 4 !== 0 || preg_match('#\A[A-Za-z0-9+/]*={0,2}\z#', $base64) !== 1 || self::decode(substr($base64, -4)) === null) {
-            throw new FileTransferFailed('The file content is not valid base64.');
-        }
-
-        return intdiv($length, 4) * 3 - substr_count(substr($base64, -2), '=');
     }
 
     /**
@@ -111,5 +98,20 @@ final readonly class FileBytes
         $bytes = base64_decode($base64, true);
 
         return is_string($bytes) && base64_encode($bytes) === $base64 ? $bytes : null;
+    }
+
+    /**
+     * The number of bytes of standard base64 with padding, from its length
+     * only, so that text far above the limit is not decoded. Only the last
+     * four characters are decoded, to refuse unused bits that are not zero.
+     */
+    private static function base64Size(string $base64): int
+    {
+        $length = strlen($base64);
+        if ($length % 4 !== 0 || preg_match('#\A[A-Za-z0-9+/]*={0,2}\z#', $base64) !== 1 || self::decode(substr($base64, -4)) === null) {
+            throw new FileTransferFailed('The file content is not valid base64.');
+        }
+
+        return intdiv($length, 4) * 3 - substr_count(substr($base64, -2), '=');
     }
 }

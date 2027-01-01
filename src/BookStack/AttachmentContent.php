@@ -45,9 +45,9 @@ final readonly class AttachmentContent
         FileBytes::bounded($declaredBytes);
 
         $data = json_decode(FileBytes::captured($response), true);
-        $content = is_array($data) && !array_is_list($data) ? ($data['content'] ?? null) : null;
+        $content = is_array($data) && ! array_is_list($data) ? ($data['content'] ?? null) : null;
 
-        if (!is_array($data) || !is_string($content)) {
+        if (! is_array($data) || ! is_string($content)) {
             throw new FileTransferFailed('The BookStack attachment read did not complete.');
         }
 

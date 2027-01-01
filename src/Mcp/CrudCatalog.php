@@ -97,7 +97,7 @@ final readonly class CrudCatalog
             $description,
             $read ? $this->readScope : $this->writeScope,
             readOnly: $read,
-            destructive: !$read,
+            destructive: ! $read,
             schema: fn (JsonSchema $schema): array => [...$this->id($schema), ...$fields($schema)],
         );
     }
@@ -116,7 +116,7 @@ final readonly class CrudCatalog
             $description,
             $read ? $this->readScope : $this->writeScope,
             readOnly: $read,
-            destructive: !$read,
+            destructive: ! $read,
             schema: $this->id(...),
         );
     }

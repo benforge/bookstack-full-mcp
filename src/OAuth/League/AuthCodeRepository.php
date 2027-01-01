@@ -20,7 +20,8 @@ final readonly class AuthCodeRepository implements AuthCodeRepositoryInterface
     public function __construct(
         private GrantStore $store,
         private ResourceContext $context,
-    ) {}
+    ) {
+    }
 
     public function getNewAuthCode(): AuthCodeEntityInterface
     {

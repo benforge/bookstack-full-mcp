@@ -131,6 +131,24 @@ final class Http
         return self::$logStarts[get_resource_id($socket)] ?? throw new BenchError('The socket did not come from Http::connect().');
     }
 
+    /** @param resource $socket */
+    public static function readBytes($socket): string
+    {
+        $raw = (string) stream_get_contents($socket);
+        $timedOut = stream_get_meta_data($socket)['timed_out'];
+        $address = (string) stream_socket_get_name($socket, false);
+        $logStart = self::logStart($socket);
+        unset(self::$logStarts[get_resource_id($socket)]);
+        fclose($socket);
+
+        if ($timedOut || $raw === '') {
+            $reason = $timedOut ? 'HTTP read timed out' : 'Empty HTTP response';
+            throw new RuntimeException(sprintf('%s (%d bytes, client %s). BookStack log: %s', $reason, strlen($raw), $address, self::serverEvents($address, $logStart)));
+        }
+
+        return $raw;
+    }
+
     /**
      * @param array<string, string> $headers
      * @param array<string, string>|string|null $body
@@ -208,24 +226,6 @@ final class Http
         $cookies?->store($received['set-cookie'] ?? []);
 
         return new HttpResponse($status, $received, $content);
-    }
-
-    /** @param resource $socket */
-    public static function readBytes($socket): string
-    {
-        $raw = (string) stream_get_contents($socket);
-        $timedOut = stream_get_meta_data($socket)['timed_out'];
-        $address = (string) stream_socket_get_name($socket, false);
-        $logStart = self::logStart($socket);
-        unset(self::$logStarts[get_resource_id($socket)]);
-        fclose($socket);
-
-        if ($timedOut || $raw === '') {
-            $reason = $timedOut ? 'HTTP read timed out' : 'Empty HTTP response';
-            throw new RuntimeException(sprintf('%s (%d bytes, client %s). BookStack log: %s', $reason, strlen($raw), $address, self::serverEvents($address, $logStart)));
-        }
-
-        return $raw;
     }
 
     private static function logPath(): string

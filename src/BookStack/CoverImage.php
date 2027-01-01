@@ -50,7 +50,7 @@ final readonly class CoverImage
     {
         $cover = $arguments[self::ARGUMENT] ?? null;
 
-        if (!$cover instanceof FileUpload || !self::appliesTo($operation)) {
+        if (! $cover instanceof FileUpload || ! self::appliesTo($operation)) {
             return null;
         }
 
@@ -91,7 +91,7 @@ final readonly class CoverImage
      */
     private static function readable(Container $app, Operation $operation, array $arguments, FileUpload $upload): bool
     {
-        if (!self::permits($app, $operation, $arguments)) {
+        if (! self::permits($app, $operation, $arguments)) {
             return true;
         }
 

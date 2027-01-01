@@ -129,7 +129,7 @@ final class Accounts
             return $body;
         }
 
-        if (!array_key_exists('email', $body)) {
+        if (! array_key_exists('email', $body)) {
             return $body;
         }
 

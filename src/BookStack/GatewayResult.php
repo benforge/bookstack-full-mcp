@@ -15,7 +15,8 @@ final readonly class GatewayResult
     public function __construct(
         public int $status,
         public array|string|ImageContent $data,
-    ) {}
+    ) {
+    }
 
     public function message(): string
     {
@@ -43,7 +44,7 @@ final readonly class GatewayResult
 
     private function validationDetails(mixed $validation): string
     {
-        if ($this->status !== 422 || !is_array($validation)) {
+        if ($this->status !== 422 || ! is_array($validation)) {
             return '';
         }
 

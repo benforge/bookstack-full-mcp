@@ -341,6 +341,7 @@ function createPageWriteTwins(Fixtures $fixtures, string $token, string $suffix,
 
 /**
  * @param array{book: array{mcp: int, rest: int}, chapter: array{mcp: int, rest: int}} $pages
+ *
  * @return array<string, array{mixed, mixed}>
  */
 function updatePageWriteTwins(Fixtures $fixtures, string $token, string $suffix, int $writer, array $pages): array
@@ -444,6 +445,7 @@ function expectPagePermissionRefusals(Fixtures $fixtures, string $token, int $ta
 
 /**
  * @param array<string, string> $content
+ *
  * @return array{int, string, string, list<array<array-key, mixed>>, array<string, mixed>, array<int, array<string, mixed>>, int, array{mcp: string, rest: string}, HttpResponse, HttpResponse, array<array-key, mixed>}
  */
 function tryPageWriteInHiddenParent(Fixtures $fixtures, string $type, string $field, array $content, string $suffix, int $writer, string $token): array
@@ -473,7 +475,7 @@ function tryPageWriteInHiddenParent(Fixtures $fixtures, string $type, string $fi
 /** @param array<string, string> $content */
 function expectHiddenParentWriteRefusal(Fixtures $fixtures, string $type, string $field, array $content, ?int $book, string $suffix, int $writer, string $token): void
 {
-        [$parent, $path, $parentName, $parentRows, $rows, $drafts, $creates, $names, $mcp, $rest, $result] = tryPageWriteInHiddenParent($fixtures, $type, $field, $content, $suffix, $writer, $token);
+    [$parent, $path, $parentName, $parentRows, $rows, $drafts, $creates, $names, $mcp, $rest, $result] = tryPageWriteInHiddenParent($fixtures, $type, $field, $content, $suffix, $writer, $token);
 
     expect(Json::get($result, 'isError'))->toBeTrue($type)
         ->and(Json::get($result, 'structuredContent'))->toBeNull()

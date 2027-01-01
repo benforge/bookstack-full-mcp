@@ -27,5 +27,6 @@ final readonly class CatalogEntry
         public bool $destructive,
         public Closure $schema,
         public array $uploads = [],
-    ) {}
+    ) {
+    }
 }

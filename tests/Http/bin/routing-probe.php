@@ -23,8 +23,8 @@ declare(strict_types=1);
 
 use BookStack\Api\ApiTokenGuard;
 use BookStack\Users\Models\User;
-use BookStackFullMcp\BookStack\Identity;
 use BookStackFullMcp\BookStack\GatewayResult;
+use BookStackFullMcp\BookStack\Identity;
 use BookStackFullMcp\BookStack\RoutingGateway;
 use BookStackFullMcp\Mcp\Catalog;
 use BookStackFullMcp\Tools\Operation;
@@ -33,12 +33,12 @@ use BookStackFullMcp\Tools\UnknownTool;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Contracts\Auth\Guard;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Request as RequestFacade;
-use Illuminate\Foundation\Application;
 
 require_once __DIR__ . '/host.php';
 
@@ -55,14 +55,14 @@ $auth = $app->make('auth');
 $state = static function () use ($app, $router, $auth): array {
     $guards = (new ReflectionProperty(AuthManager::class, 'guards'))->getValue($auth);
     $callbacks = (new ReflectionProperty(Illuminate\Container\Container::class, 'reboundCallbacks'))->getValue($app);
-    if (!is_array($guards) || !is_array($callbacks)) {
+    if (! is_array($guards) || ! is_array($callbacks)) {
         throw new RuntimeException('The fixture cannot read the guard state and request callbacks.');
     }
 
     $users = routingProbeGuardUsers($guards);
 
     $requestCallbacks = $callbacks['request'] ?? [];
-    if (!is_array($requestCallbacks)) {
+    if (! is_array($requestCallbacks)) {
         throw new RuntimeException('The request callbacks are not an array.');
     }
 
@@ -89,8 +89,7 @@ $compare = static function (array $before, array $after): array {
     return $same;
 };
 
-$control = new class
-{
+$control = new class {
     public bool $failInternalCall = false;
 
     public int $matchedApiRoutes = 0;
@@ -141,13 +140,14 @@ echo $router->dispatch($outer)->getContent() . PHP_EOL;
 
 /**
  * @param array<array-key, mixed> $guards
+ *
  * @return array<array-key, mixed>
  */
 function routingProbeGuardUsers(array $guards): array
 {
     $users = [];
     foreach ($guards as $name => $guard) {
-        if (!$guard instanceof Guard) {
+        if (! $guard instanceof Guard) {
             throw new RuntimeException('The fixture found a value that is not an authentication guard.');
         }
 
@@ -162,6 +162,7 @@ function routingProbeGuardUsers(array $guards): array
  * @param Closure(): array<string, mixed> $state
  * @param Closure(array<string, mixed>, array<string, mixed>): array<array-key, bool> $compare
  * @param array<string, mixed> $before
+ *
  * @return array{array<string, int>, array<string, array<array-key, bool>>}
  */
 function routingProbeReadPages(Application $app, ToolRegistry $registry, Operation $operation, int $pageId, array $accounts, Closure $state, Closure $compare, array $before): array
@@ -233,7 +234,7 @@ function routingProbeFailedRead(Application $app, RoutingGateway $gateway, User 
 function routingProbePresetGuard(Application $app, AuthManager $auth, RoutingGateway $gateway, Operation $operation, int $pageId, array $accounts, Closure $passNextCalls): array
 {
     $guard = $auth->guard('api');
-    if (!$guard instanceof ApiTokenGuard) {
+    if (! $guard instanceof ApiTokenGuard) {
         throw new RuntimeException('The "api" guard is not the API token guard.');
     }
 

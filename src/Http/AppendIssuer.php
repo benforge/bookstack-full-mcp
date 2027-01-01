@@ -23,11 +23,11 @@ final class AppendIssuer
         $response = $next($request);
         $location = $response->headers->get('Location');
 
-        if (!$response->isRedirection() || !is_string($location)) {
+        if (! $response->isRedirection() || ! is_string($location)) {
             return $response;
         }
 
-        if (!self::hasAuthorizationResult($location)) {
+        if (! self::hasAuthorizationResult($location)) {
             return $response;
         }
 

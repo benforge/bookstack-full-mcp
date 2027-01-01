@@ -56,7 +56,7 @@ function toolsNotInFamilies(bool $write, bool $users): array
     foreach (ExpectedCatalog::ENTRIES as $entry) {
         $disabled = ($write && $entry['scope'] === 'mcp:write') || ($users && str_contains($entry['route'], ' users'));
 
-        if (!$disabled) {
+        if (! $disabled) {
             $names[] = $entry['tool'];
         }
     }

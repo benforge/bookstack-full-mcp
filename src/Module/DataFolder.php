@@ -23,7 +23,9 @@ final class DataFolder
 
     private ?Settings $settings = null;
 
-    public function __construct(public readonly string $path) {}
+    public function __construct(public readonly string $path)
+    {
+    }
 
     public function file(string $name): string
     {
@@ -50,64 +52,11 @@ final class DataFolder
         return $this->settings = Settings::fromArray($settings);
     }
 
-    /**
-     * Decodes the settings into arrays, but keeps the disabled families as an
-     * object when the file holds one: an array cannot tell {} from [].
-     *
-     * @return array<array-key, mixed>
-     *
-     * @throws JsonException
-     */
-    private function decodeSettings(string $content): array
-    {
-        $settings = json_decode($content, true, flags: JSON_THROW_ON_ERROR);
-
-        if (!is_array($settings)) {
-            return [];
-        }
-
-        $families = $this->decodeObjects($content);
-        if ($families !== null) {
-            $settings['disabled_tool_families'] = $families;
-        }
-
-        return $settings;
-    }
-
-    /**
-     * Keep an object in disabled_tool_families distinct from a list.
-     * A property name that starts with NUL prevents object decoding.
-     * In that case, keep the settings from the array decoder.
-     */
-    private function decodeObjects(string $content): ?stdClass
-    {
-        try {
-            $settings = (array) json_decode($content, false, flags: JSON_THROW_ON_ERROR);
-            $families = $settings['disabled_tool_families'] ?? null;
-
-            return $families instanceof stdClass ? $families : null;
-        } catch (JsonException) {
-            return null;
-        }
-    }
-
     public function encryptionKey(): Key
     {
         $content = $this->readPrivateFile(self::ENCRYPTION_KEY, 'the encryption key is missing; run "php artisan bookstack-full-mcp:install"');
 
         return Key::loadFromAsciiSafeString(trim($content));
-    }
-
-    private function readPrivateFile(string $name, string $reason): string
-    {
-        $path = $this->file($name);
-        $content = is_file($path) && is_readable($path) ? file_get_contents($path) : false;
-
-        if ($content === false) {
-            throw InvalidSettings::because($reason);
-        }
-
-        return $content;
     }
 
     /**
@@ -147,6 +96,59 @@ final class DataFolder
         chmod($this->path, self::directoryMode());
 
         return true;
+    }
+
+    /**
+     * Decodes the settings into arrays, but keeps the disabled families as an
+     * object when the file holds one: an array cannot tell {} from [].
+     *
+     * @return array<array-key, mixed>
+     *
+     * @throws JsonException
+     */
+    private function decodeSettings(string $content): array
+    {
+        $settings = json_decode($content, true, flags: JSON_THROW_ON_ERROR);
+
+        if (! is_array($settings)) {
+            return [];
+        }
+
+        $families = $this->decodeObjects($content);
+        if ($families !== null) {
+            $settings['disabled_tool_families'] = $families;
+        }
+
+        return $settings;
+    }
+
+    /**
+     * Keep an object in disabled_tool_families distinct from a list.
+     * A property name that starts with NUL prevents object decoding.
+     * In that case, keep the settings from the array decoder.
+     */
+    private function decodeObjects(string $content): ?stdClass
+    {
+        try {
+            $settings = (array) json_decode($content, false, flags: JSON_THROW_ON_ERROR);
+            $families = $settings['disabled_tool_families'] ?? null;
+
+            return $families instanceof stdClass ? $families : null;
+        } catch (JsonException) {
+            return null;
+        }
+    }
+
+    private function readPrivateFile(string $name, string $reason): string
+    {
+        $path = $this->file($name);
+        $content = is_file($path) && is_readable($path) ? file_get_contents($path) : false;
+
+        if ($content === false) {
+            throw InvalidSettings::because($reason);
+        }
+
+        return $content;
     }
 
     private static function directoryMode(): int

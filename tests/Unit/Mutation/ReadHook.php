@@ -26,6 +26,25 @@ final class ReadHook
     private static ?Closure $before = null;
 
     /**
+     * @param list<string> $arguments
+     *
+     * @return array<int|string, int>|bool|int|string
+     */
+    public function __call(string $method, array $arguments): array|bool|int|string
+    {
+        return match ($method) {
+            'stream_open' => $this->open($arguments[0], $arguments[1]),
+            'stream_read' => fread($this->handle, max(1, (int) $arguments[0])),
+            'stream_write' => fwrite($this->handle, $arguments[0]),
+            'stream_eof' => feof($this->handle),
+            'stream_stat' => fstat($this->handle),
+            'stream_close' => fclose($this->handle),
+            'url_stat' => $this->stat($arguments[0]),
+            default => false,
+        };
+    }
+
+    /**
      * Run a check and replace a file with other content at its second read.
      *
      * @param Closure(): list<string> $run
@@ -57,25 +76,6 @@ final class ReadHook
             stream_wrapper_restore('file');
             self::$before = null;
         }
-    }
-
-    /**
-     * @param list<string> $arguments
-     *
-     * @return array<int|string, int>|bool|int|string
-     */
-    public function __call(string $method, array $arguments): array|bool|int|string
-    {
-        return match ($method) {
-            'stream_open' => $this->open($arguments[0], $arguments[1]),
-            'stream_read' => fread($this->handle, max(1, (int) $arguments[0])),
-            'stream_write' => fwrite($this->handle, $arguments[0]),
-            'stream_eof' => feof($this->handle),
-            'stream_stat' => fstat($this->handle),
-            'stream_close' => fclose($this->handle),
-            'url_stat' => $this->stat($arguments[0]),
-            default => false,
-        };
     }
 
     private function open(string $path, string $mode): bool

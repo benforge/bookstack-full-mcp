@@ -152,7 +152,7 @@ it('waits 10 ms before each of the 100 retries for a busy lock of the address', 
 function rateLimitTimedRequest(): array
 {
     $handler = pcntl_signal_get_handler(SIGALRM);
-    if (!pcntl_signal(SIGALRM, static function (): never {
+    if (! pcntl_signal(SIGALRM, static function (): never {
         throw new RuntimeException('The request did not end within 4 s.');
     })) {
         throw new RuntimeException('Cannot set the request alarm.');
@@ -166,7 +166,7 @@ function rateLimitTimedRequest(): array
     } finally {
         pcntl_alarm(0);
         pcntl_async_signals($async);
-        if (!pcntl_signal(SIGALRM, $handler)) {
+        if (! pcntl_signal(SIGALRM, $handler)) {
             throw new RuntimeException('Cannot restore the signal handler.');
         }
     }

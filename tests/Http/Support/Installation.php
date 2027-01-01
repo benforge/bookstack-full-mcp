@@ -14,7 +14,9 @@ final class Installation
     /**
      * @param array<array-key, mixed> $data
      */
-    private function __construct(private readonly array $data) {}
+    private function __construct(private readonly array $data)
+    {
+    }
 
     public static function get(): self
     {
@@ -25,7 +27,7 @@ final class Installation
         $file = Fixtures::get()->runPath() . '/install.json';
         $data = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
 
-        if (!is_array($data)) {
+        if (! is_array($data)) {
             throw new BenchError(sprintf('The module was not installed: %s is missing.', $file));
         }
 

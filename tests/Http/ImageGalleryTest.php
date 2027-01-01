@@ -33,8 +33,7 @@ function galleryUpload(
     string $bytes,
     string $account = 'writer',
     string $filename = 'plan.png',
-): HttpResponse
-{
+): HttpResponse {
     $host = Fixtures::get();
 
     return Multipart::send(
@@ -49,6 +48,7 @@ function galleryUpload(
 
 /**
  * @param array<string, mixed> $arguments
+ *
  * @return array<array-key, mixed>
  */
 function galleryCall(string $token, string $action, array $arguments): array
@@ -70,6 +70,7 @@ function galleryStored(string $type = 'gallery'): array
 
 /**
  * @param array<array-key, mixed> $image
+ *
  * @return list<array{string, array<string, int|string>, string}>
  */
 function galleryReads(array $image): array

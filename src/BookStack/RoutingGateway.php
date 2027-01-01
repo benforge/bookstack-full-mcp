@@ -13,16 +13,16 @@ use BookStackFullMcp\Tools\Operation;
 use BookStackFullMcp\Tools\PageAction;
 use Closure;
 use Illuminate\Auth\AuthManager;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Events\Dispatcher;
-use Illuminate\Container\Container;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Facade;
 use LogicException;
-use Illuminate\Http\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -59,7 +59,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 final readonly class RoutingGateway implements BookStackGateway
 {
-    public function __construct(private Container $app) {}
+    public function __construct(private Container $app)
+    {
+    }
 
     public function send(Operation $operation, array $arguments): GatewayResult
     {
@@ -107,7 +109,7 @@ final readonly class RoutingGateway implements BookStackGateway
     {
         $guard = $context->auth->guard('api');
 
-        if (!$guard instanceof ApiTokenGuard) {
+        if (! $guard instanceof ApiTokenGuard) {
             throw new LogicException('The BookStack "api" guard is not the API token guard.');
         }
 
@@ -146,7 +148,7 @@ final readonly class RoutingGateway implements BookStackGateway
             return ExportTransfer::read($response);
         }
 
-        if (!$response instanceof StreamedResponse) {
+        if (! $response instanceof StreamedResponse) {
             return null;
         }
 
@@ -272,7 +274,7 @@ final readonly class RoutingGateway implements BookStackGateway
      */
     private static function withMiddleware(Route $native, ?Closure $middleware): Route
     {
-        if (!$middleware instanceof Closure) {
+        if (! $middleware instanceof Closure) {
             return $native;
         }
 

@@ -300,6 +300,7 @@ function expectChapterListParity(Fixtures $fixtures, string $account, string $to
 
 /**
  * @param array<string, array{book_id: int, description_html?: string, description?: string, tags?: list<array{name: string, value?: string}>}> $inputs
+ *
  * @return array<string, array{mcp: int, rest: int}>
  */
 function createChapterTwins(Fixtures $fixtures, string $token, string $suffix, int $writer, array $inputs): array

@@ -17,7 +17,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final readonly class TokenRequestGuard
 {
-    public function __construct(private ResourceContext $context) {}
+    public function __construct(private ResourceContext $context)
+    {
+    }
 
     /**
      * @param Closure(Request): Response $next

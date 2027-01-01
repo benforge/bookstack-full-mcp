@@ -17,5 +17,6 @@ final readonly class Identity
     public function __construct(
         public User $user,
         public array $scopes,
-    ) {}
+    ) {
+    }
 }

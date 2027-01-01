@@ -163,7 +163,7 @@ function httpAuthorizationOf(TokenSet $tokens): string
     $rows = Database::rows('full_mcp_refresh_tokens', ['fingerprint' => hash('sha256', $tokens->refreshToken)]);
     $id = $rows[0]['authorization_id'] ?? null;
 
-    if (!is_string($id)) {
+    if (! is_string($id)) {
         throw new RuntimeException('The refresh token has no authorization.');
     }
 
@@ -893,7 +893,7 @@ function raceCodeExchangeAndAccountRevocation(int $account, string $id, Client $
 
     Database::lock('full_mcp_auth_codes', ['id' => $id]);
     try {
-        if (!$exchangeFirst) {
+        if (! $exchangeFirst) {
             $revocation = $start();
             AuthorizationLock::waitForCodes(1, $revocation);
         }

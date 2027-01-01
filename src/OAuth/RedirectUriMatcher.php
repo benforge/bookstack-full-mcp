@@ -29,7 +29,7 @@ final class RedirectUriMatcher
      */
     public static function matches(string $requested, array $registered, bool $native): bool
     {
-        if (!self::isAllowed($requested, $native)) {
+        if (! self::isAllowed($requested, $native)) {
             return false;
         }
 
@@ -47,6 +47,29 @@ final class RedirectUriMatcher
     }
 
     /**
+     * True for an absolute HTTPS URI, or an HTTP URI on a loopback host of a
+     * native client, without a fragment or a raw control character.
+     */
+    public static function isAllowed(string $uri, bool $native): bool
+    {
+        if (preg_match('~[\x00-\x1F\x7F]~', $uri) !== 0) {
+            return false;
+        }
+
+        $parts = parse_url($uri);
+
+        if (! is_array($parts) || ! isset($parts['host']) || isset($parts['fragment'])) {
+            return false;
+        }
+
+        return match ($parts['scheme'] ?? null) {
+            'https' => true,
+            'http' => $native && in_array($parts['host'], self::loopbackHosts(), true),
+            default => false,
+        };
+    }
+
+    /**
      * @param array{string, string} $loopback
      * @param array<string> $registered
      */
@@ -59,29 +82,6 @@ final class RedirectUriMatcher
         }
 
         return false;
-    }
-
-    /**
-     * True for an absolute HTTPS URI, or an HTTP URI on a loopback host of a
-     * native client, without a fragment or a raw control character.
-     */
-    public static function isAllowed(string $uri, bool $native): bool
-    {
-        if (preg_match('~[\x00-\x1F\x7F]~', $uri) !== 0) {
-            return false;
-        }
-
-        $parts = parse_url($uri);
-
-        if (!is_array($parts) || !isset($parts['host']) || isset($parts['fragment'])) {
-            return false;
-        }
-
-        return match ($parts['scheme'] ?? null) {
-            'https' => true,
-            'http' => $native && in_array($parts['host'], self::loopbackHosts(), true),
-            default => false,
-        };
     }
 
     /** @return list<string> */

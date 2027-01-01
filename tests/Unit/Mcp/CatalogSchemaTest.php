@@ -8,8 +8,8 @@ use BookStackFullMcp\Mcp\CatalogArguments;
 use BookStackFullMcp\Mcp\CatalogEntry;
 use BookStackFullMcp\Mcp\CatalogTool;
 use BookStackFullMcp\Mcp\JsonArguments;
-use BookStackFullMcp\Tools\ToolRegistry;
 use BookStackFullMcp\Tests\Http\Support\Json;
+use BookStackFullMcp\Tools\ToolRegistry;
 use Illuminate\Container\Container;
 
 function catalogToolForSchema(string $name): CatalogTool

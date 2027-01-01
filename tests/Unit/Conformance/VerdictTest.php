@@ -80,6 +80,7 @@ function conformanceEnd(mixed $report): string
  * @param list<string> $listed
  * @param array<string, int>|null $codes
  * @param array<string, string>|null $outputs The output of the suite for each scenario. By default, the output of a normal end for each report.
+ *
  * @return array<string, array{verdict: string, ok: bool, detail: string}>
  */
 function conformanceRows(array $results, array $leg = [], array $listed = CONFORMANCE_LISTED, ?array $codes = null, ?array $outputs = null): array
@@ -169,7 +170,7 @@ it('fails a required scenario without an exit code, also without a report', func
     $codes = conformanceCodes();
     unset($codes['tools-list']);
 
-    if (!$report) {
+    if (! $report) {
         unset($results['tools-list']);
     }
 

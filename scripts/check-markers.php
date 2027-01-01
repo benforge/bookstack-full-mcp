@@ -100,6 +100,7 @@ function isNamedCall(Node $node): bool
 
 /**
  * @param array<Node> $nodes
+ *
  * @return iterable<string>
  */
 function phpCalls(NodeFinder $finder, array $nodes, string $path, bool $mutationConfig): iterable
@@ -341,6 +342,7 @@ function failureOverrides(string $source, string $path): iterable
 
 /**
  * @param array<Node> $nodes
+ *
  * @return iterable<string>
  */
 function mutationTargets(NodeFinder $finder, array $nodes, string $path): iterable

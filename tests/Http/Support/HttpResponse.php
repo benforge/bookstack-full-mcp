@@ -15,7 +15,8 @@ final readonly class HttpResponse
         public int $status,
         public array $headers,
         public string $body,
-    ) {}
+    ) {
+    }
 
     public function validationDetails(): string
     {
@@ -26,7 +27,7 @@ final readonly class HttpResponse
 
         $details = '';
         foreach (Json::array($body, 'error.validation') as $field => $messages) {
-            if (!is_array($messages)) {
+            if (! is_array($messages)) {
                 throw new RuntimeException('Expected validation messages for ' . $field);
             }
             foreach (array_keys($messages) as $key) {
@@ -49,7 +50,7 @@ final readonly class HttpResponse
     {
         $decoded = json_decode($this->body, true);
 
-        if (!is_array($decoded)) {
+        if (! is_array($decoded)) {
             throw new RuntimeException(sprintf('Expected a JSON body, got HTTP %d: %s', $this->status, substr($this->body, 0, 300)));
         }
 

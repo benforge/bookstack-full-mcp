@@ -14,7 +14,9 @@ final class Fixtures
     /**
      * @param array<array-key, mixed> $data
      */
-    private function __construct(private readonly array $data) {}
+    private function __construct(private readonly array $data)
+    {
+    }
 
     public static function get(): self
     {
@@ -25,13 +27,13 @@ final class Fixtures
         $file = FixtureFile::path();
         $content = is_file($file) ? file_get_contents($file) : false;
 
-        if (!is_string($content)) {
+        if (! is_string($content)) {
             throw new BenchError(sprintf('Run tests/Http/bin/setup.sh first. Fixture file not found: %s', $file));
         }
 
         $data = json_decode($content, true);
 
-        if (!is_array($data)) {
+        if (! is_array($data)) {
             throw new BenchError('The fixture file is not valid JSON.');
         }
 
@@ -151,7 +153,7 @@ final class Fixtures
         $contents = file_get_contents($this->runPath() . '/' . $account . '-token.json');
         $token = is_string($contents) ? json_decode($contents, true, flags: JSON_THROW_ON_ERROR) : null;
 
-        if (!is_array($token)) {
+        if (! is_array($token)) {
             throw new BenchError('Run tests/Http/bin/setup.sh to seed the native test tokens.');
         }
 

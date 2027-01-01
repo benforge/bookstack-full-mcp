@@ -17,7 +17,8 @@ final readonly class DisposableAccount
         public int $id,
         public int $roleId,
         public string $name,
-    ) {}
+    ) {
+    }
 
     /**
      * Runs the check with a new account whose role has the permissions, then

@@ -17,7 +17,9 @@ final readonly class FixedBookStackGateway implements BookStackGateway
     /**
      * @param Closure(): GatewayResult $outcome returns the result or throws the failure
      */
-    public function __construct(private Closure $outcome) {}
+    public function __construct(private Closure $outcome)
+    {
+    }
 
     public function send(Operation $operation, array $arguments): GatewayResult
     {

@@ -44,6 +44,7 @@ function withServerApplication(Closure $check): void
 
 /**
  * @param array<string, mixed> $params
+ *
  * @return array<array-key, mixed>
  */
 function serverAnswer(string $method, array $params = []): array

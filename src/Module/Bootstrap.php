@@ -59,6 +59,17 @@ final class Bootstrap
     }
 
     /**
+     * The consent routes, inside the "web" and "auth" groups of BookStack.
+     */
+    public static function consentRoutes(Router $router): void
+    {
+        $router->get('mcp-oauth/authorize', [AuthorizeController::class, 'show'])
+            ->middleware([OAuthRateLimit::class, RequireSignIn::class, AuthorizationRequestGuard::class, AppendIssuer::class]);
+        $router->post('mcp-oauth/authorize', [AuthorizeController::class, 'decide'])
+            ->middleware([OAuthRateLimit::class, AppendIssuer::class]);
+    }
+
+    /**
      * The middleware of the MCP endpoint. A method, not a class constant: a
      * test runs the code of a method, so the mutation tests can test each item.
      *
@@ -80,16 +91,5 @@ final class Bootstrap
         Route::get('.well-known/oauth-authorization-server', [MetadataController::class, 'authorizationServer']);
         Route::post('mcp-oauth/token', TokenController::class)->middleware([OAuthRateLimit::class, TokenRequestGuard::class]);
         Route::post('mcp-oauth/revoke', RevokeController::class)->middleware(OAuthRateLimit::class);
-    }
-
-    /**
-     * The consent routes, inside the "web" and "auth" groups of BookStack.
-     */
-    public static function consentRoutes(Router $router): void
-    {
-        $router->get('mcp-oauth/authorize', [AuthorizeController::class, 'show'])
-            ->middleware([OAuthRateLimit::class, RequireSignIn::class, AuthorizationRequestGuard::class, AppendIssuer::class]);
-        $router->post('mcp-oauth/authorize', [AuthorizeController::class, 'decide'])
-            ->middleware([OAuthRateLimit::class, AppendIssuer::class]);
     }
 }

@@ -30,7 +30,7 @@ final class ClientMetadataDocument
     {
         $parts = parse_url($clientId);
 
-        if (!is_array($parts) || !isset($parts['scheme'], $parts['host'])) {
+        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
             return null;
         }
 
@@ -65,7 +65,7 @@ final class ClientMetadataDocument
     {
         $parts = parse_url($clientId);
 
-        if (!is_array($parts) || ($parts['scheme'] ?? null) !== 'https' || !isset($parts['host'])) {
+        if (! is_array($parts) || ($parts['scheme'] ?? null) !== 'https' || ! isset($parts['host'])) {
             return false;
         }
 
@@ -78,12 +78,6 @@ final class ClientMetadataDocument
         return in_array($origin, $allowedOrigins, true);
     }
 
-    /** @param array<string, int|string> $parts */
-    private static function hasDisallowedUrlParts(array $parts): bool
-    {
-        return isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment']);
-    }
-
     /**
      * @throws InvalidClientMetadata
      */
@@ -91,7 +85,7 @@ final class ClientMetadataDocument
     {
         $document = json_decode($body, true);
 
-        if (!is_array($document) || array_is_list($document)) {
+        if (! is_array($document) || array_is_list($document)) {
             throw InvalidClientMetadata::because('the document is not a JSON object');
         }
 
@@ -111,17 +105,6 @@ final class ClientMetadataDocument
         return new ClientMetadata($clientId, $name, self::redirectUris($document['redirect_uris'] ?? null, $native), $native);
     }
 
-    /** @param array<array-key, mixed> $document */
-    private static function clientName(array $document, string $clientId): string
-    {
-        $name = $document['client_name'] ?? $clientId;
-        if (!is_string($name)) {
-            throw InvalidClientMetadata::because('client_name is not a string');
-        }
-
-        return $name;
-    }
-
     /**
      * @return list<string>
      *
@@ -129,14 +112,14 @@ final class ClientMetadataDocument
      */
     public static function redirectUris(mixed $uris, bool $native): array
     {
-        if (!is_array($uris) || $uris === [] || !array_is_list($uris)) {
+        if (! is_array($uris) || $uris === [] || ! array_is_list($uris)) {
             throw InvalidClientMetadata::because('redirect_uris is not a list of absolute URIs');
         }
 
         $valid = [];
 
         foreach ($uris as $uri) {
-            if (!is_string($uri) || !RedirectUriMatcher::isAllowed($uri, $native)) {
+            if (! is_string($uri) || ! RedirectUriMatcher::isAllowed($uri, $native)) {
                 throw InvalidClientMetadata::because(self::REDIRECT_URI_RULE);
             }
 
@@ -144,6 +127,23 @@ final class ClientMetadataDocument
         }
 
         return $valid;
+    }
+
+    /** @param array<string, int|string> $parts */
+    private static function hasDisallowedUrlParts(array $parts): bool
+    {
+        return isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment']);
+    }
+
+    /** @param array<array-key, mixed> $document */
+    private static function clientName(array $document, string $clientId): string
+    {
+        $name = $document['client_name'] ?? $clientId;
+        if (! is_string($name)) {
+            throw InvalidClientMetadata::because('client_name is not a string');
+        }
+
+        return $name;
     }
 
     /**
@@ -160,7 +160,7 @@ final class ClientMetadataDocument
     {
         $values = $document[$field] ?? [];
 
-        if (!is_array($values) || array_filter($values, static fn (mixed $value): bool => !in_array($value, $supported, true)) !== []) {
+        if (! is_array($values) || array_filter($values, static fn (mixed $value): bool => ! in_array($value, $supported, true)) !== []) {
             throw InvalidClientMetadata::because($field . ' asks for more than ' . implode(' and ', $supported));
         }
     }

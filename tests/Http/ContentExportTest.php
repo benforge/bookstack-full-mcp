@@ -275,7 +275,7 @@ function contentExportCheckPdfText(string $resource, string $bytes): void
  */
 function contentExportMatch(string $pattern, string $subject): array
 {
-    if (preg_match($pattern, $subject, $matches) !== 1 || !isset($matches[1])) {
+    if (preg_match($pattern, $subject, $matches) !== 1 || ! isset($matches[1])) {
         throw new RuntimeException('No match for ' . $pattern);
     }
 
@@ -312,6 +312,7 @@ function contentExportZipData(string $bytes, string $folder): array
  * The names of the pages in the data.json of a chapter or book export.
  *
  * @param array<array-key, mixed> $data
+ *
  * @return list<string>
  */
 function contentExportZipPages(string $resource, array $data): array
@@ -356,7 +357,7 @@ function contentExportRefused(array $mcp, HttpResponse $native, int $status): vo
     $error = Json::get($native->json(), 'error');
     $message = is_array($error) ? Json::string($error, 'message') : $error;
 
-    if (!is_string($message) || $message === '') {
+    if (! is_string($message) || $message === '') {
         throw new RuntimeException('No BookStack error message in ' . $native->body);
     }
 

@@ -16,7 +16,9 @@ final class Browser
      */
     private static array $sessions = [];
 
-    private function __construct(private readonly CookieJar $cookies) {}
+    private function __construct(private readonly CookieJar $cookies)
+    {
+    }
 
     public static function anonymous(): self
     {

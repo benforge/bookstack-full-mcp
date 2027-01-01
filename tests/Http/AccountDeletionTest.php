@@ -98,7 +98,9 @@ function httpDeletionRows(int $userId, bool $ofAccount): array
  * a copy of the row in another table refers to it with a foreign key.
  *
  * @template T
+ *
  * @param Closure(): T $action
+ *
  * @return T
  */
 function httpDeletionWithBlockedAccessToken(string $fingerprint, Closure $action): mixed
@@ -144,6 +146,7 @@ function httpDeletionLogSize(string $path): int
  *
  * @param non-empty-string $marker
  * @param list<string> $secrets the codes and the tokens, which the log must not contain
+ *
  * @return list<mixed>
  */
 function httpDeletionFailures(string $path, int $offset, string $marker, array $secrets): array
@@ -167,7 +170,9 @@ function httpDeletionFailures(string $path, int $offset, string $marker, array $
  * log file. Puts the log file back after the action.
  *
  * @template T
+ *
  * @param Closure(): T $action
+ *
  * @return T
  */
 function httpDeletionWithUnwritableLog(Closure $action): mixed

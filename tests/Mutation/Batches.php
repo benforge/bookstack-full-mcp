@@ -28,7 +28,8 @@ final readonly class Batches
     private function __construct(
         public array $domains,
         public array $batches,
-    ) {}
+    ) {
+    }
 
     public static function load(string $root): self
     {

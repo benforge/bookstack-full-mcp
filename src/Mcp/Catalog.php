@@ -50,6 +50,17 @@ final class Catalog
         ];
     }
 
+    public static function find(string $toolName): ?CatalogEntry
+    {
+        foreach (self::entries() as $entry) {
+            if ($entry->operation->toolName === $toolName) {
+                return $entry;
+            }
+        }
+
+        return null;
+    }
+
     private static function myAccountEntry(): CatalogEntry
     {
         return new CatalogEntry(
@@ -130,6 +141,7 @@ final class Catalog
 
     /**
      * @param 'name'|'value' $filterField
+     *
      * @return array<string, Type>
      */
     private static function tagListingArguments(JsonSchema $schema, string $filterField): array
@@ -169,16 +181,5 @@ final class Catalog
                 'id' => $schema->integer()->description('The ' . $entity . ' ID.')->required(),
             ],
         ), $labels);
-    }
-
-    public static function find(string $toolName): ?CatalogEntry
-    {
-        foreach (self::entries() as $entry) {
-            if ($entry->operation->toolName === $toolName) {
-                return $entry;
-            }
-        }
-
-        return null;
     }
 }

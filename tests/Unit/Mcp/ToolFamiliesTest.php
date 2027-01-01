@@ -44,7 +44,7 @@ it('disables a tool that belongs to at least one listed family', function (): vo
     ));
     $enabled = array_values(array_filter(
         Catalog::entries(),
-        static fn ($entry): bool => !ToolFamilies::disables($entry, ['users', 'write']),
+        static fn ($entry): bool => ! ToolFamilies::disables($entry, ['users', 'write']),
     ));
 
     expect(count($disabled))->toBe(38)

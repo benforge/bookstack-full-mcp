@@ -12,7 +12,9 @@ final readonly class PageParts
 {
     private const string PATH = 'pages/{id}';
 
-    public function __construct(private RoutingGateway $gateway) {}
+    public function __construct(private RoutingGateway $gateway)
+    {
+    }
 
     /** @param array<string, mixed> $arguments */
     public function call(PageAction $action, array $arguments): GatewayResult
@@ -42,6 +44,7 @@ final readonly class PageParts
 
     /**
      * @param array<string, mixed> $arguments
+     *
      * @return array<string, string>
      */
     private static function prepare(PageSource $page, PageAction $action, array $arguments): array
@@ -64,7 +67,7 @@ final readonly class PageParts
     private function save(array $payload): GatewayResult
     {
         $saved = $this->gateway->send(new Operation('bookstack_pages_update', 'PUT', self::PATH), $payload);
-        if ($saved->status !== 200 || !is_array($saved->data)) {
+        if ($saved->status !== 200 || ! is_array($saved->data)) {
             return $saved;
         }
 

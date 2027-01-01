@@ -26,13 +26,14 @@ $slowCimdOrigin = httpFixtureArgument(9);
 $authorization = json_decode((string) file_get_contents($tokenFile), true, flags: JSON_THROW_ON_ERROR);
 $adminToken = is_array($authorization) ? ($authorization['token'] ?? null) : null;
 
-if (!is_string($adminToken) || $adminToken === '') {
+if (! is_string($adminToken) || $adminToken === '') {
     throw new RuntimeException('The native API token file does not contain a token.');
 }
 
 /**
  * @param non-empty-string $method
  * @param array<string, mixed> $body
+ *
  * @return array<array-key, mixed>
  */
 function api(string $baseUrl, string $token, string $method, string $path, array $body = []): array
@@ -50,13 +51,13 @@ function api(string $baseUrl, string $token, string $method, string $path, array
     $response = curl_exec($curl);
     $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
 
-    if ($status >= 300 || !is_string($response)) {
+    if ($status >= 300 || ! is_string($response)) {
         fwrite(STDERR, "$method /api/$path -> $status\n");
         exit(1);
     }
 
     $result = $status === 204 ? [] : json_decode($response, true, flags: JSON_THROW_ON_ERROR);
-    if (!is_array($result)) {
+    if (! is_array($result)) {
         throw new RuntimeException("Expected a JSON array or object from $method /api/$path.");
     }
 

@@ -25,7 +25,7 @@ $folder = is_string($arguments[2] ?? null) ? $arguments[2] : '';
 $profiles = json_decode((string) file_get_contents(dirname(__DIR__) . '/profiles.json'), true, flags: JSON_THROW_ON_ERROR);
 $legs = is_array($profiles) && is_array($profiles[$profile] ?? null) ? $profiles[$profile] : null;
 
-if ($legs === null || !is_dir($folder)) {
+if ($legs === null || ! is_dir($folder)) {
     fwrite(STDERR, "Usage: verdict.php <profile of profiles.json> <output folder>\n");
     exit(2);
 }
@@ -48,7 +48,7 @@ foreach (LEGS as $leg => $prefix) {
 }
 
 $all = array_merge(...array_values($rows));
-$failed = count(array_filter($all, static fn (array $row): bool => !$row['ok']));
+$failed = count(array_filter($all, static fn (array $row): bool => ! $row['ok']));
 $totals = sprintf("\n%d scenarios, %d failed controls.\n", count($all), $failed);
 
 echo VerdictTable::markdown($profile, $rows) . $totals;

@@ -36,7 +36,7 @@ function moduleZipFile(array $entries): string
         $source = $folder . '/' . bin2hex(random_bytes(6));
         $handle = fopen($source, 'wb');
 
-        if ($handle === false || !ftruncate($handle, $content) || !fclose($handle)) {
+        if ($handle === false || ! ftruncate($handle, $content) || ! fclose($handle)) {
             throw new RuntimeException('Cannot write ' . $source);
         }
 
@@ -80,7 +80,7 @@ function checkModuleZip(array $entries, array $arguments = []): array
             $pipes,
         );
 
-        if (!is_resource($process)) {
+        if (! is_resource($process)) {
             throw new RuntimeException('Cannot run the check.');
         }
 

@@ -20,5 +20,6 @@ final readonly class ClientMetadata
         public string $name,
         public array $redirectUris,
         public bool $native,
-    ) {}
+    ) {
+    }
 }

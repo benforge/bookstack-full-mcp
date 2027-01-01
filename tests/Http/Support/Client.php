@@ -12,7 +12,8 @@ final readonly class Client
     public function __construct(
         public string $id,
         public string $redirectUri,
-    ) {}
+    ) {
+    }
 
     public function withRedirectUri(string $redirectUri): self
     {

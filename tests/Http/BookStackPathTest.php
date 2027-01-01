@@ -136,7 +136,7 @@ it('gives back the Laravel context and the account of the api guard after intern
     ]), true);
 
     expect($result)->toBeArray();
-    if (!is_array($result)) {
+    if (! is_array($result)) {
         return;
     }
 
@@ -275,6 +275,7 @@ function expectPageCreatedWithWriteConsent(Fixtures $fixtures, array $write, arr
 
 /**
  * @param array<array-key, mixed> $checks
+ *
  * @return list<string>
  */
 function routingProbeChanges(array $checks): array

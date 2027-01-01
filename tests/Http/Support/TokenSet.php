@@ -10,7 +10,8 @@ final readonly class TokenSet
         public string $accessToken,
         public string $refreshToken,
         public string $scope,
-    ) {}
+    ) {
+    }
 
     /**
      * @param array<array-key, mixed> $response

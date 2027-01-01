@@ -7,8 +7,8 @@ namespace BookStackFullMcp\OAuth\League;
 use BookStackFullMcp\OAuth\GrantStore;
 use BookStackFullMcp\OAuth\ResourceContext;
 use BookStackFullMcp\OAuth\StoredGrant;
-use League\OAuth2\Server\Entities\ScopeEntityInterface;
 use DateInterval;
+use League\OAuth2\Server\Entities\ScopeEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\Grant\RefreshTokenGrant as LeagueRefreshTokenGrant;
 use League\OAuth2\Server\RequestAccessTokenEvent;
@@ -73,7 +73,7 @@ final class RefreshTokenGrant extends LeagueRefreshTokenGrant
         $scopes = $this->validateScopes($this->getRequestParameter('scope', $request, implode(self::SCOPE_DELIMITER_STRING, $grant->scopes)));
 
         foreach ($scopes as $scope) {
-            if (!$grant->allows($scope->getIdentifier())) {
+            if (! $grant->allows($scope->getIdentifier())) {
                 throw OAuthServerException::invalidScope($scope->getIdentifier());
             }
         }

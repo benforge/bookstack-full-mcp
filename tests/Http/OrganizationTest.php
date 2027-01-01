@@ -12,6 +12,7 @@ use BookStackFullMcp\Tests\Http\Support\OAuth;
 
 /**
  * @param array<string, mixed> $arguments
+ *
  * @return array<array-key, mixed>
  */
 function organizationCall(string $token, string $resource, string $action, array $arguments): array
@@ -25,6 +26,7 @@ function organizationCall(string $token, string $resource, string $action, array
 
 /**
  * @param array<array-key, mixed> $result
+ *
  * @return array<array-key, mixed>
  */
 function organizationContent(array $result): array
@@ -36,6 +38,7 @@ function organizationContent(array $result): array
 
 /**
  * @param array<string, mixed> $fields
+ *
  * @return array{int, int}
  */
 function organizationCreateTwins(string $token, string $resource, array $fields): array
@@ -56,6 +59,7 @@ function organizationCreateTwins(string $token, string $resource, array $fields)
 
 /**
  * @param array<array-key, mixed> $entity
+ *
  * @return list<array{string, string}>
  */
 function organizationTags(array $entity): array

@@ -29,7 +29,7 @@ final class AccountChoices
             return new GatewayResult(Response::HTTP_OK, self::item($user->id, $user->name));
         }
 
-        if (!self::canChoose($user)) {
+        if (! self::canChoose($user)) {
             // The refusal of forSelect, as the BookStack API gives it.
             return new GatewayResult(Response::HTTP_FORBIDDEN, ['error' => ['message' => trans('errors.permissionJson')]]);
         }
@@ -46,7 +46,7 @@ final class AccountChoices
             || $user->can(Permission::RestrictionsManageOwn)
             || $user->can(Permission::RestrictionsManageAll);
 
-        return !$user->isGuest() && $rights;
+        return ! $user->isGuest() && $rights;
     }
 
     /** @return list<array{id: int, name: string}> */

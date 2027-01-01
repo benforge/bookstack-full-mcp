@@ -54,7 +54,7 @@ $settings = [
 
 $file = $instance . '/storage/bookstack-full-mcp/settings.json';
 
-if (!is_file($file)) {
+if (! is_file($file)) {
     fwrite(STDERR, "Run the install command first: $file is missing.\n");
     exit(1);
 }

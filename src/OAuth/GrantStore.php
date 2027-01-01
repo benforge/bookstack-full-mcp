@@ -27,7 +27,9 @@ use stdClass;
  */
 final readonly class GrantStore
 {
-    public function __construct(private AccountAccess $accountAccess) {}
+    public function __construct(private AccountAccess $accountAccess)
+    {
+    }
 
     /**
      * @param list<string> $scopes
@@ -120,7 +122,7 @@ final readonly class GrantStore
 
         // A refresh token of an earlier version has no authorization. The
         // install step revoked it, and it changes nothing.
-        if (!is_string($authorizationId) || !$authorization instanceof stdClass) {
+        if (! is_string($authorizationId) || ! $authorization instanceof stdClass) {
             throw OAuthServerException::invalidRefreshToken('The refresh token has no authorization.');
         }
 
@@ -129,7 +131,7 @@ final readonly class GrantStore
 
         $grant = GrantRow::usable($row);
 
-        if (!$grant instanceof StoredGrant || GrantRow::revoked($authorization)) {
+        if (! $grant instanceof StoredGrant || GrantRow::revoked($authorization)) {
             throw OAuthServerException::invalidRefreshToken('The refresh token is unknown, used, revoked or expired.');
         }
 
@@ -139,10 +141,15 @@ final readonly class GrantStore
         return $grant->withAuthorization($authorizationId);
     }
 
+    public function revoke(string $token, ?string $clientId, bool $refreshFirst): void
+    {
+        AuthorizationRevocation::forToken($token, $clientId, $refreshFirst);
+    }
+
     private function checkRefreshAccount(stdClass $row): void
     {
         $userId = GrantRow::userId($row);
-        if (!$this->accountAccess->allows(User::query()->find($userId))) {
+        if (! $this->accountAccess->allows(User::query()->find($userId))) {
             throw OAuthServerException::invalidRefreshToken('The BookStack account has no API access.');
         }
     }
@@ -167,7 +174,7 @@ final readonly class GrantStore
     {
         $row = DB::table(Schema::REFRESH_TOKENS)->where('fingerprint', $fingerprint)->lockForUpdate()->first();
 
-        if (!$row instanceof stdClass) {
+        if (! $row instanceof stdClass) {
             throw OAuthServerException::invalidRefreshToken('The refresh token is unknown, used, revoked or expired.');
         }
 
@@ -176,11 +183,6 @@ final readonly class GrantStore
         }
 
         return $row;
-    }
-
-    public function revoke(string $token, ?string $clientId, bool $refreshFirst): void
-    {
-        AuthorizationRevocation::forToken($token, $clientId, $refreshFirst);
     }
 
     /**

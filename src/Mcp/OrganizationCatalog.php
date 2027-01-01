@@ -13,6 +13,7 @@ final class OrganizationCatalog
     /**
      * @param 'books'|'shelves' $path
      * @param 'book'|'shelf' $entity
+     *
      * @return list<CatalogEntry>
      */
     public static function entries(string $path, string $entity): array
@@ -38,6 +39,7 @@ final class OrganizationCatalog
 
     /**
      * @param 'book'|'shelf' $entity
+     *
      * @return array<string, Type>
      */
     private static function organizationFields(JsonSchema $schema, string $entity): array

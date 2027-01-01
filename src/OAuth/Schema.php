@@ -39,14 +39,14 @@ final class Schema
         $created = [];
 
         foreach (self::definitions() as $name => $definition) {
-            $created['table ' . $name] = !Tables::hasTable($name);
+            $created['table ' . $name] = ! Tables::hasTable($name);
 
             if ($created['table ' . $name]) {
                 Tables::create($name, $definition);
             }
         }
 
-        if (!Tables::hasColumn(self::REFRESH_TOKENS, self::AUTHORIZATION_COLUMN)) {
+        if (! Tables::hasColumn(self::REFRESH_TOKENS, self::AUTHORIZATION_COLUMN)) {
             Tables::table(self::REFRESH_TOKENS, self::authorizationColumn(...));
             $created['column ' . self::REFRESH_TOKENS . '.' . self::AUTHORIZATION_COLUMN] = true;
         }

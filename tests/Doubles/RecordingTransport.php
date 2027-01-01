@@ -16,7 +16,9 @@ final class RecordingTransport implements Transport
     /** @var list<string> */
     private array $sent = [];
 
-    public function onReceive(Closure $handler): void {}
+    public function onReceive(Closure $handler): void
+    {
+    }
 
     public function run(): null
     {

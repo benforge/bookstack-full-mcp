@@ -20,7 +20,7 @@ final class RevokeCommand extends Command
     {
         $account = $this->argument('account');
         $user = is_string($account) ? self::findAccount($account) : null;
-        if (!$user instanceof User) {
+        if (! $user instanceof User) {
             $this->error('BookStack account not found.');
 
             return self::FAILURE;

@@ -6,5 +6,7 @@ namespace BookStackFullMcp\OAuth;
 
 final readonly class AccountRevocationCounts
 {
-    public function __construct(public int $authorizations, public int $codes) {}
+    public function __construct(public int $authorizations, public int $codes)
+    {
+    }
 }

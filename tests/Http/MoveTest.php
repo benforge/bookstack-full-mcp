@@ -355,6 +355,7 @@ function chapterMoveCases(int $source, int $destination): array
 
 /**
  * @param array{source: int, destination: int, destination_chapter: int} $content
+ *
  * @return array<string, array{array{book_id?: int, chapter_id?: int, name?: string}, array{int, mixed}, bool, bool}>
  */
 function pageMoveCases(array $content, mixed $root): array
@@ -399,7 +400,6 @@ function expectMovePermissionRefusals(Fixtures $fixtures, array $cases, array $b
 /** @param array{source: int, destination: int, destination_chapter: int} $content */
 function expectRightsOnAllowedBook(int $page, array $content, string $suffix): void
 {
-
     // Each account still has its rights on its own book.
     $source = Mcp::result(Mcp::callTool(OAuth::token('source', OAuth::WRITE)->accessToken, 'bookstack_pages_update', ['id' => $page, 'name' => 'Renamed in place ' . $suffix]));
     $destination = Mcp::result(Mcp::callTool(OAuth::token('destination', OAuth::WRITE)->accessToken, 'bookstack_pages_create', [

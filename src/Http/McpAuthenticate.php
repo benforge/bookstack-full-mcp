@@ -33,7 +33,8 @@ final readonly class McpAuthenticate
         private GrantStore $store,
         private AccountAccess $accountAccess,
         private DataFolder $data,
-    ) {}
+    ) {
+    }
 
     /**
      * @param Closure(Request): Response $next
@@ -53,11 +54,11 @@ final readonly class McpAuthenticate
 
         $user = User::query()->find($grant->userId);
 
-        if (!$user instanceof User) {
+        if (! $user instanceof User) {
             return self::challenge(401, 'invalid_token');
         }
 
-        if (!$this->accountAccess->allows($user)) {
+        if (! $this->accountAccess->allows($user)) {
             return response()->json(['error' => 'forbidden', 'error_description' => 'The BookStack account has no API access.'], 403);
         }
 
@@ -72,7 +73,7 @@ final readonly class McpAuthenticate
     private function missingScope(Request $request, StoredGrant $grant): ?string
     {
         foreach ($this->requiredScopes($request) as $scope) {
-            if (!$grant->allows($scope)) {
+            if (! $grant->allows($scope)) {
                 return $scope;
             }
         }
@@ -115,7 +116,7 @@ final readonly class McpAuthenticate
         $isList = is_array($body) && array_is_list($body);
         $entries = array_map($this->calledTool(...), $isList ? $body : [$body]);
 
-        return !$isList && $this->disables($entries[0]) ? [] : $this->scopesOf($entries);
+        return ! $isList && $this->disables($entries[0]) ? [] : $this->scopesOf($entries);
     }
 
     /**
@@ -128,7 +129,7 @@ final readonly class McpAuthenticate
         $scopes = [Scopes::READ];
 
         foreach ($entries as $entry) {
-            if ($entry instanceof CatalogEntry && !$this->disables($entry)) {
+            if ($entry instanceof CatalogEntry && ! $this->disables($entry)) {
                 $scopes[] = $entry->scope;
             }
         }
@@ -138,7 +139,7 @@ final readonly class McpAuthenticate
 
     private function calledTool(mixed $message): ?CatalogEntry
     {
-        if (!is_array($message) || ($message['method'] ?? null) !== 'tools/call') {
+        if (! is_array($message) || ($message['method'] ?? null) !== 'tools/call') {
             return null;
         }
 

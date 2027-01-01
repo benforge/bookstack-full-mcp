@@ -20,5 +20,6 @@ final readonly class Batch
         public int $mode,
         public float $min,
         public array $files,
-    ) {}
+    ) {
+    }
 }

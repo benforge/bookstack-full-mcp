@@ -12,7 +12,8 @@ final readonly class Form
     public function __construct(
         public string $action,
         public array $fields,
-    ) {}
+    ) {
+    }
 
     public function without(string $field): self
     {

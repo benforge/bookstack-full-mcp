@@ -10,6 +10,7 @@ use BookStackFullMcp\Tests\Http\Support\OAuth;
 
 /**
  * @param array<string, mixed> $arguments
+ *
  * @return array<array-key, mixed>
  */
 function commentResult(string $token, string $action, array $arguments): array

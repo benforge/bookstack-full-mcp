@@ -165,7 +165,9 @@ final class Database
      * Blocks revocation of one access token using only schema privileges.
      *
      * @template T
+     *
      * @param Closure(): T $action
+     *
      * @return T
      */
     public static function withBlockedAccessTokenRevocation(string $accessToken, Closure $action): mixed
@@ -198,6 +200,29 @@ final class Database
     public static function dropModuleTables(): void
     {
         self::drop(self::MODULE_TABLES);
+    }
+
+    /** The shared connection also holds the fixture transaction. */
+    public static function pdo(): PDO
+    {
+        if (self::$pdo instanceof PDO) {
+            return self::$pdo;
+        }
+
+        $password = getenv('DB_PASSWORD');
+
+        if (! is_string($password) || $password === '') {
+            throw new BenchError('DB_PASSWORD is not set.');
+        }
+
+        $database = Fixtures::get()->database();
+
+        return self::$pdo = new PDO(
+            sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $database['host'], $database['port'], $database['name']),
+            $database['user'],
+            $password,
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+        );
     }
 
     /**
@@ -236,28 +261,5 @@ final class Database
         $prefix = Fixtures::get()->database()['prefix'];
         self::pdo()->exec(sprintf('CREATE TABLE `%2$s%1$s` LIKE `%2$s%3$s`', $to, $prefix, $from));
         self::pdo()->exec(sprintf('INSERT INTO `%2$s%1$s` SELECT * FROM `%2$s%3$s`', $to, $prefix, $from));
-    }
-
-    /** The shared connection also holds the fixture transaction. */
-    public static function pdo(): PDO
-    {
-        if (self::$pdo instanceof PDO) {
-            return self::$pdo;
-        }
-
-        $password = getenv('DB_PASSWORD');
-
-        if (!is_string($password) || $password === '') {
-            throw new BenchError('DB_PASSWORD is not set.');
-        }
-
-        $database = Fixtures::get()->database();
-
-        return self::$pdo = new PDO(
-            sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $database['host'], $database['port'], $database['name']),
-            $database['user'],
-            $password,
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-        );
     }
 }
