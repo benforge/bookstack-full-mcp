@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -35,6 +35,13 @@ const cuttingShell = [
     'echo "Fake assistant ready"; while IFS= read -r line; do columns=$(stty size | cut -d" " -f2);' +
     ' printf "%*s%s\\n" $((columns - 7)) "" "patdoe@gmail.com"; done',
 ]
+// After each line, writes a JSON field on three lines: the key, the colon alone, then the value.
+const fieldShell = [
+    'bash', '--norc', '--noprofile', '-c',
+    'echo "Fake assistant ready"; while IFS= read -r line; do printf \'{\\n  "access_token"\\n  :\\n  "%s"\\n}\\n\' "$TOKEN"; done',
+]
+// A fictitious token value.
+const token = 'abc123def456ghi789jkl'
 // Answers each line at once.
 const quickShell = ['bash', '--norc', '--noprofile', '-c', 'echo "Fake assistant ready"; while IFS= read -r line; do echo "Done"; done']
 // A fictitious value that has the shape of a real address.
@@ -78,10 +85,10 @@ function ttydProcesses(): number[] {
 
 type Run = { child: ChildProcess, output: () => string, exit: Promise<number | null>, folder: string }
 
-function record(terminal: string[], requests: string[], environment: Record<string, string> = {}, start = '/'): Run {
+function record(terminal: string[], requests: string[], environment: Record<string, string> = {}, start = '/', scenarioText?: string): Run {
     const folder = mkdtempSync(join(tmpdir(), 'bsfm-recorder-'))
     const scenario = join(folder, 'scenario.json')
-    writeFileSync(scenario, JSON.stringify({ name: 'test', start, requests: requests.map((text) => ({ text })) }))
+    writeFileSync(scenario, scenarioText ?? JSON.stringify({ name: 'test', start, requests: requests.map((text) => ({ text })) }))
     const child = spawn('node', [recorder, scenario, join(folder, 'film')], {
         env: { ...process.env, DEMO_URL: siteUrl, DEMO_TERMINAL: JSON.stringify(terminal), DEMO_SETTLE: '1.5', ...environment },
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -112,9 +119,17 @@ async function expectStopped(pid: number, before: number[]) {
 
 // After a failure, the output folder keeps no file: no capture, no raw video, no film.
 function expectNoOutput(run: Run) {
+    expect(filesOf(run)).toEqual([])
+}
+
+function filesOf(run: Run): string[] {
     const film = join(run.folder, 'film')
-    const files = existsSync(film) ? readdirSync(film, { recursive: true, encoding: 'utf8' }) : []
-    expect(files).toEqual([])
+    return existsSync(film) ? readdirSync(film, { recursive: true, encoding: 'utf8' }) : []
+}
+
+// A JSON file with a comma after its last value: JSON.parse refuses it, and its error message can show a part of it.
+function invalidJson(value: string): string {
+    return `{"name": "test", "requests": [{"text": "${value}"}],}`
 }
 
 test.describe('demonstration recorder', () => {
@@ -200,6 +215,58 @@ test.describe('demonstration recorder', () => {
         expect(run.output()).toMatch(/terminal\.txt:\d+: real e-mail address/)
         expect(run.output()).not.toContain('gmail.com')
         expectNoOutput(run)
+    })
+
+    test('refuses a film where the terminal shows a secret JSON field on three lines, and keeps no output', async () => {
+        const run = record(fieldShell, ['Show the login'], { TOKEN: token })
+        expect(await run.exit, run.output()).toBe(1)
+        expect(run.output()).toMatch(/terminal\.txt:\d+: secret field/)
+        expect(run.output()).not.toContain(token)
+        expectNoOutput(run)
+    })
+
+    test('stops with exit code 1 on a scenario, a terminal or an accounts file that is not valid JSON, and shows no part of it', async () => {
+        const marker = 'Pw-Leaked-Marker-1444'
+        const cases = [
+            { scenario: invalidJson(marker), environment: {}, reason: /^Recording failed at the start after \d+\.\d s: the scenario file .+scenario\.json is not valid JSON\.$/m },
+            { scenario: undefined, environment: { DEMO_TERMINAL: `["bash", "${marker}",]` }, reason: /^Recording failed at the start after \d+\.\d s: DEMO_TERMINAL is not a JSON array of strings\.$/m },
+            { scenario: undefined, environment: { DEMO_ACCOUNTS: 'accounts', DEMO_EMAIL: 'morgan.lee@example.com' }, reason: /^Recording failed at the sign-in to BookStack after \d+\.\d s: the accounts file .+accounts\.json is not valid JSON\.$/m },
+        ]
+        for (const { scenario, environment, reason } of cases) {
+            const accounts = join(mkdtempSync(join(tmpdir(), 'bsfm-accounts-')), 'accounts.json')
+            writeFileSync(accounts, `{"morgan.lee@example.com": "${marker}",}`, { mode: 0o600 })
+            const files = 'DEMO_ACCOUNTS' in environment ? { ...environment, DEMO_ACCOUNTS: accounts } : environment
+            const run = record(quickShell, ['Hello'], files, '/', scenario)
+            expect(await run.exit, run.output()).toBe(1)
+            expect(run.output()).toMatch(reason)
+            expect(run.output()).not.toContain('Leaked')
+            expect(run.output()).not.toContain('"text"')
+            expectNoOutput(run)
+        }
+    })
+
+    test('removes every output after a request that does not end and a privacy check that fails, and names an output that it cannot remove', async () => {
+        const run = record(stuckShell, [`Never ends, mail ${refused}`], { DEMO_TIMEOUT: '3' })
+        const film = join(run.folder, 'film')
+        const locked = join(film, 'cuts.txt', 'locked')
+        try {
+            // As soon as the video starts: the capture of BookStack cannot be written, and one output cannot be removed.
+            await expect.poll(() => existsSync(join(film, 'raw')), { timeout: 60_000 }).toBe(true)
+            mkdirSync(join(film, 'bookstack.txt'))
+            mkdirSync(locked, { recursive: true })
+            writeFileSync(join(locked, 'file'), 'x')
+            chmodSync(locked, 0o500)
+            expect(await run.exit, run.output()).toBe(1)
+            expect(run.output()).toMatch(/^Recording failed at request 1 after \d+\.\d s: the request did not end in 3 s\.$/m)
+            expect(run.output()).toMatch(/^The privacy check of the capture failed: EISDIR\.$/m)
+            expect(run.output()).toMatch(/^Cannot remove the output cuts\.txt: EACCES\.$/m)
+            expect(run.output()).not.toContain(refused)
+            expect(filesOf(run).sort()).toEqual(['cuts.txt', join('cuts.txt', 'locked'), join('cuts.txt', 'locked', 'file')])
+        } finally {
+            run.child.kill('SIGKILL')
+            if (existsSync(locked)) chmodSync(locked, 0o700)
+            rmSync(run.folder, { recursive: true, force: true })
+        }
     })
 
     test('refuses a film when a read of the BookStack page fails after a successful read', async () => {

@@ -34,14 +34,14 @@ test.afterAll(async () => {
 })
 
 // Runs connect.mjs with a fake "claude" that gives the authorization URL, then writes its last line and exits.
-async function connectWith(url: string, lastLine: string, exitCode: number): Promise<{ status: number | null, output: string }> {
+async function connectWith(url: string, lastLine: string, exitCode: number, accountsText?: string): Promise<{ status: number | null, output: string }> {
     const folder = mkdtempSync(join(tmpdir(), 'bsfm-connect-'))
     const claude = join(folder, 'claude')
     writeFileSync(claude, '#!/usr/bin/env bash\n' +
         `printf 'Open \\033]8;;%s\\a%s\\033]8;;\\a\\n' '${url}' '${url}'\nsleep 2\necho '${lastLine}'\nexit ${exitCode}\n`)
     chmodSync(claude, 0o755)
     const accounts = join(folder, 'accounts.json')
-    writeFileSync(accounts, JSON.stringify({ [email]: 'Pw-Secret-123' }), { mode: 0o600 })
+    writeFileSync(accounts, accountsText ?? JSON.stringify({ [email]: 'Pw-Secret-123' }), { mode: 0o600 })
     const child = spawn('node', [connect, 'bookstack-demo', accounts, email], {
         env: { ...process.env, PATH: `${folder}:${process.env.PATH}`, CLAUDE_CONFIG_DIR: folder },
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -71,6 +71,16 @@ test.describe('demonstration connection', () => {
         const result = await connectWith(`${siteUrl}/authorize?state=${secrets[2]}`, `Signed in with ${secrets[0]} as ${secrets[1]}`, 0)
         expect(result.status, result.output).toBe(0)
         expect(result.output).toMatch(/^Connected bookstack-demo\.$/m)
+        expectNoSecret(result.output)
+    })
+
+    test('stops with exit code 1 on an accounts file that is not valid JSON, and shows no part of it', async () => {
+        // A comma after the last value: JSON.parse refuses it, and its error message can show a part of the file.
+        const result = await connectWith(`${siteUrl}/authorize`, 'Done', 0, `{"${email}": "${secrets[3]}",}`)
+        expect(result.status).toBe(1)
+        expect(result.output).toMatch(/^Connection failed at the start: the accounts file .+accounts\.json is not valid JSON\.$/m)
+        expect(result.output).not.toContain('Pw-Secret')
+        expect(result.output).not.toContain(email)
         expectNoSecret(result.output)
     })
 
