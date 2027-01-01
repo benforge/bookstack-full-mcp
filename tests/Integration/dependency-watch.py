@@ -366,6 +366,13 @@ class LocalRegistries(TestCase):
         self.assertEqual(rows["`laravel/mcp` (Packagist)"], ("1.4.0", "1.4.0", "GHSA-dddd-eeee-ffff", "vulnerable; up to date"))
         self.assertNotIn("/github/repos/owner/module/releases/latest", {path for _, _, path, _ in self.registry.requests})
 
+    def test_an_abandoned_package_fails_without_a_vulnerable_verdict(self):
+        self.use_release([{**package("psr/http-server-handler", "1.0.2", HANDLER_SOURCE), "abandoned": "acme/handler"}])
+        result, rows = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(rows["`psr/http-server-handler` (ZIP v9.9.9)"],
+                         ("1.0.2", "1.0.2", "abandoned, use acme/handler", "abandoned; up to date"))
+
     def test_a_zip_without_a_lock_uses_the_installed_packages(self):
         self.use_release(installed=[package("lcobucci/jwt", "5.6.2", JWT_SOURCE)])
         self.registry.repository_advisories["lcobucci/jwt"] = JWT_ADVISORIES
