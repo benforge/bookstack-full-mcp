@@ -1,12 +1,28 @@
 """Report the known advisories and the outdated versions that Dependabot does not follow.
 
+The check reads the packages of the module ZIP of the latest release, or of the ZIP at the URL
+in ZIP. It looks for their advisories with composer audit, in the global advisory database of
+GitHub and in the advisories of their source repository on GitHub.
+
 .github/pinned-versions.json lists each version that the repository pins by hand:
 its name, its official source and the file and line of each pin.
+
+A version that is less than 7 days old does not fail the check. Each row that fails the check
+counts as a finding, and the check exits with code 1.
 """
 
+import datetime
+import io
 import json
 import os
 import re
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
 from pathlib import Path
 from typing import NamedTuple
 
@@ -19,8 +35,8 @@ ECOSYSTEMS = {"packagist": "composer", "pypi": "pip"}
 # The tests of the CI checks hold example pins.
 FIXTURES = ("tests/Integration/",)
 NUMBER = r"v?\d+(?:\.\d+)+"
-# Each form of pin: the file name it applies to (None for all files), a pattern that the line
-# must contain, and the pattern of each pin on the line.
+# Each form of pin: the file name it applies to (None for all files), a fast pattern that the
+# line must contain, and the pattern of each pin on the line.
 FORMS = [
     # An exact constraint. Dependabot keeps the constraints of composer.json (lockfile-only).
     ("composer.json", None, re.compile(rf'^\s*"(?P<name>[\w.-]+/[\w.-]+)":\s*"(?P<version>{NUMBER})"')),
@@ -28,13 +44,13 @@ FORMS = [
     (None, re.compile(r"\b(?:image|container):|docker://"),
      re.compile(rf"(?<![\w.-])(?P<name>[a-z0-9][\w./-]*):(?P<version>{NUMBER})\b")),
     # A setup action input. A series such as php-version: '8.5' gets the latest patch release.
-    (None, None, re.compile(r"\b(?P<name>[a-z]+)-version:\s*['\"]?(?P<version>v?\d+\.\d+\.\d+)")),
+    (None, re.compile("-version:"), re.compile(r"\b(?P<name>[a-z]+)-version:\s*['\"]?(?P<version>v?\d+\.\d+\.\d+)")),
     # A tool of setup-php.
     (None, re.compile(r"\btools:"), re.compile(rf"(?<![\w./-])(?P<name>[a-z][\w-]*):(?P<version>{NUMBER})\b")),
     # A pip requirement.
-    (None, None, re.compile(r"^\s*(?P<name>[A-Za-z0-9][\w.-]*)==(?P<version>\d[\w.]*)")),
+    (None, re.compile("=="), re.compile(r"^\s*(?P<name>[A-Za-z0-9][\w.-]*)==(?P<version>\d[\w.]*)")),
     # The version input of an action.
-    (None, None, re.compile(r"^\s*(?P<name>version):\s*['\"]?(?P<version>v?\d+\.\d+\.\d+)")),
+    (None, re.compile("version:"), re.compile(r"^\s*(?P<name>version):\s*['\"]?(?P<version>v?\d+\.\d+\.\d+)")),
 ]
 
 
@@ -93,10 +109,11 @@ def scan(root):
             text = (root / path).read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
+        forms = [(when, pattern) for name, when, pattern in FORMS if name in (None, Path(path).name)]
         for number, line in enumerate(text.splitlines(), 1):
             spans = set()
-            for name, when, pattern in FORMS:
-                if name not in (None, Path(path).name) or (when and not when.search(line)):
+            for when, pattern in forms:
+                if when and not when.search(line):
                     continue
                 for match in pattern.finditer(line):
                     if match.span() not in spans:
@@ -135,3 +152,319 @@ def read_pins(root):
             findings += [Row(f"`{pin.name}`", pin.version, "—", "—", f"not in {PIN_LIST}: {location}", True)
                          for pin in pins]
     return pinned, findings
+
+
+UTC = datetime.timezone.utc
+COOLDOWN = datetime.timedelta(days=7)
+AGENT = "bookstack-full-mcp-dependency-watch"
+BASES = {"GITHUB_API_URL": "https://api.github.com", "PACKAGIST_URL": "https://repo.packagist.org",
+         "DOCKER_HUB_URL": "https://hub.docker.com", "NODE_DIST_URL": "https://nodejs.org/dist",
+         "PYPI_URL": "https://pypi.org"}
+MODULE = "bookstack-full-mcp/"
+MODULE_ZIP = re.compile(r"bookstack-full-mcp-.+\.zip")
+GITHUB_SOURCE = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?")
+CONSTRAINT = re.compile(r"(<=|>=|<|>|==|=|!=)?\s*(v?\d+(?:\.\d+)*)")
+ERRORS = (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile)
+
+
+class Release(NamedTuple):
+    version: str
+    date: datetime.datetime | None
+    security: bool = False
+
+
+def version_key(version):
+    match = re.fullmatch(r"v?(\d+(?:\.\d+)*)", version)
+    if not match:
+        raise ValueError(f"Unknown version {version}")
+    parts = tuple(int(part) for part in match[1].split("."))
+    return parts + (0,) * (8 - len(parts))
+
+
+def parse_date(text):
+    date = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+    return date if date.tzinfo else date.replace(tzinfo=UTC)
+
+
+def affected(version, ranges):
+    """Tell if the version is in the range of a GitHub advisory: ; or || between ranges, a comma in a range."""
+    key = version_key(version)
+    tests = {"<": key.__lt__, "<=": key.__le__, ">": key.__gt__, ">=": key.__ge__, "!=": key.__ne__}
+    for group in re.split(r";|\|\|", ranges):
+        holds = True
+        for constraint in group.split(","):
+            match = CONSTRAINT.fullmatch(constraint.strip())
+            if not match:
+                raise ValueError(f"Unknown version range: {ranges}")
+            holds &= tests.get(match[1], key.__eq__)(version_key(match[2]))
+        if holds:
+            return True
+    return False
+
+
+def version_verdict(current, releases, now):
+    """Return the latest version, the verdict and whether it fails the check."""
+    newer = [release for release in releases if version_key(release.version) > version_key(current)]
+    latest = max([current] + [release.version for release in releases], key=version_key)
+    if any(release.date is None or now - release.date >= COOLDOWN for release in newer):
+        return latest, "outdated", True
+    if newer:
+        return latest, "new version under 7 days", False
+    return latest, "up to date", False
+
+
+def expand(versions):
+    """Expand the minified Composer 2 metadata, as MetadataMinifier::expand of composer/metadata-minifier."""
+    expanded, current = [], None
+    for data in versions:
+        if current is None:
+            current = dict(data)
+        else:
+            current = {**current, **data}
+            current = {key: value for key, value in current.items() if value != "__unset"}
+        expanded.append(current)
+    return expanded
+
+
+def packagist_releases(payload, name):
+    versions = payload["packages"][name]
+    if payload.get("minified") == "composer/2.0":
+        versions = expand(versions)
+    return [Release(data["version"], parse_date(data["time"]) if data.get("time") else None)
+            for data in versions if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", data["version_normalized"])]
+
+
+def docker_releases(tags, pinned):
+    """Keep the tags of the series of the pinned tag, for example 8.4 for 8.4.13. Docker Hub gives no release date."""
+    series = re.escape(".".join(pinned.split(".")[:2]))
+    return [Release(tag, None) for tag in tags if re.fullmatch(rf"{series}(?:\.\d+)*", tag)]
+
+
+def node_releases(index, pinned):
+    """Keep the LTS releases of the major version of the pinned release."""
+    major = version_key(pinned)[0]
+    return [Release(entry["version"][1:], parse_date(entry["date"]), bool(entry["security"]))
+            for entry in index if entry["lts"] and re.fullmatch(r"v\d+\.\d+\.\d+", entry["version"])
+            and version_key(entry["version"])[0] == major]
+
+
+def pypi_releases(payload):
+    """Keep the final releases that have a file that is not yanked. The first upload gives the date."""
+    return [Release(version, min(parse_date(item["upload_time_iso_8601"]) for item in items))
+            for version, items in payload["releases"].items()
+            if re.fullmatch(r"\d+(?:\.\d+)*", version) and any(not item["yanked"] for item in items)]
+
+
+def github_releases(items):
+    return [Release(item["tag_name"].removeprefix("v"), parse_date(item["published_at"])) for item in items
+            if not item["draft"] and not item["prerelease"] and re.fullmatch(r"v?\d+(?:\.\d+)*", item["tag_name"])]
+
+
+def base(name):
+    return os.environ.get(name) or BASES[name]
+
+
+def request(url):
+    headers = {"User-Agent": AGENT}
+    github = url.startswith(base("GITHUB_API_URL") + "/")
+    if github:
+        headers.update({"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"})
+    call = urllib.request.Request(url, headers=headers)
+    token = os.environ.get("GH_TOKEN", "")
+    if github and token:
+        # A redirect to another host does not get the token.
+        call.add_unredirected_header("Authorization", f"Bearer {token}")
+    try:
+        return urllib.request.urlopen(call, timeout=60)
+    except urllib.error.HTTPError as error:
+        raise OSError(f"HTTP {error.code} from {url}") from None
+
+
+def get_json(url):
+    with request(url) as response:
+        return json.load(response)
+
+
+def get_pages(url):
+    """Read each page of a GitHub list. The Link header gives the next page."""
+    items = []
+    while url:
+        with request(url) as response:
+            items += json.load(response)
+            link = re.search(r'<([^>]+)>;\s*rel="next"', response.headers.get("Link", ""))
+        url = link[1] if link else None
+    return items
+
+
+def global_advisories(ecosystem, name, version):
+    query = urllib.parse.urlencode({"ecosystem": ecosystem, "affects": f"{name}@{version.removeprefix('v')}",
+                                    "per_page": 100})
+    items = get_pages(f"{base('GITHUB_API_URL')}/advisories?{query}")
+    return {item["ghsa_id"] for item in items if not item.get("withdrawn_at")}
+
+
+def repository_advisories(package):
+    """Read the published advisories of the GitHub repository of the package, as some are not in the global database."""
+    match = GITHUB_SOURCE.fullmatch((package.get("source") or {}).get("url", ""))
+    if not match:
+        return set()
+    items = get_pages(f"{base('GITHUB_API_URL')}/repos/{match[1]}/security-advisories?state=published&per_page=100")
+    return {item["ghsa_id"] for item in items if not item.get("withdrawn_at")
+            for vulnerability in item.get("vulnerabilities") or []
+            if (vulnerability.get("package") or {}) == {"ecosystem": "composer", "name": package["name"]}
+            and affected(package["version"], vulnerability.get("vulnerable_version_range") or "")}
+
+
+def latest_versions(pin):
+    if pin.source == "packagist":
+        return packagist_releases(get_json(f"{base('PACKAGIST_URL')}/p2/{pin.name}.json"), pin.name)
+    if pin.source == "docker-hub":
+        namespace, repository = pin.name.split("/")
+        series = ".".join(pin.version.split(".")[:2])
+        url = f"{base('DOCKER_HUB_URL')}/v2/namespaces/{namespace}/repositories/{repository}/tags?page_size=100&name={series}"
+        tags = []
+        while url:
+            page = get_json(url)
+            tags += [result["name"] for result in page["results"]]
+            url = page.get("next")
+        return docker_releases(tags, pin.version)
+    if pin.source == "node":
+        return node_releases(get_json(f"{base('NODE_DIST_URL')}/index.json"), pin.version)
+    if pin.source == "github-releases":
+        return github_releases(get_pages(f"{base('GITHUB_API_URL')}/repos/{pin.name}/releases?per_page=100"))
+    return pypi_releases(get_json(f"{base('PYPI_URL')}/pypi/{pin.name}/json"))
+
+
+def checked(element, version, check, now):
+    """Build the row of an element. check returns its releases and its advisories, None if nothing checks them."""
+    try:
+        releases, advisories = check()
+        latest, state, late = version_verdict(version, releases, now)
+    except ERRORS as error:
+        return Row(element, version, "—", "—", f"error: {error}", True)
+    advisory = "not checked" if advisories is None else ", ".join(sorted(advisories)) or "none"
+    verdict = "; ".join((["vulnerable"] if advisories else []) + [state])
+    return Row(element, version, latest, advisory, verdict, late or bool(advisories))
+
+
+def pin_check(pin):
+    def check():
+        releases = latest_versions(pin)
+        advisories = global_advisories(pin.ecosystem, pin.name, pin.version) if pin.ecosystem else None
+        if pin.source == "node":
+            advisories = {f"security release {release.version}" for release in releases
+                          if release.security and version_key(release.version) > version_key(pin.version)}
+        return releases, advisories
+    return check
+
+
+def zip_location():
+    url = os.environ.get("ZIP", "")
+    if url:
+        if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+            raise ValueError("Expected an http or https URL for the ZIP")
+        return url, f"ZIP {Path(urllib.parse.urlsplit(url).path).name}"
+    release = get_json(f"{base('GITHUB_API_URL')}/repos/{os.environ['GITHUB_REPOSITORY']}/releases/latest")
+    assets = [asset for asset in release["assets"] if MODULE_ZIP.fullmatch(asset["name"])]
+    if len(assets) != 1:
+        raise ValueError(f"Expected one module ZIP in release {release['tag_name']}")
+    return assets[0]["browser_download_url"], f"ZIP {release['tag_name']}"
+
+
+def extract(data, folder):
+    """Write only the package files of the module folder. No other path of the ZIP reaches the disk."""
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for name in ("composer.json", "composer.lock", "vendor/composer/installed.json"):
+            if MODULE + name in archive.namelist():
+                (folder / name).parent.mkdir(parents=True, exist_ok=True)
+                (folder / name).write_bytes(archive.read(MODULE + name))
+
+
+def zip_packages(folder):
+    """Return the packages of the ZIP. Without composer.lock, write one from the installed packages for composer audit."""
+    lock = folder / "composer.lock"
+    if lock.is_file():
+        return json.loads(lock.read_text(encoding="utf-8"))["packages"]
+    installed = folder / "vendor/composer/installed.json"
+    if not installed.is_file():
+        raise ValueError("The ZIP has neither composer.lock nor vendor/composer/installed.json")
+    data = json.loads(installed.read_text(encoding="utf-8"))
+    packages = [item for item in data["packages"] if item["name"] not in data.get("dev-package-names", [])]
+    lock.write_text(json.dumps({"packages": packages, "packages-dev": []}), encoding="utf-8")
+    return packages
+
+
+def advisory_id(advisory):
+    ghsa = [source["remoteId"] for source in advisory.get("sources", []) if source["remoteId"].startswith("GHSA-")]
+    return ghsa[0] if ghsa else advisory.get("cve") or advisory["advisoryId"]
+
+
+def composer_audit(folder):
+    """Return the advisories and the abandoned packages that composer audit finds in the Packagist database."""
+    if not (folder / "composer.json").is_file():
+        raise ValueError("The ZIP has no composer.json")
+    command = ["composer", "audit", "--locked", "--no-dev", "--format=json", "--no-interaction"]
+    result = subprocess.run(command, cwd=folder, capture_output=True, text=True, check=False)
+    try:
+        report = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        report = {}
+    found = report.get("advisories") or {}
+    abandoned = report.get("abandoned") or {}
+    if "advisories" not in report or result.returncode not in (0, 1) or (result.returncode and not found and not abandoned):
+        raise ValueError(f"composer audit failed with exit code {result.returncode}: {result.stderr.strip()}")
+    ids = {}
+    for name, advisories in found.items():
+        items = advisories.values() if isinstance(advisories, dict) else advisories
+        ids[name] = {advisory_id(advisory) for advisory in items}
+    for name, replacement in abandoned.items():
+        ids.setdefault(name, set()).add(f"abandoned, use {replacement}" if replacement else "abandoned")
+    return ids
+
+
+def zip_rows(now):
+    try:
+        url, label = zip_location()
+        with tempfile.TemporaryDirectory() as folder, request(url) as response:
+            extract(response.read(), Path(folder))
+            packages = zip_packages(Path(folder))
+            audit = composer_audit(Path(folder))
+    except ERRORS as error:
+        return [Row("Module ZIP", "—", "—", "—", f"error: {error}", True)]
+
+    def check(item):
+        return lambda: (latest_versions(Pinned(item["name"], "packagist", item["version"], (), None)),
+                        audit.get(item["name"], set()) | repository_advisories(item)
+                        | global_advisories("composer", item["name"], item["version"]))
+
+    return [checked(f"`{item['name']}` ({label})", item["version"], check(item), now) for item in packages]
+
+
+def pin_rows(now):
+    pinned, findings = read_pins(ROOT)
+    rows = [checked(f"`{pin.name}` ({SOURCES[pin.source]})", pin.version, pin_check(pin), now) for pin in pinned]
+    return rows + findings
+
+
+def render(rows):
+    lines = ["## Dependency watch", "", "| Element | Version | Latest | Advisory | Verdict |", "| --- | --- | --- | --- | --- |"]
+    lines += ["| " + " | ".join(cell.replace("|", "\\|") for cell in row[:5]) + " |" for row in rows]
+    failed = sum(row.fails for row in rows)
+    lines += ["", f"{failed} finding(s)." if failed else "No finding."]
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    now = datetime.datetime.now(UTC)
+    rows = zip_rows(now) + pin_rows(now)
+    report = render(rows)
+    print(report, end="")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as output:
+            output.write(report)
+    return 1 if any(row.fails for row in rows) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
