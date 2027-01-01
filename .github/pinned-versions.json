@@ -12,6 +12,7 @@
         },
         {
             "name": "library/mysql",
+            "aliases": ["mysql"],
             "source": "docker-hub",
             "locations": [
                 ".github/workflows/bookstack-watch.yml:57",
@@ -31,6 +32,7 @@
         },
         {
             "name": "composer/composer",
+            "aliases": ["composer"],
             "source": "github-releases",
             "ecosystem": "composer",
             "locations": [
@@ -45,6 +47,7 @@
         },
         {
             "name": "zizmor",
+            "aliases": ["zizmorcore/zizmor-action"],
             "source": "pypi",
             "locations": [
                 ".github/workflows/composer.yml:194",

@@ -5,7 +5,7 @@ in ZIP. It looks for their advisories with composer audit, in the global advisor
 GitHub and in the advisories of their source repository on GitHub.
 
 .github/pinned-versions.json lists each version that the repository pins by hand:
-its name, its official source and the file and line of each pin.
+its name, its official source, the file and line of each pin and the other names of its pins.
 
 A version that is less than 7 days old does not fail the check. Each row that fails the check
 counts as a finding, and the check exits with code 1.
@@ -49,6 +49,9 @@ ECOSYSTEMS = {"packagist": "composer", "pypi": "pip"}
 # The tests of the CI checks hold example pins.
 FIXTURES = ("tests/Integration/",)
 NUMBER = r"v?\d+(?:\.\d+)+"
+# A step of a workflow starts with "- ". Its action gives the name of its version input.
+STEP = re.compile(r"^\s*-\s")
+ACTION = re.compile(r"\buses:\s*['\"]?(?P<action>[\w.-]+/[\w./-]+?)@")
 # Each form of pin: the file name it applies to (None for all files), a fast pattern that the
 # line must contain, and the pattern of each pin on the line.
 FORMS = [
@@ -61,10 +64,10 @@ FORMS = [
     (None, re.compile("-version:"), re.compile(r"\b(?P<name>[a-z]+)-version:\s*['\"]?(?P<version>v?\d+\.\d+\.\d+)")),
     # A tool of setup-php.
     (None, re.compile(r"\btools:"), re.compile(rf"(?<![\w./-])(?P<name>[a-z][\w-]*):(?P<version>{NUMBER})\b")),
-    # A pip requirement.
-    (None, re.compile("=="), re.compile(r"^\s*(?P<name>[A-Za-z0-9][\w.-]*)==(?P<version>\d[\w.]*)")),
-    # The version input of an action.
-    (None, re.compile("version:"), re.compile(r"^\s*(?P<name>version):\s*['\"]?(?P<version>v?\d+\.\d+\.\d+)")),
+    # A pip requirement with an exact version, in a requirement list or in a pip install command.
+    (None, re.compile("=="), re.compile(r"(?<![\w.$=-])(?P<name>[A-Za-z0-9][\w.-]*)==(?P<version>\d(?:[\w.]*\w)?)")),
+    # The version input of an action. The action of the step gives its name.
+    (None, re.compile("version:"), re.compile(r"^\s*version:\s*['\"]?(?P<version>v?\d+\.\d+\.\d+)")),
 ]
 
 
@@ -124,7 +127,10 @@ def scan(root):
         except UnicodeDecodeError:
             continue
         forms = [(when, pattern) for name, when, pattern in FORMS if name in (None, Path(path).name)]
+        action = None
         for number, line in enumerate(text.splitlines(), 1):
+            action = None if STEP.match(line) else action
+            action = (ACTION.search(line) or {"action": action})["action"]
             spans = set()
             for when, pattern in forms:
                 if when and not when.search(line):
@@ -132,8 +138,14 @@ def scan(root):
                 for match in pattern.finditer(line):
                     if match.span() not in spans:
                         spans.add(match.span())
-                        pins.append(Pin(path, number, match["name"], match["version"]))
+                        name = match.groupdict().get("name") or action or "version"
+                        pins.append(Pin(path, number, name, match["version"]))
     return pins
+
+
+def canonical(name):
+    """Compare names as pip does: case and the runs of -, _ and . do not count."""
+    return re.sub(r"[-_.]+", "-", name).lower()
 
 
 def read_pins(root):
@@ -147,13 +159,16 @@ def read_pins(root):
         if source not in SOURCES:
             raise ValueError(f"Unknown source {source} for {name}")
         listed.update(locations)
+        names = {canonical(item) for item in [name, *entry.get("aliases", [])]}
         problems, versions = [], set()
         for location in locations:
             pins = found.get(location, [])
-            if len(pins) == 1:
-                versions.add(pins[0].version)
-            else:
+            if len(pins) != 1:
                 problems.append(f"several pins on {location}" if pins else f"no pin at {location}")
+            elif canonical(pins[0].name) not in names:
+                problems.append(f"other name at {location}: {pins[0].name}")
+            else:
+                versions.add(pins[0].version)
         if len(versions) > 1:
             problems.append("several versions: " + ", ".join(sorted(versions)))
         element = f"`{name}` ({SOURCES[source]})"

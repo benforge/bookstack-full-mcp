@@ -115,7 +115,7 @@ class PinnedVersions(TestCase):
             "two.yml": "image: mysql:8.4.13 # node-version: '24.24.0'\n",
         }
         listed = [("acme/exact", "packagist", ["composer.json:2"]),
-                  ("composer/composer", "github-releases", ["ci.yml:2", "ci.yml:3"]),
+                  ("composer/composer", "github-releases", ["ci.yml:2", "ci.yml:3"], ["composer"]),
                   ("node", "node", ["ci.yml:4"]), ("library/mysql", "docker-hub", ["two.yml:1"])]
         with tempfile.TemporaryDirectory() as folder:
             write(folder, {**files, ".github/pinned-versions.json": pin_list(listed)})
