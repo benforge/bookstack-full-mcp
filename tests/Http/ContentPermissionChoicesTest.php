@@ -204,3 +204,22 @@ it('gives an owner and a role permission to a book with read and write consent o
         ->and(Json::get($saved, 'role_permissions.0.view'))->toBeTrue()
         ->and(Json::get($saved, 'role_permissions.0.update'))->toBeFalse();
 });
+
+it('gives an account name and a role name in the form of an email address as BookStack records them, in the name fields only', function (): void {
+    $name = 'http-named-' . bin2hex(random_bytes(4)) . '@example.test';
+
+    DisposableAccount::with(['access-api', 'restrictions-manage-all'], function (DisposableAccount $account) use ($name): void {
+        $rest = Fixtures::get()->nativeApi('GET', 'users/' . $account->id)->json();
+        $response = choicesCall($account->token(OAuth::WRITE), ['search' => $name]);
+        $result = Mcp::result($response);
+        $role = array_search(['id' => $account->roleId, 'name' => $name], Json::array($result, 'structuredContent.roles'), true);
+
+        expect(Json::string($rest, 'email'))->not->toBe($name)
+            ->and(Json::array($result, 'structuredContent.users'))->toBe([['id' => $account->id, 'name' => $name]])
+            ->and($role)->toBeInt()
+            ->and(json_decode(Json::string($result, 'content.0.text'), true))->toBe(Json::get($result, 'structuredContent'))
+            ->and(EmailAddresses::fields($result, $name))->toBe(['content.0.text', 'structuredContent.roles.' . $role . '.name', 'structuredContent.users.0.name'])
+            ->and(substr_count($response->body, $name))->toBe(4)
+            ->and(EmailAddresses::in($response->body))->toBe([$name]);
+    }, $name);
+});

@@ -161,3 +161,9 @@ it('documents each tool without a REST route once with its scopes and HTTP test'
 
     Assert::assertSame(TOOLS_WITHOUT_REST_ROUTE, $tools);
 });
+
+it('gives in the route matrix the rights that list the choices of content permissions, without the guest account', function (): void {
+    $permissions = array_column(routeMatrixRows()[1], 3, 0);
+
+    Assert::assertSame('Manage users, or manage permissions on own or all items; never the guest account', $permissions['`bookstack_content_permissions_choices_list`'] ?? null);
+});

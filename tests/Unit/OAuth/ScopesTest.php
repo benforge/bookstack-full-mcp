@@ -173,3 +173,8 @@ it('states each admin action once, and all of them in one sentence', function ()
     expect($stating)->toHaveCount(1)
         ->and($text)->not->toContain('create, change');
 });
+
+it('tells on the consent page that the choices and the change of permissions and owner depend on the BookStack permissions of the account', function (): void {
+    expect(Scopes::descriptions()[Scopes::WRITE])->toContain('Depending on the BookStack permissions of your account, the client can list the names of the accounts and roles to choose, and change the owner and the permissions of an item.')
+        ->and(Scopes::descriptions()[Scopes::WRITE])->not->toContain('The client can see the names of accounts and roles');
+});

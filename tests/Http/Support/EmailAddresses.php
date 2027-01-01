@@ -28,4 +28,28 @@ final class EmailAddresses
 
         return array_values(array_unique([...$found, ...$shaped[0]]));
     }
+
+    /**
+     * The dot-separated paths of the string values of the data that contain
+     * the text, for example "users.0.name".
+     *
+     * @param array<array-key, mixed> $data
+     *
+     * @return list<string>
+     */
+    public static function fields(array $data, string $text, string $prefix = ''): array
+    {
+        $paths = [];
+
+        foreach ($data as $key => $value) {
+            $path = $prefix . $key;
+            if (is_array($value)) {
+                $paths = [...$paths, ...self::fields($value, $text, $path . '.')];
+            } elseif (is_string($value) && str_contains($value, $text)) {
+                $paths[] = $path;
+            }
+        }
+
+        return $paths;
+    }
 }

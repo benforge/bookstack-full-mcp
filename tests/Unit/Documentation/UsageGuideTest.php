@@ -225,8 +225,17 @@ it('says that the client can list the roles and accounts to choose for permissio
     $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
     $permissions = explode("\n## ", explode("\n## Read and change content permissions\n", $guide)[1] ?? '')[0];
 
-    expect($permissions)->toContain('The client can list the roles and the accounts that you can choose as the owner or give permissions to.')
-        ->toContain('This needs one of these two permissions, or **Manage users**.');
+    expect($permissions)->toContain('To help you choose, the client can list the accounts that can become the owner, and the roles that you can give permissions to.')
+        ->toContain('This list needs one of these two permissions, or **Manage users**.')
+        ->toContain('The guest account cannot get this list, even with these permissions.');
+    expect($permissions)->not->toContain('the accounts that you can choose as the owner or give permissions to');
+});
+
+it('keeps the role permissions and administrative access of the roles section to the management of roles', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $roles = explode("\n## ", explode("\n## Manage roles\n", $guide)[1] ?? '')[0];
+
+    expect($roles)->toContain('To choose a role for the permissions of a shelf, book, chapter, or page, you need neither this permission nor administrative access. See [Read and change content permissions](#read-and-change-content-permissions).');
 });
 
 it('says that the client can read your account name to find your own comments', function (): void {

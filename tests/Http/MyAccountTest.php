@@ -66,3 +66,21 @@ it('lists and calls the tool only while its family is on', function (): void {
     expect(Json::int(Mcp::result(Mcp::callTool($token, 'bookstack_my_account_read', [])), 'structuredContent.id'))
         ->toBe(Fixtures::get()->userId('reader'));
 });
+
+it('gives a name in the form of an email address as BookStack records it, in the name field only', function (): void {
+    $name = 'http-named-' . bin2hex(random_bytes(4)) . '@example.test';
+
+    DisposableAccount::with(['access-api'], function (DisposableAccount $account) use ($name): void {
+        $rest = Fixtures::get()->nativeApi('GET', 'users/' . $account->id)->json();
+        $response = Mcp::callTool($account->token(OAuth::READ), 'bookstack_my_account_read', []);
+        $result = Mcp::result($response);
+
+        expect(Json::string($rest, 'name'))->toBe($name)
+            ->and(Json::string($rest, 'email'))->not->toBe($name)
+            ->and(Json::get($result, 'structuredContent'))->toBe(['id' => $account->id, 'name' => $name])
+            ->and(json_decode(Json::string($result, 'content.0.text'), true))->toBe(Json::get($result, 'structuredContent'))
+            ->and(EmailAddresses::fields($result, $name))->toBe(['content.0.text', 'structuredContent.name'])
+            ->and(substr_count($response->body, $name))->toBe(2)
+            ->and(EmailAddresses::in($response->body))->toBe([$name]);
+    }, $name);
+});

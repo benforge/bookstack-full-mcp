@@ -25,10 +25,12 @@ final readonly class DisposableAccount
      *
      * @param list<string> $permissions the system permissions of the role
      * @param Closure(self): void $check
+     * @param ?string $name the name of the account and of its role, or null
+     *                      for a random name
      */
-    public static function with(array $permissions, Closure $check): void
+    public static function with(array $permissions, Closure $check, ?string $name = null): void
     {
-        $account = self::create($permissions);
+        $account = self::create($permissions, $name ?? 'HTTP Disposable ' . bin2hex(random_bytes(4)));
 
         try {
             $check($account);
@@ -66,10 +68,9 @@ final readonly class DisposableAccount
     }
 
     /** @param list<string> $permissions */
-    private static function create(array $permissions): self
+    private static function create(array $permissions, string $name): self
     {
         $fixtures = Fixtures::get();
-        $name = 'HTTP Disposable ' . bin2hex(random_bytes(4));
         $role = $fixtures->nativeApi('POST', 'roles', ['display_name' => $name, 'permissions' => $permissions]);
         $roleId = Json::int($role->json(), 'id');
         $user = $fixtures->nativeApi('POST', 'users', [
