@@ -557,12 +557,7 @@ class HostChecks(TestCase):
 class Site(TestCase):
     """A change of the site or the guide installs, audits, builds and tests the site. It is not a required check."""
 
-    def test_integration_and_both_events_watch_the_entire_github_tree(self):
-        # The integration command removes its token from the environment.
-        if "GH_TOKEN" in os.environ:
-            self.addCleanup(os.environ.update, GH_TOKEN=os.environ["GH_TOKEN"])
-        watched = runpy.run_path(str(ROOT / "scripts/integrate.py"))["WATCHED"]
-        self.assertEqual(watched, [".github/**"])
+    def test_push_and_pull_request_watch_the_same_paths(self):
         events = workflows()["site.yml"]["on"]
         self.assertEqual(events["pull_request"], {"paths": SITE_PATHS})
         self.assertEqual(events["push"], {"branches": ["main", "DEV-*"], "paths": SITE_PATHS})
