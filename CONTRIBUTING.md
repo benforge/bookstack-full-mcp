@@ -163,6 +163,7 @@ Its `packages` job runs `scripts/dependency-watch.py`:
 - It compares each version of `.github/pinned-versions.json` with the latest release of its source: Packagist, Docker Hub in the same series (for example `8.4`), the Node.js LTS releases of the same major version, the GitHub releases of Composer, and PyPI.
 - The source must list the current version. Otherwise, the check is incomplete.
 - A newer release fails the check 7 days after its release date, as Dependabot does. Before that, it shows in the report only.
+- For a Packagist package, the check counts only the releases that the PHP platform can install. A newer release that the PHP platform cannot install shows in the `Latest` column, but it does not fail the check: no action is possible on it.
 - Docker Hub gives the date of the last update and of the last push of a tag, not the date of its first push. The check counts the 7 days from the older of these two dates. When Docker Hub pushes a tag again, its 7 days start again.
 - A newer release without a date makes the check incomplete, unless another newer release is 7 days old or more.
 
@@ -170,7 +171,9 @@ Its `zizmor` job runs zizmor with the online audits, such as `known-vulnerable-a
 
 The summary of the run has a table with the element, its version, the latest stable release, the advisories and the verdict.
 For a Packagist package, the verdict gives `latest installable: VERSION` when the PHP platform cannot install the latest stable release. `VERSION` is the latest release that `composer outdated` finds for the PHP platform of the ZIP, or for the lowest PHP version of `composer.json` for a pin.
-An advisory, an outdated version, a gap in the list or an incomplete check makes the run fail.
+The verdict `outdated`, `new version under 7 days` or `up to date` counts the releases up to `VERSION` only.
+An advisory makes the run fail, whatever `VERSION` is.
+An outdated version, a gap in the list or an incomplete check also makes the run fail.
 A check is incomplete when a source fails or does not give the data that the check needs. The row keeps what the other sources gave, and a line under the table counts the incomplete rows.
 
 Each entry of `.github/pinned-versions.json` gives the name at the source, the source, and the `file:line` of each pin.
