@@ -30,3 +30,11 @@ it('tells in the write access item that the choices and the change of permission
 
     expect($write)->toContain('The list and the change depend on the BookStack permissions of your account. See [the permissions that they need](use.md#read-and-change-content-permissions).');
 });
+
+it('names the two scopes of the first sign-in and links to their description', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/connect.md');
+    $admin = explode("\n## ", explode("\n## Give administrative access\n", $guide)[1] ?? '')[0];
+
+    expect($admin)->not->toContain('only read and write access to content');
+    expect($admin)->toContain('At the first sign-in, the module suggests only `mcp:read` and `mcp:write`. See what they let the client do in step 2 of [Sign in](#sign-in).');
+});
