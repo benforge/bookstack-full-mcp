@@ -75,11 +75,11 @@ class DemoBench(TestCase):
             "DEMO_START_TIMEOUT": "3", "DEMO_STOP_TIMEOUT": "2",
         }
 
-    def instance(self, status):
-        """An instance whose GET /status answers with the status code."""
+    def instance(self, status, delay=0):
+        """An instance whose GET /status answers with the status code, after the delay in seconds."""
         self.router.parent.mkdir(parents=True)
         (self.work / "instance/public").mkdir()
-        self.router.write_text(f"<?php\nhttp_response_code({status});\necho 'status';\n")
+        self.router.write_text(f"<?php\nsleep({delay});\nhttp_response_code({status});\necho 'status';\n")
 
     def bench(self, *arguments):
         return subprocess.run(["bash", str(BENCH), *arguments], env=self.environment, capture_output=True, text=True,
@@ -134,6 +134,21 @@ class DemoBench(TestCase):
         self.assertTrue(wait_until(lambda: self.servers() == [], 3), self.servers())
         self.assertFalse((self.work / "bookstack.pid").exists())
         self.assertIn("did not answer GET /status", result.stderr)
+
+    def test_up_stops_the_server_when_it_answers_after_the_start_timeout(self):
+        # The server accepts the connection at once, but answers after the start timeout.
+        self.instance(200, delay=10)
+        self.environment["DEMO_START_TIMEOUT"] = "1"
+        started = time.monotonic()
+        result = self.bench("up", str(self.work))
+        seconds = time.monotonic() - started
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        # The start timeout, the stop timeout of 2 s, and the time to start the bench.
+        self.assertLess(seconds, 4.5, result.stdout + result.stderr)
+        self.assertNotIn("GET /status -> 200", result.stdout)
+        self.assertIn("did not answer GET /status on 127.0.0.1", result.stderr)
+        self.assertTrue(wait_until(lambda: self.servers() == [], 1), self.servers())
+        self.assertFalse((self.work / "bookstack.pid").exists())
 
     def test_down_keeps_the_pid_file_when_the_server_does_not_stop(self):
         self.instance(200)
