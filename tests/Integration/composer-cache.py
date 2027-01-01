@@ -130,9 +130,11 @@ CACHE_READERS = {
     ("bookstack-watch.yml", "compare"): ("bookstack.yml", "host"),
 }
 # The manifest check of the mutation batches writes the class autoloader only: it installs no package and keeps
-# no cache. The jobs that look for a previous run also install no package.
+# no cache. The jobs that look for a previous run also install no package. The dependency watch runs
+# composer audit --locked and composer outdated --locked: they read the package metadata only.
 NO_PACKAGE_JOBS = {("composer.yml", "batches"): ["composer dump-autoload --dev --no-interaction",
                                                  "scripts/ci-mutation.sh"],
+                   ("dependency-watch.yml", "packages"): ["python3 scripts/dependency-watch.py"],
                    **{(name, "previous"): ["bash scripts/ci-previous-success.sh"]
                       for name in ("composer.yml", "bookstack.yml", "conformance.yml", "site.yml", "zizmor.yml")}}
 
