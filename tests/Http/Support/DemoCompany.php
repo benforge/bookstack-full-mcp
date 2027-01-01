@@ -12,13 +12,17 @@ use RuntimeException;
  * An empty BookStack instance with the module, where scripts/demo/seed.php
  * creates the data of the demonstration films twice.
  *
- * The instance is a copy of the test instance with its own table prefix in
- * the same schema. Between the two runs of the script, the data changes as
- * the films change it.
+ * The instance is a copy of the test instance in the same schema, with a
+ * table prefix of its own: a new prefix for each run, that no table of the
+ * schema has. So the test creates and drops only its own tables, also when
+ * the demonstration bench or another bench uses the same schema. Between the
+ * two runs of the script, the data changes as the films change it.
  */
 final class DemoCompany
 {
     private static ?self $instance = null;
+
+    private static ?string $prefix = null;
 
     /**
      * @param array<array-key, mixed> $first
@@ -34,7 +38,7 @@ final class DemoCompany
             return self::$instance;
         }
 
-        self::remove();
+        self::run(self::repository(), ['rm', '-rf', self::folder()]);
         $copy = self::copy();
         self::run($copy, ['php', 'artisan', 'migrate', '--force']);
         self::run($copy, ['php', 'artisan', 'bookstack-full-mcp:install']);
@@ -110,9 +114,22 @@ final class DemoCompany
         self::run(self::repository(), ['rm', '-rf', self::folder()]);
     }
 
+    /** The table prefix of this run. It stays short: MySQL limits an index name to 64 characters. */
     public static function prefix(): string
     {
-        return Fixtures::get()->database()['prefix'] === 'bsfm_demo_' ? 'bsfm_dem2_' : 'bsfm_demo_';
+        if (self::$prefix !== null) {
+            return self::$prefix;
+        }
+
+        $prefix = 'bsfm_' . bin2hex(random_bytes(2)) . '_';
+        $database = Fixtures::get()->database();
+        $statement = Database::pdo()->prepare('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name LIKE ?');
+        $statement->execute([$database['name'], str_replace('_', '\\_', $prefix) . '%']);
+        if ($statement->fetchColumn() !== 0) {
+            throw new RuntimeException(sprintf('The schema already has tables with the prefix %s. Run the test again.', $prefix));
+        }
+
+        return self::$prefix = $prefix;
     }
 
     private static function folder(): string
