@@ -1,7 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
+import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
+import type { Plugin } from 'vite'
 import { defineConfig, type MarkdownRenderer } from 'vitepress'
+import { demonstrationFile, firstImage } from './theme/sources.ts'
 
 export const repository = 'https://github.com/benforge/bookstack-full-mcp'
 const base = '/bookstack-full-mcp/'
@@ -34,6 +37,29 @@ function codeTabs(md: MarkdownRenderer) {
     })
 }
 
+// With reduced motion, the home page shows a still image of demonstration n° 1 in place of the film. The build makes
+// it from the film: the import of a GIF with the query ?still gives the URL of its first image. The plugin runs
+// before the asset plugin of Vite, which would give the URL of the film. The emitted file and its URL follow
+// https://vite.dev/guide/api-plugin and https://rollupjs.org/plugin-development/#file-urls.
+function stillImage(): Plugin {
+    let build = false
+    return {
+        name: 'bookstack-full-mcp:still-image',
+        enforce: 'pre',
+        configResolved(config) {
+            build = config.command === 'build'
+        },
+        load(id) {
+            const [file, query] = id.split('?')
+            if (query !== 'still') return undefined
+            const image = firstImage(readFileSync(file), demonstrationFile)
+            if (!build) return `export default ${JSON.stringify(`data:image/gif;base64,${Buffer.from(image).toString('base64')}`)}`
+            const reference = this.emitFile({ type: 'asset', name: `${basename(file, '.gif')}-still.gif`, source: image })
+            return `export default import.meta.ROLLUP_FILE_URL_${reference}`
+        },
+    }
+}
+
 export default defineConfig({
     lang: 'en-US',
     title: 'BookStack Full MCP',
@@ -46,7 +72,7 @@ export default defineConfig({
     markdown: { config: codeTabs },
     vite: {
         // Tailwind CSS for the home page, with its official Vite plugin. See site/.vitepress/theme/home.css.
-        plugins: [tailwindcss()],
+        plugins: [tailwindcss(), stillImage()],
         publicDir: 'site/public',
         // The guide is outside the site folder: its pages take Vue from the site dependencies.
         resolve: { alias: { vue: fileURLToPath(new URL('../node_modules/vue', import.meta.url)) } },

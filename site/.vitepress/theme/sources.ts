@@ -191,6 +191,34 @@ export function installSteps(markdown: string, resolve: LinkResolver): Step[] {
     })
 }
 
+// The first image of a GIF as a GIF of one image: the same header, screen and colors, the control block of the
+// first image, the first image, and the end. The film of the home page starts with this image, so it is the same
+// image in the browser. See the GIF89a specification: https://www.w3.org/Graphics/GIF/spec-gif89a.txt
+export function firstImage(gif: Uint8Array, source: string): Uint8Array {
+    const colors = (packed: number) => (packed & 0x80 ? 3 * 2 ** ((packed & 0x07) + 1) : 0)
+    // The end of a list of data blocks: each block starts with its size, and a block of size 0 ends the list.
+    const blocks = (start: number) => {
+        let at = start
+        while (at < gif.length && gif[at] !== 0) at += gif[at] + 1
+        if (at >= gif.length) throw new SourceError(source, 'the GIF ends before the end of its first image')
+        return at + 1
+    }
+    if (!['GIF87a', 'GIF89a'].includes(String.fromCharCode(...gif.subarray(0, 6)))) throw new SourceError(source, 'the file is not a GIF image')
+    const screen = 13 + colors(gif[10])
+    let control = new Uint8Array()
+    for (let at = screen; at < gif.length;) {
+        if (gif[at] === 0x21) {
+            const end = blocks(at + 2)
+            if (gif[at + 1] === 0xf9) control = gif.subarray(at, end)
+            at = end
+        } else if (gif[at] === 0x2c) {
+            const end = blocks(at + 10 + colors(gif[at + 9]) + 1)
+            return Buffer.concat([gif.subarray(0, screen), control, gif.subarray(at, end), Uint8Array.of(0x3b)])
+        } else break
+    }
+    throw new SourceError(source, 'the GIF has no image')
+}
+
 export function hasHomeFeatures(home: string): boolean {
     return /^features:/m.test(home.split(/^---$/m)[1] ?? '')
 }

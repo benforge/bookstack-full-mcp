@@ -17,6 +17,9 @@ const { frontmatter } = useData()
 // Demonstration n° 1 is the file that the README shows. The data loader stops the build when one of the two is missing.
 const demonstrations = import.meta.glob<string>('../../../docs/media/demonstration-1.gif', { eager: true, query: '?url', import: 'default' })
 const demonstration = Object.values(demonstrations)[0]
+// Its first image, which the build makes from the film (see stillImage in config.mts), for reduced motion.
+const stills = import.meta.glob<string>('../../../docs/media/demonstration-1.gif', { eager: true, query: '?still', import: 'default' })
+const still = Object.values(stills)[0]
 
 // A link of site/index.md, such as /docs/guide/use#export, to its built page.
 const page = (link: string) => withBase(link.replace(/^([^#]*?)(?:\.html)?(#.*)?$/, (_, path: string, hash = '') => `${path}.html${hash}`))
@@ -61,7 +64,10 @@ const code = 'tw:rounded-xl tw:bg-(--vp-code-block-bg) tw:px-5 tw:py-4 tw:font-(
         <section data-section="demonstration" aria-labelledby="home-demonstration" class="tw:py-10">
             <figure v-if="data.demonstration" class="tw:m-0">
                 <h2 id="home-demonstration" class="tw:sr-only">Demonstration</h2>
-                <img :src="demonstration" :alt="data.demonstration.alt" class="tw:w-full tw:rounded-2xl tw:border tw:border-(--vp-c-divider) tw:shadow-xl">
+                <picture class="tw:block">
+                    <source :srcset="still" media="(prefers-reduced-motion: reduce)">
+                    <img :src="demonstration" :alt="data.demonstration.alt" class="tw:w-full tw:rounded-2xl tw:border tw:border-(--vp-c-divider) tw:shadow-xl">
+                </picture>
                 <figcaption v-if="data.demonstration.caption" :class="['tw:mt-4 tw:text-center tw:text-sm tw:text-(--vp-c-text-2)', prose]" v-html="data.demonstration.caption" />
             </figure>
             <div
