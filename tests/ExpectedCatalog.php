@@ -145,6 +145,15 @@ final class ExpectedCatalog
         ['tool' => 'bookstack_api_docs_read', 'route' => 'GET docs.json', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
     ];
 
+    /**
+     * The tools that read BookStack accounts and roles in the application,
+     * because BookStack has no REST route for them. In catalog order.
+     */
+    public const array TOOLS_WITHOUT_REST_ROUTE = [
+        'bookstack_content_permissions_choices_list',
+        'bookstack_my_account_read',
+    ];
+
     /** @return array<string, array{readOnlyHint: bool, destructiveHint: bool}> */
     public static function hints(): array
     {

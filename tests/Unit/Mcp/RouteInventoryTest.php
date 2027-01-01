@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use BookStackFullMcp\Mcp\Catalog;
+use BookStackFullMcp\Tests\ExpectedCatalog;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use PHPUnit\Framework\Assert;
 
@@ -45,19 +46,13 @@ it('covers every top-level REST input across the tools for its route', function 
     expect(array_filter($missing, static fn (array $keys): bool => $keys !== []))->toBe([]);
 });
 
-/**
- * The tools that read BookStack accounts and roles in the application,
- * because BookStack has no REST route for them.
- */
-const TOOLS_WITHOUT_REST_ROUTE = ['bookstack_content_permissions_choices_list', 'bookstack_my_account_read'];
-
 /** @return array<string, list<string>> */
 function toolsByRoute(): array
 {
     $tools = [];
     foreach (Catalog::entries() as $entry) {
         $operation = $entry->operation;
-        if (!in_array($operation->toolName, TOOLS_WITHOUT_REST_ROUTE, true)) {
+        if (!in_array($operation->toolName, ExpectedCatalog::TOOLS_WITHOUT_REST_ROUTE, true)) {
             $tools[$operation->method . ' /api/' . $operation->path][] = $operation->toolName;
         }
     }
@@ -70,14 +65,14 @@ it('keeps only the two account lookups outside the pinned REST routes', function
     $lookups = [];
     foreach (Catalog::entries() as $entry) {
         $operation = $entry->operation;
-        if (in_array($operation->toolName, TOOLS_WITHOUT_REST_ROUTE, true)) {
+        if (in_array($operation->toolName, ExpectedCatalog::TOOLS_WITHOUT_REST_ROUTE, true)) {
             $lookups[] = $operation->toolName;
             expect($operation->accountLookup)->not->toBeNull($operation->toolName)
                 ->and($pinned)->not->toContain($operation->method . ' /api/' . $operation->path);
         }
     }
 
-    expect($lookups)->toBe(TOOLS_WITHOUT_REST_ROUTE);
+    expect($lookups)->toBe(ExpectedCatalog::TOOLS_WITHOUT_REST_ROUTE);
 });
 
 it('maps the catalog to exactly the pinned REST routes', function (): void {
@@ -159,7 +154,7 @@ it('documents each tool without a REST route once with its scopes and HTTP test'
         assertHttpExample(trim($cells[5], '`'));
     }
 
-    Assert::assertSame(TOOLS_WITHOUT_REST_ROUTE, $tools);
+    Assert::assertSame(ExpectedCatalog::TOOLS_WITHOUT_REST_ROUTE, $tools);
 });
 
 it('gives in the route matrix the rights that list the choices of content permissions, without the guest account', function (): void {
