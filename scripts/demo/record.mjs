@@ -84,7 +84,9 @@ async function startTtyd(port) {
     const options = ['-t', 'fontSize=14', '-t', 'disableLeaveAlert=true', '-t', 'disableResizeOverlay=true']
     const child = spawn('setpriv', ['--pdeathsig', 'TERM', 'ttyd', '-i', 'lo', '-p', String(port), '-W', '-o',
         '-w', process.env.DEMO_STAGE ?? process.cwd(), ...options, ...terminal], {
-        env: { ...process.env, IS_DEMO: '1', CLAUDE_CODE_HIDE_CWD: '1' },
+        // Claude Code hides the account and the folder, and loads only the MCP servers of the profile, never the
+        // connectors of the claude.ai account (mail, for example).
+        env: { ...process.env, IS_DEMO: '1', CLAUDE_CODE_HIDE_CWD: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' },
         stdio: ['ignore', 'ignore', 'pipe'],
     })
     let log = ''
@@ -236,7 +238,11 @@ async function film(port) {
                 await sleep(250)
             }
             const ready = (Date.now() - startedAt) / 1000
-            for (const request of scenario.requests) await runRequest(page, sampler, request)
+            for (const [index, request] of scenario.requests.entries()) {
+                const started = Date.now()
+                await runRequest(page, sampler, request)
+                console.log(`Request ${index + 1}: ${((Date.now() - started) / 1000).toFixed(1)} s, "${request.text}".`)
+            }
             await sleep(2000)
             return { sampler, ready, duration: (Date.now() - startedAt) / 1000 }
         } finally {
