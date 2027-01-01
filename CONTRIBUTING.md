@@ -209,7 +209,7 @@ Use only trusted references. The build runs their code as your user.
 
 1. Prepare a dedicated target directory on one file system.
    Give the service account write access and the web server access to the published files.
-   Protect the site with HTTPS and authentication before you serve it.
+   Limit access to the preview to your local network.
    Set the web root to `TARGET/www`. The preview path is `/bookstack-full-mcp/`.
 
 2. From the repository root, copy the script and the units into your account.
