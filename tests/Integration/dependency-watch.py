@@ -498,6 +498,12 @@ class LocalRegistries(TestCase):
             with self.subTest(element=element):
                 self.assertEqual((rows[element][1], rows[element][3]), ("—", f"error: the source does not list {version}"))
 
+    def test_a_packagist_source_without_the_current_version_is_an_incomplete_check(self):
+        self.registry.packagist["laravel/mcp"] = [("1.3.0", 40), ("2.0.0", 30, ">=8.4")]
+        result, rows = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(rows["`laravel/mcp` (Packagist)"][1:], ("—", "none", "error: the source does not list 1.4.0"))
+
     def test_a_release_that_the_lowest_php_cannot_install_shows_without_a_failure(self):
         for days in (3, 30):
             with self.subTest(days=days):
