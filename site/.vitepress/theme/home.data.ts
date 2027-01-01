@@ -34,10 +34,12 @@ export default defineLoader({
         if (!sources.features && !home) {
             throw new SourceError('README.md', 'no "## Features" section, and site/index.md has no "features:" list')
         }
-        const guide = (page: string) => ({
-            text: read(`docs/guide/${page}.md`).match(/^# (.+)$/m)![1],
-            href: resolve(`docs/guide/${page}.md`, 'README.md'),
-        })
+        const guide = (page: string) => {
+            const path = `docs/guide/${page}.md`
+            const text = read(path).match(/^# (.+)$/m)?.[1]
+            if (!text) throw new SourceError(path, 'no "# " title, which gives the text of its link on the home page')
+            return { text, href: resolve(path, 'README.md') }
+        }
         return {
             ...sources,
             actions: [guide('install'), guide('connect')],
