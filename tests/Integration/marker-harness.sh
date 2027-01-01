@@ -16,10 +16,10 @@ cat > "$work/phpinsights.php" <<'PHP'
 
 return [
     'requirements' => [
-        'min-quality' => 82,
-        'min-complexity' => 83,
-        'min-architecture' => 94,
-        'min-style' => 87,
+        'min-quality' => 82.8,
+        'min-complexity' => 88.5,
+        'min-architecture' => 94.1,
+        'min-style' => 98.7,
     ],
 ];
 PHP
@@ -55,11 +55,11 @@ witness phpstan-baseline.neon 'parameters: {}' 'analysis baseline'
 witness phpstan.neon $'parameters:\n    excludePaths:\n        - tests/Http/bin' 'targeted analysis exclusion'
 witness .github/workflows/sample.yml $'jobs:\n  example:\n    continue-on-error: true' 'tolerated CI failure'
 witness .github/workflows/sample.yml $'jobs:\n  example:\n    steps:\n      - run: echo sample # zizmor: ignore[adhoc-packages]' 'analysis suppression'
-sed -i 's/min-quality.*82/min-quality\x27 => 81/' "$work/phpinsights.php"
-expect_result 'min-quality is below 82'
+sed -i 's/min-quality.*82.8/min-quality\x27 => 82.7/' "$work/phpinsights.php"
+expect_result 'min-quality is below 82.8'
 
 # Restore the configuration before testing each independent marker.
-sed -i "s/min-quality.*81/min-quality' => 82/" "$work/phpinsights.php"
+sed -i "s/min-quality.*82.7/min-quality' => 82.8/" "$work/phpinsights.php"
 failures=0
 probe() {
     witness "$@" || failures=1
@@ -148,8 +148,8 @@ insights "'config' => [$complexity => ['maxMethodComplexity' => 8, 'exclude' => 
 sed -i "/min-style/a\        'disable-security-check' => true," "$work/config"
 insights '' 'phpinsights.php: unapproved setting (requirements.disable-security-check)'
 sed -i '/disable-security-check/d' "$work/config"
-sed -i "s/min-style' => 87/min-style' => 87.5/" "$work/config"
+sed -i "s/min-style' => 98.7/min-style' => 99/" "$work/config"
 insights '' ''
-sed -i "s/min-style' => 87.5/min-style' => 86.9/" "$work/config"
-insights '' 'phpinsights.php: min-style is below 87 or is missing.'
+sed -i "s/min-style' => 99/min-style' => 98.6/" "$work/config"
+insights '' 'phpinsights.php: min-style is below 98.7 or is missing.'
 exit "$failures"

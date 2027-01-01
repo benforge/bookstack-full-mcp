@@ -12,9 +12,9 @@ return [
         StaticClosureSniff::class,
     ],
     'requirements' => [
-        'min-quality' => 82,
-        'min-complexity' => 83,
-        'min-architecture' => 94,
-        'min-style' => 90,
+        'min-quality' => 82.8,
+        'min-complexity' => 88.5,
+        'min-architecture' => 94.1,
+        'min-style' => 98.7,
     ],
 ];

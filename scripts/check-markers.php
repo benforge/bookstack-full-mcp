@@ -202,7 +202,7 @@ function insightsSettings(mixed $settings): iterable
 /** @return iterable<string> */
 function insightsRequirements(mixed $requirements): iterable
 {
-    $floors = ['min-quality' => 82, 'min-complexity' => 83, 'min-architecture' => 94, 'min-style' => 87];
+    $floors = ['min-quality' => 82.8, 'min-complexity' => 88.5, 'min-architecture' => 94.1, 'min-style' => 98.7];
     $values = is_array($requirements) ? $requirements : [];
     foreach (array_keys($values) as $name) {
         if (! array_key_exists($name, $floors)) {
