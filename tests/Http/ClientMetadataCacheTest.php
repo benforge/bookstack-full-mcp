@@ -130,7 +130,7 @@ it('refuses a code from another client without reading either document', functio
     expect($response->status)->toBe(400)
         ->and(CimdServer::reads('client.json'))->toBe($before)
         ->and(CimdServer::reads('cached.json'))->toBe($other)
-        ->and($response->json())->toMatchArray(['error' => 'invalid_grant']);
+        ->and($response->json())->toMatchArray(['error' => 'invalid_grant', 'hint' => 'The authorization code belongs to another client.']);
 });
 
 it('refuses a token request from an unlisted origin without reading the document', function (): void {
