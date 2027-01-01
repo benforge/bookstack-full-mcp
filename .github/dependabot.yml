@@ -23,3 +23,29 @@ updates:
       composer:
         patterns:
           - '*'
+
+  # The package.json files pin exact versions. increase writes the new version in their place.
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    versioning-strategy: increase
+    groups:
+      site:
+        patterns:
+          - '*'
+
+  # A pull request for this folder is the review of a new release of the conformance suite.
+  - package-ecosystem: npm
+    directory: /tests/Conformance
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    versioning-strategy: increase
+    groups:
+      conformance-suite:
+        patterns:
+          - '*'
