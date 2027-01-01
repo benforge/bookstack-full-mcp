@@ -28,7 +28,7 @@ MAIN = "refs/heads/main"
 CANDIDATE = "refs/heads/DEV-1-sample-change"
 SOURCE_CHANGE = ("src/Mcp/Server.php",)
 WORKFLOW_CHANGE = (".github/workflows/composer.yml",)
-DEPENDABOT_CHANGE = (".github/dependabot.yml",)
+WATCHED_CHANGES = (WORKFLOW_CHANGE, (".github/dependabot.yml",), (".github/other",), (".github/actions/build/action.yml",))
 DOCUMENTATION_CHANGE = ("README.md",)
 # The changes outside the paths that the audit watches.
 UNWATCHED_CHANGES = (SOURCE_CHANGE, DOCUMENTATION_CHANGE)
@@ -328,7 +328,7 @@ class CandidateBranchPush(TestCase):
                 self.assertEqual(checks(Event("push", CANDIDATE, files)), REQUIRED)
 
     def test_runs_the_required_checks_and_the_audit_for_a_watched_change(self):
-        for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
+        for files in WATCHED_CHANGES:
             with self.subTest(files=files):
                 self.assertEqual(checks(Event("push", CANDIDATE, files)), REQUIRED | ZIZMOR)
 
@@ -351,7 +351,7 @@ class MainPush(TestCase):
                 self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED)
 
     def test_runs_the_required_checks_and_the_audit_for_a_watched_change(self):
-        for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
+        for files in WATCHED_CHANGES:
             with self.subTest(files=files):
                 self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED | ZIZMOR)
 
@@ -489,11 +489,11 @@ class PreviousRunApi(TestCase):
 
 
 class PullRequest(TestCase):
-    def test_audits_the_workflows_only_when_they_change(self):
+    def test_runs_the_audit_only_for_changes_under_github(self):
         for files in UNWATCHED_CHANGES:
             with self.subTest(files=files):
                 self.assertEqual(checks(Event("pull_request", "refs/pull/1/merge", files)), REQUIRED)
-        for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
+        for files in WATCHED_CHANGES:
             with self.subTest(files=files):
                 self.assertEqual(checks(Event("pull_request", "refs/pull/1/merge", files)), REQUIRED | ZIZMOR)
 
