@@ -48,6 +48,30 @@ function scenario(changes: Changes = {}): Changes {
     }
 }
 
+// The install guide with this text in its "## Install the ZIP" section, whatever the steps of the guide are now.
+const withInstallSection = (text: string) => (page: string) => page.replace(/^(## Install the ZIP\n\n)[\s\S]*?(?=^## |(?![\s\S]))/m, `$1${text}\n`)
+
+// A valid list of three install steps and a note. The invalid cases change this list, not the steps of the guide.
+const installList = [
+    '1. Download [the module ZIP](https://github.com/benforge/bookstack-full-mcp/releases).',
+    '2. Install the ZIP:',
+    '',
+    '   ```sh',
+    '   php artisan bookstack:install-module MODULE_ZIP',
+    '   ```',
+    '',
+    '   `MODULE_ZIP` is the path of the ZIP file.',
+    '3. Make the route cache again:',
+    '',
+    '   ```sh',
+    '   php artisan route:cache',
+    '   ```',
+    '',
+    'Keep the module data private.',
+    '',
+].join('\n')
+const withInstallList = (change: (list: string) => string) => withInstallSection(change(installList))
+
 // A feature of the README, for the lists of more than four features.
 const feature = (title: string) => `- **${title}.** It has [a proof](docs/guide/use.md).\n`
 const moreFeatures = (titles: string[]) => `${features}${titles.map(feature).join('')}\n`
@@ -116,12 +140,12 @@ const broken: { name: string, source: string, changes: Changes }[] = [
     {
         name: 'install steps that do not start at 1',
         source: 'docs/guide/install.md',
-        changes: { 'docs/guide/install.md': (page) => page.replace(/^1\. Download the module ZIP/m, '2. Download the module ZIP') },
+        changes: { 'docs/guide/install.md': withInstallList((list) => list.replace(/^1\. /m, '2. ')) },
     },
     {
         name: 'a numbered list of install steps that breaks before its last step',
         source: 'docs/guide/install.md',
-        changes: { 'docs/guide/install.md': (page) => page.replace(/^3\. /m, '3) ') },
+        changes: { 'docs/guide/install.md': withInstallList((list) => list.replace(/^3\. /m, '3) ')) },
     },
     {
         name: 'an install guide without a "# " title',
@@ -141,14 +165,12 @@ const broken: { name: string, source: string, changes: Changes }[] = [
     {
         name: 'an install step whose number is indented like the text of the step before it',
         source: 'docs/guide/install.md',
-        changes: { 'docs/guide/install.md': (page) => page.replace(/^5\. If/m, '   5. If') },
+        changes: { 'docs/guide/install.md': withInstallList((list) => list.replace(/^3\. /m, '   3. ')) },
     },
     {
         name: 'an install step without text',
         source: 'docs/guide/install.md',
-        changes: {
-            'docs/guide/install.md': (page) => page.replace(/^5\. If you use the BookStack route cache[^\n]*\n\n {3}```sh\n[^\n]*\n {3}```\n/m, '5. \n'),
-        },
+        changes: { 'docs/guide/install.md': withInstallList((list) => list.replace(/^3\. [\s\S]*?(?=^\S)/m, '3. \n\n')) },
     },
 ]
 
@@ -228,9 +250,7 @@ test('shows any number of install steps, and not the note after the last step', 
         'Keep the module data private.',
         '',
     ].join('\n')
-    const result = build(test.info().outputPath('copy'), scenario({
-        'docs/guide/install.md': (page) => page.replace(/^(## Install the ZIP\n\n)[\s\S]*?(?=^## )/m, `$1${steps}\n`),
-    }))
+    const result = build(test.info().outputPath('copy'), scenario({ 'docs/guide/install.md': withInstallSection(steps) }))
     expect(result.status, result.output).toBe(0)
     expect(result.home).toContain('Install in 2 steps')
     expect(result.home).toContain('php artisan bookstack:install-module MODULE_ZIP')
