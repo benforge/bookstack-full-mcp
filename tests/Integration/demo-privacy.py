@@ -37,6 +37,12 @@ REFUSED = {
     "an access token in a JSON field": '{"access_token": "abc123def456ghi789jkl", "token_type": "Bearer"}',
     "a refresh token in an escaped JSON field": '"{\\"refresh_token\\":\\"abc123def456ghi789\\"}"',
     "a password in a JSON field": '{"email": "morgan.lee@example.com", "password": "Vq7rT2mK9pLxW3sN8dQa4zYb"}',
+    # A JSON string can write each character as a JSON Unicode escape.
+    "a password with a JSON Unicode escape": '{"password": "\\u0056q7rT2mK9pLxW3sN8dQa4zYb"}',
+    "an access token with a JSON Unicode escape in its key": '{"\\u0061ccess_token": "abc123def456ghi789jkl"}',
+    "an access token with a JSON Unicode escape in an escaped JSON field":
+        '"{\\"access_token\\":\\"\\\\u0061bc123def456ghi789jkl\\"}"',
+    "an address with a JSON Unicode escape": '{"owner": "pat.doe\\u0040gmail.com"}',
 }
 
 
@@ -53,7 +59,18 @@ CUT = {
     "a JSON Web Token cut at column 20": wrapped(REFUSED["a JSON Web Token"]),
     "an encrypted OAuth code cut at column 20": wrapped(REFUSED["an encrypted OAuth code"]),
     "a bearer token cut after the word Bearer": "Authorization: Bearer\nabc123def456ghi789jkl",
+    # A JSON field can have its key, its colon and its value on three lines.
+    "an access token in a JSON field on three lines": '"access_token"\n:\n"abc123def456ghi789jkl"',
+    "a password in an indented JSON field on three lines": '  "password"\n    :\n      "Vq7rT2mK9pLxW3sN8dQa4zYb"',
+    "a refresh token whose value the terminal cuts after the colon line": '"refresh_token"\n:\n"abc123\ndef456ghi789"',
+    "a secret field in a Claude Code tool result frame": '⎿  {"client_secret"\n   :\n   "abc123def456ghi789jkl"}',
+    "a JSON Web Token cut at column 10": wrapped(REFUSED["a JSON Web Token"], 10),
+    "a JSON Unicode escape cut by the terminal": '{"password": "\\u00\n56q7rT2mK9pLxW3sN8dQa4zYb"}',
 }
+
+# The recorder separates two screens of the terminal with a line that has only a NUL character. A key at the end of
+# one screen and a value at the start of the next screen are not one field.
+SCREENS = '"access_token"\n\0\n: "abc123def456ghi789jkl"'
 
 
 class PrivacyCheck(TestCase):
@@ -79,6 +96,10 @@ class PrivacyCheck(TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertRegex(result.stdout, r"capture-1\.txt:8: ")
                 self.assertNotIn("capture-0.txt", result.stdout)
+
+    def test_reads_each_screen_apart(self):
+        result = self.run_check(CLEAN + SCREENS + "\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_does_not_print_the_refused_value(self):
         for kind, line in {**REFUSED, **CUT}.items():
