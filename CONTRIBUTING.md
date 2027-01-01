@@ -415,26 +415,34 @@ It stops `ttyd` at the end of the film, also after a failure.
 
 `scripts/demo/company.json` is a fictitious IT company, Quillfield IT: 3 shelves, 8 books, 40 pages, tags, dated revisions, 4 accounts and the roles HR and Support.
 All the names are fictitious, and all the addresses are under `example.com`.
+The rights of the page "Salaries 2027" let only the role HR see it.
+BookStack always gives the system role Admin access to all the content, so Morgan Lee, the Admin account, also sees the page.
 `scripts/demo/incident-notes.md` is the input of the first demonstration.
 
 `scripts/demo/bench.sh up` builds a BookStack instance with the module when the work folder has none, then runs `scripts/demo/seed.php` and starts BookStack on `127.0.0.1`.
-The header of `bench.sh` lists its settings. For example:
+The header of `bench.sh` lists its settings. Run the commands of this section from the root of the repository. For example:
 
 ```sh
+cd /path/to/repository
 export DEMO_BOOKSTACK=/path/to/bookstack DEMO_PORT=8080
 export DB_DATABASE=bsfm_demo DB_USERNAME=demo DB_PASSWORD=...
 scripts/demo/bench.sh up /path/to/work
 ```
 
+`scripts/demo/bench.sh down /path/to/work` stops BookStack.
+It stops only the server of this work folder: when `bookstack.pid` names another process, it sends no signal and says so.
+When the server does not stop in time, it keeps `bookstack.pid` and exits with 1.
+When BookStack does not answer after `bench.sh up` starts it, `bench.sh up` stops it and exits with 1.
+
 Each run of `seed.php` gives the same state.
 It removes all the content and the audit log, then creates the data again with fixed dates.
 It keeps the IDs of the accounts, so their OAuth connections stay valid.
 The passwords of the accounts are in `/path/to/work/accounts.json`.
-Run `bench.sh up` again before each film.
 To film a new version of the module, run `bench.sh down`, remove `/path/to/work/instance`, then run `bench.sh up` with `DEMO_MODULE_ZIP` set to the release ZIP.
 
 ### Connect Claude Code
 
+BookStack must run: start it with `bench.sh up`.
 Use a separate profile and a working folder that contains only a copy of `scripts/demo/incident-notes.md`:
 
 ```sh
@@ -447,19 +455,29 @@ claude
 ```
 
 `connect.mjs` signs in to BookStack as the account and approves the consent in a headless browser.
+It prints only the step and the exit code of `claude mcp login`, never its output, the URL or a token.
 Then start `claude` once in the working folder and trust the folder.
 `claude mcp list` must show `bookstack-demo` as connected.
+Then stop BookStack:
+
+```sh
+cd /path/to/repository
+scripts/demo/bench.sh down /path/to/work
+```
 
 ### Film a demonstration
 
 `scripts/demo/scenarios` has the requests of each demonstration, in English.
-Give the scenario and an output folder to the recorder:
+`bench.sh run` recreates the data, starts BookStack, runs the recorder with the scenario and an output folder, then stops BookStack, also when the recorder fails.
+It keeps the instance for the next film, and exits with the exit code of the recorder:
 
 ```sh
-export DEMO_URL=http://127.0.0.1:8080 DEMO_STAGE=/path/to/stage
-export DEMO_ACCOUNTS=/path/to/work/accounts.json DEMO_EMAIL=morgan.lee@example.com
-node scripts/demo/record.mjs scripts/demo/scenarios/1-notes-to-book.json /path/to/film
+cd /path/to/repository
+export DEMO_STAGE=/path/to/stage DEMO_EMAIL=morgan.lee@example.com
+scripts/demo/bench.sh run /path/to/work node scripts/demo/record.mjs scripts/demo/scenarios/1-notes-to-book.json /path/to/film
 ```
+
+`bench.sh run` gives the URL of BookStack and the accounts file to the recorder in `DEMO_URL` and `DEMO_ACCOUNTS`.
 
 The recorder opens one page of 1280x720 pixels: Claude Code in `ttyd` on the left, BookStack on the right.
 It types each request, waits until Claude Code is idle, and shows the BookStack page of the scenario.
@@ -468,10 +486,13 @@ The header of `record.mjs` lists its settings.
 
 Then the recorder:
 
-1. writes the text of the terminal and of BookStack in `terminal.txt` and `bookstack.txt`;
-2. runs `scripts/demo/privacy-check.py` on them. It refuses an address outside `example.com` and a token. After a refusal, the recorder removes the raw video and writes no film;
+1. writes the text of the terminal and of BookStack in `terminal.txt` and `bookstack.txt`. A line that the terminal cuts stays one line, and each line stays with the line under it;
+2. runs `scripts/demo/privacy-check.py` on them. It refuses an address outside `example.com`, a token and a secret JSON field, also when a line cut hides them, and an empty capture;
 3. cuts the waits: each part of the film that does not change for more than 2 s keeps 1 s;
 4. writes `film.mp4` and `film.gif`. The GIF must be under 10 MB, the limit of GitHub. It lists the cut waits and their length, also in `cuts.txt`.
+
+The log of the recorder gives only the steps, the lengths and the reason of a failure, never a request or a captured text.
+After each failure, also a refusal, a request that does not end in `DEMO_TIMEOUT` seconds or a read of the page that fails, the recorder runs the privacy check on what it captured, then removes the captures, the raw video and the film.
 
 Write under the image that the waits are shorter.
 Before you publish a film, look at each frame for an address, a token or a real name.
