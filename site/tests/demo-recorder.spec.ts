@@ -42,6 +42,16 @@ const fieldShell = [
 ]
 // A fictitious token value.
 const token = 'abc123def456ghi789jkl'
+// After each line, writes a JSON password field on three lines, as json.dumps writes it.
+const passwordShell = [
+    'bash', '--norc', '--noprofile', '-c',
+    'echo "Fake assistant ready"; while IFS= read -r line; do printf \'{\\n  "password"\\n  :\\n  "%s"\\n}\\n\' "$PASSWORD"; done',
+]
+// Fictitious passwords that the privacy check accepted before, and the parts of each that the output must not show.
+const passwords = [
+    { kind: 'a first character as a JSON surrogate pair', value: '\\ud83d\\ude00q7rT2mK9pLxW3sN8dQa4zYb', parts: ['ud83d', 'ude00', 'q7rT2mK9', 'dQa4zYb'] },
+    { kind: 'a passphrase of four short words', value: 'alpha beta gamma delta', parts: ['alpha', 'beta', 'gamma', 'delta'] },
+]
 // Answers each line at once.
 const quickShell = ['bash', '--norc', '--noprofile', '-c', 'echo "Fake assistant ready"; while IFS= read -r line; do echo "Done"; done']
 // A fictitious value that has the shape of a real address.
@@ -224,6 +234,16 @@ test.describe('demonstration recorder', () => {
         expect(run.output()).not.toContain(token)
         expectNoOutput(run)
     })
+
+    for (const { kind, value, parts } of passwords) {
+        test(`refuses a film where the terminal shows a JSON password with ${kind}, and keeps no output`, async () => {
+            const run = record(passwordShell, ['Show the login'], { PASSWORD: value })
+            expect(await run.exit, run.output()).toBe(1)
+            expect(run.output()).toMatch(/terminal\.txt:\d+: secret field/)
+            for (const part of parts) expect(run.output()).not.toContain(part)
+            expectNoOutput(run)
+        })
+    }
 
     test('stops with exit code 1 on a scenario, a terminal or an accounts file that is not valid JSON, and shows no part of it', async () => {
         const marker = 'Pw-Leaked-Marker-1444'
