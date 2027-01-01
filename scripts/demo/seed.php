@@ -174,7 +174,8 @@ function demoAccounts(Application $app, array $accounts, array $roles, array $pa
         } else {
             $user = $repository->updateWithoutActivity($user, $input, true);
         }
-        $users[$email] = $user;
+        // A fresh copy: the permission checks then read the roles of this run.
+        $users[$email] = $user->refresh();
     }
 
     return $users;
