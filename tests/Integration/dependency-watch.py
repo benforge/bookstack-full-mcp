@@ -472,9 +472,9 @@ class LocalRegistries(TestCase):
                          ("2.11.4", "2.11.5", "none", "new version under 7 days"))
         self.assertEqual(rows["`PyYAML` (PyPI)"], ("6.0.3", "6.0.3", "GHSA-1111-2222-3333", "vulnerable; up to date"))
         self.assertEqual(rows["`laravel/mcp` (Packagist)"],
-                         ("1.4.0", "2.0.0", "none", "outdated; latest installable: 1.4.0"))
+                         ("1.4.0", "2.0.0", "none", "up to date; latest installable: 1.4.0"))
         self.assertEqual(rows["`league/oauth2-server` (Packagist)"], ("9.5.0", "9.6.0", "none", "outdated"))
-        self.assertIn("5 finding(s).", result.stdout)
+        self.assertIn("4 finding(s).", result.stdout)
 
     def test_a_docker_tag_fails_seven_days_after_its_push(self):
         for days, code, verdict in [(1, 0, "new version under 7 days"), (7, 1, "outdated")]:
@@ -498,14 +498,40 @@ class LocalRegistries(TestCase):
             with self.subTest(element=element):
                 self.assertEqual((rows[element][1], rows[element][3]), ("—", f"error: the source does not list {version}"))
 
-    def test_latest_is_the_latest_stable_release_even_for_a_newer_php(self):
-        for days, code, verdict in [(3, 0, "new version under 7 days"), (30, 1, "outdated")]:
+    def test_a_release_that_the_lowest_php_cannot_install_shows_without_a_failure(self):
+        for days in (3, 30):
             with self.subTest(days=days):
                 self.registry.packagist["laravel/mcp"] = [("1.4.0", 40), ("1.5.0", days, ">=8.4"), ("2.0.0", days, ">=8.4")]
                 result, rows = self.run_check()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(rows["`laravel/mcp` (Packagist)"],
+                                 ("1.4.0", "2.0.0", "none", "up to date; latest installable: 1.4.0"))
+
+    def test_the_7_days_count_from_the_latest_installable_release(self):
+        for days, code, verdict in [(3, 0, "new version under 7 days"), (7, 1, "outdated")]:
+            with self.subTest(days=days):
+                self.registry.packagist["laravel/mcp"] = [("1.4.0", 40), ("1.5.0", days), ("2.0.0", 30, ">=8.4")]
+                result, rows = self.run_check()
                 self.assertEqual(result.returncode, code, result.stdout + result.stderr)
                 self.assertEqual(rows["`laravel/mcp` (Packagist)"],
-                                 ("1.4.0", "2.0.0", "none", f"{verdict}; latest installable: 1.4.0"))
+                                 ("1.4.0", "2.0.0", "none", f"{verdict}; latest installable: 1.5.0"))
+
+    def test_a_zip_package_at_its_latest_installable_release_passes(self):
+        self.registry.packagist["lcobucci/jwt"] = [("5.6.2", 40), ("5.6.3", 20), ("5.7.2", 10, "~8.4.0")]
+        result, rows = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"],
+                         ("5.6.3", "5.7.2", "none", "up to date; latest installable: 5.6.3"))
+        self.assertIn("No finding.", result.stdout)
+
+    def test_an_advisory_fails_whatever_the_latest_installable_release(self):
+        self.registry.packagist["lcobucci/jwt"] = [("5.6.2", 40), ("5.6.3", 20), ("5.7.2", 10, "~8.4.0")]
+        self.registry.global_advisories[("composer", "lcobucci/jwt@5.6.3")] = ["GHSA-1111-2222-3333"]
+        result, rows = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"],
+                         ("5.6.3", "5.7.2", "GHSA-1111-2222-3333", "vulnerable; up to date; latest installable: 5.6.3"))
+        self.assertIn("1 finding(s).", result.stdout)
 
     def test_the_source_repository_comes_from_the_dist_url_or_the_check_is_incomplete(self):
         self.registry.repository_advisories["lcobucci/jwt"] = JWT_ADVISORIES
@@ -599,6 +625,20 @@ class Logic(TestCase):
         for current, releases, expected in cases:
             with self.subTest(current=current, releases=releases):
                 self.assertEqual(WATCH["version_verdict"](current, releases, now), expected)
+
+    def test_the_7_days_count_up_to_the_latest_installable_release(self):
+        release = WATCH["Release"]
+        now = datetime.datetime(2027, 1, 1, tzinfo=UTC)
+        base = [release("1.4.0", now - 40 * DAY), release("2.0.0", now - 30 * DAY), release("3.0.0", None)]
+        cases = [("1.4.0", [], ("3.0.0", "up to date", False)),
+                 ("1.5.0", [release("1.5.0", now - 3 * DAY)], ("3.0.0", "new version under 7 days", False)),
+                 ("1.5.0", [release("1.5.0", now - 7 * DAY)], ("3.0.0", "outdated", True)),
+                 ("1.4.0", [release("1.5.0", now - 7 * DAY)], ("3.0.0", "up to date", False))]
+        for installable, extra, expected in cases:
+            with self.subTest(installable=installable, extra=extra):
+                self.assertEqual(WATCH["version_verdict"]("1.4.0", base + extra, now, installable), expected)
+        with self.assertRaisesRegex(ValueError, "^no release date for 3.0.0$"):
+            WATCH["version_verdict"]("1.4.0", base[:1] + base[2:], now)
 
     def test_a_verdict_without_a_reference_or_a_date_is_an_error(self):
         release = WATCH["Release"]
