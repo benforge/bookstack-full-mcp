@@ -8,7 +8,9 @@ GitHub and in the advisories of their source repository on GitHub.
 its name, its official source, the file and line of each pin and the other names of its pins.
 
 A version that is less than 7 days old does not fail the check. Each row that fails the check
-counts as a finding, and the check exits with code 1.
+counts as a finding, and the check exits with code 1. A source that fails, or that does not give
+the data that the check needs, makes the check incomplete: its row keeps what the other sources gave
+and fails.
 """
 
 import datetime
@@ -36,7 +38,9 @@ BASES = {"GITHUB_API_URL": "https://api.github.com", "PACKAGIST_URL": "https://r
          "PYPI_URL": "https://pypi.org"}
 MODULE = "bookstack-full-mcp/"
 MODULE_ZIP = re.compile(r"bookstack-full-mcp-.+\.zip")
-GITHUB_SOURCE = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?")
+# The GitHub repository in the source URL, the archive URL or the support.source URL of a package.
+GITHUB_REPOSITORY = (re.compile(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?(?:/.*)?"),
+                     re.compile(r"https://api\.github\.com/repos/([\w.-]+/[\w.-]+)/(?:zipball|tarball)/.*"))
 # A version with an optional SemVer prerelease, for example 1.0.0-beta.1.
 VERSION = re.compile(r"v?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.]+))?")
 CONSTRAINT = re.compile(rf"(<=|>=|<|>|==|=|!=)?\s*({VERSION.pattern})")
@@ -93,6 +97,7 @@ class Row(NamedTuple):
     advisory: str
     verdict: str
     fails: bool
+    incomplete: bool = False
 
 
 def ignored(root):
@@ -335,30 +340,51 @@ def global_advisories(ecosystem, name, version):
     return {item["ghsa_id"] for item in items if not item.get("withdrawn_at")}
 
 
+def source_repositories(package):
+    """Return the GitHub repositories that the metadata of the package gives."""
+    urls = [(package.get("source") or {}).get("url"), (package.get("dist") or {}).get("url"),
+            (package.get("support") or {}).get("source")]
+    return {match[1] for url in urls if isinstance(url, str)
+            for match in (pattern.fullmatch(url) for pattern in GITHUB_REPOSITORY) if match}
+
+
 def repository_advisories(package):
     """Read the published advisories of the GitHub repository of the package, as some are not in the global database."""
-    match = GITHUB_SOURCE.fullmatch((package.get("source") or {}).get("url", ""))
-    if not match:
-        return set()
-    items = get_pages(f"{base('GITHUB_API_URL')}/repos/{match[1]}/security-advisories?state=published&per_page=100")
-    return {item["ghsa_id"] for item in items if not item.get("withdrawn_at")
-            for vulnerability in item.get("vulnerabilities") or []
-            if (vulnerability.get("package") or {}) == {"ecosystem": "composer", "name": package["name"]}
-            and affected(package["version"], vulnerability.get("vulnerable_version_range") or "")}
+    repositories = source_repositories(package)
+    if not repositories:
+        raise ValueError(f"no GitHub repository for the advisories of {package['name']}")
+    ids = set()
+    for repository in sorted(repositories):
+        items = get_pages(f"{base('GITHUB_API_URL')}/repos/{repository}/security-advisories?state=published&per_page=100")
+        ids |= {item["ghsa_id"] for item in items if not item.get("withdrawn_at")
+                for vulnerability in item.get("vulnerabilities") or []
+                if (vulnerability.get("package") or {}) == {"ecosystem": "composer", "name": package["name"]}
+                and affected(package["version"], vulnerability.get("vulnerable_version_range") or "")}
+    return ids
 
 
-def packagist_versions(name, version, ceilings):
-    """Keep the Packagist releases up to the latest one that the PHP platform of the module can install."""
+def packagist_versions(name):
+    return packagist_releases(get_json(f"{base('PACKAGIST_URL')}/p2/{name}.json"), name)
+
+
+def ceiling(ceilings, name, version):
+    """Return the latest version that the PHP platform of the module can install."""
     if isinstance(ceilings, Exception):
         raise ceilings
-    ceiling = version_key(ceilings.get(name, version))
-    releases = packagist_releases(get_json(f"{base('PACKAGIST_URL')}/p2/{name}.json"), name)
-    return [release for release in releases if version_key(release.version) <= ceiling]
+    return ceilings.get(name, version)
 
 
-def latest_versions(pin, ceilings):
+def security_releases(current, releases):
+    """Return the newer Node.js releases that fix a vulnerability."""
+    if releases is None:
+        raise ValueError("no release list for the security releases")
+    return {f"security release {release.version}" for release in releases
+            if release.security and version_key(release.version) > version_key(current)}
+
+
+def latest_versions(pin):
     if pin.source == "packagist":
-        return packagist_versions(pin.name, pin.version, ceilings)
+        return packagist_versions(pin.name)
     if pin.source == "docker-hub":
         namespace, repository = pin.name.split("/")
         series = ".".join(pin.version.split(".")[:2])
@@ -376,28 +402,45 @@ def latest_versions(pin, ceilings):
     return pypi_releases(get_json(f"{base('PYPI_URL')}/pypi/{pin.name}/json"))
 
 
-def checked(element, version, check, now):
-    """Build the row of an element. check returns its releases and its advisories, None if nothing checks them."""
-    try:
-        releases, advisories = check()
-        latest, state, late = version_verdict(version, releases, now)
-    except ERRORS as error:
-        return Row(element, version, "—", "—", f"error: {error}", True)
-    advisory = "not checked" if advisories is None else ", ".join(sorted(advisories)) or "none"
-    labels = {"abandoned" if item.startswith("abandoned") else "vulnerable" for item in advisories or ()}
-    verdict = "; ".join(sorted(labels, reverse=True) + [state])
-    return Row(element, version, latest, advisory, verdict, late or bool(advisories))
+def checked(element, version, now, releases, advisories=None, installable=None):
+    """Build the row of an element.
+
+    releases returns its releases. advisories lists the calls that return its advisories from the
+    releases, None if nothing checks them. installable returns the latest version that the PHP
+    platform can install. A call that fails adds its error to the row, and the row keeps what the
+    other calls read."""
+    errors = []
+
+    def attempt(call, default=None):
+        try:
+            return call()
+        except ERRORS as error:
+            errors.append(f"error: {error}")
+            return default
+
+    listed = attempt(releases)
+    result = None if listed is None else attempt(lambda: version_verdict(version, listed, now))
+    latest, state, late = result or ("—", None, False)
+    read = len(errors)
+    found = None if advisories is None else set().union(*[attempt(lambda: call(listed), set()) for call in advisories])
+    unread = len(errors) > read
+    allowed = attempt(installable) if installable and result else None
+    advisory = "not checked" if found is None else ", ".join(sorted(found)) or ("—" if unread else "none")
+    labels = {"abandoned" if item.startswith("abandoned") else "vulnerable" for item in found or ()}
+    parts = sorted(labels, reverse=True) + ([state] if state else [])
+    if allowed and version_key(allowed) != version_key(latest):
+        parts.append(f"latest installable: {allowed}")
+    verdict = "; ".join(parts + errors)
+    return Row(element, version, latest, advisory, verdict, late or bool(found) or bool(errors), bool(errors))
 
 
-def pin_check(pin, ceilings):
-    def check():
-        releases = latest_versions(pin, ceilings)
-        advisories = global_advisories(pin.ecosystem, pin.name, pin.version) if pin.ecosystem else None
-        if pin.source == "node":
-            advisories = {f"security release {release.version}" for release in releases
-                          if release.security and version_key(release.version) > version_key(pin.version)}
-        return releases, advisories
-    return check
+def pin_row(pin, ceilings, now):
+    advisories = [lambda _: global_advisories(pin.ecosystem, pin.name, pin.version)] if pin.ecosystem else None
+    if pin.source == "node":
+        advisories = [lambda listed: security_releases(pin.version, listed)]
+    installable = (lambda: ceiling(ceilings, pin.name, pin.version)) if pin.source == "packagist" else None
+    return checked(f"`{pin.name}` ({SOURCES[pin.source]})", pin.version, now, lambda: latest_versions(pin),
+                   advisories, installable)
 
 
 def zip_location():
@@ -512,14 +555,16 @@ def zip_rows(now):
             audit = composer_audit(Path(folder))
             ceilings = installable(Path(folder))
     except ERRORS as error:
-        return [Row("Module ZIP", "—", "—", "—", f"error: {error}", True)]
+        return [Row("Module ZIP", "—", "—", "—", f"error: {error}", True, True)]
 
-    def check(item):
-        return lambda: (packagist_versions(item["name"], item["version"], ceilings),
-                        audit.get(item["name"], set()) | repository_advisories(item)
-                        | global_advisories("composer", item["name"], item["version"]))
+    def row(item):
+        name, version = item["name"], item["version"]
+        return checked(f"`{name}` ({label})", version, now, lambda: packagist_versions(name),
+                       [lambda _: audit.get(name, set()), lambda _: repository_advisories(item),
+                        lambda _: global_advisories("composer", name, version)],
+                       lambda: ceiling(ceilings, name, version))
 
-    return [checked(f"`{item['name']}` ({label})", item["version"], check(item), now) for item in packages]
+    return [row(item) for item in packages]
 
 
 def pin_rows(now):
@@ -528,16 +573,15 @@ def pin_rows(now):
         ceilings = pin_ceilings(pinned)
     except ERRORS as error:
         ceilings = error
-    rows = [checked(f"`{pin.name}` ({SOURCES[pin.source]})", pin.version, pin_check(pin, ceilings), now)
-            for pin in pinned]
-    return rows + findings
+    return [pin_row(pin, ceilings, now) for pin in pinned] + findings
 
 
 def render(rows):
     lines = ["## Dependency watch", "", "| Element | Version | Latest | Advisory | Verdict |", "| --- | --- | --- | --- | --- |"]
     lines += ["| " + " | ".join(cell.replace("|", "\\|") for cell in row[:5]) + " |" for row in rows]
-    failed = sum(row.fails for row in rows)
+    failed, incomplete = sum(row.fails for row in rows), sum(row.incomplete for row in rows)
     lines += ["", f"{failed} finding(s)." if failed else "No finding."]
+    lines += [f"Incomplete check: {incomplete} row(s) with a source error."] if incomplete else []
     return "\n".join(lines) + "\n"
 
 

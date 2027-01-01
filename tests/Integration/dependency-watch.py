@@ -357,8 +357,9 @@ class LocalRegistries(TestCase):
         write(self.folder, {"composer/config.json": json.dumps({
             "repositories": [{"type": "composer", "url": f"{self.urls['api']}/packagist"}, {"packagist.org": False}],
             "config": {"secure-http": False}})})
-        # The module ZIP and composer.json require PHP 8.3: lcobucci/jwt 5.7 is not a candidate.
-        self.registry.packagist.update({"lcobucci/jwt": [("5.6.2", 40), ("5.6.3", 2), ("5.7.2", 20, "~8.4.0")],
+        # The module ZIP and composer.json require PHP 8.3: lcobucci/jwt 5.7.2 is the latest release, not the
+        # latest installable one. It is 3 days old, so the default run has no finding.
+        self.registry.packagist.update({"lcobucci/jwt": [("5.6.2", 40), ("5.6.3", 2), ("5.7.2", 3, "~8.4.0")],
                                         "psr/http-server-handler": [("1.0.2", 400)]})
         self.use_release([package("lcobucci/jwt", "5.6.3", JWT_SOURCE)])
 
@@ -395,7 +396,8 @@ class LocalRegistries(TestCase):
         result, rows = self.run_check()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"],
-                         ("5.6.2", "5.7.2", "GHSA-fj46-qx9r-97pg", "vulnerable; outdated; latest installable: 5.6.3"))
+                         ("5.6.2", "5.7.2", "GHSA-fj46-qx9r-97pg",
+                          "vulnerable; new version under 7 days; latest installable: 5.6.3"))
         self.assertEqual(rows["`psr/http-server-handler` (ZIP v9.9.9)"], ("1.0.2", "1.0.2", "none", "up to date"))
         paths = {path for _, _, path, _ in self.registry.requests}
         self.assertLessEqual({"/github/repos/lcobucci/jwt/security-advisories", "/packagist/api/security-advisories/",
@@ -416,7 +418,7 @@ class LocalRegistries(TestCase):
         result, rows = self.run_check(ZIP=f"{self.urls['downloads']}/trial/trial.zip")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertEqual(rows["`lcobucci/jwt` (ZIP trial.zip)"][1:],
-                         ("5.7.2", "GHSA-aaaa-bbbb-cccc", "vulnerable; outdated; latest installable: 5.6.3"))
+                         ("5.7.2", "GHSA-aaaa-bbbb-cccc", "vulnerable; new version under 7 days; latest installable: 5.6.3"))
         self.assertEqual(rows["`psr/http-server-handler` (ZIP trial.zip)"][2:], ("CVE-2027-0001", "vulnerable; up to date"))
         self.assertEqual(rows["`laravel/mcp` (Packagist)"], ("1.4.0", "1.4.0", "GHSA-dddd-eeee-ffff", "vulnerable; up to date"))
         self.assertNotIn("/github/repos/owner/module/releases/latest", {path for _, _, path, _ in self.registry.requests})
@@ -434,7 +436,7 @@ class LocalRegistries(TestCase):
         result, rows = self.run_check()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"][2:],
-                         ("GHSA-fj46-qx9r-97pg", "vulnerable; outdated; latest installable: 5.6.3"))
+                         ("GHSA-fj46-qx9r-97pg", "vulnerable; new version under 7 days; latest installable: 5.6.3"))
 
     def test_a_zip_without_a_package_list_or_a_url_fails(self):
         self.use_release()
@@ -499,7 +501,7 @@ class LocalRegistries(TestCase):
     def test_latest_is_the_latest_stable_release_even_for_a_newer_php(self):
         for days, code, verdict in [(3, 0, "new version under 7 days"), (30, 1, "outdated")]:
             with self.subTest(days=days):
-                self.registry.packagist["laravel/mcp"] = [("1.4.0", 40), ("1.5.0", 40, ">=8.4"), ("2.0.0", days, ">=8.4")]
+                self.registry.packagist["laravel/mcp"] = [("1.4.0", 40), ("1.5.0", days, ">=8.4"), ("2.0.0", days, ">=8.4")]
                 result, rows = self.run_check()
                 self.assertEqual(result.returncode, code, result.stdout + result.stderr)
                 self.assertEqual(rows["`laravel/mcp` (Packagist)"],
@@ -508,9 +510,9 @@ class LocalRegistries(TestCase):
     def test_the_source_repository_comes_from_the_dist_url_or_the_check_is_incomplete(self):
         self.registry.repository_advisories["lcobucci/jwt"] = JWT_ADVISORIES
         cases = [("https://api.github.com/repos/lcobucci/jwt/zipball/example", "GHSA-fj46-qx9r-97pg",
-                  "vulnerable; outdated; latest installable: 5.6.3"),
-                 ("https://example.test/lcobucci-jwt-5.6.2.zip", "—",
-                  "outdated; latest installable: 5.6.3; error: no GitHub repository for the advisories of lcobucci/jwt")]
+                  "vulnerable; new version under 7 days; latest installable: 5.6.3"),
+                 ("https://example.test/lcobucci-jwt-5.6.2.zip", "—", "new version under 7 days; "
+                  "latest installable: 5.6.3; error: no GitHub repository for the advisories of lcobucci/jwt")]
         for url, advisory, verdict in cases:
             with self.subTest(url=url):
                 item = {key: value for key, value in package("lcobucci/jwt", "5.6.2", None).items() if key != "source"}
@@ -528,7 +530,8 @@ class LocalRegistries(TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         version, latest, advisory, verdict = rows["`lcobucci/jwt` (ZIP v9.9.9)"]
         self.assertEqual((version, latest, advisory), ("5.6.2", "5.7.2", "GHSA-fj46-qx9r-97pg"))
-        self.assertRegex(verdict, r"^vulnerable; outdated; latest installable: 5\.6\.3; error: HTTP 500 from "
+        self.assertRegex(verdict, r"^vulnerable; new version under 7 days; latest installable: 5\.6\.3; "
+                                  r"error: HTTP 500 from "
                                   rf"{re.escape(self.urls['api'])}/github/advisories\?")
         self.assertRegex(result.stdout, r"\nIncomplete check: \d+ row\(s\) with a source error\.\n")
 
