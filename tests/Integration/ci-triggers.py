@@ -11,6 +11,7 @@ import math
 import os
 import shutil
 import re
+import runpy
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
@@ -56,7 +57,6 @@ def mutation_checks(batches):
 
 # This check runs only when a change touches a watched path. It is not a required status check.
 ZIZMOR = {"Security audit of the workflows and the Dependabot configuration"}
-WATCHED_PATHS = [".github/workflows/**", ".github/dependabot.yml"]
 # The site check runs only when a change touches the site, the guide or its workflow. It is not a required status check.
 SITE = {"Build and test the documentation site"}
 SITE_PATHS = ["site/**", "docs/guide/**", ".github/workflows/site.yml"]
@@ -514,10 +514,15 @@ class RequiredWorkflowEvents(TestCase):
 
 
 class Audit(TestCase):
-    def test_push_and_pull_request_watch_the_same_paths(self):
+    def test_integration_and_both_events_watch_the_entire_github_tree(self):
+        # The integration command removes its token from the environment.
+        if "GH_TOKEN" in os.environ:
+            self.addCleanup(os.environ.update, GH_TOKEN=os.environ["GH_TOKEN"])
+        watched = runpy.run_path(str(ROOT / "scripts/integrate.py"))["WATCHED"]
+        self.assertEqual(watched, [".github/**"])
         events = workflows()["zizmor.yml"]["on"]
-        self.assertEqual(events["pull_request"], {"paths": WATCHED_PATHS})
-        self.assertEqual(events["push"], {"branches": ["main", "DEV-*"], "paths": WATCHED_PATHS})
+        self.assertEqual(events["pull_request"], {"paths": watched})
+        self.assertEqual(events["push"], {"branches": ["main", "DEV-*"], "paths": watched})
 
 
 # A push to main without a previous success runs all the checks, as a push to a candidate branch or a pull request.
@@ -552,7 +557,12 @@ class HostChecks(TestCase):
 class Site(TestCase):
     """A change of the site or the guide installs, audits, builds and tests the site. It is not a required check."""
 
-    def test_push_and_pull_request_watch_the_same_paths(self):
+    def test_integration_and_both_events_watch_the_entire_github_tree(self):
+        # The integration command removes its token from the environment.
+        if "GH_TOKEN" in os.environ:
+            self.addCleanup(os.environ.update, GH_TOKEN=os.environ["GH_TOKEN"])
+        watched = runpy.run_path(str(ROOT / "scripts/integrate.py"))["WATCHED"]
+        self.assertEqual(watched, [".github/**"])
         events = workflows()["site.yml"]["on"]
         self.assertEqual(events["pull_request"], {"paths": SITE_PATHS})
         self.assertEqual(events["push"], {"branches": ["main", "DEV-*"], "paths": SITE_PATHS})
