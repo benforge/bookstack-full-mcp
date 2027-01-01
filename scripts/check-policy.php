@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\BadgeInsights;
 use PhpParser\Node\Const_;
 use PhpParser\Node\Scalar\Int_;
 use PhpParser\NodeFinder;
@@ -54,7 +55,7 @@ function checkComposerAliases(array $scripts): void
         'analyse' => ['@php scripts/link-testbench-vendor.php', 'phpstan analyse --no-progress'],
         'rector' => 'rector process --dry-run --no-progress-bar',
         'deps' => 'composer-dependency-analyser',
-        'insights' => "phpinsights analyse module src tests scripts --no-interaction --format=console --format='BookStackFullMcp\\Tests\\BadgeInsights'",
+        'insights' => "phpinsights analyse module src tests scripts --no-interaction --format=console --format='" . BadgeInsights::class . "'",
         'bounds' => '@php scripts/check-source-bounds.php',
         'coverage' => ['Composer\\Config::disableProcessTimeout', 'scripts/check-coverage.sh'],
     ];
