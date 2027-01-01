@@ -27,6 +27,20 @@ from pathlib import Path
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
+UTC = datetime.timezone.utc
+COOLDOWN = datetime.timedelta(days=7)
+AGENT = "bookstack-full-mcp-dependency-watch"
+# The official source of each registry. The tests give local servers.
+BASES = {"GITHUB_API_URL": "https://api.github.com", "PACKAGIST_URL": "https://repo.packagist.org",
+         "DOCKER_HUB_URL": "https://hub.docker.com", "NODE_DIST_URL": "https://nodejs.org/dist",
+         "PYPI_URL": "https://pypi.org"}
+MODULE = "bookstack-full-mcp/"
+MODULE_ZIP = re.compile(r"bookstack-full-mcp-.+\.zip")
+GITHUB_SOURCE = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?")
+# A version with an optional SemVer prerelease, for example 1.0.0-beta.1.
+VERSION = re.compile(r"v?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.]+))?")
+CONSTRAINT = re.compile(rf"(<=|>=|<|>|==|=|!=)?\s*({VERSION.pattern})")
+ERRORS = (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile)
 PIN_LIST = ".github/pinned-versions.json"
 SOURCES = {"packagist": "Packagist", "docker-hub": "Docker Hub", "node": "Node.js",
            "github-releases": "GitHub releases", "pypi": "PyPI"}
@@ -154,20 +168,6 @@ def read_pins(root):
     return pinned, findings
 
 
-UTC = datetime.timezone.utc
-COOLDOWN = datetime.timedelta(days=7)
-AGENT = "bookstack-full-mcp-dependency-watch"
-BASES = {"GITHUB_API_URL": "https://api.github.com", "PACKAGIST_URL": "https://repo.packagist.org",
-         "DOCKER_HUB_URL": "https://hub.docker.com", "NODE_DIST_URL": "https://nodejs.org/dist",
-         "PYPI_URL": "https://pypi.org"}
-MODULE = "bookstack-full-mcp/"
-MODULE_ZIP = re.compile(r"bookstack-full-mcp-.+\.zip")
-GITHUB_SOURCE = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?")
-VERSION = r"v?\d+(?:\.\d+)*(?:-[0-9A-Za-z.]+)?"
-CONSTRAINT = re.compile(rf"(<=|>=|<|>|==|=|!=)?\s*({VERSION})")
-ERRORS = (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile)
-
-
 class Release(NamedTuple):
     version: str
     date: datetime.datetime | None
@@ -176,7 +176,7 @@ class Release(NamedTuple):
 
 def version_key(version):
     """Order versions as SemVer: a prerelease such as 1.0.0-beta.1 comes before 1.0.0."""
-    match = re.fullmatch(r"v?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.]+))?", version)
+    match = VERSION.fullmatch(version)
     if not match:
         raise ValueError(f"Unknown version {version}")
     parts = tuple(int(part) for part in match[1].split("."))
@@ -318,14 +318,18 @@ def repository_advisories(package):
             and affected(package["version"], vulnerability.get("vulnerable_version_range") or "")}
 
 
+def packagist_versions(name, version, ceilings):
+    """Keep the Packagist releases up to the latest one that the PHP platform of the module can install."""
+    if isinstance(ceilings, Exception):
+        raise ceilings
+    ceiling = version_key(ceilings.get(name, version))
+    releases = packagist_releases(get_json(f"{base('PACKAGIST_URL')}/p2/{name}.json"), name)
+    return [release for release in releases if version_key(release.version) <= ceiling]
+
+
 def latest_versions(pin, ceilings):
-    """Return the releases of the pin. For Packagist, keep the releases that the PHP platform of the module can install."""
     if pin.source == "packagist":
-        if isinstance(ceilings, Exception):
-            raise ceilings
-        ceiling = version_key(ceilings.get(pin.name, pin.version))
-        releases = packagist_releases(get_json(f"{base('PACKAGIST_URL')}/p2/{pin.name}.json"), pin.name)
-        return [release for release in releases if version_key(release.version) <= ceiling]
+        return packagist_versions(pin.name, pin.version, ceilings)
     if pin.source == "docker-hub":
         namespace, repository = pin.name.split("/")
         series = ".".join(pin.version.split(".")[:2])
@@ -481,7 +485,7 @@ def zip_rows(now):
         return [Row("Module ZIP", "—", "—", "—", f"error: {error}", True)]
 
     def check(item):
-        return lambda: (latest_versions(Pinned(item["name"], "packagist", item["version"], (), None), ceilings),
+        return lambda: (packagist_versions(item["name"], item["version"], ceilings),
                         audit.get(item["name"], set()) | repository_advisories(item)
                         | global_advisories("composer", item["name"], item["version"]))
 
