@@ -341,8 +341,9 @@ Let the Support role view the Operations book. Keep all other permissions as the
 ```
 
 You can also change the owner or ask BookStack to inherit permissions again.
-The client can list the roles and the accounts that you can choose as the owner or give permissions to.
-This needs one of these two permissions, or **Manage users**.
+To help you choose, the client can list the accounts that can become the owner, and the roles that you can give permissions to.
+This list needs one of these two permissions, or **Manage users**.
+The guest account cannot get this list, even with these permissions.
 **A change to a book or chapter can remove access to its pages.** This includes your own access.
 Ask the client to keep the roles you still need when it changes the role permissions.
 If you ask the client to remove all role permissions, BookStack removes the permissions that this item sets for specific roles.
@@ -472,6 +473,7 @@ For each action that succeeds, the audit log shows your account as the author of
 To list, read, create, change, or delete roles, you need **Manage roles & role permissions** in BookStack.
 
 Give the client [administrative access](connect.md#give-administrative-access) (`mcp:admin`) with `mcp:read`.
+To choose a role for the permissions of a shelf, book, chapter, or page, you need neither this permission nor administrative access. See [Read and change content permissions](#read-and-change-content-permissions).
 
 ```text
 List the roles. Show me the permissions and members of the Support role.

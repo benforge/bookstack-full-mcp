@@ -183,5 +183,5 @@ Each item gives its ID and name only.
 
 | MCP tool | Input | Result | BookStack permission | MCP scopes | HTTP test |
 | --- | --- | --- | --- | --- | --- |
-| `bookstack_content_permissions_choices_list` | Optional search text for account names | Roles except Admin by display name, and at most 20 accounts by name | Manage users, or manage permissions on own or all items | `mcp:read` + `mcp:write` | `ContentPermissionChoicesTest.php: lists the roles except Admin and the first 20 accounts by name, with one right to choose them` |
+| `bookstack_content_permissions_choices_list` | Optional search text for account names | Roles except Admin by display name, and at most 20 accounts by name | Manage users, or manage permissions on own or all items; never the guest account | `mcp:read` + `mcp:write` | `ContentPermissionChoicesTest.php: lists the roles except Admin and the first 20 accounts by name, with one right to choose them` |
 | `bookstack_my_account_read` | None | ID and name of the signed-in account | API access | `mcp:read` | `MyAccountTest.php: reads exactly the ID and name of the signed-in account with read consent` |
