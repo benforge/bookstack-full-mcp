@@ -82,8 +82,10 @@ FORM_PINS = {
 
 
 def pin_list(pins):
-    return json.dumps({"pins": [{"name": name, "source": source, "locations": locations}
-                                for name, source, locations in pins]})
+    """Each pin: its name, its source, its locations and, as an option, the other names of its pins."""
+    return json.dumps({"pins": [{"name": name, "source": source, "locations": locations,
+                                 **({"aliases": aliases[0]} if aliases else {})}
+                                for name, source, locations, *aliases in pins]})
 
 
 class PinnedVersions(TestCase):
@@ -128,6 +130,56 @@ class PinnedVersions(TestCase):
         })
         self.assertTrue(all(row.fails for row in findings))
         self.assertEqual([pin.name for pin in pinned], ["node"])
+
+    def test_a_pip_requirement_in_a_command_or_in_a_requirement_list_is_a_pin(self):
+        files = {"ci.yml": ("steps:\n"
+                            "  - run: python -m pip install --no-deps requests==2.32.3\n"
+                            "  - run: |\n"
+                            "      pip install --require-hashes -r /dev/stdin <<'REQUIREMENTS'\n"
+                            "      requests==2.32.3 --hash=sha256:0123\n"
+                            "      REQUIREMENTS\n")}
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, {**files, ".github/pinned-versions.json": pin_list([])})
+            pinned, findings = WATCH["read_pins"](Path(folder))
+        self.assertEqual(pinned, [])
+        self.assertEqual({(row.element, row.version, row.verdict, row.fails) for row in findings}, {
+            ("`requests`", "2.32.3", "not in .github/pinned-versions.json: ci.yml:2", True),
+            ("`requests`", "2.32.3", "not in .github/pinned-versions.json: ci.yml:5", True),
+        })
+
+    def test_a_listed_line_that_pins_another_name_fails(self):
+        files = {"ci.yml": ("steps:\n"
+                            "  - run: |\n"
+                            "      pip install --require-hashes -r /dev/stdin <<'REQUIREMENTS'\n"
+                            "      jsonschema==4.26.0 --hash=sha256:0123\n"
+                            "      PyYAML==6.0.3 --hash=sha256:4567\n"
+                            "      requests==2.32.3 --hash=sha256:89ab\n"
+                            "      typing_extensions==4.16.0 --hash=sha256:cdef\n"
+                            "      REQUIREMENTS\n"
+                            "  - uses: zizmorcore/zizmor-action@0123456789abcdef0123456789abcdef01234567 # v0.9.2\n"
+                            "    with:\n"
+                            "      version: 1.33.1\n"
+                            "  - name: Start the database\n"
+                            "    image: mysql:8.4.13\n"
+                            "    tools: composer:2.11.4\n"
+                            "  - with:\n"
+                            "      version: 1.33.1\n")}
+        listed = [("PyYAML", "pypi", ["ci.yml:4"]), ("jsonschema", "pypi", ["ci.yml:5"]),
+                  ("attrs", "pypi", ["ci.yml:6"]), ("typing-extensions", "pypi", ["ci.yml:7"]),
+                  ("zizmor", "pypi", ["ci.yml:11", "ci.yml:16"], ["zizmorcore/zizmor-action"]),
+                  ("library/mysql", "docker-hub", ["ci.yml:13"], ["mysql"]),
+                  ("composer/composer", "github-releases", ["ci.yml:14"], ["composer"])]
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, {**files, ".github/pinned-versions.json": pin_list(listed)})
+            pinned, findings = WATCH["read_pins"](Path(folder))
+        self.assertEqual({(row.element, row.verdict, row.fails) for row in findings}, {
+            ("`PyYAML` (PyPI)", "other name at ci.yml:4: jsonschema", True),
+            ("`jsonschema` (PyPI)", "other name at ci.yml:5: PyYAML", True),
+            ("`attrs` (PyPI)", "other name at ci.yml:6: requests", True),
+            ("`zizmor` (PyPI)", "other name at ci.yml:16: version", True),
+        })
+        self.assertEqual({(pin.name, pin.version) for pin in pinned},
+                         {("typing-extensions", "4.16.0"), ("library/mysql", "8.4.13"), ("composer/composer", "2.11.4")})
 
     def test_a_list_entry_without_a_known_source_fails(self):
         with tempfile.TemporaryDirectory() as folder:
