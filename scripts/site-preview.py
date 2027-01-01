@@ -21,7 +21,7 @@ def inputs(commit):
     for name in git("ls-tree", "-z", "--name-only", f"{commit}:docs/guide").split(b"\0"):
         if name.endswith(b".md"):
             content = git("cat-file", "blob", f"{commit}:docs/guide/{os.fsdecode(name)}")
-            pages.update(re.findall(rb"\]\(\.\./\.\./([\w.-]+\.md)[#)]", content))
+            pages.update(re.findall(r"\]\(\.\./\.\./([\w.-]+\.md)[#)]", content.decode("utf-8"), re.ASCII))
     return ["site", "docs/guide", *sorted(pages)]
 
 
@@ -33,7 +33,7 @@ def build(commit, paths, work):
         subprocess.run(["tar", "-xf", "-"], cwd=work, stdin=archive, check=True)
     site = work / "site"
     subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=site, check=True)
-    subprocess.run(["npm", "run", "build"], cwd=site, check=True)
+    subprocess.run(["npm", "run", "build", "--offline"], cwd=site, check=True)
     dist = site / ".vitepress/dist"
     if not (dist / "index.html").is_file():
         raise RuntimeError("The site build did not produce index.html")
@@ -55,25 +55,29 @@ def publish(target):
     print(f"Building {ref} at {commit}", flush=True)
     releases.mkdir(exist_ok=True)
     link.parent.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=target) as directory:
+    # Finish cleanup before the atomic rename so any failure leaves the live link intact.
+    with tempfile.TemporaryDirectory(dir=target, prefix=f"{digest}-") as directory:
         work = Path(directory)
         dist = build(commit, paths, work)
-        release = releases / f"{digest}-{work.name}"
+        for old in releases.iterdir():
+            if old != previous and old.is_dir() and re.fullmatch(r"[a-f0-9]{64}-[\w-]+", old.name):
+                shutil.rmtree(old)
+        release = releases / work.name
         dist.rename(release)
-        try:
-            pending = work / "next"
-            pending.symlink_to(release)
-            pending.replace(link)
-        except OSError:
-            shutil.rmtree(release)
-            raise
 
-    for old in releases.iterdir():
-        if old not in (previous, release) and re.fullmatch(r"[a-f0-9]{64}-tmp[\w-]+", old.name):
-            shutil.rmtree(old)
+    pending = target / f"{release.name}.next"
+    try:
+        pending.symlink_to(release)
+        pending.replace(link)
+    except OSError:
+        pending.unlink(missing_ok=True)
+        shutil.rmtree(release)
+        raise
 
 
 def main():
+    # A partial clone must fail locally if a required object is missing.
+    os.environ["GIT_ALLOW_PROTOCOL"] = ""
     target = Path(os.environ["PREVIEW_TARGET"]).resolve(strict=True)
     lock = os.open(target, os.O_DIRECTORY)
     try:
