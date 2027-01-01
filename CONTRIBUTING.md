@@ -88,6 +88,7 @@ composer check-standalone
 
 You can also run each file on its own.
 
+- `tests/Integration/badges-workflow.py`
 - `tests/Integration/bookstack-watch.py`
 - `tests/Integration/bookstack-workflow.py`
 - `tests/Integration/build-failures.py`

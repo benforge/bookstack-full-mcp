@@ -272,7 +272,6 @@ jobs:
           export BADGE_COVERAGE="$RUNNER_TEMP/coverage.json" BADGE_INSIGHTS="$RUNNER_TEMP/insights.json"
           composer check -v
 
-
       - name: Record the measurement
         if: ${{ always() && env.CACHE_ONLY != 'true' }}
         run: python3 scripts/measure.py check
@@ -438,9 +437,6 @@ jobs:
           export BADGE_MUTATION="$RUNNER_TEMP/mutation.json"
           composer mutation -v -- "$MUTATION_BATCH"
 
-      - *lock-file
-      - *check-cache
-
       - name: Record the measurement
         if: always()
         run: python3 scripts/measure.py mutation
@@ -453,3 +449,6 @@ jobs:
           name: mutation-${{ matrix.resolution }}-${{ matrix.batch }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/measurement.json
           if-no-files-found: error
+
+      - *lock-file
+      - *check-cache

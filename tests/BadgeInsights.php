@@ -13,9 +13,9 @@ use RuntimeException;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /** Keep the counts before PHP Insights discards the second decimal. */
-final class BadgeInsights implements Formatter
+final readonly class BadgeInsights implements Formatter
 {
-    public function __construct(private readonly OutputInterface $output) {}
+    public function __construct(private OutputInterface $output) {}
 
     /** @param array<int, string> $metrics */
     public function format(InsightCollection $insightCollection, array $metrics): void
