@@ -1,5 +1,13 @@
 """Protect the single publication step and the sources of the ten badges."""
+import io
+import json
+import os
+import subprocess
+import tempfile
+import zipfile
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from threading import Thread
 from unittest import TestCase, main
 
 import yaml
@@ -37,6 +45,66 @@ class Badges(TestCase):
             [upload] = [step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@")]
             self.assertTrue(upload["with"]["name"].startswith(prefix))
             self.assertEqual(upload["with"]["if-no-files-found"], "error")
+
+
+class Measurements(TestCase):
+    def test_reads_a_reused_commit_but_never_falls_back_after_a_failure(self):
+        sha = "a" * 40
+        run = {"head_sha": sha, "head_branch": "main", "event": "push", "status": "completed",
+               "run_attempt": 1, "conclusion": "success"}
+        jobs = [{"name": f"Composer harness (PHP 8.5, {key})", "conclusion": "success",
+                 "steps": [{"name": "Install dependencies and run the harness in a disposable copy",
+                            "conclusion": "skipped"}]} for key in ("locked", "lowest", "latest")]
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as file:
+            file.writestr("measurement.json", json.dumps({"coverage": [1, 1], "phpstan": True, "tests": True,
+                                                         "insights": [[9, 10]] * 4}))
+        responses = {
+            "workflows/composer.yml/runs": {"workflow_runs": [dict(run, id=2), dict(run, id=1, head_branch="DEV-1")]},
+            "runs/2/jobs": {"jobs": jobs},
+            "runs/1/jobs": {"jobs": [dict(job, steps=[]) for job in jobs]},
+            "runs/1/artifacts": {"artifacts": [{"name": f"check-{key}-1", "id": index, "expired": False}
+                                               for index, key in enumerate(("locked", "lowest", "latest"))]},
+        }
+
+        class Api(BaseHTTPRequestHandler):
+            def do_GET(self):
+                path = self.path.split("?")[0].split("/actions/")[-1]
+                if "event=schedule" in self.path or "conformance.yml" in path:
+                    body = b'{"workflow_runs":[]}'
+                elif path.startswith("artifacts/"):
+                    body = archive.getvalue()
+                else:
+                    body = json.dumps(responses.get(path, {})).encode()
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_):
+                pass
+
+        with HTTPServer(("127.0.0.1", 0), Api) as server, tempfile.TemporaryDirectory() as work:
+            thread = Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                def collect():
+                    subprocess.run(["python3", ROOT / "scripts/collect-badges.py"], cwd=work, check=True,
+                                   env=dict(os.environ, GITHUB_API_URL=f"http://127.0.0.1:{server.server_port}",
+                                            GH_TOKEN="fixture", GITHUB_SHA=sha, GITHUB_REPOSITORY="owner/repo"))
+                    return json.loads((Path(work) / "badges.json").read_text())
+
+                badges = collect()
+                self.assertEqual(badges["coverage"][1], "100.00%")
+                self.assertEqual(badges["routes"][2], "green")
+                self.assertEqual(badges["mutation"][2], "red")
+                responses["workflows/composer.yml/runs"]["workflow_runs"][0]["conclusion"] = "cancelled"
+                self.assertEqual(collect()["coverage"][2], "red")
+                responses["workflows/composer.yml/runs"]["workflow_runs"].pop(0)
+                archive = io.BytesIO(b"invalid")
+                self.assertEqual(collect()["phpstan"][2], "red")
+            finally:
+                server.shutdown()
+                thread.join()
 
 
 if __name__ == "__main__":
