@@ -161,6 +161,10 @@ function features(md: MarkdownParser, markdown: string, resolve: LinkResolver): 
         if (!match || blocks.length !== 1 || blocks[0].type !== 'paragraph_open') {
             throw new SourceError('README.md', `the "## Features" item "${line(markdown, item)}" is not "- **Title.** Text"`)
         }
+        // Markdown joins a line without indent to the item, but the contract wants two spaces before each line that wraps.
+        const [first, end] = item[0].map ?? [0, 0]
+        const wrong = markdown.split('\n').slice(first + 1, end).find((source) => source.trim() && !source.startsWith('  '))
+        if (wrong !== undefined) throw new SourceError('README.md', `the "## Features" section has the line "${wrong.trim()}", which is not in its list`)
         if (!/\[[^\]]+\]\([^)\s]+\)/.test(match[2])) {
             throw new SourceError('README.md', `the "## Features" item "${match[1]}" has no link to its proof`)
         }
