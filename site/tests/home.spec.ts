@@ -32,6 +32,87 @@ async function expectWhole(page: Page, element: Locator) {
     expect(box.clipped).toBe(false)
 }
 
+// Fails when a fixed or sticky bar at the top of the window covers a part of the focused element or of its focus
+// ring, or when they go past the bottom of the window (WCAG 2.4.11). The check reads the boxes after the scroll
+// that the focus starts, and asks the browser which element it shows at the corners and the center of each box.
+async function expectFocusShown(focused: Locator) {
+    const problem = await focused.evaluate(async (node) => {
+        for (let last = Number.NaN; last !== window.scrollY;) {
+            last = window.scrollY
+            await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+        }
+        const style = getComputedStyle(node)
+        const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth)
+        const bars = [...document.querySelectorAll('body *')]
+            .filter((element) => ['fixed', 'sticky'].includes(getComputedStyle(element).position))
+            .map((element) => element.getBoundingClientRect())
+            .filter((rect) => rect.top <= 0 && rect.width > 0 && rect.height > 0)
+        const end = Math.max(0, ...bars.map((rect) => rect.bottom))
+        for (const rect of [...node.getClientRects()].filter((rect) => rect.width > 0)) {
+            if (rect.top - ring < end || rect.bottom + ring > window.innerHeight) {
+                return `box from y ${rect.top} to ${rect.bottom} with a ring of ${ring} px, bars to y ${end}, window to y ${window.innerHeight}`
+            }
+            // The middle of each edge and the center: a corner of a rounded element is outside its shape.
+            const [x, y] = [(rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2]
+            const points = [[x, y], [rect.left + 1, y], [rect.right - 1, y], [x, rect.top + 1], [x, rect.bottom - 1]]
+            for (const [left, top] of points) {
+                const shown = document.elementFromPoint(left, top)
+                if (!shown || !node.contains(shown)) return `covered at (${left}, ${top}) by ${shown?.outerHTML.slice(0, 80)}`
+            }
+        }
+        return ''
+    })
+    expect(problem, `Focus of ${(await focused.textContent())?.trim()}`).toBe('')
+}
+
+// Walks the links and the questions of the home page with Tab, then back with Shift+Tab, with the questions closed,
+// then open. Each element that gets the focus shows a focus ring with a contrast of 3:1, in full and clear of the bars.
+async function walkTheHome(page: Page) {
+    await page.goto(base, { waitUntil: 'networkidle' })
+    const walk = async (key: 'Tab' | 'Shift+Tab') => {
+        const expected = await home(page).locator('a[href]:visible, summary').evaluateAll((nodes) => nodes.map((node) => {
+            // A link that wraps starts at its first box.
+            const rect = node.getClientRects()[0]
+            return { text: (node.textContent ?? '').trim(), top: Math.round(rect.top + window.scrollY), left: Math.round(rect.left) }
+        }))
+        // The order of the page is the visual order: from top to bottom, then from left to right on one line.
+        const visual = [...expected].sort((a, b) => (Math.abs(a.top - b.top) > 8 ? a.top - b.top : a.left - b.left))
+        expect(expected.map((item) => item.text)).toEqual(visual.map((item) => item.text))
+        const order = expected.map((item) => item.text)
+        // The walk starts from the title link of the header, the last stop before the home page, or back from
+        // the first link of the footer, the first stop after it.
+        if (key === 'Tab') await page.locator('.VPNavBarTitle a').focus()
+        else await page.locator('footer.VPFooter a').first().focus()
+        const reached: string[] = []
+        for (let step = 0; step < 200 && reached.length < expected.length; step++) {
+            await page.keyboard.press(key)
+            const focused = page.locator('#home :focus')
+            if (await focused.count() === 0) continue
+            expect(await hasOutline(focused), `No focus ring on ${await focused.textContent()}`).toBe(true)
+            expect(await contrast(focused, 'outline-color'), 'Contrast of the focus ring').toBeGreaterThanOrEqual(3)
+            await expectFocusShown(focused)
+            reached.push(((await focused.textContent()) ?? '').trim())
+        }
+        expect(reached).toEqual(key === 'Tab' ? order : order.reverse())
+    }
+    await walk('Tab')
+    await walk('Shift+Tab')
+    // Enter and Space open and close each question. Then the links of the answers join the walk.
+    for (const question of await part(page, 'faq').locator('details').all()) {
+        const summary = question.locator('summary')
+        await summary.focus()
+        await page.keyboard.press('Enter')
+        await expect(question).toHaveAttribute('open', '')
+        await page.keyboard.press('Enter')
+        await expect(question).not.toHaveAttribute('open', '')
+        await page.keyboard.press('Space')
+        await expect(question).toHaveAttribute('open', '')
+        await expect(question.locator('a[href]').first()).toBeVisible()
+    }
+    await walk('Tab')
+    await walk('Shift+Tab')
+}
+
 // The URL of a link of the README on the site: a site page, or the file on GitHub.
 function siteLink(link: string): string {
     if (/^https?:/.test(link)) return link
@@ -121,6 +202,10 @@ test('shows the badges of the README with links to pages that exist', async ({ p
     await expect(links).toHaveCount(expected.length)
     for (const [index, badge] of expected.entries()) {
         const link = links.nth(index)
+        // The target size of WCAG 2.5.8: at least 24 px high, whatever the height of the image.
+        const box = (await link.boundingBox())!
+        expect(box.height, `Height of the link of ${badge.label}`).toBeGreaterThanOrEqual(24)
+        expect(box.width, `Width of the link of ${badge.label}`).toBeGreaterThanOrEqual(24)
         await expect(link.locator('img')).toHaveAttribute('alt', badge.label)
         await expect(link.locator('img')).toHaveAttribute('src', badge.image)
         const href = siteLink(badge.link)
@@ -183,50 +268,25 @@ for (const width of widths) {
                 await page.screenshot({ path: join(captures, `home-${width}-${scheme}.png`), fullPage: true })
             })
 
-            test('reaches each link and question in visual order with a visible focus', async ({ page }) => {
-                await page.goto(base, { waitUntil: 'networkidle' })
-                const walk = async () => {
-                    const expected = await home(page).locator('a[href]:visible, summary').evaluateAll((nodes) => nodes.map((node) => {
-                        // A link that wraps starts at its first box.
-                        const rect = node.getClientRects()[0]
-                        return { text: (node.textContent ?? '').trim(), top: Math.round(rect.top + window.scrollY), left: Math.round(rect.left) }
-                    }))
-                    // The order of the page is the visual order: from top to bottom, then from left to right on one line.
-                    const visual = [...expected].sort((a, b) => (Math.abs(a.top - b.top) > 8 ? a.top - b.top : a.left - b.left))
-                    expect(expected.map((item) => item.text)).toEqual(visual.map((item) => item.text))
-                    // The walk starts from the title link of the header, the last stop before the home page.
-                    await page.locator('.VPNavBarTitle a').focus()
-                    const reached: string[] = []
-                    for (let step = 0; step < 200 && reached.length < expected.length; step++) {
-                        await page.keyboard.press('Tab')
-                        const focused = page.locator('#home :focus')
-                        if (await focused.count() === 0) continue
-                        expect(await hasOutline(focused), `No focus ring on ${await focused.textContent()}`).toBe(true)
-                        expect(await contrast(focused, 'outline-color'), 'Contrast of the focus ring').toBeGreaterThanOrEqual(3)
-                        reached.push(((await focused.textContent()) ?? '').trim())
-                    }
-                    expect(reached).toEqual(expected.map((item) => item.text))
-                }
-                await walk()
-                // Enter and Space open and close each question. Then the links of the answers join the walk.
-                for (const question of await part(page, 'faq').locator('details').all()) {
-                    const summary = question.locator('summary')
-                    await summary.focus()
-                    await page.keyboard.press('Enter')
-                    await expect(question).toHaveAttribute('open', '')
-                    await page.keyboard.press('Enter')
-                    await expect(question).not.toHaveAttribute('open', '')
-                    await page.keyboard.press('Space')
-                    await expect(question).toHaveAttribute('open', '')
-                    await expect(question.locator('a[href]').first()).toBeVisible()
-                }
-                await walk()
+            test('reaches each link and question in visual order, both ways, with a visible focus', async ({ page }) => {
+                await walkTheHome(page)
                 mkdirSync(captures, { recursive: true })
                 await part(page, 'hero').locator('a.action').first().focus()
                 await page.screenshot({ path: join(captures, `home-focus-${width}-${scheme}.png`) })
             })
         })
     }
+}
+
+// A zoom of 200 % on a window of 1440 x 844 px: half the CSS pixels, each on two device pixels.
+for (const scheme of schemes) {
+    test.describe(`home at 200 % zoom in ${scheme}`, () => {
+        test.use({ viewport: { width: 720, height: 422 }, deviceScaleFactor: 2, colorScheme: scheme })
+
+        test('reaches each link and question in visual order, both ways, with a visible focus', async ({ page }) => {
+            await walkTheHome(page)
+        })
+    })
 }
 
 test('opens the install guide from the main action with the keyboard', async ({ page }) => {
