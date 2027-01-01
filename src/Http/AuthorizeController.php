@@ -7,12 +7,14 @@ namespace BookStackFullMcp\Http;
 use BookStackFullMcp\Module\Endpoints;
 use BookStackFullMcp\OAuth\League\Scopes;
 use BookStackFullMcp\OAuth\League\UserEntity;
+use BookStackFullMcp\OAuth\RedirectSite;
 use BookStackFullMcp\OAuth\ResourceContext;
 use BookStackFullMcp\OAuth\Scopes as McpScopes;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use League\OAuth2\Server\AuthorizationServer;
+use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -44,12 +46,15 @@ final class AuthorizeController
         self::rememberPending($request, $key, PendingAuthorization::sessionData($psr, Endpoints::resource()));
 
         $client = $authorization->getClient();
+        $site = RedirectSite::fromUri($authorization->getRedirectUri() ?? self::onlyRedirectUri($client));
         $fields = ['authorization' => $key];
 
         return response()->view('bookstack-full-mcp::consent', [
             'clientName' => $client->getName(),
             'clientId' => $client->getIdentifier(),
             'userName' => $user->name,
+            'redirectHost' => $site->host,
+            'localRedirect' => $site->local,
             'scopes' => array_intersect_key(McpScopes::descriptions(), array_flip(Scopes::names($authorization->getScopes()))),
             'action' => Endpoints::authorization(),
             'approve' => $fields + ['decision' => 'approve'],
@@ -77,6 +82,18 @@ final class AuthorizeController
         } catch (OAuthServerException $exception) {
             return Psr::error($exception);
         }
+    }
+
+    /**
+     * The redirect URI of a request without one. League accepts such a
+     * request only when the client registered exactly one redirect URI, and
+     * then sends the user to it.
+     */
+    private static function onlyRedirectUri(ClientEntityInterface $client): string
+    {
+        $registered = $client->getRedirectUri();
+
+        return is_string($registered) ? $registered : $registered[0];
     }
 
     /**

@@ -70,6 +70,7 @@
                 "src/OAuth/ClientMetadataDocument.php",
                 "src/OAuth/InvalidClientMetadata.php",
                 "src/OAuth/MetadataHead.php",
+                "src/OAuth/RedirectSite.php",
                 "src/OAuth/RedirectUriMatcher.php",
                 "src/OAuth/ResourceContext.php",
                 "src/OAuth/Scopes.php"
