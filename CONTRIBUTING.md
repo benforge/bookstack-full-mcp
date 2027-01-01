@@ -14,7 +14,8 @@ Install these tools:
 - [jsonschema](https://python-jsonschema.readthedocs.io/) for the MCP Registry check. Install it where `python3 -I` can import it.
 - [zizmor](https://docs.zizmor.sh/installation/) for `tests/Integration/ci-security.py`. Use the version that `.github/workflows/zizmor.yml` sets.
 - [curl](https://curl.se/download.html) and a Linux system for `tests/Integration/conformance-runner.py`. This check reads `/proc`.
-- [Git](https://git-scm.com/downloads) and Bash. Some checks run them.
+- [Git](https://git-scm.com/downloads), Bash and tar. Some checks run them.
+- [Node.js](https://nodejs.org/en/download) and npm for the private preview check.
 
 Prepare the [HTTP test bench](#http-checks-of-the-installed-module).
 Run the Composer commands from the root of the repository:
@@ -94,6 +95,7 @@ You can also run each file on its own.
 - `tests/Integration/integrate.py`
 - `tests/Integration/release-replay.py`
 - `tests/Integration/server-json.py` (run with `python3 -I`)
+- `tests/Integration/site-preview.py`
 - `tests/Integration/test-doubles.sh`
 - `tests/Integration/testbench-vendor.py`
 
@@ -192,6 +194,64 @@ npm run preview
 ```
 
 Then open `http://localhost:4173/bookstack-full-mcp/`.
+
+### Private preview of the site
+
+Use a systemd user timer to update a private preview from a local Git repository.
+The timer checks the local copy of `origin/main` every two minutes. It does not fetch changes.
+The service runs npm only when `site/`, `docs/guide/` or a root page that the guide links to changes.
+
+Sign in as the account that owns the preview directory.
+Its systemd user manager must stay active after logout.
+Use Linux with Git, tar, Python 3, Node.js and npm on the service path.
+Use the Node.js version in [the site workflow](.github/workflows/site.yml).
+Use only trusted references. The build runs their code as your user.
+
+1. Prepare a dedicated target directory on one file system.
+   Give the service account write access and the web server access to the published files.
+   Protect the site with HTTPS and authentication before you serve it.
+   Set the web root to `TARGET/www`. The preview path is `/bookstack-full-mcp/`.
+
+2. From the repository root, copy the script and the units into your account.
+
+   ```sh
+   install -Dm644 scripts/site-preview.py "$HOME/.local/bin/site-preview.py"
+   install -Dm644 -t "$HOME/.config/systemd/user" scripts/site-preview.service scripts/site-preview.timer
+   ```
+
+3. Save the settings in `~/.config/site-preview.env`.
+
+   ```ini
+   PREVIEW_REPO="REPOSITORY"
+   PREVIEW_TARGET="TARGET"
+   PREVIEW_REF=refs/remotes/origin/main
+   ```
+
+   Replace `REPOSITORY` and `TARGET` with the absolute paths of the local repository and the target directory.
+
+4. Load the units and start the timer.
+
+   ```sh
+   systemctl --user daemon-reload
+   systemctl --user enable --now site-preview.timer
+   ```
+
+To preview a local branch, change `PREVIEW_REF` to `refs/heads/BRANCH` in the settings file.
+Replace `BRANCH` with the branch name.
+Restore `refs/remotes/origin/main` when you finish.
+The next run reads the file. To apply the change immediately, run this command.
+
+```sh
+systemctl --user start site-preview.service
+```
+
+The service switches the link at `www/bookstack-full-mcp` after a successful build.
+It keeps the two latest builds under `releases/`.
+If the build fails, the previous preview stays available. Read the error in the journal.
+
+```sh
+journalctl --user-unit=site-preview.service
+```
 
 ### HTTP checks of the installed module
 
