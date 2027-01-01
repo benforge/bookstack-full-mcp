@@ -28,6 +28,8 @@ Before the pin, we examined these sources:
 - We read the server scenarios, the authorization server scenarios and the requirement sets of this commit.
 
 A change of the pinned version is a change to review. Update the source commit in the workflow with the pin.
+Each week, [Dependabot](../.github/dependabot.yml) looks for a release that is at least 7 days old, and opens a pull request that changes the pin.
+This pull request runs the pinned suite with the new release.
 The weekly run selects one release for all three profiles and installs that exact version in each job.
 It uses the same scenario decisions as the pinned run. A new scenario needs a review.
 
