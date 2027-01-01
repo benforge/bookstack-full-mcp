@@ -3,9 +3,18 @@
 The tests call the pure logic directly. The registry calls go to a local HTTP server.
 """
 
+import datetime
+import io
 import json
+import os
+import re
 import runpy
+import subprocess
 import tempfile
+import threading
+import urllib.parse
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import TestCase, main
 
@@ -123,6 +132,369 @@ class PinnedVersions(TestCase):
                            ".github/pinned-versions.json": pin_list([("node", "nodejs.org", ["ci.yml:1"])])})
             with self.assertRaisesRegex(ValueError, "Unknown source nodejs.org for node"):
                 WATCH["read_pins"](Path(folder))
+
+
+UTC = datetime.timezone.utc
+NOW = datetime.datetime.now(UTC)
+DAY = datetime.timedelta(days=1)
+JWT_SOURCE = {"type": "git", "url": "https://github.com/lcobucci/jwt.git", "reference": "0" * 40}
+HANDLER_SOURCE = {"type": "git", "url": "https://github.com/php-fig/http-server-handler.git", "reference": "1" * 40}
+# The shape of GET /repos/lcobucci/jwt/security-advisories on 2027-01-01, with the fields that the check reads.
+JWT_ADVISORIES = [
+    {"ghsa_id": "GHSA-fj46-qx9r-97pg", "state": "published", "withdrawn_at": None, "vulnerabilities": [
+        {"package": {"ecosystem": "composer", "name": "lcobucci/jwt"}, "vulnerable_version_range": "<= 5.6.2"},
+        {"package": {"ecosystem": "composer", "name": "lcobucci/jwt"}, "vulnerable_version_range": ">= 5.7.0, < 5.7.1"},
+    ]},
+    {"ghsa_id": "GHSA-g3gx-p6xp-9gxq", "state": "published", "withdrawn_at": None, "vulnerabilities": [
+        {"package": {"ecosystem": "composer", "name": "lcobucci/jwt"}, "vulnerable_version_range": "<= 5.6.1"},
+    ]},
+]
+
+
+def stamp(days):
+    return (NOW - days * DAY).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def normalized(version):
+    parts = version.removeprefix("v").split(".")
+    return ".".join(parts + ["0"] * (4 - len(parts)))
+
+
+def package(name, version, source):
+    return {"name": name, "version": version, "source": source, "type": "library"}
+
+
+def module_zip(lock=None, installed=None):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("bookstack-full-mcp/composer.json", json.dumps({"name": "benforge/bookstack-full-mcp"}))
+        if lock is not None:
+            archive.writestr("bookstack-full-mcp/composer.lock", json.dumps({"packages": lock, "packages-dev": []}))
+        if installed is not None:
+            archive.writestr("bookstack-full-mcp/vendor/composer/installed.json",
+                             json.dumps({"packages": installed, "dev": False, "dev-package-names": []}))
+        archive.writestr("bookstack-full-mcp/src/Module.php", "<?php\n")
+    return buffer.getvalue()
+
+
+class Registry:
+    """The state of the local registries, and the requests that they received."""
+
+    def __init__(self):
+        pinned, _ = WATCH["read_pins"](ROOT)
+        self.packagist = {pin.name: [(pin.version, 40)] for pin in pinned if pin.source == "packagist"}
+        self.pypi = {pin.name: [(pin.version, 40)] for pin in pinned if pin.source == "pypi"}
+        self.docker = ["8.4.13", "8.4", "8.4.13-oracle", "9.5.0", "latest"]
+        self.node = [("24.24.0", 40, False), ("26.1.0", 5, True)]
+        self.composer = [("2.11.4", 40, False), ("2.12.0-RC1", 30, True)]
+        self.global_advisories, self.repository_advisories, self.packagist_advisories = {}, {}, {}
+        self.downloads, self.failures, self.requests = {}, set(), []
+        self.release = None
+        self.api = ""
+
+    def set_release(self, data, downloads):
+        self.downloads["/release/bookstack-full-mcp-v9.9.9.zip"] = data
+        self.release = {"tag_name": "v9.9.9", "assets": [
+            {"name": "release.json", "browser_download_url": f"{downloads}/release/release.json"},
+            {"name": "bookstack-full-mcp-v9.9.9.zip",
+             "browser_download_url": f"{downloads}/release/bookstack-full-mcp-v9.9.9.zip"},
+        ]}
+
+    def respond(self, kind, path, query):
+        if path in self.failures:
+            return 500, {"message": "Server Error"}
+        if kind == "downloads":
+            return (200, self.downloads[path]) if path in self.downloads else (404, b"")
+        for pattern, answer in self.routes():
+            match = re.fullmatch(pattern, path)
+            if match:
+                return answer(match, query)
+        return 404, {"message": "Not Found"}
+
+    def routes(self):
+        return [
+            (r"/github/repos/owner/module/releases/latest", lambda m, q: (200, self.release)),
+            (r"/github/advisories", lambda m, q: (200, [
+                {"ghsa_id": ghsa, "withdrawn_at": None}
+                for ghsa in self.global_advisories.get((q["ecosystem"][0], q["affects"][0]), [])])),
+            (r"/github/repos/([\w.-]+/[\w.-]+)/security-advisories",
+             lambda m, q: (200, self.repository_advisories.get(m[1], []))),
+            (r"/github/repos/composer/composer/releases", lambda m, q: (200, [
+                {"tag_name": tag, "published_at": stamp(days), "draft": False, "prerelease": pre}
+                for tag, days, pre in self.composer])),
+            (r"/packagist/packages.json", lambda m, q: (200, {
+                "packages": [], "metadata-url": "/packagist/p2/%package%.json", "security-advisories": {
+                    "metadata": False, "api-url": f"{self.api}/packagist/api/security-advisories/"}})),
+            (r"/packagist/api/security-advisories/", lambda m, q: (200, {"advisories": self.packagist_advisories})),
+            (r"/packagist/p2/([\w.-]+/[\w.-]+)\.json", self.packagist_versions),
+            (r"/docker/v2/namespaces/library/repositories/mysql/tags", lambda m, q: (200, {
+                "count": len(self.docker), "next": None, "previous": None,
+                "results": [{"name": name} for name in self.docker]})),
+            (r"/node/index.json", lambda m, q: (200, [
+                {"version": f"v{version}", "date": stamp(days)[:10], "lts": "Krypton", "security": security}
+                for version, days, security in self.node] + [
+                {"version": "v24.99.0", "date": stamp(50)[:10], "lts": False, "security": False}])),
+            (r"/pypi/pypi/([\w.-]+)/json", self.pypi_versions),
+        ]
+
+    def packagist_versions(self, match, query):
+        versions = self.packagist.get(match[1])
+        if versions is None:
+            return 404, {"message": "Not Found"}
+        return 200, {"minified": "composer/2.0", "packages": {match[1]: [
+            {"version": version, "version_normalized": normalized(version), "time": stamp(days)}
+            for version, days in versions]}}
+
+    def pypi_versions(self, match, query):
+        versions = self.pypi.get(match[1])
+        if versions is None:
+            return 404, {"message": "Not Found"}
+        return 200, {"info": {"version": versions[-1][0]}, "releases": {
+            version: [{"upload_time_iso_8601": stamp(days), "yanked": False}] for version, days in versions}}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.answer()
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.answer()
+
+    def answer(self):
+        registry, kind = self.server.registry, self.server.kind
+        url = urllib.parse.urlsplit(self.path)
+        registry.requests.append((kind, self.command, url.path, self.headers.get("Authorization")))
+        status, payload = registry.respond(kind, url.path, urllib.parse.parse_qs(url.query))
+        data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+class LocalRegistries(TestCase):
+    """Run the whole check against local registries. A closed proxy blocks any other request."""
+
+    def setUp(self):
+        self.registry = Registry()
+        self.urls = {}
+        for kind in ("api", "downloads"):
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            server.registry, server.kind = self.registry, kind
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            self.urls[kind] = f"http://127.0.0.1:{server.server_address[1]}"
+        self.registry.api = self.urls["api"]
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        write(self.folder, {"composer/config.json": json.dumps({
+            "repositories": [{"type": "composer", "url": f"{self.urls['api']}/packagist"}, {"packagist.org": False}],
+            "config": {"secure-http": False}})})
+        self.registry.packagist.update({"lcobucci/jwt": [("5.6.2", 40), ("5.6.3", 2)],
+                                        "psr/http-server-handler": [("1.0.2", 400)]})
+        self.use_release([package("lcobucci/jwt", "5.6.3", JWT_SOURCE)])
+
+    def use_release(self, lock=None, installed=None):
+        self.registry.set_release(module_zip(lock, installed), self.urls["downloads"])
+
+    def run_check(self, **variables):
+        api = self.urls["api"]
+        env = {name: value for name, value in os.environ.items() if name not in ("GH_TOKEN", "ZIP")}
+        summary = self.folder / "summary.md"
+        summary.write_text("Previous entry\n", encoding="utf-8")
+        env.update({
+            "GITHUB_API_URL": f"{api}/github", "PACKAGIST_URL": f"{api}/packagist", "DOCKER_HUB_URL": f"{api}/docker",
+            "NODE_DIST_URL": f"{api}/node", "PYPI_URL": f"{api}/pypi", "GITHUB_REPOSITORY": "owner/module",
+            "GITHUB_STEP_SUMMARY": str(summary), "COMPOSER_HOME": str(self.folder / "composer"),
+            "COMPOSER_CACHE_DIR": str(self.folder / "cache"), "HTTPS_PROXY": "http://127.0.0.1:9",
+            "HTTP_PROXY": "http://127.0.0.1:9", "https_proxy": "http://127.0.0.1:9",
+            "http_proxy": "http://127.0.0.1:9", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1", **variables,
+        })
+        result = subprocess.run(["python3", SCRIPT], env=env, capture_output=True, text=True, timeout=120, check=False)
+        self.assertEqual(summary.read_text(encoding="utf-8"), "Previous entry\n" + result.stdout)
+        self.assertIn("| Element | Version | Latest | Advisory | Verdict |\n", result.stdout)
+        rows = {}
+        for line in result.stdout.splitlines():
+            cells = [cell.strip() for cell in line.strip("|").split(" | ")]
+            if line.startswith("| ") and len(cells) == 5 and cells[0] not in ("Element", "---"):
+                rows[cells[0]] = tuple(cells[1:])
+        return result, rows
+
+    def test_the_latest_release_zip_fails_on_an_advisory_of_the_source_repository(self):
+        self.use_release([package("lcobucci/jwt", "5.6.2", JWT_SOURCE),
+                          package("psr/http-server-handler", "1.0.2", HANDLER_SOURCE)])
+        self.registry.repository_advisories["lcobucci/jwt"] = JWT_ADVISORIES
+        result, rows = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"],
+                         ("5.6.2", "5.6.3", "GHSA-fj46-qx9r-97pg", "vulnerable; new version under 7 days"))
+        self.assertEqual(rows["`psr/http-server-handler` (ZIP v9.9.9)"], ("1.0.2", "1.0.2", "none", "up to date"))
+        paths = {path for _, _, path, _ in self.registry.requests}
+        self.assertLessEqual({"/github/repos/lcobucci/jwt/security-advisories", "/packagist/api/security-advisories/",
+                              "/github/repos/php-fig/http-server-handler/security-advisories",
+                              "/github/advisories"}, paths)
+        self.assertIn("1 finding(s).", result.stdout)
+
+    def test_a_zip_input_replaces_the_release_and_reads_packagist_and_global_advisories(self):
+        self.registry.downloads["/trial/trial.zip"] = module_zip([
+            package("lcobucci/jwt", "5.6.3", JWT_SOURCE), package("psr/http-server-handler", "v1.0.2", HANDLER_SOURCE)])
+        self.registry.global_advisories[("composer", "lcobucci/jwt@5.6.3")] = ["GHSA-aaaa-bbbb-cccc"]
+        self.registry.global_advisories[("composer", "laravel/mcp@1.4.0")] = ["GHSA-dddd-eeee-ffff"]
+        self.registry.packagist_advisories["psr/http-server-handler"] = [{
+            "advisoryId": "PKSA-1234-5678-9abc", "packageName": "psr/http-server-handler", "affectedVersions": "<1.0.3",
+            "title": "Fixture advisory", "cve": "CVE-2027-0001", "link": "https://example.test/advisory",
+            "reportedAt": "2027-01-01 00:00:00", "sources": [{"name": "FriendsOfPHP", "remoteId": "fixture"}],
+            "severity": "high"}]
+        result, rows = self.run_check(ZIP=f"{self.urls['downloads']}/trial/trial.zip")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(rows["`lcobucci/jwt` (ZIP trial.zip)"][2:], ("GHSA-aaaa-bbbb-cccc", "vulnerable; up to date"))
+        self.assertEqual(rows["`psr/http-server-handler` (ZIP trial.zip)"][2:], ("CVE-2027-0001", "vulnerable; up to date"))
+        self.assertEqual(rows["`laravel/mcp` (Packagist)"], ("1.4.0", "1.4.0", "GHSA-dddd-eeee-ffff", "vulnerable; up to date"))
+        self.assertNotIn("/github/repos/owner/module/releases/latest", {path for _, _, path, _ in self.registry.requests})
+
+    def test_a_zip_without_a_lock_uses_the_installed_packages(self):
+        self.use_release(installed=[package("lcobucci/jwt", "5.6.2", JWT_SOURCE)])
+        self.registry.repository_advisories["lcobucci/jwt"] = JWT_ADVISORIES
+        result, rows = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"][2:], ("GHSA-fj46-qx9r-97pg", "vulnerable; new version under 7 days"))
+
+    def test_a_zip_without_a_package_list_or_a_url_fails(self):
+        self.use_release()
+        cases = [({}, "error: The ZIP has neither composer.lock nor vendor/composer/installed.json"),
+                 ({"ZIP": "file:///etc/hostname"}, "error: Expected an http or https URL for the ZIP")]
+        for variables, verdict in cases:
+            with self.subTest(variables=variables):
+                result, rows = self.run_check(**variables)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertEqual(rows["Module ZIP"], ("—", "—", "—", verdict))
+
+    def test_main_reports_zizmor_behind_and_fails_after_seven_days(self):
+        for days, code, verdict in [(3, 0, "new version under 7 days"), (10, 1, "outdated")]:
+            with self.subTest(days=days):
+                self.registry.pypi["zizmor"] = [("1.33.1", 40), ("1.34.0", days), ("1.35.0rc1", 1)]
+                result, rows = self.run_check()
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertEqual(rows["`zizmor` (PyPI)"], ("1.33.1", "1.34.0", "none", verdict))
+
+    def test_each_source_of_the_pinned_versions(self):
+        self.registry.docker.append("8.4.13.1")
+        self.registry.node.append(("24.25.0", 8, True))
+        self.registry.composer.append(("2.11.5", 1, False))
+        self.registry.global_advisories[("pip", "PyYAML@6.0.3")] = ["GHSA-1111-2222-3333"]
+        result, rows = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(rows["`library/mysql` (Docker Hub)"], ("8.4.13", "8.4.13.1", "not checked", "outdated"))
+        self.assertEqual(rows["`node` (Node.js)"],
+                         ("24.24.0", "24.25.0", "security release 24.25.0", "vulnerable; outdated"))
+        self.assertEqual(rows["`composer/composer` (GitHub releases)"],
+                         ("2.11.4", "2.11.5", "none", "new version under 7 days"))
+        self.assertEqual(rows["`PyYAML` (PyPI)"], ("6.0.3", "6.0.3", "GHSA-1111-2222-3333", "vulnerable; up to date"))
+        self.assertEqual(rows["`league/oauth2-server` (Packagist)"], ("9.5.0", "9.5.0", "none", "up to date"))
+        self.assertIn("3 finding(s).", result.stdout)
+
+    def test_the_token_goes_to_the_github_api_only(self):
+        result, _ = self.run_check(GH_TOKEN="fixture-token")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for kind, method, path, authorization in self.registry.requests:
+            with self.subTest(kind=kind, path=path):
+                github = kind == "api" and path.startswith("/github/")
+                self.assertEqual(authorization, "Bearer fixture-token" if github else None)
+        self.assertIn(("downloads", "GET", "/release/bookstack-full-mcp-v9.9.9.zip", None), self.registry.requests)
+
+    def test_a_registry_failure_fails_its_row_only(self):
+        self.registry.failures.add("/pypi/pypi/attrs/json")
+        result, rows = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(rows["`attrs` (PyPI)"][3], f"error: HTTP 500 from {self.urls['api']}/pypi/pypi/attrs/json")
+        self.assertEqual(rows["`zizmor` (PyPI)"][3], "up to date")
+        self.registry.failures.clear()
+        self.assertIn("No finding.", self.run_check()[0].stdout)
+
+
+class Logic(TestCase):
+    def test_version_ranges_of_github_advisories(self):
+        several = ">=3.4.0,<3.4.6; >=4.0.0, <4.0.4; >=4.1.0, <4.1.5"
+        cases = [("5.6.2", "<= 5.6.2", True), ("5.6.3", "<= 5.6.2", False), ("5.7.0", ">= 5.7.0, < 5.7.1", True),
+                 ("5.7.1", ">= 5.7.0, < 5.7.1", False), ("4.0.3", several, True), ("4.0.4", several, False),
+                 ("3.3.9", several, False), ("v2.4.0", "= 2.4.0", True), ("1.0.0", "1.0.0", True),
+                 ("1.0.1", "> 1.0.0 || < 0.1", True), ("1.0.0", "!= 1.0.0", False)]
+        for version, ranges, expected in cases:
+            with self.subTest(version=version, ranges=ranges):
+                self.assertIs(WATCH["affected"](version, ranges), expected)
+        for ranges in ("~1.0", "^1.0", "", ">= 1.x"):
+            with self.subTest(ranges=ranges), self.assertRaisesRegex(ValueError, "Unknown version range"):
+                WATCH["affected"]("1.0.0", ranges)
+
+    def test_a_new_version_fails_after_seven_days(self):
+        release = WATCH["Release"]
+        now = datetime.datetime(2027, 1, 1, tzinfo=UTC)
+        old, recent = now - 40 * DAY, now - 3 * DAY
+        cases = [
+            ("1.33.1", [release("1.33.1", old), release("1.34.0", recent)], ("1.34.0", "new version under 7 days", False)),
+            ("1.33.1", [release("1.34.0", now - 7 * DAY)], ("1.34.0", "outdated", True)),
+            ("1.33.1", [release("1.33.2", now - 10 * DAY), release("1.34.0", now - DAY)], ("1.34.0", "outdated", True)),
+            ("8.4.13", [release("8.4.13.1", None)], ("8.4.13.1", "outdated", True)),
+            ("1.33.1", [release("1.33.1", old), release("1.33.0", old)], ("1.33.1", "up to date", False)),
+            ("v2.4.0", [], ("v2.4.0", "up to date", False)),
+        ]
+        for current, releases, expected in cases:
+            with self.subTest(current=current, releases=releases):
+                self.assertEqual(WATCH["version_verdict"](current, releases, now), expected)
+
+    def test_stable_releases_of_each_source(self):
+        minified = {"minified": "composer/2.0", "packages": {"acme/x": [
+            {"name": "acme/x", "version": "v2.0.0", "version_normalized": "2.0.0.0", "time": "2026-12-10T16:54:13+00:00",
+             "extra": {"branch": "2.x"}},
+            {"version": "2.1.0-RC1", "version_normalized": "2.1.0.0-RC1", "time": "2026-12-20T00:00:00+00:00"},
+            {"version": "v1.9.0", "version_normalized": "1.9.0.0", "extra": "__unset"},
+        ]}}
+        packagist = WATCH["packagist_releases"](minified, "acme/x")
+        self.assertEqual([(r.version, r.date.isoformat()) for r in packagist],
+                         [("v2.0.0", "2026-12-10T16:54:13+00:00"), ("v1.9.0", "2026-12-20T00:00:00+00:00")])
+        self.assertEqual(WATCH["expand"](minified["packages"]["acme/x"])[2],
+                         {"name": "acme/x", "version": "v1.9.0", "version_normalized": "1.9.0.0",
+                          "time": "2026-12-20T00:00:00+00:00"})
+        tags = ["8.4.13", "8.4.13.1", "8.4.13-oracle", "8.4", "8.0.44", "9.5.0", "latest", "8.4.14.rc", "18.4.1"]
+        self.assertEqual([r.version for r in WATCH["docker_releases"](tags, "8.4.13")], ["8.4.13", "8.4.13.1", "8.4"])
+        index = [{"version": "v27.0.0-alpha.0.6.0", "date": "2026-12-29", "lts": False, "security": False},
+                 {"version": "v26.1.0", "date": "2026-12-20", "lts": "Lion", "security": True},
+                 {"version": "v24.25.0", "date": "2026-12-21", "lts": "Krypton", "security": True},
+                 {"version": "v24.99.0", "date": "2026-12-21", "lts": False, "security": False},
+                 {"version": "v24.24.0", "date": "2026-12-07", "lts": "Krypton", "security": False}]
+        self.assertEqual(WATCH["node_releases"](index, "24.24.0"), [
+            WATCH["Release"]("24.25.0", datetime.datetime(2026, 12, 21, tzinfo=UTC), True),
+            WATCH["Release"]("24.24.0", datetime.datetime(2026, 12, 7, tzinfo=UTC), False)])
+        pypi = {"releases": {"1.34.0": [{"upload_time_iso_8601": "2026-12-29T20:03:13.139434Z", "yanked": False},
+                                        {"upload_time_iso_8601": "2026-12-29T20:03:11.235155Z", "yanked": False}],
+                             "1.35.0rc1": [{"upload_time_iso_8601": "2026-12-30T00:00:00Z", "yanked": False}],
+                             "1.33.2": [{"upload_time_iso_8601": "2026-12-20T00:00:00Z", "yanked": True}],
+                             "1.33.0": []}}
+        self.assertEqual([(r.version, r.date.isoformat()) for r in WATCH["pypi_releases"](pypi)],
+                         [("1.34.0", "2026-12-29T20:03:11.235155+00:00")])
+        releases = [{"tag_name": "2.12.0-RC1", "published_at": "2026-12-20T00:00:00Z", "draft": False, "prerelease": True},
+                    {"tag_name": "2.11.5", "published_at": "2026-12-21T00:00:00Z", "draft": True, "prerelease": False},
+                    {"tag_name": "2.11.4", "published_at": "2026-12-09T16:17:00Z", "draft": False, "prerelease": False}]
+        self.assertEqual([r.version for r in WATCH["github_releases"](releases)], ["2.11.4"])
+
+    def test_report_table(self):
+        row = WATCH["Row"]
+        rows = [row("`zizmor` (PyPI)", "1.33.1", "1.34.0", "none", "new version under 7 days", False),
+                row("Module ZIP", "—", "—", "—", "error: a | b", True)]
+        self.assertEqual(WATCH["render"](rows), (
+            "## Dependency watch\n\n"
+            "| Element | Version | Latest | Advisory | Verdict |\n"
+            "| --- | --- | --- | --- | --- |\n"
+            "| `zizmor` (PyPI) | 1.33.1 | 1.34.0 | none | new version under 7 days |\n"
+            "| Module ZIP | — | — | — | error: a \\| b |\n"
+            "\n1 finding(s).\n"))
 
 
 if __name__ == "__main__":
