@@ -16,11 +16,21 @@ export function plain(markdown: string): string {
     return markdown.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim()
 }
 
-// The text of a level 2 section, without its title, up to the next level 2 title.
+// The text of a level 2 section, without its title, up to the next level 1 or 2 title or the end of the file.
+// A title is a line of "#" or "##", a space and its text, with end spaces or closing "#" marks as GitHub allows.
+// A line in a fence is not a title: a fence ends on a line of the same mark, at least as long as its opening.
 function section(markdown: string, title: string): string | undefined {
-    const parts = markdown.split(/^## /m)
-    const part = parts.find((text) => text.startsWith(`${title}\n`))
-    return part?.slice(title.length + 1)
+    const parts: { title: string, lines: string[] }[] = []
+    let fence = ''
+    for (const line of markdown.split('\n')) {
+        const mark = line.match(/^ *(`{3,}|~{3,})/)?.[1]
+        if (mark && !fence) fence = mark
+        else if (mark && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = ''
+        const heading = fence || mark ? null : line.match(/^ {0,3}(##?)(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/)
+        if (heading) parts.push({ title: heading[1] === '##' ? heading[2] ?? '' : '', lines: [] })
+        else parts.at(-1)?.lines.push(line)
+    }
+    return parts.find((part) => part.title === title)?.lines.join('\n')
 }
 
 export interface Badge {
