@@ -4,39 +4,19 @@ declare(strict_types=1);
 
 use BookStackFullMcp\Tests\ExpectedCatalog;
 use BookStackFullMcp\Tests\Http\Support\AuditLog;
+use BookStackFullMcp\Tests\Http\Support\DisabledFamilies;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
-use BookStackFullMcp\Tests\Http\Support\Installation;
 use BookStackFullMcp\Tests\Http\Support\Http;
 use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 
 /**
- * Runs a check with the given disabled_tool_families in the settings of the
- * installed module, or without the key when the list is null. The settings
- * come back when the check ends.
- *
  * @param list<string>|null $families
  */
 function withDisabledFamilies(?array $families, Closure $check): void
 {
-    $file = Installation::get()->dataPath() . '/settings.json';
-    $original = (string) file_get_contents($file);
-    $settings = json_decode($original, true, flags: JSON_THROW_ON_ERROR);
-    assert(is_array($settings));
-    unset($settings['disabled_tool_families']);
-
-    if ($families !== null) {
-        $settings['disabled_tool_families'] = $families;
-    }
-
-    file_put_contents($file, json_encode($settings, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
-
-    try {
-        $check();
-    } finally {
-        file_put_contents($file, $original);
-    }
+    DisabledFamilies::with($families, $check);
 }
 
 /**
@@ -101,8 +81,8 @@ it('lists no tool of a disabled family and keeps the other tools with their sche
 
     $expected = toolsNotInFamilies(true, true);
 
-    expect(count($all))->toBe(90)
-        ->and(count($expected))->toBe(53)
+    expect(count($all))->toBe(92)
+        ->and(count($expected))->toBe(54)
         ->and(array_keys($kept))->toBe(array_values(array_filter(array_keys($all), static fn (string $name): bool => in_array($name, $expected, true))))
         ->and($kept)->toBe(array_intersect_key($all, $kept));
 })->with(FAMILY_PROFILES);

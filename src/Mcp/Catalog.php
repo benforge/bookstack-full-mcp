@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BookStackFullMcp\Mcp;
 
 use BookStackFullMcp\OAuth\Scopes;
+use BookStackFullMcp\Tools\AccountLookup;
 use BookStackFullMcp\Tools\Export;
 use BookStackFullMcp\Tools\ExportFamily;
 use BookStackFullMcp\Tools\ExportFormat;
@@ -41,11 +42,25 @@ final class Catalog
             ...RecycleBinCatalog::entries(),
             ...ContentPermissionCatalog::entries(),
             ...ImportCatalog::entries(),
+            self::myAccountEntry(),
             ...UserCatalog::entries(),
             self::auditLogEntry(),
             ...RoleCatalog::entries(),
             ...SystemCatalog::entries(),
         ];
+    }
+
+    private static function myAccountEntry(): CatalogEntry
+    {
+        return new CatalogEntry(
+            new Operation('bookstack_my_account_read', 'GET', 'my-account', accountLookup: AccountLookup::OwnAccount),
+            'Read your account',
+            'Read the ID and name of the signed-in account. Use them to find your own content, for example your comments and replies, or the items that you own.',
+            Scopes::READ,
+            readOnly: true,
+            destructive: false,
+            schema: static fn (): array => [],
+        );
     }
 
     private static function auditLogEntry(): CatalogEntry
