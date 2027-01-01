@@ -27,3 +27,10 @@ it('gives in the install guide an example that the settings accept', function ()
 
     expect(is_array($settings) ? Settings::fromArray($settings)->disabledToolFamilies : null)->toBe(['users', 'write']);
 });
+
+it('tells in the install guide which family holds each tool without a REST route', function (): void {
+    expect(toolFamiliesGuideSection())
+        ->toMatch('/^\| `content-permissions` \|[^\n]*roles and accounts[^\n]*$/m')
+        ->toMatch('/^\| `my-account` \|[^\n]*name and ID of the signed-in account[^\n]*$/m')
+        ->toMatch('/^\| `write` \|[^\n]*roles and accounts[^\n]*$/m');
+});

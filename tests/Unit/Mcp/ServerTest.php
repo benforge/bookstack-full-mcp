@@ -32,11 +32,11 @@ function paginationContext(array $disabled): ServerContext
 it('gives the whole catalog on the first tools/list page by raising the Laravel MCP page limit', function (): void {
     $context = paginationContext([]);
 
-    expect(count(Catalog::entries()))->toBe(90)
-        ->and($context->defaultPaginationLength)->toBe(90)
-        ->and($context->perPage())->toBe(90)
-        ->and($context->maxPaginationLength)->toBe(90)
-        ->and($context->perPage(100))->toBe(90);
+    expect(count(Catalog::entries()))->toBe(92)
+        ->and($context->defaultPaginationLength)->toBe(92)
+        ->and($context->perPage())->toBe(92)
+        ->and($context->maxPaginationLength)->toBe(92)
+        ->and($context->perPage(100))->toBe(92);
 });
 
 it('keeps the default page size when all tool families are disabled', function (): void {

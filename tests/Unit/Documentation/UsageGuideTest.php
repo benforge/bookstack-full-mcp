@@ -220,3 +220,18 @@ it('describes the two instance reads and the details of the instance that they s
         ->toContain('**Access system API**')
         ->toContain('changes nothing in BookStack');
 });
+
+it('says that the client can list the roles and accounts to choose for permissions, with the BookStack rights', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $permissions = explode("\n## ", explode("\n## Read and change content permissions\n", $guide)[1] ?? '')[0];
+
+    expect($permissions)->toContain('The client can list the roles and the accounts that you can choose as the owner or give permissions to.')
+        ->toContain('This needs one of these two permissions, or **Manage users**.');
+});
+
+it('says that the client can read your account name to find your own comments', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $comments = explode("\n## ", explode("\n## Discuss a page in comments\n", $guide)[1] ?? '')[0];
+
+    expect($comments)->toContain('To find your own comments and replies, the client can read the name of your account.');
+});

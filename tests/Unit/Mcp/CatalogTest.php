@@ -8,6 +8,7 @@ use BookStackFullMcp\Mcp\Catalog;
 use BookStackFullMcp\Mcp\CatalogEntry;
 use BookStackFullMcp\OAuth\Scopes;
 use BookStackFullMcp\Tests\ExpectedCatalog;
+use BookStackFullMcp\Tools\AccountLookup;
 use BookStackFullMcp\Tools\ToolRegistry;
 
 it('maps every tool of the catalog to its native route, scope and hints', function (): void {
@@ -25,7 +26,7 @@ it('maps every tool of the catalog to its native route, scope and hints', functi
 it('has 85 unique milestone routes including all 11 page and search routes from 0.1', function (): void {
     $routes = array_map(
         static fn (CatalogEntry $entry): string => $entry->operation->method . ' ' . $entry->operation->path,
-        Catalog::entries(),
+        array_values(array_filter(Catalog::entries(), static fn (CatalogEntry $entry): bool => $entry->operation->accountLookup === null)),
     );
 
     $original = [
@@ -38,6 +39,20 @@ it('has 85 unique milestone routes including all 11 page and search routes from 
         ->and($routes)->toHaveCount(90)
         ->and(array_diff($original, $routes))->toBe([])
         ->and(array_diff($routes, $original))->toHaveCount(74);
+});
+
+it('has exactly two tools without a REST route: the own account and the content permission choices', function (): void {
+    $lookups = [];
+    foreach (Catalog::entries() as $entry) {
+        if ($entry->operation->accountLookup !== null) {
+            $lookups[$entry->operation->toolName] = $entry->operation->accountLookup;
+        }
+    }
+
+    expect($lookups)->toBe([
+        'bookstack_content_permissions_choices_list' => AccountLookup::PermissionChoices,
+        'bookstack_my_account_read' => AccountLookup::OwnAccount,
+    ]);
 });
 
 it('finds the search/book/{id} operation', function (): void {
