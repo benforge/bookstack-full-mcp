@@ -33,7 +33,7 @@ const code = 'tw:rounded-xl tw:bg-(--vp-code-block-bg) tw:px-5 tw:py-4 tw:font-(
 <template>
     <div
         id="home"
-        class="tw:mx-auto tw:max-w-6xl tw:px-6 tw:pb-24 tw:text-(--vp-c-text-1) tw:md:px-8
+        class="tw:mx-auto tw:max-w-6xl tw:px-6 tw:pb-24 tw:text-(--vp-c-text-1) tw:selection:bg-(--vp-c-brand-soft) tw:md:px-8
             tw:[&_a:focus-visible]:rounded-sm tw:[&_a:focus-visible]:outline-3 tw:[&_a:focus-visible]:outline-offset-3 tw:[&_a:focus-visible]:outline-(--bfm-focus)
             tw:[&_summary:focus-visible]:rounded-md tw:[&_summary:focus-visible]:outline-3 tw:[&_summary:focus-visible]:outline-offset-2 tw:[&_summary:focus-visible]:outline-(--bfm-focus)"
     >
@@ -66,10 +66,10 @@ const code = 'tw:rounded-xl tw:bg-(--vp-code-block-bg) tw:px-5 tw:py-4 tw:font-(
             </figure>
             <div
                 v-else
-                :class="['tw:rounded-3xl tw:border tw:border-(--vp-c-divider) tw:bg-(--vp-c-bg-soft) tw:px-6 tw:py-8 tw:md:px-12 tw:md:py-12', prose,
+                :class="['tw:max-w-3xl', prose,
                          'tw:[&_h2]:font-(family-name:--bfm-font-family-title) tw:[&_h2]:text-2xl tw:[&_h2]:font-semibold tw:[&_h2]:tracking-tight tw:md:[&_h2]:text-3xl',
                          'tw:[&_p]:mt-4 tw:[&_p]:max-w-[64ch] tw:[&_p]:leading-7 tw:[&_p]:text-(--vp-c-text-2)',
-                         'tw:[&_pre]:mt-6 tw:[&_pre]:max-w-2xl tw:[&_pre]:rounded-2xl tw:[&_pre]:rounded-bl-sm tw:[&_pre]:border tw:[&_pre]:border-(--vp-c-divider) tw:[&_pre]:bg-(--vp-c-bg) tw:[&_pre]:px-5 tw:[&_pre]:py-4 tw:[&_pre]:text-lg tw:[&_pre]:leading-7 tw:[&_pre]:whitespace-pre-wrap tw:[&_pre]:text-(--vp-c-text-1)']"
+                         'tw:[&_pre]:my-6 tw:[&_pre]:w-fit tw:[&_pre]:max-w-full tw:[&_pre]:rounded-3xl tw:[&_pre]:rounded-bl-md tw:[&_pre]:bg-(--vp-c-brand-soft) tw:[&_pre]:px-6 tw:[&_pre]:py-4 tw:[&_pre]:font-(family-name:--vp-font-family-base) tw:[&_pre]:text-lg tw:[&_pre]:leading-7 tw:[&_pre]:font-medium tw:[&_pre]:whitespace-pre-wrap tw:[&_pre]:text-(--vp-c-text-1) tw:[&_pre_code]:font-[inherit]']"
             >
                 <slot name="example" />
             </div>
@@ -77,14 +77,14 @@ const code = 'tw:rounded-xl tw:bg-(--vp-code-block-bg) tw:px-5 tw:py-4 tw:font-(
 
         <section data-section="features" aria-labelledby="home-features" class="tw:py-14">
             <h2 id="home-features" :class="heading">Features</h2>
-            <ul role="list" class="tw:mt-10 tw:grid tw:list-none tw:gap-5 tw:p-0 tw:sm:grid-cols-2 tw:lg:grid-cols-3">
-                <li v-for="feature in features" :key="feature.title" class="tw:rounded-2xl tw:border tw:border-(--vp-c-divider) tw:bg-(--vp-c-bg-soft) tw:p-6">
+            <ul role="list" class="tw:mt-10 tw:grid tw:list-none tw:gap-x-10 tw:gap-y-10 tw:p-0 tw:sm:grid-cols-2 tw:lg:grid-cols-3">
+                <li v-for="feature in features" :key="feature.title" class="tw:border-t tw:border-(--vp-c-divider) tw:pt-6">
                     <h3 class="tw:font-(family-name:--bfm-font-family-title) tw:text-xl tw:font-semibold tw:tracking-tight tw:[&_a]:text-(--vp-c-text-1) tw:[&_a:hover]:text-(--vp-c-brand-1) tw:[&_a:hover]:underline tw:[&_a:hover]:underline-offset-3">
                         <a v-if="feature.link" :href="feature.link">{{ feature.title }}</a>
                         <template v-else>{{ feature.title }}</template>
                     </h3>
-                    <p v-if="feature.html" :class="['tw:mt-3 tw:leading-7 tw:text-(--vp-c-text-2)', prose]" v-html="feature.html" />
-                    <p v-else class="tw:mt-3 tw:leading-7 tw:text-(--vp-c-text-2)">{{ feature.text }}</p>
+                    <p v-if="feature.html" :class="['tw:mt-3 tw:leading-7 tw:text-pretty tw:text-(--vp-c-text-2)', prose]" v-html="feature.html" />
+                    <p v-else class="tw:mt-3 tw:leading-7 tw:text-pretty tw:text-(--vp-c-text-2)">{{ feature.text }}</p>
                 </li>
             </ul>
         </section>
