@@ -38,12 +38,29 @@ def listing(path, key):
         page += 1
 
 
-def measurements(run, prefix):
-    suffix = f'-{run["run_attempt"]}'
-    items = {}
+def latest_artifacts(run, prefix):
+    latest = {}
     for artifact in listing(f'runs/{run["id"]}/artifacts', "artifacts"):
         name = artifact["name"]
-        if artifact["expired"] or not name.startswith(prefix) or not name.endswith(suffix):
+        if not name.startswith(prefix):
+            continue
+        key, _, suffix = name[len(prefix):].rpartition("-")
+        if not key or not suffix.isdecimal():
+            continue
+        attempt = int(suffix)
+        if not 1 <= attempt <= run["run_attempt"]:
+            continue
+        if prefix == "mutation-" and attempt != run["run_attempt"]:
+            continue
+        if key not in latest or attempt > latest[key][0]:
+            latest[key] = (attempt, artifact)
+    return latest
+
+
+def measurements(run, prefix):
+    items = {}
+    for key, (_, artifact) in latest_artifacts(run, prefix).items():
+        if artifact["expired"]:
             continue
         try:
             raw = download(f'artifacts/{artifact["id"]}/zip')
@@ -52,7 +69,7 @@ def measurements(run, prefix):
                     continue
                 value = json.loads(archive.read("measurement.json"))
                 if isinstance(value, dict):
-                    items[name[len(prefix):-len(suffix)]] = value
+                    items[key] = value
         except ERRORS:
             print("Unreadable measurement", file=sys.stderr)
     return items
