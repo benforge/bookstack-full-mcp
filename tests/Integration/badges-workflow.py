@@ -47,37 +47,42 @@ class Badges(TestCase):
             self.assertEqual(upload["with"]["if-no-files-found"], "error")
 
 
+def measurement(value):
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as file:
+        file.writestr("measurement.json", json.dumps(value))
+    return archive.getvalue()
+
+
 class Measurements(TestCase):
-    def test_reads_a_reused_commit_but_never_falls_back_after_a_failure(self):
-        sha = "a" * 40
-        run = {"head_sha": sha, "head_branch": "main", "event": "push", "status": "completed",
-               "run_attempt": 1, "conclusion": "success"}
-        jobs = [{"name": f"Composer harness (PHP 8.5, {key})", "conclusion": "success",
-                 "steps": [{"name": "Install dependencies and run the harness in a disposable copy",
-                            "conclusion": "skipped"}]} for key in ("locked", "lowest", "latest")]
-        archive = io.BytesIO()
-        with zipfile.ZipFile(archive, "w") as file:
-            file.writestr("measurement.json", json.dumps({"coverage": [1, 1], "phpstan": True, "tests": True,
-                                                         "insights": [[9, 10]] * 4}))
-        responses = {
-            "workflows/composer.yml/runs": {"workflow_runs": [dict(run, id=2), dict(run, id=1, head_branch="DEV-1")]},
-            "runs/2/jobs": {"jobs": jobs},
-            "runs/1/jobs": {"jobs": [dict(job, steps=[]) for job in jobs]},
-            "runs/1/artifacts": {"artifacts": [{"name": f"check-{key}-1", "id": index, "expired": False}
-                                               for index, key in enumerate(("locked", "lowest", "latest"))]},
+    def setUp(self):
+        self.sha = "a" * 40
+        self.run_info = {"head_sha": self.sha, "head_branch": "main", "event": "push", "status": "completed",
+                         "run_attempt": 1, "conclusion": "success"}
+        self.runs = [dict(self.run_info, id=1, head_branch="DEV-1")]
+        self.checks = [{"name": f"check-{key}-1", "id": index, "expired": False}
+                       for index, key in enumerate(("locked", "lowest", "latest"))]
+        self.check = measurement({"coverage": [1, 1], "phpstan": True, "tests": True, "insights": [[9, 10]] * 4})
+        self.archives = {item["id"]: self.check for item in self.checks}
+        self.jobs = [{"name": f"Composer harness (PHP 8.5, {key})", "conclusion": "success", "steps": []}
+                     for key in ("locked", "lowest", "latest")]
+        self.responses = {
+            "workflows/composer.yml/runs": {"workflow_runs": self.runs},
+            "workflows/conformance.yml/runs": {"workflow_runs": []},
+            "runs/1/jobs": {"jobs": self.jobs},
+            "runs/1/artifacts": {"artifacts": self.checks},
         }
+        fixture = self
 
         class Api(BaseHTTPRequestHandler):
             def do_GET(self):
                 path = self.path.split("?")[0].split("/actions/")[-1]
                 if "event=schedule" in self.path:
                     body = b'{"workflow_runs":[]}'
-                elif path in invalid:
-                    body = b"invalid"
                 elif path.startswith("artifacts/"):
-                    body = archive.getvalue()
+                    body = fixture.archives[int(path.split("/")[1])]
                 else:
-                    body = json.dumps(responses.get(path, {})).encode()
+                    body = json.dumps(fixture.responses.get(path, {})).encode()
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(body)
@@ -85,66 +90,66 @@ class Measurements(TestCase):
             def log_message(self, *_):
                 pass
 
-        invalid = set()
-        responses["workflows/conformance.yml/runs"] = {"workflow_runs": []}
-        with HTTPServer(("127.0.0.1", 0), Api) as server, tempfile.TemporaryDirectory() as work:
-            thread = Thread(target=server.serve_forever)
-            thread.start()
-            try:
-                def collect():
-                    subprocess.run(["python3", ROOT / "scripts/collect-badges.py"], cwd=work, check=True,
-                                   env=dict(os.environ, GITHUB_API_URL=f"http://127.0.0.1:{server.server_port}",
-                                            GH_TOKEN="fixture", GITHUB_SHA=sha, GITHUB_REPOSITORY="owner/repo"))
-                    return json.loads((Path(work) / "badges.json").read_text())
+        self.server = HTTPServer(("127.0.0.1", 0), Api)
+        self.addCleanup(self.server.server_close)
+        thread = Thread(target=self.server.serve_forever)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(self.server.shutdown)
 
-                badges = collect()
-                self.assertEqual(badges["coverage"][1], "100.00%")
-                self.assertEqual(badges["routes"][2], "green")
-                self.assertEqual(badges["mutation"][2], "red")
-                runs = responses["workflows/composer.yml/runs"]["workflow_runs"]
-                pending = dict(run, id=3, status="in_progress", conclusion=None)
-                runs.insert(0, pending)
-                self.assertEqual(collect(), badges)
-                runs[:] = [pending]
-                self.assertEqual(collect()["coverage"][2], "red")
-                runs[:] = [dict(run, id=2, conclusion="cancelled"), dict(run, id=1, head_branch="DEV-1")]
-                self.assertEqual(collect()["coverage"][2], "red")
-                runs.pop(0)
-                previous = responses.pop("runs/1/jobs")
-                responses["runs/1/jobs"] = {"jobs": []}
-                self.assertEqual(collect()["coverage"][2], "red")
-                responses["runs/1/jobs"] = previous
+    def collect(self):
+        with tempfile.TemporaryDirectory() as work:
+            subprocess.run(["python3", ROOT / "scripts/collect-badges.py"], cwd=work, check=True,
+                           env=dict(os.environ, GITHUB_API_URL=f"http://127.0.0.1:{self.server.server_port}",
+                                    GH_TOKEN="fixture", GITHUB_SHA=self.sha, GITHUB_REPOSITORY="owner/repo"))
+            return json.loads((Path(work) / "badges.json").read_text())
 
-                # Only locked ran again. Ignore both its old result and a later attempt.
-                runs[0]["run_attempt"] = 2
-                checks = responses["runs/1/artifacts"]["artifacts"]
-                checks.insert(0, {"name": "check-locked-2", "id": 3, "expired": False})
-                checks.append({"name": "check-lowest-3", "id": 4, "expired": False})
-                invalid.update({"artifacts/0/zip", "artifacts/4/zip"})
-                with self.subTest(workflow="composer"):
-                    self.assertEqual(collect(), badges)
+    def test_reads_a_reused_commit_but_never_falls_back_after_a_failure(self):
+        self.runs.insert(0, dict(self.run_info, id=2))
+        step = {"name": "Install dependencies and run the harness in a disposable copy", "conclusion": "skipped"}
+        self.responses["runs/2/jobs"] = {"jobs": [dict(job, steps=[step]) for job in self.jobs]}
+        badges = self.collect()
+        self.assertEqual(badges["coverage"][1], "100.00%")
+        self.assertEqual(badges["routes"][2], "green")
+        self.assertEqual(badges["mutation"][2], "red")
+        self.runs[0]["conclusion"] = "cancelled"
+        self.assertEqual(self.collect()["coverage"][2], "red")
+        self.runs.pop(0)
+        self.responses["runs/1/jobs"] = {"jobs": []}
+        self.assertEqual(self.collect()["coverage"][2], "red")
+        self.responses["runs/1/jobs"] = {"jobs": self.jobs}
+        self.archives[0] = b"invalid"
+        self.assertEqual(self.collect()["phpstan"][2], "red")
 
-                profiles = list(json.loads((ROOT / "tests/Conformance/profiles.json").read_text()))
-                responses["workflows/conformance.yml/runs"]["workflow_runs"] = [dict(run, id=4, run_attempt=2)]
-                responses["runs/4/jobs"] = {"jobs": [
-                    {"name": f"MCP conformance ({key})", "conclusion": "success", "steps": []} for key in profiles
-                ]}
-                responses["runs/4/artifacts"] = {"artifacts": [
-                    {"name": f"profile-{key}-1", "id": index, "expired": False}
-                    for index, key in enumerate(profiles, start=5)
-                ] + [{"name": f"profile-{profiles[0]}-2", "id": 8, "expired": False}]}
-                invalid.add("artifacts/5/zip")
-                archive = io.BytesIO()
-                with zipfile.ZipFile(archive, "w") as file:
-                    file.writestr("measurement.json", '{"passed":true}')
-                with self.subTest(workflow="conformance"):
-                    self.assertEqual(collect()["mcp"][1], "passed")
+    def test_skips_unfinished_runs_of_the_same_commit(self):
+        badges = self.collect()
+        self.assertEqual(badges["coverage"][1], "100.00%")
+        self.runs.insert(0, dict(self.run_info, id=2, status="in_progress", conclusion=None))
+        self.assertEqual(self.collect(), badges)
+        self.runs.pop()
+        self.assertEqual(self.collect()["coverage"][2], "red")
 
-                archive = io.BytesIO(b"invalid")
-                self.assertEqual(collect()["phpstan"][2], "red")
-            finally:
-                server.shutdown()
-                thread.join()
+    def test_only_locked_runs_again(self):
+        badges = self.collect()
+        self.runs[0]["run_attempt"] = 2
+        self.checks.insert(0, {"name": "check-locked-2", "id": 3, "expired": False})
+        self.checks.append({"name": "check-lowest-3", "id": 4, "expired": False})
+        self.archives.update({0: b"invalid", 3: self.check, 4: b"invalid"})
+        self.assertEqual(self.collect(), badges)
+
+    def test_only_one_profile_runs_again(self):
+        profiles = list(json.loads((ROOT / "tests/Conformance/profiles.json").read_text()))
+        self.responses["workflows/conformance.yml/runs"]["workflow_runs"] = [dict(self.run_info, id=2, run_attempt=2)]
+        self.responses["runs/2/jobs"] = {"jobs": [
+            {"name": f"MCP conformance ({key})", "conclusion": "success", "steps": []} for key in profiles
+        ]}
+        artifacts = [{"name": f"profile-{key}-1", "id": index, "expired": False}
+                     for index, key in enumerate(profiles, start=5)]
+        artifacts.append({"name": f"profile-{profiles[0]}-2", "id": 8, "expired": False})
+        self.responses["runs/2/artifacts"] = {"artifacts": artifacts}
+        for item in artifacts:
+            self.archives[item["id"]] = measurement({"passed": item["id"] != 5})
+        self.assertEqual(self.collect()["mcp"][1], "passed")
 
 
 if __name__ == "__main__":
