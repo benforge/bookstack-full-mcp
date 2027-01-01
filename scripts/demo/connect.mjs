@@ -4,7 +4,8 @@
 // It starts "claude mcp login <server> --no-browser" in a pseudo-terminal,
 // reads the authorization URL, then signs in to BookStack and approves the
 // consent in a headless browser. The browser then opens the loopback callback
-// of Claude Code. The script never prints the URL, the password or a token.
+// of Claude Code. The script never prints the URL, the password, a token or
+// the output of "claude mcp login": only the step and the exit code.
 //
 // Usage: node scripts/demo/connect.mjs <server> <accounts-file> <email>
 // Environment: CLAUDE_CONFIG_DIR, the profile of the demonstrations. Required.
@@ -24,48 +25,70 @@ if (!server || !accountsFile || !email || !process.env.CLAUDE_CONFIG_DIR) {
 }
 const password = JSON.parse(readFileSync(accountsFile, 'utf8'))[email]
 if (typeof password !== 'string') {
-    console.error(`The accounts file has no password for ${email}.`)
+    console.error('The accounts file has no password for this account.')
     process.exit(2)
 }
 
-const login = spawn('script', ['-qfec', `claude mcp login ${server} --no-browser`, '/dev/null'], {
-    stdio: ['pipe', 'pipe', 'pipe'],
-})
-let output = ''
-const exited = new Promise((resolve) => login.on('exit', resolve))
-const url = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('claude mcp login gave no authorization URL in 60 s.')), 60_000)
-    login.stdout.on('data', (chunk) => {
-        output += chunk
-        // The URL is the target of an OSC 8 terminal link.
-        const link = output.match(/\x1b\]8;;(https?:\/\/[^\x07\x1b]+)/)
-        if (link) {
-            clearTimeout(timer)
-            resolve(link[1])
-        }
+let step = 'the start of claude mcp login'
+let login
+let exited
+
+// Reads the authorization URL: the target of an OSC 8 terminal link.
+function authorizationUrl() {
+    login = spawn('script', ['-qfec', `claude mcp login ${server} --no-browser`, '/dev/null'], {
+        stdio: ['pipe', 'pipe', 'ignore'],
     })
-    login.on('exit', () => reject(new Error('claude mcp login stopped before it gave an authorization URL.')))
-})
-
-const browser = await chromium.launch()
-try {
-    const page = await browser.newPage()
-    await page.goto(url)
-    await page.fill('input[name=email]', email)
-    await page.fill('input[name=password]', password)
-    await Promise.all([page.waitForNavigation(), page.click('form[action$="/login"] button[type=submit], #login-form button')])
-    await page.getByRole('button', { name: 'Approve' }).click()
-    await page.waitForURL(/^http:\/\/(localhost|127\.0\.0\.1):\d+\//, { timeout: 30_000 })
-} finally {
-    await browser.close()
+    exited = new Promise((resolve) => login.on('exit', resolve))
+    let output = ''
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('no authorization URL in 60 s')), 60_000)
+        login.stdout.on('data', (chunk) => {
+            output += chunk
+            const link = output.match(/\x1b\]8;;(https?:\/\/[^\x07\x1b]+)/)
+            if (link) {
+                clearTimeout(timer)
+                // The rest of the output is not read: it can show a token.
+                login.stdout.removeAllListeners('data')
+                login.stdout.resume()
+                resolve(link[1])
+            }
+        })
+        login.on('exit', () => reject(new Error('no authorization URL')))
+    })
 }
 
-const status = await Promise.race([exited, new Promise((resolve) => setTimeout(() => resolve('timeout'), 30_000))])
-const text = output.replace(/\x1b\][^\x07]*\x07|\x1b\[[0-9;?]*[A-Za-z]/g, '')
-const lastLine = text.trim().split(/\r?\n/).pop()
-if (status !== 0) {
-    login.kill()
-    console.error(`claude mcp login did not end with 0 (${status}). Last line: ${lastLine}`)
+async function consent(url) {
+    const browser = await chromium.launch()
+    try {
+        const page = await browser.newPage()
+        await page.goto(url)
+        await page.fill('input[name=email]', email)
+        await page.fill('input[name=password]', password)
+        await Promise.all([page.waitForNavigation(), page.click('form[action$="/login"] button[type=submit], #login-form button')])
+        await page.getByRole('button', { name: 'Approve' }).click()
+        await page.waitForURL(/^http:\/\/(localhost|127\.0\.0\.1):\d+\//, { timeout: 30_000 })
+    } finally {
+        await browser.close()
+    }
+}
+
+async function main() {
+    const url = await authorizationUrl()
+    step = 'the consent'
+    await consent(url)
+    step = 'the end of claude mcp login'
+    const status = await Promise.race([exited, new Promise((resolve) => setTimeout(() => resolve('timeout'), 30_000).unref())])
+    if (status !== 0) {
+        login.kill()
+        console.error(`claude mcp login did not end with 0 (${status === 'timeout' ? 'no exit in 30 s' : `exit code ${status}`}).`)
+        process.exit(1)
+    }
+    console.log(`Connected ${server}.`)
+}
+
+main().catch((error) => {
+    login?.kill()
+    // The message of a browser error can show the authorization URL: print only the kind of error.
+    console.error(`Connection failed at ${step}: ${error?.name ?? 'Error'}.`)
     process.exit(1)
-}
-console.log(`Connected ${server} as ${email}. ${lastLine}`)
+})
