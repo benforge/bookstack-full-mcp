@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -72,7 +73,14 @@ class SitePreview(TestCase):
         self.preview()
         self.write("README.md", "Unrelated")
         self.commit()
+        # The unchanged path must work even when npm is unavailable.
+        tools = self.repo.parent / "tools"
+        tools.mkdir()
+        (tools / "git").symlink_to(shutil.which("git"))
+        path = self.env["PATH"]
+        self.env["PATH"] = str(tools)
         self.preview()
+        self.env["PATH"] = path
         self.assertEqual(self.events.read_text().splitlines(), ["ci", "build"])
         for path in ["site/index.md", "docs/guide/other.md", "Notes.md"]:
             with self.subTest(path=path):
@@ -95,7 +103,7 @@ class SitePreview(TestCase):
             self.assertEqual(self.page.read_text(), home)
 
     def test_second_run_does_not_write_while_the_first_builds(self):
-        self.build_script('touch "$EVENTS.ready" && read line < "$EVENTS.pipe" && mkdir -p .vitepress/dist && echo done > .vitepress/dist/index.html')
+        self.build_script('touch "$EVENTS.ready" && timeout 20 head -n1 "$EVENTS.pipe" && mkdir -p .vitepress/dist && echo done > .vitepress/dist/index.html')
         self.commit()
         pipe = self.events.with_suffix(".pipe")
         os.mkfifo(pipe)
