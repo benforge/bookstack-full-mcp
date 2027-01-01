@@ -52,20 +52,22 @@ it('publishes the input fields and required arguments for each tool', function (
     ['tags_values_for_name', ['name', 'count', 'offset', 'sort', 'filter'], ['name']],
     ['system_read', [], []],
     ['api_docs_read', [], []],
+    ['my_account_read', [], []],
+    ['content_permissions_choices_list', ['search'], []],
 ]);
 
 it('publishes an empty input object, closed to any argument, for the tools without input', function (string $name): void {
     $schema = catalogToolForSchema($name)->toArray()['inputSchema'];
 
     expect(json_encode($schema, JSON_THROW_ON_ERROR))->toBe('{"type":"object","properties":{},"additionalProperties":false}');
-})->with(['system_read', 'api_docs_read']);
+})->with(['system_read', 'api_docs_read', 'my_account_read']);
 
 it('refuses an argument of a tool without input before BookStack', function (string $name): void {
     $schema = catalogToolForSchema($name)->toArray()['inputSchema'];
 
     expect(CatalogArguments::refusal([], $schema))->toBeNull()
         ->and(CatalogArguments::refusal(['unexpected' => true], $schema))->toBe('The tool has no "unexpected" argument.');
-})->with(['system_read', 'api_docs_read']);
+})->with(['system_read', 'api_docs_read', 'my_account_read']);
 
 it('checks the item types in each list argument', function (): void {
     $shelf = catalogToolForSchema('shelves_update')->toArray()['inputSchema'];
@@ -158,4 +160,11 @@ it('tells what the permissions list does when a role is created', function (): v
     expect(Json::string($fields, 'permissions.description'))
         ->toContain('A new role that has no list gets no permissions.')
         ->toContain('Omit this list on update to keep the current permissions.');
+});
+
+it('tells the client how the search of the permission choices reads its text', function (): void {
+    $tool = catalogToolForSchema('content_permissions_choices_list')->toArray();
+
+    expect(Json::string($tool, 'description'))->toContain('The search removes the spaces at the start and end of the text. In the text, % matches zero or more characters and _ matches exactly one character. The text 0 gives the first 20 accounts without a filter.')
+        ->and(Json::string($tool, 'inputSchema.properties.search.description'))->toBe('A part of the account name. The search removes the spaces at the start and end. % matches zero or more characters and _ matches exactly one character. Omit it, or give 0, for the first 20 accounts.');
 });

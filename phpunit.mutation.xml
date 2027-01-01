@@ -33,7 +33,12 @@
             <file>tests/Http/ImagePathTest.php</file>
             <file>tests/Http/ImageGalleryTest.php</file>
             <file>tests/Http/CoverImageTest.php</file>
+            <file>tests/Http/MyAccountTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>
+        </testsuite>
+        <testsuite name="rights-account-choices">
+            <file>tests/Http/MyAccountTest.php</file>
+            <file>tests/Http/ContentPermissionChoicesTest.php</file>
         </testsuite>
         <testsuite name="rights-module">
             <file>tests/Http/McpEndpointMiddlewareTest.php</file>

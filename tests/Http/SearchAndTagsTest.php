@@ -3,25 +3,35 @@
 declare(strict_types=1);
 
 use BookStackFullMcp\Mcp\Catalog;
-use BookStackFullMcp\Mcp\CatalogEntry;
+use BookStackFullMcp\Tests\ExpectedCatalog;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\Json;
 use BookStackFullMcp\Tests\Http\Support\Mcp;
 use BookStackFullMcp\Tests\Http\Support\OAuth;
 
-it('matches each catalog method and path pair to a pinned BookStack REST route', function (): void {
+/** @return list<string> The method and path pairs of the pinned BookStack REST routes. */
+function pinnedNativeRoutes(): array
+{
     // The host workflow installs the pinned BookStack source before this check.
     $source = file_get_contents(Fixtures::get()->instancePath() . '/routes/api.php');
     expect($source)->toBeString();
     preg_match_all("/^Route::(get|post|put|delete)\('([^']+)'/m", (string) $source, $matches, PREG_SET_ORDER);
 
-    $native = array_map(static fn (array $match): string => strtoupper($match[1]) . ' ' . $match[2], $matches);
-    $catalog = array_map(
-        static fn (CatalogEntry $entry): string => $entry->operation->method . ' ' . $entry->operation->path,
-        Catalog::entries(),
-    );
+    return array_map(static fn (array $match): string => strtoupper($match[1]) . ' ' . $match[2], $matches);
+}
 
-    expect(array_diff($catalog, $native))->toBe([]);
+it('matches each catalog operation to a pinned BookStack REST route, except the two account lookups', function (): void {
+    $native = pinnedNativeRoutes();
+    $withoutRoute = [];
+    foreach (Catalog::entries() as $entry) {
+        $operation = $entry->operation;
+        if (!in_array($operation->method . ' ' . $operation->path, $native, true)) {
+            $withoutRoute[] = $operation->toolName;
+            expect($operation->accountLookup)->not->toBeNull($operation->toolName);
+        }
+    }
+
+    expect($withoutRoute)->toBe(ExpectedCatalog::TOOLS_WITHOUT_REST_ROUTE);
 });
 
 /**
