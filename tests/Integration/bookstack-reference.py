@@ -3,12 +3,17 @@
 import json
 import os
 import re
+import runpy
 import subprocess
+import tempfile
+
+import yaml
 from pathlib import Path
 from unittest import TestCase, main
 
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "tests/Fixtures/bookstack-api.json"
+SCRIPT = ROOT / "scripts/bookstack-watch.py"
 REFERENCE = json.loads(BASELINE.read_text())
 
 
@@ -35,11 +40,89 @@ class BookStackReference(TestCase):
             content = path.read_text(errors="replace")
             if path == ROOT / "CHANGELOG.md":
                 # Published release notes preserve the versions tested at release time.
-                content = re.split(r"^## v\d+\.\d+\.\d+\s*$", content, 1, re.M)[0]
+                content = re.split(r"^## v\d+\.\d+\.\d+\s*$", content, maxsplit=1, flags=re.M)[0]
             for number, line in enumerate(content.splitlines(), 1):
                 if REFERENCE["version"] in line or REFERENCE.get("commit", "") and REFERENCE["commit"] in line:
                     duplicates.append(f"{path.relative_to(ROOT)}:{number}")
         self.assertFalse(duplicates, f"Use {BASELINE.name} in " + ", ".join(duplicates))
+
+
+    def test_reference_has_a_stable_tag_and_full_commit(self):
+        self.assertRegex(REFERENCE["version"], runpy.run_path(str(SCRIPT))["STABLE"])
+        self.assertRegex(REFERENCE["commit"], r"^[0-9a-f]{40}$")
+
+    def test_workflows_select_the_host_before_installation(self):
+        for name, key in [("bookstack", "host"), ("conformance", "conformance")]:
+            with self.subTest(name=name):
+                path = ROOT / f".github/workflows/{name}.yml"
+                workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+                option = workflow["on"]["workflow_dispatch"]["inputs"]["bookstack"]
+                self.assertEqual(option["type"], "string")
+                self.assertEqual(option["default"], "")
+                jobs = workflow["jobs"]
+                self.assertEqual(jobs["previous"]["if"], "github.event_name == 'push' && github.ref == 'refs/heads/main'")
+                steps = jobs[key]["steps"]
+                select = steps[1]
+                self.assertEqual(select["env"], {"BOOKSTACK_TAG": "${{ inputs.bookstack }}"})
+                self.assertEqual(select["run"], "python3 scripts/bookstack-watch.py resolve")
+                self.assertEqual(select["working-directory"], "bookstack-full-mcp")
+                self.assertNotIn("if", select)
+                restore = next(s for s in steps if s.get("id") == "composer-restore")
+                self.assertIn("bookstack-${{ steps.bookstack.outputs.commit }}-", restore["with"]["key"])
+                fetch = next(s for s in steps if s.get("name") == "Fetch BookStack")
+                self.assertEqual(fetch["env"], {
+                    "BOOKSTACK_VERSION": "${{ steps.bookstack.outputs.version }}",
+                    "BOOKSTACK_COMMIT": "${{ steps.bookstack.outputs.commit }}",
+                })
+                target = "bookstack-source" if name == "bookstack" else "bookstack"
+                self.assertEqual(fetch["run"].splitlines()[0],
+                                 f"python3 bookstack-full-mcp/scripts/bookstack-watch.py fetch {target}")
+                self.assertLess(steps.index(fetch), next(i for i, s in enumerate(steps)
+                                                        if s.get("name", "").startswith("Install")))
+                for step in steps:
+                    self.assertNotIn("inputs.bookstack", step.get("run", ""))
+
+    def test_fetch_pinned_commit_and_manual_tag(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            upstream = root / "upstream"
+            subprocess.run(["git", "init", "-q", upstream], check=True)
+            git = ["git", "-C", upstream, "-c", "user.name=fixture", "-c", "user.email=test@example.com"]
+            tag = "v14.12"
+            (upstream / "version").write_text(tag + "\n")
+            subprocess.run([*git, "add", "version"], check=True)
+            subprocess.run([*git, "commit", "-qm", "release"], check=True)
+            subprocess.run([*git, "tag", "-am", "release", tag], check=True)
+            commit = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+            output, summary = root / "output", root / "summary"
+            env = dict(os.environ, GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary),
+                       GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=f"url.{upstream}.insteadOf",
+                       GIT_CONFIG_VALUE_0="https://github.com/BookStackApp/BookStack.git")
+
+            def command(*args, **values):
+                return subprocess.run(["python3", SCRIPT, *args], env={**env, **values},
+                                      capture_output=True, text=True, cwd=root)
+
+            for value, error in [("main", "Invalid stable tag"), ("v14.12\nx", "Invalid stable tag"),
+                                 ("v14.11", "Unknown BookStack tag")]:
+                result = command("resolve", BOOKSTACK_TAG=value)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+                self.assertFalse(output.exists())
+            for value, expected in [("", REFERENCE), (tag, {"version": tag, "commit": commit})]:
+                result = command("resolve", BOOKSTACK_TAG=value)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(output.read_text(), f"version={expected['version']}\ncommit={expected['commit']}\n")
+                output.unlink()
+            result = command("fetch", "bookstack", BOOKSTACK_VERSION=tag, BOOKSTACK_COMMIT=commit)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"bookstack/version = {tag}", result.stdout)
+            self.assertIn(tag, summary.read_text())
+            self.assertEqual(subprocess.check_output(["git", "-C", root / "bookstack", "rev-parse", "HEAD"],
+                                                     text=True).strip(), commit)
+            result = command("fetch", "wrong", BOOKSTACK_VERSION="v14.11", BOOKSTACK_COMMIT=commit)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Expected BookStack v14.11", result.stderr)
 
 
 if __name__ == "__main__":
