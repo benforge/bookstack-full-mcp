@@ -230,7 +230,7 @@ test.describe('demonstration recorder', () => {
         const cases = [
             { scenario: invalidJson(marker), environment: {}, reason: /^Recording failed at the start after \d+\.\d s: the scenario file .+scenario\.json is not valid JSON\.$/m },
             { scenario: undefined, environment: { DEMO_TERMINAL: `["bash", "${marker}",]` }, reason: /^Recording failed at the start after \d+\.\d s: DEMO_TERMINAL is not a JSON array of strings\.$/m },
-            { scenario: undefined, environment: { DEMO_ACCOUNTS: 'accounts', DEMO_EMAIL: 'morgan.lee@example.com' }, reason: /^Recording failed at the sign-in to BookStack after \d+\.\d s: the accounts file .+accounts\.json is not valid JSON\.$/m },
+            { scenario: undefined, environment: { DEMO_ACCOUNTS: 'accounts', DEMO_EMAIL: 'morgan.lee@example.com' }, reason: /^Recording failed at the start after \d+\.\d s: the accounts file .+accounts\.json is not valid JSON\.$/m },
         ]
         for (const { scenario, environment, reason } of cases) {
             const accounts = join(mkdtempSync(join(tmpdir(), 'bsfm-accounts-')), 'accounts.json')
