@@ -64,6 +64,7 @@
         ],
         "check-standalone": [
             "python3 tests/Integration/contributing.py",
+            "python3 tests/Integration/bookstack-reference.py",
             "python3 tests/Integration/bookstack-watch.py",
             "python3 tests/Integration/bookstack-workflow.py",
             "python3 tests/Integration/build-failures.py",
