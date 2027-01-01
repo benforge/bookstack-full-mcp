@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\Assert;
 
-/** @return array<string, mixed> */
+/**
+ * @return array{checks: array<string, array<string, mixed>>, files: list<string>, mutation: array<string, array<string, list<int>>>, conformance: array<string, bool>, ...}
+ */
 function badgeExample(): array
 {
     $harness = ['coverage' => [1, 1], 'tests' => true, 'phpstan' => true,
@@ -33,10 +35,12 @@ function badgeExample(): array
 function badgesFor(array $data): array
 {
     $input = escapeshellarg(json_encode($data, JSON_THROW_ON_ERROR));
-    exec("printf %s $input | python3 -I scripts/badges.py", $lines, $code);
+    exec("printf %s {$input} | python3 -I scripts/badges.py", $lines, $code);
     Assert::assertSame(0, $code);
     /** @var array<string, array{string, string, string}|null> $badges */
     $badges = json_decode(implode("\n", $lines), true, flags: JSON_THROW_ON_ERROR);
+
+    Assert::assertCount(10, $badges);
 
     return $badges;
 }
@@ -88,7 +92,9 @@ it('rejects stale nights and failed, missing or invalid checks', function (): vo
 it('rejects a partial night even when the project score would hide security', function (): void {
     $data = badgeExample();
     unset($data['mutation']['lowest']['a']);
+    $result = badgesFor($data);
     foreach (['security', 'mutation'] as $name) {
-        Assert::assertSame('red', badgesFor($data)[$name][2]);
+        Assert::assertNotNull($result[$name]);
+        Assert::assertSame('red', $result[$name][2]);
     }
 });

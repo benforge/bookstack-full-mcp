@@ -269,7 +269,22 @@ jobs:
           cd "$work"
           export PATH="$RUNNER_TEMP/standalone-checks/bin:$PATH"
           scripts/ci-composer.sh harness
+          export BADGE_COVERAGE="$RUNNER_TEMP/coverage.json" BADGE_INSIGHTS="$RUNNER_TEMP/insights.json"
           composer check -v
+
+
+      - name: Record the measurement
+        if: ${{ always() && env.CACHE_ONLY != 'true' }}
+        run: python3 scripts/measure.py check
+
+      # https://github.com/actions/upload-artifact
+      - name: Upload the measurement
+        if: ${{ always() && env.CACHE_ONLY != 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-${{ matrix.resolution }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/measurement.json
+          if-no-files-found: error
 
       # The probes of the checks with a host or a test environment, CONTRIBUTING.md. They change files of the
       # disposable copy of the harness, then restore them. On the server, they took 2 s, 2 s, 24 s and 17 s.
@@ -420,7 +435,21 @@ jobs:
           git archive HEAD | tar -xf - -C "$work"
           cd "$work"
           scripts/ci-composer.sh harness
+          export BADGE_MUTATION="$RUNNER_TEMP/mutation.json"
           composer mutation -v -- "$MUTATION_BATCH"
 
       - *lock-file
       - *check-cache
+
+      - name: Record the measurement
+        if: always()
+        run: python3 scripts/measure.py mutation
+
+      # https://github.com/actions/upload-artifact
+      - name: Upload the measurement
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-${{ matrix.resolution }}-${{ matrix.batch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/measurement.json
+          if-no-files-found: error

@@ -43,6 +43,13 @@ In the pull request, give the full SHA of the commit, each command that you ran,
 
 ## Checks
 
+The [badge script](scripts/badges.py) uses CI results for the commit on `main` and the last completed nightly mutation run.
+The [workflow](.github/workflows/badges.yml) renders the images with [badge-maker](https://github.com/badges/shields/tree/master/badge-maker#as-a-library).
+The PHPStan badge shows the [analysis level](phpstan.neon) when all dependency sets pass.
+The [PHP Insights](phpinsights.php) badges show the lowest score across dependency sets for each category.
+Quality, architecture and style measure the share of rules without findings.
+Simplicity measures the share of file and complexity rule pairs without a finding.
+
 `composer check` runs the commands in the `check-steps` script in `composer.json`.
 `composer check`, `composer coverage`, `composer mutation` and `scripts/check-http.sh` take the repository lock `harness.lock` in the Git common folder themselves: one of these commands runs at a time in all the worktrees, and a command waits at most 7 minutes, then stops with exit code 75.
 Pest runs the unit tests, the PHP and security presets, and the module architecture tests.
@@ -195,6 +202,8 @@ Then open `http://localhost:4173/bookstack-full-mcp/`.
 
 ### HTTP checks of the installed module
 
+The [coverage badge](scripts/badges.py) shows the lowest [executable line coverage](scripts/check-line-coverage.php) across dependency sets.
+
 The checks in `tests/Http` install the module in a disposable BookStack instance and call it over HTTP.
 The full harness runs them with and without the route cache.
 The coverage check runs the Pest `Unit` suite in `tests/Unit`, then the `Http` suite in both modes.
@@ -223,6 +232,11 @@ The runner stops the worker services, drops their databases and removes their fo
 The header of `tests/Http/bin/run-installed.sh` lists the settings for standalone HTTP runs.
 
 ### Mutation tests of OAuth and the rights
+
+The [security badge](scripts/badges.py) shows the lowest share of mutants the tests kill across dependency sets for the OAuth and rights batches combined.
+The project badge measures this share across [all batches](tests/Mutation/batches.json) with locked dependencies.
+It appears when the batches cover every source file and the score reaches the [display threshold](scripts/badges.py).
+At the green threshold, it replaces the security badge. Missing or failed nights show both badges in red.
 
 `composer mutation` runs Pest mutation tests on the OAuth and rights code. `composer check` does not run them.
 It uses the settings of the [HTTP checks](#http-checks-of-the-installed-module).
