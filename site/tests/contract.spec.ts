@@ -172,6 +172,11 @@ const broken: { name: string, source: string, changes: Changes }[] = [
         source: 'docs/guide/install.md',
         changes: { 'docs/guide/install.md': withInstallList((list) => list.replace(/^3\. [\s\S]*?(?=^\S)/m, '3. \n\n')) },
     },
+    {
+        name: 'an install step without a space after its number',
+        source: 'docs/guide/install.md',
+        changes: { 'docs/guide/install.md': withInstallList((list) => list.replace(/^3\. /m, '3.')) },
+    },
 ]
 
 test.describe.configure({ mode: 'parallel' })
