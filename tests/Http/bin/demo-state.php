@@ -81,7 +81,7 @@ function demoState(): string
         'shelf_books' => demoRows('bookshelves_books', 'bookshelf_id', 'bookshelf_id', 'book_id', 'order'),
         'tags' => demoRows('tags', 'id', 'id', 'entity_id', 'entity_type', 'name', 'value', 'order', 'created_at'),
         'revisions' => demoRows('page_revisions', 'id', 'id', 'page_id', 'revision_number', 'name', 'text',
-            'changelog', 'type', 'created_by', 'created_at'),
+            'changelog', 'slug', 'book_slug', 'created_by', 'created_at'),
         'activities' => demoRows('activities', 'id', 'id', 'type', 'detail', 'user_id', 'loggable_id',
             'loggable_type', 'created_at'),
         'entity_permissions' => demoRows('entity_permissions', 'id', 'entity_id', 'entity_type', 'role_id', 'view',
