@@ -29,14 +29,29 @@ const leakingShell = [
     'bash', '--norc', '--noprofile', '-c',
     'echo "Signed in as pat.doe@gmail.com"; while IFS= read -r line; do echo "Done: $line"; done',
 ]
+// After each line, writes an address at the end of the row: the terminal cuts it after the @ sign.
+const cuttingShell = [
+    'bash', '--norc', '--noprofile', '-c',
+    'echo "Fake assistant ready"; while IFS= read -r line; do columns=$(stty size | cut -d" " -f2);' +
+    ' printf "%*s%s\\n" $((columns - 7)) "" "patdoe@gmail.com"; done',
+]
+// Answers each line at once.
+const quickShell = ['bash', '--norc', '--noprofile', '-c', 'echo "Fake assistant ready"; while IFS= read -r line; do echo "Done"; done']
+// A fictitious value that has the shape of a real address.
+const refused = 'pat.doe@gmail.com'
 
 let site: Server
 let siteUrl: string
 
 test.beforeAll(async () => {
-    site = createServer((_request, response) => {
+    site = createServer((request, response) => {
         response.writeHead(200, { 'Content-Type': 'text/html' })
-        response.end('<!doctype html><title>Fake BookStack</title><h1>Operations</h1><p>Shelf of morgan.lee@example.com</p>')
+        // A page whose text cannot be read after some reads, as a page that the recorder cannot capture.
+        const unreadable = request.url === '/unreadable'
+            ? '<script>let reads = 0; Object.defineProperty(document, "body", { get() { if (++reads > 8) throw new Error("x"); ' +
+              'return document.documentElement } })</script>'
+            : ''
+        response.end(`<!doctype html><title>Fake BookStack</title>${unreadable}<h1>Operations</h1><p>Shelf of morgan.lee@example.com</p>`)
     })
     await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve))
     const address = site.address()
@@ -63,10 +78,10 @@ function ttydProcesses(): number[] {
 
 type Run = { child: ChildProcess, output: () => string, exit: Promise<number | null>, folder: string }
 
-function record(terminal: string[], requests: string[], environment: Record<string, string> = {}): Run {
+function record(terminal: string[], requests: string[], environment: Record<string, string> = {}, start = '/'): Run {
     const folder = mkdtempSync(join(tmpdir(), 'bsfm-recorder-'))
     const scenario = join(folder, 'scenario.json')
-    writeFileSync(scenario, JSON.stringify({ name: 'test', start: '/', requests: requests.map((text) => ({ text })) }))
+    writeFileSync(scenario, JSON.stringify({ name: 'test', start, requests: requests.map((text) => ({ text })) }))
     const child = spawn('node', [recorder, scenario, join(folder, 'film')], {
         env: { ...process.env, DEMO_URL: siteUrl, DEMO_TERMINAL: JSON.stringify(terminal), DEMO_SETTLE: '1.5', ...environment },
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -95,6 +110,13 @@ async function expectStopped(pid: number, before: number[]) {
     expect(ttydProcesses().filter((other) => !before.includes(other))).toEqual([])
 }
 
+// After a failure, the output folder keeps no file: no capture, no raw video, no film.
+function expectNoOutput(run: Run) {
+    const film = join(run.folder, 'film')
+    const files = existsSync(film) ? readdirSync(film, { recursive: true, encoding: 'utf8' }) : []
+    expect(files).toEqual([])
+}
+
 test.describe('demonstration recorder', () => {
     test.setTimeout(180_000)
 
@@ -121,8 +143,10 @@ test.describe('demonstration recorder', () => {
         const lengths = output.match(/^Raw film: (\d+\.\d) s, film: (\d+\.\d) s, (\d+) waits cut\.$/m)
         expect(lengths).not.toBeNull()
         expect(Number(lengths![2])).toBeLessThan(Number(lengths![1]) - 4)
-        expect(output).toMatch(/^Request 1: \d+\.\d s, "Turn these notes into a book"\.$/m)
-        expect(output).toMatch(/^Request 2: \d+\.\d s, "Tag the old drafts"\.$/m)
+        // The log gives the length of each request, not its text.
+        expect(output).toMatch(/^Request 1: \d+\.\d s\.$/m)
+        expect(output).toMatch(/^Request 2: \d+\.\d s\.$/m)
+        expect(output).not.toContain('Turn these notes')
         const terminalText = readFileSync(join(film, 'terminal.txt'), 'utf8')
         expect(terminalText).toContain('Done: Tag the old drafts')
         // Claude Code hides the account and the folder, and loads no MCP server of the claude.ai account.
@@ -130,14 +154,16 @@ test.describe('demonstration recorder', () => {
         expect(readFileSync(join(film, 'bookstack.txt'), 'utf8')).toContain('Shelf of morgan.lee@example.com')
     })
 
-    test('stops ttyd after a request that does not end', async () => {
+    test('stops ttyd after a request that does not end, checks the capture and keeps no output', async () => {
         const before = ttydProcesses()
-        const run = record(stuckShell, ['Never ends'], { DEMO_TIMEOUT: '5' })
+        const run = record(stuckShell, [`Never ends, mail ${refused}`], { DEMO_TIMEOUT: '5' })
         const pid = await ttydOf(run)
         expect(await run.exit).toBe(1)
-        expect(run.output()).toContain('The request "Never ends" did not end in 5 s.')
+        expect(run.output()).toMatch(/^Recording failed at request 1 after \d+\.\d s: the request did not end in 5 s\.$/m)
+        expect(run.output()).toMatch(/terminal\.txt:\d+: real e-mail address/)
+        expect(run.output()).not.toContain(refused)
         await expectStopped(pid, before)
-        expect(existsSync(join(run.folder, 'film', 'film.gif'))).toBe(false)
+        expectNoOutput(run)
     })
 
     test('stops ttyd when the recorder is killed', async () => {
@@ -155,8 +181,31 @@ test.describe('demonstration recorder', () => {
         const pid = await ttydOf(run)
         expect(await run.exit).toBe(1)
         expect(run.output()).toMatch(/terminal\.txt:\d+: real e-mail address/)
-        expect(run.output()).not.toContain('pat.doe@gmail.com')
+        expect(run.output()).not.toContain(refused)
         await expectStopped(pid, before)
-        expect(existsSync(join(run.folder, 'film', 'film.gif'))).toBe(false)
+        expectNoOutput(run)
+    })
+
+    test('refuses a film whose request shows an address outside example.com, and keeps no output', async () => {
+        const run = record(quickShell, [`Mail ${refused}`])
+        expect(await run.exit).toBe(1)
+        expect(run.output()).toMatch(/terminal\.txt:\d+: real e-mail address/)
+        expect(run.output()).not.toContain(refused)
+        expectNoOutput(run)
+    })
+
+    test('refuses a film where the terminal cuts an address after the @ sign', async () => {
+        const run = record(cuttingShell, ['Who owns the shelf'])
+        expect(await run.exit, run.output()).toBe(1)
+        expect(run.output()).toMatch(/terminal\.txt:\d+: real e-mail address/)
+        expect(run.output()).not.toContain('gmail.com')
+        expectNoOutput(run)
+    })
+
+    test('refuses a film when a read of the BookStack page fails after a successful read', async () => {
+        const run = record(quickShell, ['Hello'], {}, '/unreadable')
+        expect(await run.exit, run.output()).toBe(1)
+        expect(run.output()).toMatch(/^Recording failed at .+: the capture of BookStack is incomplete\.$/m)
+        expectNoOutput(run)
     })
 })
