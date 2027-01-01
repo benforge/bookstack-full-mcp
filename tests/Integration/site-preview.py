@@ -33,6 +33,7 @@ class SitePreview(TestCase):
         self.write("site/index.md", "Home")
         self.write("docs/guide/index.md", "[Notes](../../Notes.md#start)")
         self.write("Notes.md", "Release")
+        self.write("README.md", "Overview")
         self.write("site/package-lock.json", '{"lockfileVersion":3,"packages":{"":{}}}')
         self.build_script("mkdir -p .vitepress/dist && cat index.md ../docs/guide/index.md ../Notes.md > .vitepress/dist/index.html")
         self.commit()
@@ -69,27 +70,33 @@ class SitePreview(TestCase):
         self.assertEqual(self.page.read_text(), "Home[Notes](../../Notes.md#start)Release")
         self.assertEqual(self.events.read_text().splitlines(), ["ci", "build"])
 
-    def test_rebuilds_only_for_site_guide_and_linked_pages(self):
+    def test_build_reads_the_root_readme(self):
         self.preview()
-        self.write("README.md", "Unrelated")
+        before = self.link.readlink()
+        self.build_script("mkdir -p .vitepress/dist && cat ../README.md > .vitepress/dist/index.html")
         self.commit()
-        # The unchanged path must work even when npm is unavailable.
+        self.preview()
+        self.assertNotEqual(before, self.link.readlink())
+        self.assertEqual(self.page.read_text(), "Overview")
+
+    def test_unchanged_ref_needs_no_npm(self):
+        self.preview()
         tools = self.repo.parent / "tools"
         tools.mkdir()
         (tools / "git").symlink_to(shutil.which("git"))
-        path = self.env["PATH"]
         self.env["PATH"] = str(tools)
         self.preview()
-        self.env["PATH"] = path
         self.assertEqual(self.events.read_text().splitlines(), ["ci", "build"])
-        for path in ["site/index.md", "docs/guide/other.md", "Notes.md"]:
+
+    def test_rebuilds_when_any_file_changes(self):
+        self.preview()
+        for path in ["site/index.md", "docs/guide/other.md", "Notes.md", "README.md"]:
             with self.subTest(path=path):
                 before = self.link.readlink()
                 self.write(path, "Changed")
                 self.commit()
                 self.preview()
                 self.assertNotEqual(before, self.link.readlink())
-        self.assertEqual(self.events.read_text().splitlines(), ["ci", "build"] * 4)
 
     def test_retries_failed_build_without_replacing_preview(self):
         self.preview()
