@@ -367,11 +367,18 @@ def packagist_versions(name):
     return packagist_releases(get_json(f"{base('PACKAGIST_URL')}/p2/{name}.json"), name)
 
 
-def ceiling(ceilings, name, version):
-    """Return the latest version that the PHP platform of the module can install."""
-    if isinstance(ceilings, Exception):
-        raise ceilings
-    return ceilings.get(name, version)
+def outcome(call, *arguments):
+    """Return the result of the call, or its error for each row that needs the result."""
+    try:
+        return call(*arguments)
+    except ERRORS as error:
+        return error
+
+
+def value(result):
+    if isinstance(result, Exception):
+        raise result
+    return result
 
 
 def security_releases(current, releases):
@@ -438,7 +445,7 @@ def pin_row(pin, ceilings, now):
     advisories = [lambda _: global_advisories(pin.ecosystem, pin.name, pin.version)] if pin.ecosystem else None
     if pin.source == "node":
         advisories = [lambda listed: security_releases(pin.version, listed)]
-    installable = (lambda: ceiling(ceilings, pin.name, pin.version)) if pin.source == "packagist" else None
+    installable = (lambda: value(ceilings).get(pin.name, pin.version)) if pin.source == "packagist" else None
     return checked(f"`{pin.name}` ({SOURCES[pin.source]})", pin.version, now, lambda: latest_versions(pin),
                    advisories, installable)
 
@@ -552,27 +559,24 @@ def zip_rows(now):
         with tempfile.TemporaryDirectory() as folder, request(url) as response:
             extract(response.read(), Path(folder))
             packages = zip_packages(Path(folder))
-            audit = composer_audit(Path(folder))
-            ceilings = installable(Path(folder))
+            audit = outcome(composer_audit, Path(folder))
+            ceilings = outcome(installable, Path(folder))
     except ERRORS as error:
         return [Row("Module ZIP", "—", "—", "—", f"error: {error}", True, True)]
 
     def row(item):
         name, version = item["name"], item["version"]
         return checked(f"`{name}` ({label})", version, now, lambda: packagist_versions(name),
-                       [lambda _: audit.get(name, set()), lambda _: repository_advisories(item),
+                       [lambda _: value(audit).get(name, set()), lambda _: repository_advisories(item),
                         lambda _: global_advisories("composer", name, version)],
-                       lambda: ceiling(ceilings, name, version))
+                       lambda: value(ceilings).get(name, version))
 
     return [row(item) for item in packages]
 
 
 def pin_rows(now):
     pinned, findings = read_pins(ROOT)
-    try:
-        ceilings = pin_ceilings(pinned)
-    except ERRORS as error:
-        ceilings = error
+    ceilings = outcome(pin_ceilings, pinned)
     return [pin_row(pin, ceilings, now) for pin in pinned] + findings
 
 
