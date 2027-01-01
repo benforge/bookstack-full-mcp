@@ -70,7 +70,9 @@ function consentSiteParts(string $page): array
 {
     $pattern = '~<p id="redirect-site">(.*?)</p>\s*(?:<p id="local-redirect-warning">(.*?)</p>\s*)?<form\b[^>]*\bdata-decision="approve"~s';
 
-    expect(preg_match($pattern, $page, $match))->toBe(1);
+    if (preg_match($pattern, $page, $match) !== 1) {
+        throw new RuntimeException('The consent page has no redirect site just before the approve form.');
+    }
 
     return ['site' => $match[1], 'warning' => ($match[2] ?? '') === '' ? null : $match[2]];
 }
