@@ -225,15 +225,18 @@ def affected(version, ranges):
     return False
 
 
-def version_verdict(current, releases, now):
+def version_verdict(current, releases, now, installable=None):
     """Return the latest version, the verdict and whether it fails the check.
 
-    The source must list the current version. A newer release without a date is an error,
+    The source must list the current version. The verdict counts only the newer releases up to the
+    latest installable version, when it is known. A newer release without a date is an error,
     unless another newer release is 7 days old or more."""
     key = version_key(current)
     if not any(version_key(release.version) == key for release in releases):
         raise ValueError(f"the source does not list {current}")
-    newer = [release for release in releases if version_key(release.version) > key]
+    ceiling = version_key(installable) if installable else None
+    newer = [release for release in releases if key < version_key(release.version)
+             and (ceiling is None or version_key(release.version) <= ceiling)]
     latest = max([current] + [release.version for release in releases], key=version_key)
     if any(release.date and now - release.date >= COOLDOWN for release in newer):
         return latest, "outdated", True
@@ -426,16 +429,16 @@ def checked(element, version, now, releases, advisories=None, installable=None):
             return default
 
     listed = attempt(releases)
-    result = None if listed is None else attempt(lambda: version_verdict(version, listed, now))
+    allowed = attempt(installable) if installable and listed is not None else None
+    result = None if listed is None else attempt(lambda: version_verdict(version, listed, now, allowed))
     latest, state, late = result or ("—", None, False)
     read = len(errors)
     found = None if advisories is None else set().union(*[attempt(lambda: call(listed), set()) for call in advisories])
     unread = len(errors) > read
-    allowed = attempt(installable) if installable and result else None
     advisory = "not checked" if found is None else ", ".join(sorted(found)) or ("—" if unread else "none")
     labels = {"abandoned" if item.startswith("abandoned") else "vulnerable" for item in found or ()}
     parts = sorted(labels, reverse=True) + ([state] if state else [])
-    if allowed and version_key(allowed) != version_key(latest):
+    if result and allowed and version_key(allowed) != version_key(latest):
         parts.append(f"latest installable: {allowed}")
     verdict = "; ".join(parts + errors)
     return Row(element, version, latest, advisory, verdict, late or bool(found) or bool(errors), bool(errors))
