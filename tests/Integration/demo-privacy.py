@@ -65,6 +65,13 @@ class PrivacyCheck(TestCase):
                 value = line.split()[-1]
                 self.assertNotIn(value[8:], result.stdout + result.stderr)
 
+    def test_accepts_the_data_of_the_demonstrations(self):
+        data = [ROOT / "scripts/demo/company.json", ROOT / "scripts/demo/incident-notes.md"]
+        result = subprocess.run([sys.executable, "-I", str(CHECK), *map(str, data)],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Privacy check: 2 files", result.stdout)
+
     def test_fails_closed_without_a_readable_capture(self):
         result = subprocess.run([sys.executable, "-I", str(CHECK), str(ROOT / "missing-capture.txt")],
                                 capture_output=True, text=True, check=False)
