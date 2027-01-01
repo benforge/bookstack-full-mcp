@@ -1,0 +1,89 @@
+{
+    "pins": [
+        {
+            "name": "laravel/mcp",
+            "source": "packagist",
+            "locations": ["composer.json:13"]
+        },
+        {
+            "name": "league/oauth2-server",
+            "source": "packagist",
+            "locations": ["composer.json:15"]
+        },
+        {
+            "name": "library/mysql",
+            "source": "docker-hub",
+            "locations": [
+                ".github/workflows/bookstack-watch.yml:57",
+                ".github/workflows/bookstack.yml:75",
+                ".github/workflows/composer.yml:117",
+                ".github/workflows/conformance.yml:103"
+            ]
+        },
+        {
+            "name": "node",
+            "source": "node",
+            "locations": [
+                ".github/workflows/conformance.yml:57",
+                ".github/workflows/conformance.yml:177",
+                ".github/workflows/site.yml:64"
+            ]
+        },
+        {
+            "name": "composer/composer",
+            "source": "github-releases",
+            "ecosystem": "composer",
+            "locations": [
+                ".github/workflows/bookstack-watch.yml:84",
+                ".github/workflows/bookstack.yml:103",
+                ".github/workflows/bookstack.yml:154",
+                ".github/workflows/composer.yml:53",
+                ".github/workflows/composer.yml:146",
+                ".github/workflows/conformance.yml:131"
+            ]
+        },
+        {
+            "name": "zizmor",
+            "source": "pypi",
+            "locations": [
+                ".github/workflows/composer.yml:194",
+                ".github/workflows/zizmor.yml:62"
+            ]
+        },
+        {
+            "name": "PyYAML",
+            "source": "pypi",
+            "locations": [".github/workflows/composer.yml:195"]
+        },
+        {
+            "name": "jsonschema",
+            "source": "pypi",
+            "locations": [".github/workflows/composer.yml:196"]
+        },
+        {
+            "name": "attrs",
+            "source": "pypi",
+            "locations": [".github/workflows/composer.yml:197"]
+        },
+        {
+            "name": "jsonschema-specifications",
+            "source": "pypi",
+            "locations": [".github/workflows/composer.yml:198"]
+        },
+        {
+            "name": "referencing",
+            "source": "pypi",
+            "locations": [".github/workflows/composer.yml:199"]
+        },
+        {
+            "name": "rpds-py",
+            "source": "pypi",
+            "locations": [".github/workflows/composer.yml:200"]
+        },
+        {
+            "name": "typing-extensions",
+            "source": "pypi",
+            "locations": [".github/workflows/composer.yml:201"]
+        }
+    ]
+}

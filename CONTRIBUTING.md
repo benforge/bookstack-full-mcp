@@ -91,6 +91,7 @@ You can also run each file on its own.
 - `tests/Integration/conformance-runner.py`
 - `tests/Integration/conformance-workflow.py`
 - `tests/Integration/contributing.py`
+- `tests/Integration/dependency-watch.py`
 - `tests/Integration/integrate.py`
 - `tests/Integration/release-replay.py`
 - `tests/Integration/server-json.py` (run with `python3 -I`)
