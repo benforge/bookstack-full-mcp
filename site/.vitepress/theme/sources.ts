@@ -201,28 +201,26 @@ export function installSteps(md: MarkdownParser, markdown: string, resolve: Link
     if (list?.[0].type !== 'ordered_list_open' || list[0].markup !== '.') {
         throw new SourceError(source, 'the "## Install the ZIP" section does not start with a numbered list "1. "')
     }
-    // After the list, the section can have notes: paragraphs that do not start with a number.
-    // A numbered line or another block there is a step that breaks the list.
-    const breaks = (start: string) => /^\d+[.)](\s|$)/.test(start)
-    for (const note of notes) {
-        if (note[0].type !== 'paragraph_open' || breaks(text(note))) {
-            throw new SourceError(source, `the line "${line(markdown, note)}" breaks the numbered list of "## Install the ZIP": `
-                + 'start each step with "N. " and indent its other lines by three spaces')
-        }
+    const broken = (at: string) => new SourceError(source, `the line "${at.trim()}" breaks the numbered list of "## Install the ZIP": `
+        + 'start each step with "N. " and indent its other lines by three spaces')
+    // After the list, the section can have notes: paragraphs without indent. Another block there is a step that breaks the list.
+    const note = notes.find((block) => block[0].type !== 'paragraph_open')
+    if (note) throw broken(line(markdown, note))
+    // Each line of the section outside code that starts with a number is the first line of a step. Markdown joins
+    // a step with a wrong form, such as "3.Make" or an indented "3. Make", to the text of the step before it.
+    const lines = markdown.split('\n')
+    const inCode = new Set(blocks_.flat().filter((token) => ['fence', 'code_block'].includes(token.type))
+        .flatMap(({ map }) => (map ? lines.slice(map[0], map[1]).map((_, at) => map[0] + at) : [])))
+    const steps = new Set(items(list).map((item) => item[0].map?.[0]))
+    const end = Math.max(...blocks_.map((block) => block[0].map?.[1] ?? 0))
+    for (let at = list[0].map?.[0] ?? 0; at < end; at++) {
+        if (!inCode.has(at) && !steps.has(at) && /^\s*\d+[.)](?!\d)/.test(lines[at])) throw broken(lines[at])
     }
     return items(list).map((item, index) => {
         const number = index + 1
         if (Number(item[0].info) !== number) throw new SourceError(source, `step ${item[0].info} of "## Install the ZIP" must be step ${number}`)
         const paragraph = item.findIndex((token) => token.type === 'paragraph_open')
         if (paragraph < 0) throw new SourceError(source, `step ${number} of "## Install the ZIP" has no text`)
-        // A line of a step that starts with a number, or a numbered list in a step, is a step with a wrong indent:
-        // Markdown joins it to this step.
-        const lines = item.filter((token) => token.type === 'inline').flatMap((token) => token.content.split('\n')).slice(1)
-        const wrong = item.some((token) => token.type === 'ordered_list_open') ? 'a numbered list' : lines.find((part) => breaks(part.trim()))
-        if (wrong) {
-            throw new SourceError(source, `step ${number} of "## Install the ZIP" has "${wrong.trim()}", which starts a step: `
-                + 'start each step with "N. " at the start of its line')
-        }
         const code = item.find((token) => token.type === 'fence')?.content.replace(/\n$/, '')
         return { html: inline(join(text(item.slice(paragraph))), source, resolve), code }
     })
