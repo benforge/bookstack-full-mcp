@@ -82,6 +82,22 @@ class BookStackReference(TestCase):
                 for step in steps:
                     self.assertNotIn("inputs.bookstack", step.get("run", ""))
 
+    def test_update_writes_the_full_inventory_and_reproduces_the_reference(self):
+        write = runpy.run_path(str(SCRIPT))["write_reference"]
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder, "reference.json")
+            inventory = {key: REFERENCE[key] for key in ("version", "routes", "files")}
+            write(target, REFERENCE["version"], REFERENCE["commit"], inventory)
+            self.assertEqual(target.read_bytes(), BASELINE.read_bytes())
+            candidate = {"version": "v14.11", "routes": {"GET /api/books": {"rules": []}},
+                         "files": {"app/Books.php": "a" * 64}}
+            write(target, candidate["version"], "b" * 40, candidate)
+            expected = {**candidate, "commit": "b" * 40}
+            self.assertEqual(json.loads(target.read_text()), expected)
+            with self.assertRaisesRegex(SystemExit, "Expected BookStack"):
+                write(target, "v14.12", REFERENCE["commit"], candidate)
+            self.assertEqual(json.loads(target.read_text()), expected)
+
     def test_fetch_pinned_commit_and_manual_tag(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
