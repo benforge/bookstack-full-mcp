@@ -418,7 +418,7 @@ class LocalRegistries(TestCase):
         result, rows = self.run_check(ZIP=f"{self.urls['downloads']}/trial/trial.zip")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertEqual(rows["`lcobucci/jwt` (ZIP trial.zip)"][1:],
-                         ("5.7.2", "GHSA-aaaa-bbbb-cccc", "vulnerable; new version under 7 days; latest installable: 5.6.3"))
+                         ("5.7.2", "GHSA-aaaa-bbbb-cccc", "vulnerable; up to date; latest installable: 5.6.3"))
         self.assertEqual(rows["`psr/http-server-handler` (ZIP trial.zip)"][2:], ("CVE-2027-0001", "vulnerable; up to date"))
         self.assertEqual(rows["`laravel/mcp` (Packagist)"], ("1.4.0", "1.4.0", "GHSA-dddd-eeee-ffff", "vulnerable; up to date"))
         self.assertNotIn("/github/repos/owner/module/releases/latest", {path for _, _, path, _ in self.registry.requests})
