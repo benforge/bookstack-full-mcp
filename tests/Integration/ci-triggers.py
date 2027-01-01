@@ -57,10 +57,12 @@ def mutation_checks(batches):
 # This check runs only when a change touches a watched path. It is not a required status check.
 ZIZMOR = {"Security audit of the workflows and the Dependabot configuration"}
 WATCHED_PATHS = [".github/workflows/**", ".github/dependabot.yml"]
-# The site check runs only when a change touches the site, the guide or its workflow. It is not a required status check.
+# The site check runs only when a change touches the site, the guide, a source of the home page or its workflow.
+# It is not a required status check.
 SITE = {"Build and test the documentation site"}
-SITE_PATHS = ["site/**", "docs/guide/**", ".github/workflows/site.yml"]
-SITE_CHANGES = (("site/index.md",), ("docs/guide/install.md",), (".github/workflows/site.yml",))
+SITE_PATHS = ["site/**", "docs/guide/**", "README.md", "docs/media/**", ".github/workflows/site.yml"]
+SITE_CHANGES = (("site/index.md",), ("docs/guide/install.md",), ("README.md",), ("docs/media/demonstration-1.gif",),
+                (".github/workflows/site.yml",))
 SITE_COMMANDS = ["npm ci", "npm audit", "npm run build", "npx playwright install --with-deps chromium", "npm test"]
 # The checks of CONTRIBUTING.md that need a host or a test environment, each as one command line of a step.
 HOST_CHECKS = {
