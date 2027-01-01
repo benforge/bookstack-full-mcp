@@ -204,9 +204,10 @@ When a part does not have this form, `npm run build` stops with an error that st
 | Title | `README.md` | The first line: `# TITLE`. |
 | Quality checks | `README.md` | The paragraph after the title: at least one badge, one on each line. A badge is a Markdown image in a link, with its label as the alternative text, as the README has. |
 | Hook | `README.md` | The paragraph after the badges. |
-| Demonstration n° 1 | `README.md` | An optional paragraph that starts with the Markdown image of `docs/media/demonstration-1.gif` on its own line, with an alternative text. The other lines of the paragraph are the caption. The README shows the file once, and the file exists only when the README shows it. Without it, the home page shows the example of `site/index.md`. |
-| Features | `README.md` | The section `## Features`: a list of 4 to 6 items, `- **TITLE.** TEXT`, and each text links to its proof. A line of an item that wraps starts with two spaces. |
-| Install steps | `docs/guide/install.md` | The numbered list at the start of the section `## Install the ZIP`, from step 1. The home page shows the first paragraph of each step and its first code block. |
+| Demonstration n° 1 | `README.md` | An optional paragraph that starts with the Markdown image of `docs/media/demonstration-1.gif` on its own line, with an alternative text. The other lines of the paragraph are the caption. The README shows the file once, and the file exists only when the README shows it. Without it, the home page shows the example of `site/index.md`. With reduced motion, the home page shows the first image of the GIF, which the build makes from the file. |
+| Features | `README.md` | One section `## Features`: a list of 4 to 6 items, `- **TITLE.** TEXT`, and each text links to its proof. A line of an item that wraps starts with two spaces. |
+| Install steps | `docs/guide/install.md` | The numbered list at the start of the section `## Install the ZIP`, from step 1. Each step starts with `N. `, and its other lines start with three spaces. Notes without indent can follow the last step. The home page shows the first paragraph of each step and its first code block. |
+| Action links | `docs/guide/install.md`, `docs/guide/connect.md` | The `# TITLE` line of each page. |
 
 While the README has no `## Features` section, the home page shows the `features:` list of `site/index.md`.
 When the features go into the README, remove this list in the same commit: the build stops when both exist.
