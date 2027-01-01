@@ -15,6 +15,26 @@ namespace BookStack\Permissions {
         case BookshelfCreateAll = 'bookshelf-create-all';
         case BookshelfUpdate = 'bookshelf-update';
     }
+
+    class PermissionsRepo
+    {
+        /** @param array<string, mixed> $roleData */
+        public function saveNewRole(array $roleData): \BookStack\Users\Models\Role
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+
+        /** @param array<string, mixed> $roleData */
+        public function updateRole(int $roleId, array $roleData): \BookStack\Users\Models\Role
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+
+        public function deleteRole(int $roleId, int $migrateRoleId = 0): void
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+    }
 }
 
 namespace BookStack\App {
@@ -64,6 +84,30 @@ namespace BookStack\Users\Models {
     }
 }
 
+namespace BookStack\Users {
+    use BookStack\Users\Models\User;
+
+    class UserRepo
+    {
+        /** @param array<string, mixed> $data */
+        public function createWithoutActivity(array $data, bool $emailConfirmed = false): User
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+
+        /** @param array<string, mixed> $data */
+        public function updateWithoutActivity(User $user, array $data, bool $manageUsersAllowed): User
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+
+        public function destroy(User $user, ?int $newOwnerId = null): void
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+    }
+}
+
 namespace BookStack\Entities\Models {
     use BookStack\App\Model;
 
@@ -74,6 +118,8 @@ namespace BookStack\Entities\Models {
         {
             return '';
         }
+
+        public function rebuildPermissions(): void {}
     }
 
     class Book extends Entity {}
@@ -194,6 +240,48 @@ namespace BookStack\Entities\Repos {
         {
             throw new \LogicException('The BookStack host provides this method.');
         }
+
+        /** @param array<string, mixed> $input */
+        public function publishDraft(Page $draft, array $input): Page
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+
+        /** @param array<string, mixed> $input */
+        public function update(Page $page, array $input): Page
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+    }
+
+    class BookRepo
+    {
+        /** @param array<string, mixed> $input */
+        public function create(array $input): \BookStack\Entities\Models\Book
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+    }
+
+    class BookshelfRepo
+    {
+        /**
+         * @param array<string, mixed> $input
+         * @param list<int> $bookIds
+         */
+        public function create(array $input, array $bookIds): \BookStack\Entities\Models\Bookshelf
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+    }
+
+    class ChapterRepo
+    {
+        /** @param array<string, mixed> $input */
+        public function create(array $input, \BookStack\Entities\Models\Book $parentBook): \BookStack\Entities\Models\Chapter
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
     }
 }
 
@@ -210,6 +298,16 @@ namespace BookStack\Entities\Tools {
 }
 
 namespace BookStack\Entities\Tools\Markdown {
+    class MarkdownToHtml
+    {
+        public function __construct(string $markdown) {}
+
+        public function convert(): string
+        {
+            throw new \LogicException('The BookStack host provides this method.');
+        }
+    }
+
     class CustomStrikeThroughExtension implements \League\CommonMark\Extension\ExtensionInterface
     {
         public function register(\League\CommonMark\Environment\EnvironmentBuilderInterface $environment): void {}
