@@ -53,3 +53,10 @@
     border-radius: 6px;
 }
 
+/* On the home page, the element that gets the focus and its focus ring stay clear of the fixed bars at the top,
+   in both directions (WCAG 2.4.11): the navigation bar and its amber rule on a large window, the smaller bar
+   back to the top on a small window. The browser scrolls a focused element inside this padding. */
+html:has(#home) {
+    scroll-padding-top: calc(var(--vp-nav-height) + 4px + 1rem);
+    scroll-padding-bottom: 1rem;
+}
