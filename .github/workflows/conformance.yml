@@ -298,7 +298,10 @@ jobs:
           LATEST_VERSION: ${{ needs.latest.outputs.version }}
           LATEST_SHA: ${{ needs.latest.outputs.sha }}
           PINNED_VERSION: ${{ steps.pinned.outputs.version }}
-          PINNED_SHA: 42652fa94e5797dab97380c765564ecb2d4ccbbe # Source of the locked npm release
+          # The reviewed npm release and its source commit. A pull request that changes the pin
+          # keeps these values, so its summary says that the source of the new version is to verify.
+          REVIEWED_VERSION: 0.2.0
+          REVIEWED_SHA: 42652fa94e5797dab97380c765564ecb2d4ccbbe
           PROFILE_STATUS: ${{ job.status }}
         run: |
           if [[ "$SUITE_TRACK" == latest ]]; then
@@ -306,7 +309,11 @@ jobs:
             sha=${LATEST_SHA:-unavailable}
           else
             version=${PINNED_VERSION:-unavailable}
-            sha=$PINNED_SHA
+            if [[ "$PINNED_VERSION" == "$REVIEWED_VERSION" ]]; then
+              sha=$REVIEWED_SHA
+            else
+              sha="to verify, not reviewed for this version"
+            fi
           fi
           printf '\nSuite: %s (%s), source SHA: %s. Profile %s: **%s**.\n' \
             "$version" "$SUITE_TRACK" "$sha" "$PROFILE" "$PROFILE_STATUS" >> "$GITHUB_STEP_SUMMARY"
