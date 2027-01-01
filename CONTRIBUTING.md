@@ -198,6 +198,7 @@ Then open `http://localhost:4173/bookstack-full-mcp/`.
 
 Each text of the home page has one source. At build time, the site reads these parts of the README and of the install guide with the Markdown parser of VitePress, as GitHub shows them: a line in a code block is not a title or a step.
 When a part does not have this form, `npm run build` stops with an error that starts with the path of the file.
+The build also reads the source lines outside code, because Markdown joins some wrong lines to the line before them. It stops on a line of a feature that wraps without its two spaces, and on a line of the install section that starts like a step but is not the first line of a step, such as `5.If` or an indented `5. `. A line starts like a step when it starts with a number, then `.` or `)` and no digit. A line of a step without indent that does not start like a step is part of the step, as on GitHub.
 
 | Part of the home page | Source | Form |
 | --- | --- | --- |
@@ -206,7 +207,7 @@ When a part does not have this form, `npm run build` stops with an error that st
 | Hook | `README.md` | The paragraph after the badges. |
 | Demonstration n° 1 | `README.md` | An optional paragraph that starts with the Markdown image of `docs/media/demonstration-1.gif` on its own line, with an alternative text. The other lines of the paragraph are the caption. The README shows the file once, and the file exists only when the README shows it. Without it, the home page shows the example of `site/index.md`. With reduced motion, the home page shows the first image of the GIF, which the build makes from the file. |
 | Features | `README.md` | One section `## Features`: a list of 4 to 6 items, `- **TITLE.** TEXT`, and each text links to its proof. A line of an item that wraps starts with two spaces. |
-| Install steps | `docs/guide/install.md` | The numbered list at the start of the section `## Install the ZIP`, from step 1. Each step starts with `N. ` and has a text, and its other lines start with three spaces. Notes without indent can follow the last step. The home page shows the first paragraph of each step and its first code block. |
+| Install steps | `docs/guide/install.md` | The numbered list at the start of the section `## Install the ZIP`, from step 1. Each step starts with `N. ` and has a text, and its other lines start with three spaces. Notes can follow the last step: paragraphs without indent that do not start like a step. The home page shows the first paragraph of each step and its first code block. |
 | Action links | `docs/guide/install.md`, `docs/guide/connect.md` | The level 1 title `# TITLE` of each page, with a text. |
 
 While the README has no `## Features` section, the home page shows the `features:` list of `site/index.md`.
