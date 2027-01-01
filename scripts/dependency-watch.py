@@ -163,7 +163,8 @@ BASES = {"GITHUB_API_URL": "https://api.github.com", "PACKAGIST_URL": "https://r
 MODULE = "bookstack-full-mcp/"
 MODULE_ZIP = re.compile(r"bookstack-full-mcp-.+\.zip")
 GITHUB_SOURCE = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?")
-CONSTRAINT = re.compile(r"(<=|>=|<|>|==|=|!=)?\s*(v?\d+(?:\.\d+)*)")
+VERSION = r"v?\d+(?:\.\d+)*(?:-[0-9A-Za-z.]+)?"
+CONSTRAINT = re.compile(rf"(<=|>=|<|>|==|=|!=)?\s*({VERSION})")
 ERRORS = (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile)
 
 
@@ -174,11 +175,13 @@ class Release(NamedTuple):
 
 
 def version_key(version):
-    match = re.fullmatch(r"v?(\d+(?:\.\d+)*)", version)
+    """Order versions as SemVer: a prerelease such as 1.0.0-beta.1 comes before 1.0.0."""
+    match = re.fullmatch(r"v?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.]+))?", version)
     if not match:
         raise ValueError(f"Unknown version {version}")
     parts = tuple(int(part) for part in match[1].split("."))
-    return parts + (0,) * (8 - len(parts))
+    labels = tuple((0, int(label), "") if label.isdigit() else (1, 0, label) for label in (match[2] or "").split(".") if label)
+    return parts + (0,) * (8 - len(parts)) + ((0, labels) if labels else (1, ()))
 
 
 def parse_date(text):
@@ -315,9 +318,14 @@ def repository_advisories(package):
             and affected(package["version"], vulnerability.get("vulnerable_version_range") or "")}
 
 
-def latest_versions(pin):
+def latest_versions(pin, ceilings):
+    """Return the releases of the pin. For Packagist, keep the releases that the PHP platform of the module can install."""
     if pin.source == "packagist":
-        return packagist_releases(get_json(f"{base('PACKAGIST_URL')}/p2/{pin.name}.json"), pin.name)
+        if isinstance(ceilings, Exception):
+            raise ceilings
+        ceiling = version_key(ceilings.get(pin.name, pin.version))
+        releases = packagist_releases(get_json(f"{base('PACKAGIST_URL')}/p2/{pin.name}.json"), pin.name)
+        return [release for release in releases if version_key(release.version) <= ceiling]
     if pin.source == "docker-hub":
         namespace, repository = pin.name.split("/")
         series = ".".join(pin.version.split(".")[:2])
@@ -347,9 +355,9 @@ def checked(element, version, check, now):
     return Row(element, version, latest, advisory, verdict, late or bool(advisories))
 
 
-def pin_check(pin):
+def pin_check(pin, ceilings):
     def check():
-        releases = latest_versions(pin)
+        releases = latest_versions(pin, ceilings)
         advisories = global_advisories(pin.ecosystem, pin.name, pin.version) if pin.ecosystem else None
         if pin.source == "node":
             advisories = {f"security release {release.version}" for release in releases
@@ -399,20 +407,31 @@ def advisory_id(advisory):
     return ghsa[0] if ghsa else advisory.get("cve") or advisory["advisoryId"]
 
 
-def composer_audit(folder):
-    """Return the advisories and the abandoned packages that composer audit finds in the Packagist database."""
-    if not (folder / "composer.json").is_file():
-        raise ValueError("The ZIP has no composer.json")
-    command = ["composer", "audit", "--locked", "--no-dev", "--format=json", "--no-interaction"]
+def composer(folder, *arguments):
+    """Run a Composer command with a JSON report. Return its result and its report, None if it is not JSON."""
+    command = ["composer", *arguments, "--locked", "--no-dev", "--format=json", "--no-interaction"]
     result = subprocess.run(command, cwd=folder, capture_output=True, text=True, check=False)
     try:
         report = json.loads(result.stdout)
     except json.JSONDecodeError:
-        report = {}
-    found = report.get("advisories") or {}
-    abandoned = report.get("abandoned") or {}
-    if "advisories" not in report or result.returncode not in (0, 1) or (result.returncode and not found and not abandoned):
-        raise ValueError(f"composer audit failed with exit code {result.returncode}: {result.stderr.strip()}")
+        report = None
+    return result, report if isinstance(report, dict) else None
+
+
+def failure(name, result):
+    return ValueError(f"composer {name} failed with exit code {result.returncode}: {result.stderr.strip()}")
+
+
+def composer_audit(folder):
+    """Return the advisories and the abandoned packages that composer audit finds in the Packagist database."""
+    if not (folder / "composer.json").is_file():
+        raise ValueError("The ZIP has no composer.json")
+    result, report = composer(folder, "audit")
+    found = (report or {}).get("advisories") or {}
+    abandoned = (report or {}).get("abandoned") or {}
+    if report is None or "advisories" not in report or result.returncode not in (0, 1) \
+            or (result.returncode and not found and not abandoned):
+        raise failure("audit", result)
     ids = {}
     for name, advisories in found.items():
         items = advisories.values() if isinstance(advisories, dict) else advisories
@@ -422,6 +441,34 @@ def composer_audit(folder):
     return ids
 
 
+def installable(folder):
+    """Return the latest version that the platform of composer.json can install, for each outdated package."""
+    result, report = composer(folder, "outdated")
+    if result.returncode or report is None or not isinstance(report.get("locked"), list):
+        raise failure("outdated", result)
+    return {item["name"]: item["latest"] for item in report["locked"]}
+
+
+def module_php(root):
+    """Return the lowest PHP version of the module, from a constraint such as ^8.3 in composer.json."""
+    constraint = json.loads((root / "composer.json").read_text(encoding="utf-8"))["require"]["php"]
+    match = re.fullmatch(r"\^(\d+\.\d+)", constraint)
+    if not match:
+        raise ValueError(f"Unsupported PHP constraint in composer.json: {constraint}")
+    return f"{match[1]}.0"
+
+
+def pin_ceilings(pinned):
+    """Give Composer the Packagist pins with the lowest PHP version of the module."""
+    packages = [{"name": pin.name, "version": pin.version, "type": "library"}
+                for pin in pinned if pin.source == "packagist"]
+    with tempfile.TemporaryDirectory() as folder:
+        manifest = {"name": "benforge/dependency-watch", "config": {"platform": {"php": module_php(ROOT)}}}
+        Path(folder, "composer.json").write_text(json.dumps(manifest), encoding="utf-8")
+        Path(folder, "composer.lock").write_text(json.dumps({"packages": packages, "packages-dev": []}), encoding="utf-8")
+        return installable(Path(folder))
+
+
 def zip_rows(now):
     try:
         url, label = zip_location()
@@ -429,11 +476,12 @@ def zip_rows(now):
             extract(response.read(), Path(folder))
             packages = zip_packages(Path(folder))
             audit = composer_audit(Path(folder))
+            ceilings = installable(Path(folder))
     except ERRORS as error:
         return [Row("Module ZIP", "—", "—", "—", f"error: {error}", True)]
 
     def check(item):
-        return lambda: (latest_versions(Pinned(item["name"], "packagist", item["version"], (), None)),
+        return lambda: (latest_versions(Pinned(item["name"], "packagist", item["version"], (), None), ceilings),
                         audit.get(item["name"], set()) | repository_advisories(item)
                         | global_advisories("composer", item["name"], item["version"]))
 
@@ -442,7 +490,12 @@ def zip_rows(now):
 
 def pin_rows(now):
     pinned, findings = read_pins(ROOT)
-    rows = [checked(f"`{pin.name}` ({SOURCES[pin.source]})", pin.version, pin_check(pin), now) for pin in pinned]
+    try:
+        ceilings = pin_ceilings(pinned)
+    except ERRORS as error:
+        ceilings = error
+    rows = [checked(f"`{pin.name}` ({SOURCES[pin.source]})", pin.version, pin_check(pin, ceilings), now)
+            for pin in pinned]
     return rows + findings
 
 
