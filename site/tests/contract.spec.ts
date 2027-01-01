@@ -119,10 +119,8 @@ test('shows the features and demonstration n° 1 of the README when the README h
     }, { [demonstration]: gif })
     expect(result.status, result.output).toBe(0)
     expect(result.home).toMatch(new RegExp(`<img[^>]+alt="${alt}"`))
-    for (const title of ['Your own account', 'Inside BookStack', 'All routes', 'Only the tools you need']) {
-        expect(result.home).toContain(`>${title}</h3>`)
-    }
-    expect(result.home).not.toContain('>Keep your permissions</h3>')
+    const titles = [...result.home.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g)].map(([, html]) => html.replace(/<[^>]*>/g, '').trim())
+    expect(titles).toEqual(['Your own account', 'Inside BookStack', 'All routes', 'Only the tools you need'])
 })
 
 for (const { name, source, changes } of broken) {

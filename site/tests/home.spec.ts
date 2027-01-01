@@ -187,14 +187,15 @@ for (const width of widths) {
                 await page.goto(base, { waitUntil: 'networkidle' })
                 const walk = async () => {
                     const expected = await home(page).locator('a[href]:visible, summary').evaluateAll((nodes) => nodes.map((node) => {
-                        const rect = node.getBoundingClientRect()
+                        // A link that wraps starts at its first box.
+                        const rect = node.getClientRects()[0]
                         return { text: (node.textContent ?? '').trim(), top: Math.round(rect.top + window.scrollY), left: Math.round(rect.left) }
                     }))
                     // The order of the page is the visual order: from top to bottom, then from left to right on one line.
                     const visual = [...expected].sort((a, b) => (Math.abs(a.top - b.top) > 8 ? a.top - b.top : a.left - b.left))
                     expect(expected.map((item) => item.text)).toEqual(visual.map((item) => item.text))
-                    await page.locator('body').focus()
-                    await page.evaluate(() => window.scrollTo(0, 0))
+                    // The walk starts from the title link of the header, the last stop before the home page.
+                    await page.locator('.VPNavBarTitle a').focus()
                     const reached: string[] = []
                     for (let step = 0; step < 200 && reached.length < expected.length; step++) {
                         await page.keyboard.press('Tab')
@@ -249,8 +250,8 @@ test.describe('home with reduced motion', () => {
         for (const question of await part(page, 'faq').locator('summary').all()) await question.click()
         const moving = await page.evaluate(() => [...document.querySelectorAll('#home, #home *')].flatMap((node) => {
             const style = getComputedStyle(node)
-            const durations = `${style.transitionDuration},${style.animationDuration}`.split(',').map((value) => parseFloat(value))
-            return style.animationName !== 'none' || durations.some((value) => value > 0) ? [node.outerHTML.slice(0, 80)] : []
+            const transitions = style.transitionDuration.split(',').map((value) => parseFloat(value))
+            return style.animationName !== 'none' || transitions.some((value) => value > 0) ? [node.outerHTML.slice(0, 80)] : []
         }))
         expect(moving).toEqual([])
         expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)

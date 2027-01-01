@@ -1,0 +1,11 @@
+/* Tailwind CSS for the home page only, after https://tailwindcss.com/docs/installation/using-vite.
+   No Preflight (https://tailwindcss.com/docs/preflight#disabling-preflight): the reset of the VitePress theme stays
+   the only reset of the site. The prefix tw: (https://tailwindcss.com/docs/styling-with-utility-classes#using-the-prefix-option)
+   keeps the utilities and the theme variables apart from the class names of VitePress. Tailwind scans only the files of
+   the home page (https://tailwindcss.com/docs/detecting-classes-in-source-files#disabling-automatic-detection). */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme) prefix(tw);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+@source "./HomePage.vue";
+@source "../../index.md";

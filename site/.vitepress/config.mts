@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type MarkdownRenderer } from 'vitepress'
 
-const repository = 'https://github.com/benforge/bookstack-full-mcp'
+export const repository = 'https://github.com/benforge/bookstack-full-mcp'
 const base = '/bookstack-full-mcp/'
 
 // The guide in docs/guide is the only source of the guide pages. The sidebar follows the list of its index page.
@@ -44,6 +45,8 @@ export default defineConfig({
     rewrites: { 'site/index.md': 'index.md' },
     markdown: { config: codeTabs },
     vite: {
+        // Tailwind CSS for the home page, with its official Vite plugin. See site/.vitepress/theme/home.css.
+        plugins: [tailwindcss()],
         publicDir: 'site/public',
         // The guide is outside the site folder: its pages take Vue from the site dependencies.
         resolve: { alias: { vue: fileURLToPath(new URL('../node_modules/vue', import.meta.url)) } },

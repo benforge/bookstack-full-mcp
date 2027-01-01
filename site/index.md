@@ -1,23 +1,10 @@
 ---
-layout: home
+layout: page
 title: BookStack Full MCP
 titleTemplate: false
 
-hero:
-  name: BookStack Full MCP
-  text: Your BookStack library in your AI client
-  tagline: A BookStack module for teams that write their documentation in BookStack. Claude Code, Codex, and other MCP clients find, read, change, and export your content with your own BookStack account.
-  image:
-    src: /logo.svg
-    alt: ''
-  actions:
-    - theme: brand
-      text: Install the module
-      link: /docs/guide/install
-    - theme: alt
-      text: Connect a client
-      link: /docs/guide/connect
-
+# The features of the home page, while README.md has no "## Features" section. See "Sources of the home page" in
+# CONTRIBUTING.md: when the features go into the README, remove this list.
 features:
   - title: Find and read
     details: Search all of BookStack or one book or chapter, then read the pages that you need. Read the details of your BookStack instance and its API documentation.
@@ -39,13 +26,52 @@ features:
     link: /docs/guide/connect
 ---
 
-## Ask in your own words
+<script setup>
+import HomePage from './.vitepress/theme/HomePage.vue'
+</script>
+
+<HomePage>
+<template #example>
+
+<h2>Ask in your own words</h2>
 
 When your client is connected, ask it for what you need:
 
-```text
-Search BookStack for pages about backups.
-```
+<pre><code>Search BookStack for pages about backups.</code></pre>
 
 The client searches with your account. It finds only the pages that you can see in BookStack.
 See [how to use BookStack from your client](/docs/guide/use).
+
+</template>
+<template #faq>
+
+<details>
+<summary>Is BookStack Full MCP an official BookStack project?</summary>
+
+No. The BookStack project does not make or support this module. For help with it, [report a problem](/docs/guide/index#report-a-problem) to this project.
+
+</details>
+
+<details>
+<summary>Why is there no hosted service?</summary>
+
+The module runs inside your BookStack: you [install it on your BookStack server](/docs/guide/install). Your client connects to the MCP address of your BookStack, and you [sign in with your BookStack account](/docs/guide/connect#sign-in). No server of this project is between your client and your content.
+
+</details>
+
+<details>
+<summary>How does AI write this project?</summary>
+
+AI coding agents write the code, the tests, and the documentation. [How this project is made](https://github.com/benforge/bookstack-full-mcp#how-this-project-is-made) tells how each change is reviewed and tested, and [AGENTS.md](https://github.com/benforge/bookstack-full-mcp/blob/main/AGENTS.md) gives the rules that the agents follow.
+
+</details>
+
+<details>
+<summary>What data leaves the server?</summary>
+
+The module sends BookStack content only to the client that you connect, when it asks for it, and only the content that your account can see. Your client and the AI service that it uses receive this content. The module makes one other request: it [downloads the metadata document](/docs/guide/install#allow-a-client) of a client that the administrator allows, with [one HTTPS request](https://github.com/benforge/bookstack-full-mcp/blob/main/src/OAuth/MetadataFetch.php).
+
+</details>
+
+</template>
+</HomePage>

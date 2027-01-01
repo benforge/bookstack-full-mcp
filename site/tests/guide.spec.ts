@@ -196,12 +196,12 @@ for (const url of pages.slice(1)) {
             // The computed styles of each element and of its ::before and ::after boxes, except the variables of Tailwind.
             const styles = () => [...document.querySelectorAll('*')].flatMap((node) => [null, '::before', '::after'].map((box) => {
                 const style = getComputedStyle(node, box)
-                const values: string[] = []
+                const values = new Map<string, string>()
                 for (let index = 0; index < style.length; index++) {
                     const name = style.item(index)
-                    if (!name.startsWith('--tw-')) values.push(`${name}: ${style.getPropertyValue(name)}`)
+                    if (!name.startsWith('--tw-')) values.set(name, style.getPropertyValue(name))
                 }
-                return `${node.tagName}${box ?? ''} ${values.join('; ')}`
+                return { box: `${node.tagName}${box ?? ''}`, values }
             }))
             const before = styles()
             let removed = 0
@@ -217,7 +217,10 @@ for (const url of pages.slice(1)) {
                 }
             }
             const after = styles()
-            return { removed, changed: before.flatMap((style, index) => (style === after[index] ? [] : [style.slice(0, 200)])) }
+            const changed = before.flatMap(({ box, values }, index) => [...new Set([...values.keys(), ...after[index].values.keys()])]
+                .filter((name) => values.get(name) !== after[index].values.get(name))
+                .map((name) => `${box} ${name}: ${values.get(name)} -> ${after[index].values.get(name)}`))
+            return { removed, changed: [...new Set(changed)].slice(0, 20) }
         }, tailwindLayers)
         expect(result.removed, 'The site has no Tailwind CSS layer').toBeGreaterThan(0)
         expect(result.changed).toEqual([])
