@@ -175,3 +175,13 @@ Each row shows the input options and the successful MCP result. The path supplie
 | --- | --- | --- | --- | --- | --- | --- |
 | `GET /api/system` | `bookstack_system_read` | None | Version, instance ID, app name, logo and base URL | API access | `mcp:read` | `SystemTest.php: reads the same instance details as REST without changing BookStack` |
 | `GET /api/docs.json` | `bookstack_api_docs_read` | None | Complete API documentation | API access | `mcp:read` | `SystemTest.php: reads the same complete API documentation as REST without changing BookStack` |
+
+## Tools without a REST route
+
+BookStack has no REST route for these reads. The module reads the BookStack accounts and roles as the signed-in account.
+Each item gives its ID and name only.
+
+| MCP tool | Input | Result | BookStack permission | MCP scopes | HTTP test |
+| --- | --- | --- | --- | --- | --- |
+| `bookstack_content_permissions_choices_list` | Optional search text for account names | Roles except Admin by display name, and at most 20 accounts by name | Manage users, or manage permissions on own or all items; never the guest account | `mcp:read` + `mcp:write` | `ContentPermissionChoicesTest.php: lists the roles except Admin and the first 20 accounts by name, with one right to choose them` |
+| `bookstack_my_account_read` | None | ID and name of the signed-in account | API access | `mcp:read` | `MyAccountTest.php: reads exactly the ID and name of the signed-in account with read consent` |

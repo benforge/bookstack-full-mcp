@@ -3,6 +3,7 @@
         "rights": [
             "src/Http/McpAuthenticate.php",
             "src/BookStack/AccountAccess.php",
+            "src/BookStack/AccountChoices.php",
             "src/BookStack/RoutingGateway.php",
             "src/BookStack/CoverImage.php",
             "src/BookStack/ImageContent.php",
@@ -45,6 +46,13 @@
             "mode": 1,
             "min": 100.00,
             "files": ["src/BookStack/RoutingGateway.php", "src/BookStack/CoverImage.php", "src/BookStack/ImageContent.php"]
+        },
+        {
+            "name": "rights-account-choices",
+            "domain": "rights",
+            "mode": 0,
+            "min": 100.00,
+            "files": ["src/BookStack/AccountChoices.php"]
         },
         {
             "name": "rights-module",
