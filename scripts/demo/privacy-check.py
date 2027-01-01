@@ -5,7 +5,8 @@ Usage: python3 -I scripts/demo/privacy-check.py <capture>...
 Each capture is a text file: the terminal text or the BookStack text that the
 recorder read during the film. The check accepts e-mail addresses under
 example.com only (RFC 2606). It refuses each string that has the shape of a
-token, and each secret field of a JSON text, for example "access_token".
+token, and each secret field of a JSON text with a string value that is not
+empty, for example "access_token" or "password".
 
 A terminal cuts a long line in rows. So the check also reads each line
 together with the next line, with and without a space between them, and
@@ -17,7 +18,8 @@ The recorder writes one screen after the other, with a line that has only a
 NUL character between two screens. The check does not join two screens.
 
 A JSON string can write a character as an escape, for example \\u0061 for
-"a". The check decodes the escapes of each line and of each screen, also the
+"a", or a pair of surrogates for a character outside the Basic Multilingual
+Plane. The check decodes the escapes of each line and of each screen, also the
 escapes of an escaped JSON text, before it searches.
 
 It prints the file, the line and the kind of each finding, never the value.
@@ -42,10 +44,11 @@ TOKENS = {
     "bearer token": re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}"),
     "token parameter": re.compile(
         r"(?i)[?&#](?:code|token|access_token|refresh_token|id_token|client_secret)=[^&\s]+"),
-    # A JSON field, also escaped in a JSON string, or a "name: value" pair.
+    # A JSON field, also escaped in a JSON string, or a "name: value" pair. Each string value of a JSON field is
+    # refused, whatever its characters: only its closing quote just after its opening quote (an empty value) is not.
     "secret field": re.compile(
         r"(?i)\\?[\"'](?:access_token|refresh_token|id_token|client_secret|api_key|password|secret|token|code)"
-        r"\\?[\"']\s*:\s*\\?[\"'][^\"'\\\s]{6,}"
+        r"\\?[\"']\s*:\s*(\\?[\"'])(?!\1)."
         r"|\b(?:access_token|refresh_token|id_token|client_secret)\b\s*[:=]\s*[^\s\"',}&]{6,}"),
     # A long string with lower case, upper case and digits: a random secret.
     # Hexadecimal hashes and UUIDs have no upper case, so they stay accepted.
@@ -60,7 +63,10 @@ JOINED_KINDS = [kind for kind in TOKENS if kind != "random secret"]
 SCREEN_SEPARATOR = "\0"
 # The indentation and the frame of a line on the screen, for example the "⎿" of a Claude Code tool result.
 FRAME = re.compile(r"^[\s\u2500-\u257f\u23bf]+|[\s\u2500-\u257f\u23bf]+$")
-ESCAPE = re.compile(r'\\(?:u([0-9A-Fa-f]{4})|(["\\/])|[bfnrt])')
+# A character outside the Basic Multilingual Plane is a pair of surrogates: two escapes for one character.
+ESCAPE = re.compile(r'\\u([dD][89abAB][0-9A-Fa-f]{2})\\u([dD][c-fC-F][0-9A-Fa-f]{2})'
+                    r'|\\(?:u([0-9A-Fa-f]{4})|(["\\/])|[bfnrt])')
+SURROGATES = range(0xD800, 0xE000)
 # An escaped JSON text in a JSON string escapes its escapes again: decode up to this number of times.
 DECODE_ROUNDS = 4
 
@@ -77,17 +83,30 @@ def matches(text, kinds=None):
                 yield match, kind
 
 
-def decode_once(text):
-    """The text with its JSON escapes decoded, and the position in the text of each character of the result.
+def decoded(escape):
+    """The character of a JSON escape, as json.loads decodes it.
 
-    A control character or a line break becomes a space, so that the decoded text keeps its lines.
+    A control character or a line break becomes a space, so that the decoded text keeps its lines. A surrogate without
+    its pair becomes the replacement character: it is a character of the string, not a space that cuts it.
     """
+    high, low, code, character = escape.groups()
+    if high:
+        return chr(0x10000 + (int(high, 16) - 0xD800) * 0x400 + int(low, 16) - 0xDC00)
+    if code:
+        character = chr(int(code, 16))
+        if ord(character) in SURROGATES:
+            return "�"
+    character = character or " "
+    return character if character.isprintable() else " "
+
+
+def decode_once(text):
+    """The text with its JSON escapes decoded, and the position in the text of each character of the result."""
     parts, positions, last = [], [], 0
     for escape in ESCAPE.finditer(text):
         parts.append(text[last:escape.start()])
         positions.extend(range(last, escape.start()))
-        character = chr(int(escape.group(1), 16)) if escape.group(1) else escape.group(2) or " "
-        parts.append(character if character.isprintable() else " ")
+        parts.append(decoded(escape))
         positions.append(escape.start())
         last = escape.end()
     parts.append(text[last:])
