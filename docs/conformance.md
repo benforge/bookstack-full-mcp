@@ -12,7 +12,14 @@ The workflow has one job for each profile:
 - `2025-06-18`, with `initialize`, for Codex.
 
 When the suite runs, each job builds a disposable BookStack v26.12.1 instance with test accounts and test content, on PHP 8.5.
-It writes the suite version, source commit, profile status and scenario verdicts to the job summary.
+It writes the suite version, profile status and scenario verdicts to the job summary.
+The summary also has a source field for the suite:
+
+- For the latest npm release, it gives the `gitHead` of this release.
+  If the workflow cannot get the version or the `gitHead`, the summary gives `unavailable` in place of that value.
+- For the reviewed pinned version, it gives the reviewed source commit.
+- For another pinned version, it gives no source commit and says that the source is to verify.
+
 The public summary omits check details and raw suite output.
 
 ## The pinned suite
