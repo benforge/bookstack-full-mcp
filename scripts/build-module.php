@@ -122,6 +122,30 @@ function createFolder(string $path): void
     }
 }
 
+function copyTree(string $from, string $to): void
+{
+    if (is_dir($from)) {
+        createFolder($to);
+
+        $entries = scandir($from);
+        if ($entries === false) {
+            throw new RuntimeException("Cannot list $from.");
+        }
+
+        foreach ($entries as $entry) {
+            if ($entry !== '.' && $entry !== '..') {
+                copyTree($from . '/' . $entry, $to . '/' . $entry);
+            }
+        }
+
+        return;
+    }
+
+    if (! copy($from, $to)) {
+        throw new RuntimeException("Cannot copy $from to $to.");
+    }
+}
+
 function referenceVersion(string $repository): string
 {
     $version = readManifest($repository . '/tests/Fixtures/bookstack-api.json')['version'] ?? null;
@@ -156,45 +180,27 @@ if ($refresh) {
 
     createFolder($output);
 
-    $copy = static function (string $from, string $to) use (&$copy): void {
-        if (is_dir($from)) {
-            createFolder($to);
-
-            $entries = scandir($from);
-            if ($entries === false) {
-                throw new RuntimeException("Cannot list $from.");
-            }
-
-            foreach ($entries as $entry) {
-                if ($entry !== '.' && $entry !== '..') {
-                    $copy($from . '/' . $entry, $to . '/' . $entry);
-                }
-            }
-
-            return;
-        }
-
-        if (! copy($from, $to)) {
-            throw new RuntimeException("Cannot copy $from to $to.");
-        }
-    };
-
     foreach (['bookstack-module.json', 'functions.php', 'templates'] as $entry) {
-        $copy($repository . '/module/' . $entry, $output . '/' . $entry);
+        copyTree($repository . '/module/' . $entry, $output . '/' . $entry);
     }
 
-    $copy($repository . '/src', $output . '/src');
-    $copy($repository . '/LICENSE', $output . '/LICENSE');
+    copyTree($repository . '/src', $output . '/src');
+    copyTree($repository . '/LICENSE', $output . '/LICENSE');
 }
 
 $install = $resolution === 'locked' && ! $refresh;
 if ($install) {
-    $copy($release . '/composer.lock', $output . '/composer.lock');
-    $copy($release . '/composer.json', $output . '/composer.json');
+    foreach (['composer.lock', 'composer.json'] as $file) {
+        if (! is_file($release . '/' . $file) || ! copy($release . '/' . $file, $output . '/' . $file)) {
+            throw new RuntimeException("Cannot copy $release/$file.");
+        }
+    }
 
     // Compatibility jobs test the release unchanged on another BookStack version.
-    if (trim((string) file_get_contents($host . '/version')) === referenceVersion($repository)
-        && file_get_contents($output . '/composer.json') !== $json) {
+    if (
+        trim((string) file_get_contents($host . '/version')) === referenceVersion($repository)
+        && file_get_contents($output . '/composer.json') !== $json
+    ) {
         throw new RuntimeException('The release manifest differs from the reference host or repository. Refresh the release lock.');
     }
 } elseif (file_put_contents($output . '/composer.json', $json) !== strlen($json)) {
@@ -218,7 +224,7 @@ $command = sprintf(
 passthru($command, $exit);
 
 if ($exit !== 0) {
-    fwrite(STDERR, "Composer could not resolve the module packages on this host.\n");
+    fwrite(STDERR, "Composer could not prepare the module packages.\n");
     exit(1);
 }
 
