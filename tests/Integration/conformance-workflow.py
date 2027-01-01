@@ -138,4 +138,33 @@ passed, log = run_step(0)
 if passed.returncode != 0 or f"-- {suite} profile=2025-06-18" not in log or passed.stdout:
     raise SystemExit(f"Expected the step to pass and run the suite for the profile: {passed.stdout}{passed.stderr}")
 
+# The source commit of the reviewed pin, docs/conformance.md. A Dependabot pull request changes
+# the pin only, so a new version must not show this commit as its source.
+reviewed_version, reviewed_sha = "0.2.0", "42652fa94e5797dab97380c765564ecb2d4ccbbe"
+summary_step = next(step for step in steps if step.get("name") == "Record suite identity and profile status")
+
+
+def pinned_summary(version: str) -> str:
+    """Runs the summary step of a pinned job with the installed version, and returns its summary."""
+    with tempfile.TemporaryDirectory() as work:
+        summary = Path(work, "summary.md")
+        values = {name: value for name, value in summary_step.get("env", {}).items() if "${{" not in value}
+        values.update(
+            PATH=os.environ["PATH"], GITHUB_STEP_SUMMARY=str(summary), SUITE_TRACK="pinned",
+            PINNED_VERSION=version, PROFILE="2025-06-18", PROFILE_STATUS="success",
+        )
+        subprocess.run(
+            ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", summary_step["run"]],
+            cwd=work, env=values, check=True,
+        )
+        return summary.read_text(encoding="utf-8")
+
+
+reviewed = pinned_summary(reviewed_version)
+if f"Suite: {reviewed_version} (pinned), source SHA: {reviewed_sha}." not in reviewed:
+    raise SystemExit(f"Expected the reviewed source commit for the reviewed pin: {reviewed}")
+other = pinned_summary("0.1.16")
+if re.search(r"\b[0-9a-f]{7,40}\b", other) or "Suite: 0.1.16 (pinned), source SHA: to verify" not in other:
+    raise SystemExit(f"Expected no source commit and a source to verify for a version that is not the reviewed one: {other}")
+
 print("MCP conformance workflow, profiles, pins and permissions passed.")
