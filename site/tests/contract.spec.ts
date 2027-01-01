@@ -72,8 +72,8 @@ const installList = [
 ].join('\n')
 const withInstallList = (change: (list: string) => string) => withInstallSection(change(installList))
 
-// A feature of the README, for the lists of more than four features.
-const feature = (title: string) => `- **${title}.** It has [a proof](docs/guide/use.md).\n`
+// A feature of the README, for the lists of more than four features. Its text wraps, as the contract allows.
+const feature = (title: string) => `- **${title}.** It has\n  [a proof](docs/guide/use.md).\n`
 const moreFeatures = (titles: string[]) => `${features}${titles.map(feature).join('')}\n`
 
 const broken: { name: string, source: string, changes: Changes }[] = [
@@ -96,6 +96,14 @@ const broken: { name: string, source: string, changes: Changes }[] = [
         name: 'a feature without a link',
         source: 'README.md',
         changes: { 'README.md': beforeQuickStart(features.replace('[the REST routes](docs/routes.md)', 'the REST routes')), 'site/index.md': withoutHomeFeatures },
+    },
+    {
+        name: 'a feature line that wraps without its indent',
+        source: 'README.md',
+        changes: {
+            'README.md': beforeQuickStart(features.replace(' [your BookStack account]', '\n[your BookStack account]')),
+            'site/index.md': withoutHomeFeatures,
+        },
     },
     {
         name: 'seven features',
