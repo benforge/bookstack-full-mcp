@@ -88,7 +88,7 @@ codex mcp login bookstack --scopes mcp:read,mcp:write
 
 ## Give administrative access
 
-At the first sign-in, the module suggests only read and write access to content.
+At the first sign-in, the module suggests only `mcp:read` and `mcp:write`. See what they let the client do in step 2 of [Sign in](#sign-in).
 If you ask to read the audit log, [manage accounts](use.md#manage-accounts), or [manage roles](use.md#manage-roles) without administrative access, the module asks the client to add the first access that is missing to your existing access: read access first, then `mcp:admin`. A tool that the instance turned off can get another answer. See [Turn off tool families](install.md#turn-off-tool-families).
 If your client supports this request, it opens the consent page again.
 Check the full list of permissions before you approve.

@@ -337,8 +337,10 @@ const homeFeatureTexts = [
     {
         fact: 'names the audit log, the accounts, and the roles that an administrator can manage',
         title: 'Administer BookStack',
-        text: 'Read the audit log, and list, create, change, and delete accounts and roles. '
-            + 'These actions need administrative access that you approve, and BookStack still checks your permissions.',
+        text: 'Read the audit log, and manage accounts and roles: list, read, create, change, and delete them. '
+            + 'These actions need administrative access that you approve, and BookStack still checks your permissions. '
+            + 'To choose an owner or a role for content permissions, write access can list account and role names, '
+            + 'if your BookStack permissions allow it.',
         link: new RegExp(`^${base}docs/guide/use\\.html#manage-accounts$`),
     },
 ]
