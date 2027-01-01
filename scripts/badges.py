@@ -82,6 +82,8 @@ def calculate(data):
         badges["coverage"] = percent(label, min(ratio(c["coverage"]) for c in checks), True)
     except INVALID:
         badges["coverage"] = failure(label, "no result")
+    if not all(c.get("tests") is True for c in checks):
+        badges["coverage"] = failure(label)
     badges.update(mutations(data))
     badges["routes"] = route_badge(data, checks)
     label = "Official MCP tests"

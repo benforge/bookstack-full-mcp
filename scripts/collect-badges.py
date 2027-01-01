@@ -8,6 +8,7 @@ import sys
 import time
 from datetime import datetime
 import zipfile
+import zlib
 
 sys.dont_write_bytecode = True
 from badges import RESOLUTIONS, calculate
@@ -15,7 +16,7 @@ from badges import RESOLUTIONS, calculate
 ROOT = Path(__file__).resolve().parents[1]
 API = f'{os.environ["GITHUB_API_URL"]}/repos/{os.environ["GITHUB_REPOSITORY"]}/actions'
 SHA = os.environ["GITHUB_SHA"]
-ERRORS = (OSError, ValueError, TypeError, KeyError, zipfile.BadZipFile, subprocess.SubprocessError)
+ERRORS = (OSError, ValueError, TypeError, KeyError, zipfile.BadZipFile, zlib.error, RuntimeError, subprocess.SubprocessError)
 
 
 # https://docs.github.com/en/rest/actions/artifacts
@@ -61,7 +62,7 @@ def reused(run, jobs, step):
     if run["conclusion"] != "success":
         return False
     if run["event"] == "workflow_dispatch":
-        return not jobs or all(job["conclusion"] == "skipped" for job in jobs)
+        return bool(jobs) and all(job["conclusion"] == "skipped" for job in jobs)
     return (run["event"] == "push" and run["head_branch"] == "main" and len(jobs) == 3
             and all(job["conclusion"] == "success" and any(
                 s["name"] == step and s["conclusion"] == "skipped" for s in job["steps"]) for job in jobs))
@@ -78,7 +79,9 @@ def current(workflow, prefix, job_prefix, step):
             jobs = [job for job in listing(f'runs/{run["id"]}/jobs', "jobs") if job["name"].startswith(job_prefix)]
             if reused(run, jobs, step):
                 continue
-            if any(job["conclusion"] not in ("success", "failure") for job in jobs):
+            if len(jobs) != 3 or any(job["conclusion"] not in ("success", "failure") for job in jobs):
+                return {}
+            if workflow == "conformance" and any(job["conclusion"] != "success" for job in jobs):
                 return {}
             return measurements(run, prefix)
     except ERRORS:
