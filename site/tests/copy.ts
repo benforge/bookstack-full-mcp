@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, posix } from 'node:path'
 import { base, linkedPages, read, root, site } from './source'
 
 // Builds the site in a copy of its sources, after changes to some source files. The contract of the sources of
@@ -22,16 +22,20 @@ export interface Build {
 // A change gives the new text of a file from its text in the copy, or null to remove the file.
 export type Changes = Record<string, ((text: string) => string) | null>
 
+// Copies the site folder without its output folders. It does not read them: the other tests write in test-results.
+function copySite(path: string, target: string) {
+    mkdirSync(target, { recursive: true })
+    for (const entry of readdirSync(join(site, path), { withFileTypes: true })) {
+        const child = posix.join(path, entry.name)
+        if (siteOutput.includes(child)) continue
+        if (entry.isDirectory()) copySite(child, join(target, entry.name))
+        else cpSync(join(site, child), join(target, entry.name))
+    }
+}
+
 export function build(folder: string, changes: Changes, files: Record<string, Buffer> = {}): Build {
     for (const path of sources()) cpSync(join(root, path), join(folder, path), { recursive: true })
-    for (const entry of readdirSync(site, { recursive: true })) {
-        const path = String(entry)
-        if (!siteOutput.some((output) => path === output || path.startsWith(`${output}/`))) {
-            const target = join(folder, 'site', path)
-            if (statSync(join(site, path)).isDirectory()) mkdirSync(target, { recursive: true })
-            else cpSync(join(site, path), target)
-        }
-    }
+    copySite('', join(folder, 'site'))
     symlinkSync(join(site, 'node_modules'), join(folder, 'site/node_modules'))
     for (const [path, change] of Object.entries(changes)) {
         if (change === null) rmSync(join(folder, path), { force: true })

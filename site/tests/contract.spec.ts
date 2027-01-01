@@ -44,6 +44,10 @@ function scenario(changes: Changes = {}): Changes {
     }
 }
 
+// A feature of the README, for the lists of more than four features.
+const feature = (title: string) => `- **${title}.** It has [a proof](docs/guide/use.md).\n`
+const moreFeatures = (titles: string[]) => `${features}${titles.map(feature).join('')}\n`
+
 const broken: { name: string, source: string, changes: Changes }[] = [
     {
         name: 'features in the README and on the home page',
@@ -64,6 +68,26 @@ const broken: { name: string, source: string, changes: Changes }[] = [
         name: 'a feature without a link',
         source: 'README.md',
         changes: { 'README.md': beforeQuickStart(features.replace('[the REST routes](docs/routes.md)', 'the REST routes')), 'site/index.md': withoutHomeFeatures },
+    },
+    {
+        name: 'seven features',
+        source: 'README.md',
+        changes: { 'README.md': beforeQuickStart(moreFeatures(['Five', 'Six', 'Seven'])), 'site/index.md': withoutHomeFeatures },
+    },
+    {
+        name: 'a "## Features" title with trailing spaces and a list that is not in the contract',
+        source: 'README.md',
+        changes: { 'README.md': beforeQuickStart('## Features  \n\n- Not a feature\n') },
+    },
+    {
+        name: 'an empty "## Features" title at the end of the file without a line break',
+        source: 'README.md',
+        changes: { 'README.md': (readme) => readme.replace(/\n*$/, '\n\n## Features') },
+    },
+    {
+        name: 'a second "## Features" section that is not in the contract',
+        source: 'README.md',
+        changes: { 'README.md': beforeQuickStart(`${features}\n## Features\n\n- Not a feature\n`), 'site/index.md': withoutHomeFeatures },
     },
     {
         name: 'a title without a hook',
@@ -90,6 +114,16 @@ const broken: { name: string, source: string, changes: Changes }[] = [
         source: 'docs/guide/install.md',
         changes: { 'docs/guide/install.md': (page) => page.replace(/^1\. Download the module ZIP/m, '2. Download the module ZIP') },
     },
+    {
+        name: 'a numbered list of install steps that breaks before its last step',
+        source: 'docs/guide/install.md',
+        changes: { 'docs/guide/install.md': (page) => page.replace(/^3\. /m, '3) ') },
+    },
+    {
+        name: 'an install guide without a "# " title',
+        source: 'docs/guide/install.md',
+        changes: { 'docs/guide/install.md': (page) => page.replace(/^# (.+)$/m, '## $1') },
+    },
 ]
 
 test.describe.configure({ mode: 'parallel' })
@@ -110,6 +144,39 @@ test('shows the features and demonstration n° 1 of the README when the README h
     expect(result.home).toMatch(new RegExp(`<img[^>]+alt="${alt}"`))
     const titles = [...result.home.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g)].map(([, html]) => html.replace(/<[^>]*>/g, '').trim())
     expect(titles).toEqual(['Your own account', 'Inside BookStack', 'All routes', 'Only the tools you need'])
+})
+
+test('shows six features of the README', () => {
+    const result = build(test.info().outputPath('copy'), scenario({
+        'README.md': beforeQuickStart(moreFeatures(['Five', 'Six'])),
+        'site/index.md': (home) => home,
+    }))
+    expect(result.status, result.output).toBe(0)
+    const titles = [...result.home.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g)].map(([, html]) => html.replace(/<[^>]*>/g, '').trim())
+    expect(titles).toEqual(['Your own account', 'Inside BookStack', 'All routes', 'Only the tools you need', 'Five', 'Six'])
+})
+
+test('shows any number of install steps, and not the note after the last step', () => {
+    const steps = [
+        '1. Download [the module ZIP](https://github.com/benforge/bookstack-full-mcp/releases).',
+        '2. Install the ZIP:',
+        '',
+        '   ```sh',
+        '   php artisan bookstack:install-module MODULE_ZIP',
+        '   ```',
+        '',
+        '   `MODULE_ZIP` is the path of the ZIP file.',
+        '',
+        'Keep the module data private.',
+        '',
+    ].join('\n')
+    const result = build(test.info().outputPath('copy'), scenario({
+        'docs/guide/install.md': (page) => page.replace(/^(## Install the ZIP\n\n)[\s\S]*?(?=^## )/m, `$1${steps}\n`),
+    }))
+    expect(result.status, result.output).toBe(0)
+    expect(result.home).toContain('Install in 2 steps')
+    expect(result.home).toContain('php artisan bookstack:install-module MODULE_ZIP')
+    expect(result.home).not.toContain('Keep the module data private')
 })
 
 for (const { name, source, changes } of broken) {
