@@ -77,7 +77,7 @@ final class AuthorizeController
         try {
             $authorization = $server->validateAuthorizationRequest($pending->request(Endpoints::authorization()));
             if (self::redirectUri($authorization) !== $pending->redirectUri) {
-                return response()->json(['error' => 'invalid_request', 'error_description' => 'The redirect site of the client changed after the consent page. Start the connection again from the client.'], 400);
+                return response()->json(['error' => 'invalid_request', 'error_description' => 'The redirect address of the client changed after the consent page. Start the connection again from the client.'], 400);
             }
 
             $authorization->setUser(new UserEntity((string) $user->id));
