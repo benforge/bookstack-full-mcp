@@ -1,0 +1,8 @@
+[Unit]
+Description=Build the private BookStack Full MCP site preview
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/site-preview.env
+ExecStart=/usr/bin/python3 %h/.local/bin/site-preview.py
+UMask=0022
