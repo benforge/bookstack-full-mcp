@@ -725,8 +725,11 @@ class LocalRegistries(TestCase):
         self.use_release([package("lcobucci/jwt", "5.6.2", JWT_SOURCE), {"version": "1.0.0", "type": "library"}])
         self.registry.repository_advisories["lcobucci/jwt"] = JWT_ADVISORIES
         result, rows = self.run_check()
-        self.assertIncomplete(result)
+        # Composer refuses the lock too: the row of lcobucci/jwt keeps its advisory and gives the Composer errors.
+        self.assertIncomplete(result, rows=2)
         self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"][2], "GHSA-fj46-qx9r-97pg")
+        self.assertRegex(rows["`lcobucci/jwt` (ZIP v9.9.9)"][3], r"^vulnerable; error: composer outdated failed .*"
+                                                                 r"; error: composer audit failed ")
         self.assertEqual(rows["Package (ZIP v9.9.9)"], ("—", "—", "—", "error: no valid name"))
 
     def test_a_release_asset_url_that_is_not_http_fails(self):
