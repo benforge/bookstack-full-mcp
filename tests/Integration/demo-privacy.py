@@ -1,5 +1,7 @@
 """Check the privacy check of the demonstration films on real and fictitious text."""
 
+import importlib.util
+import json
 import re
 import subprocess
 import sys
@@ -72,6 +74,50 @@ CUT = {
 # one screen and a value at the start of the next screen are not one field.
 SCREENS = '"access_token"\n\0\n: "abc123def456ghi789jkl"'
 
+# The keys of the secret fields.
+SECRET_KEYS = ["access_token", "refresh_token", "id_token", "client_secret", "api_key", "password", "secret", "token",
+               "code"]
+# A secret field refuses each non-empty string value, whatever its characters. Each value is written as in a JSON text.
+SECRET_VALUES = {
+    "a passphrase of four short words": "alpha beta gamma delta",
+    "a value with an apostrophe": "it's Vq7rT2",
+    "a first character outside the Basic Multilingual Plane": "\U0001f600q7rT2mK9pLxW3sN8dQa4zYb",
+    "a first character as a JSON surrogate pair": "\\ud83d\\ude00q7rT2mK9pLxW3sN8dQa4zYb",
+    "a first character as a lone JSON surrogate": "\\ud83dq7rT2mK9pLxW3sN8dQa4zYb",
+    "a value of one character": "x",
+}
+# A field with an empty string, a number, an object or a list is not a secret value.
+NOT_SECRET_VALUES = {
+    "an empty string": '""',
+    "a number": "12345678",
+    "an object": '{"set": true}',
+    "a list": '["alpha beta"]',
+}
+
+
+def one_line(key, value):
+    return f'{{"{key}": {value}}}'
+
+
+def three_lines(key, value):
+    return f'  "{key}"\n    :\n      {value}'
+
+
+def escaped(key, value):
+    """The field in an escaped JSON text, in a JSON string."""
+    return '"' + one_line(key, value).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+LAYOUTS = {"on one line": one_line, "on three lines": three_lines, "in an escaped JSON text": escaped}
+
+
+def load_check():
+    """The privacy check as a module, to test its decoding of the JSON escapes."""
+    spec = importlib.util.spec_from_file_location("privacy_check", CHECK)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
 
 class PrivacyCheck(TestCase):
     def run_check(self, *texts):
@@ -96,6 +142,42 @@ class PrivacyCheck(TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertRegex(result.stdout, r"capture-1\.txt:8: ")
                 self.assertNotIn("capture-0.txt", result.stdout)
+
+    def test_refuses_each_non_empty_string_value_of_a_secret_field(self):
+        for key in SECRET_KEYS:
+            for kind, value in SECRET_VALUES.items():
+                for layout, field in LAYOUTS.items():
+                    with self.subTest(key=key, kind=kind, layout=layout):
+                        result = self.run_check(CLEAN + field(key, f'"{value}"') + "\n")
+                        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                        self.assertRegex(result.stdout, r"capture-0\.txt:8: secret field")
+                        for word in re.findall(r"[A-Za-z0-9]{4,}", value):
+                            self.assertNotIn(word, result.stdout + result.stderr)
+
+    def test_accepts_a_secret_field_without_a_string_value(self):
+        for key in SECRET_KEYS:
+            for kind, value in NOT_SECRET_VALUES.items():
+                for layout, field in LAYOUTS.items():
+                    with self.subTest(key=key, kind=kind, layout=layout):
+                        result = self.run_check(CLEAN + field(key, value) + "\n")
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_decodes_a_json_surrogate_pair_as_one_character(self):
+        check = load_check()
+        for text in ['"\\ud83d\\ude00"', '"\\uD83D\\uDE00"', '"a\\ud83d\\ude00b"', '"\\\\ud83d\\\\ude00"']:
+            with self.subTest(text=text):
+                decoded, positions = check.decode_once(text)
+                self.assertEqual(decoded, '"' + json.loads(text) + '"')
+                self.assertEqual(len(positions), len(decoded))
+
+    def test_decodes_a_lone_json_surrogate_as_one_character_that_is_not_a_space(self):
+        check = load_check()
+        for text in ['"\\ud83dq"', '"\\ude00q"', '"\\ude00\\ud83dq"']:
+            with self.subTest(text=text):
+                decoded, positions = check.decode_once(text)
+                self.assertEqual(len(decoded), text.count("\\u") + 3)
+                self.assertNotRegex(decoded, r"\s")
+                self.assertEqual(len(positions), len(decoded))
 
     def test_reads_each_screen_apart(self):
         result = self.run_check(CLEAN + SCREENS + "\n")
