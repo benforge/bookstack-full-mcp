@@ -100,6 +100,10 @@ class Measurements(TestCase):
                 responses["workflows/composer.yml/runs"]["workflow_runs"][0]["conclusion"] = "cancelled"
                 self.assertEqual(collect()["coverage"][2], "red")
                 responses["workflows/composer.yml/runs"]["workflow_runs"].pop(0)
+                previous = responses.pop("runs/1/jobs")
+                responses["runs/1/jobs"] = {"jobs": []}
+                self.assertEqual(collect()["coverage"][2], "red")
+                responses["runs/1/jobs"] = previous
                 archive = io.BytesIO(b"invalid")
                 self.assertEqual(collect()["phpstan"][2], "red")
             finally:

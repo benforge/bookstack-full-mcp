@@ -98,3 +98,20 @@ it('rejects a partial night even when the project score would hide security', fu
         Assert::assertSame('red', $result[$name][2]);
     }
 });
+
+it('rejects a failed test run even with complete line counts', function (): void {
+    $data = badgeExample();
+    $data['checks']['latest']['tests'] = false;
+    Assert::assertSame(['Test coverage', 'failed', 'red'], badgesFor($data)['coverage']);
+});
+
+it('matches the PHP Insights display when truncated to tenths', function (): void {
+    $data = badgeExample();
+    $data['checks']['locked']['insights'] = [[82, 100], [887, 1002], [16, 17], [73, 83]];
+    $data['checks']['latest'] = $data['checks']['lowest'] = $data['checks']['locked'];
+    $badges = badgesFor($data);
+    foreach (['quality' => '82.00%', 'simplicity' => '88.52%', 'architecture' => '94.11%', 'style' => '87.95%'] as $name => $score) {
+        Assert::assertNotNull($badges[$name]);
+        Assert::assertSame($score, $badges[$name][1]);
+    }
+});
