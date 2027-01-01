@@ -189,6 +189,12 @@ const broken: { name: string, source: string, changes: Changes }[] = [
 
 test.describe.configure({ mode: 'parallel' })
 
+test('removes from a README only its "## Features" section outside code', () => {
+    const example = ['````markdown', '## Features', '', '- A sample', '````', '']
+    const readme = (...section: string[]) => ['# Title', '', ...example, ...section, '## Quick start', ''].join('\n')
+    expect(withoutFeatures(readme('## Features', '', '- **Feature 1.** See [the guide](docs/guide/use.md).', ''))).toBe(readme())
+})
+
 test('builds the site from the sources as they are', () => {
     const result = build(test.info().outputPath('copy'), {})
     expect(result.status, result.output).toBe(0)
