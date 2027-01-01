@@ -113,6 +113,8 @@ LAYOUTS = {"on one line": one_line, "on three lines": three_lines, "in an escape
 
 def load_check():
     """The privacy check as a module, to test its decoding of the JSON escapes."""
+    # No __pycache__ folder in scripts/demo.
+    sys.dont_write_bytecode = True
     spec = importlib.util.spec_from_file_location("privacy_check", CHECK)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
