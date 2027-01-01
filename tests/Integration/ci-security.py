@@ -5,6 +5,7 @@ the online audits. Without it, zizmor runs its offline audits only. The local
 runs use the persona and the collection options of the zizmor workflow.
 """
 
+import json
 import os
 import re
 import shutil
@@ -22,6 +23,19 @@ DEPENDABOT = ROOT / ".github/dependabot.yml"
 CONFORMANCE = WORKFLOWS / "conformance.yml"
 ZIZMOR_CONFIGURATIONS = ["zizmor.yml", "zizmor.yaml", ".github/zizmor.yml", ".github/zizmor.yaml"]
 FULL_SHA_PIN = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+# The Dependabot entries, with their versioning strategy. Section versioning-strategy of
+# https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+# lockfile-only keeps the constraints of composer.json. increase: "Always increase the minimum
+# version requirement to match the new version." It writes the new version in place of an exact one.
+DEPENDABOT_UPDATES = {
+    ("github-actions", "/"): None,
+    ("composer", "/"): "lockfile-only",
+    ("npm", "/site"): "increase",
+    ("npm", "/tests/Conformance"): "increase",
+}
+EXACT_VERSION = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
+# The folders that hold installed or generated files, not manifests of the repository.
+SKIPPED_FOLDERS = {"node_modules", "vendor"}
 
 UNSAFE_WORKFLOW = """\
 name: Unsafe fixture
@@ -159,22 +173,55 @@ class Workflows(TestCase):
                         self.assertNotIn("actions", permissions)
 
 
+def npm_folders():
+    """Gives the folders of the package.json files of the repository, as Dependabot directories."""
+    folders = set()
+    for folder, subfolders, files in os.walk(ROOT):
+        subfolders[:] = [name for name in subfolders if not name.startswith(".") and name not in SKIPPED_FOLDERS]
+        if "package.json" in files:
+            folders.add("/" + Path(folder).relative_to(ROOT).as_posix().removeprefix("."))
+    return folders
+
+
 class Dependabot(TestCase):
     def setUp(self):
         self.assertTrue(DEPENDABOT.is_file(), "Missing .github/dependabot.yml")
         self.configuration = load(DEPENDABOT)
-        self.updates = {update["package-ecosystem"]: update for update in self.configuration["updates"]}
+        self.updates = self.configuration["updates"]
 
-    def test_groups_updates_by_ecosystem(self):
+    def entries(self):
+        for update in self.updates:
+            self.assertIn("directory", update, "Expected one directory for each entry")
+            yield (update["package-ecosystem"], update["directory"]), update
+
+    def test_has_one_entry_for_each_ecosystem_and_folder(self):
         self.assertEqual(self.configuration["version"], "2")
-        self.assertEqual(sorted(self.updates), ["composer", "github-actions"])
-        for ecosystem, update in self.updates.items():
-            with self.subTest(ecosystem=ecosystem):
-                self.assertEqual(update["directory"], "/")
-                self.assertEqual(update["groups"], {ecosystem: {"patterns": ["*"]}})
+        self.assertEqual(sorted(key for key, _ in self.entries()), sorted(DEPENDABOT_UPDATES))
 
-    def test_keeps_the_composer_constraints(self):
-        self.assertEqual(self.updates["composer"]["versioning-strategy"], "lockfile-only")
+    def test_updates_each_npm_manifest_of_the_repository(self):
+        folders = {folder for (ecosystem, folder), _ in self.entries() if ecosystem == "npm"}
+        self.assertEqual(folders, npm_folders())
+
+    def test_checks_each_entry_weekly_after_the_cooldown_in_one_group(self):
+        for key, update in self.entries():
+            with self.subTest(entry=key):
+                self.assertEqual(update["schedule"], {"interval": "weekly"})
+                self.assertEqual(update["cooldown"], {"default-days": "7"})
+                self.assertEqual(len(update["groups"]), 1)
+                self.assertEqual(list(update["groups"].values()), [{"patterns": ["*"]}])
+
+    def test_gives_each_entry_its_versioning_strategy(self):
+        for key, update in self.entries():
+            with self.subTest(entry=key):
+                self.assertEqual(update.get("versioning-strategy"), DEPENDABOT_UPDATES.get(key))
+
+    def test_npm_manifests_pin_exact_versions(self):
+        for folder in sorted(npm_folders()):
+            manifest = json.loads((ROOT / folder.lstrip("/") / "package.json").read_text(encoding="utf-8"))
+            for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+                for name, version in manifest.get(section, {}).items():
+                    with self.subTest(folder=folder, package=name):
+                        self.assertRegex(version, EXACT_VERSION)
 
 
 class Zizmor(TestCase):
