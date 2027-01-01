@@ -432,7 +432,8 @@ scripts/demo/bench.sh up /path/to/work
 `scripts/demo/bench.sh down /path/to/work` stops BookStack.
 It stops only the server of this work folder: when `bookstack.pid` names another process, it sends no signal and says so.
 When the server does not stop in time, it keeps `bookstack.pid` and exits with 1.
-When BookStack does not answer after `bench.sh up` starts it, `bench.sh up` stops it and exits with 1.
+When BookStack does not answer in `DEMO_START_TIMEOUT` seconds after `bench.sh up` starts it, `bench.sh up` stops it and exits with 1.
+This also applies to a server that accepts the connection but does not answer.
 
 Each run of `seed.php` gives the same state.
 It removes all the content and the audit log, then creates the data again with fixed dates.
@@ -486,13 +487,15 @@ The header of `record.mjs` lists its settings.
 
 Then the recorder:
 
-1. writes the text of the terminal and of BookStack in `terminal.txt` and `bookstack.txt`. A line that the terminal cuts stays one line, and each line stays with the line under it;
-2. runs `scripts/demo/privacy-check.py` on them. It refuses an address outside `example.com`, a token and a secret JSON field, also when a line cut hides them, and an empty capture;
+1. writes the text of the terminal and of BookStack in `terminal.txt` and `bookstack.txt`. The terminal text has each screen with all its lines, and a line that the terminal cuts stays one line;
+2. runs `scripts/demo/privacy-check.py` on them. It refuses an address outside `example.com`, a token and a secret JSON field, also when a line cut hides them, when a JSON field has its key, its colon and its value on different lines of one screen, or when a JSON escape such as `\u0061` writes a character. It also refuses an empty capture;
 3. cuts the waits: each part of the film that does not change for more than 2 s keeps 1 s;
 4. writes `film.mp4` and `film.gif`. The GIF must be under 10 MB, the limit of GitHub. It lists the cut waits and their length, also in `cuts.txt`.
 
 The log of the recorder gives only the steps, the lengths and the reason of a failure, never a request or a captured text.
 After each failure, also a refusal, a request that does not end in `DEMO_TIMEOUT` seconds or a read of the page that fails, the recorder runs the privacy check on what it captured, then removes the captures, the raw video and the film.
+It removes them also when the privacy check fails. When it cannot remove an output, it gives the name of the output and the error code, and exits with 1.
+When the scenario, the accounts file or `DEMO_TERMINAL` is not valid JSON, the recorder and `connect.mjs` exit with 1 and give only the name of the file or of the variable, and the reason.
 
 Write under the image that the waits are shorter.
 Before you publish a film, look at each frame for an address, a token or a real name.

@@ -37,9 +37,9 @@
 #   DB_DATABASE, DB_USERNAME, DB_PASSWORD
 #                       Schema of the instance and its account. Required. The
 #                       password is read from the environment only.
-#   DEMO_START_TIMEOUT  Seconds for BookStack to answer GET /status (default 20).
+#   DEMO_START_TIMEOUT  Whole seconds for BookStack to answer GET /status (default 20).
 #                       Each request of the check ends when this time ends.
-#   DEMO_STOP_TIMEOUT   Seconds for BookStack to stop (default 5).
+#   DEMO_STOP_TIMEOUT   Whole seconds for BookStack to stop (default 5).
 set -euo pipefail
 
 usage() {
