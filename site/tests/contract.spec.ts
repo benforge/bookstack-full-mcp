@@ -127,6 +127,28 @@ const broken: { name: string, source: string, changes: Changes }[] = [
         source: 'docs/guide/install.md',
         changes: { 'docs/guide/install.md': (page) => page.replace(/^# (.+)$/m, '## $1') },
     },
+    {
+        name: 'an install guide whose only "# " line is a comment in a code block',
+        source: 'docs/guide/install.md',
+        changes: { 'docs/guide/install.md': (page) => `${page.replace(/^# (.+)$/m, '## $1')}\n\`\`\`sh\n# Set permissions\n\`\`\`\n` },
+    },
+    {
+        name: 'a "## Features" section after a Markdown example in a fence of four backticks',
+        source: 'README.md',
+        changes: { 'README.md': (readme) => `${readme}\n\`\`\`\`markdown\n\`\`\`\n\`\`\`\`\n\n## Features\n\n- Not a feature\n` },
+    },
+    {
+        name: 'an install step whose number is indented like the text of the step before it',
+        source: 'docs/guide/install.md',
+        changes: { 'docs/guide/install.md': (page) => page.replace(/^5\. If/m, '   5. If') },
+    },
+    {
+        name: 'an install step without text',
+        source: 'docs/guide/install.md',
+        changes: {
+            'docs/guide/install.md': (page) => page.replace(/^5\. If you use the BookStack route cache[^\n]*\n\n {3}```sh\n[^\n]*\n {3}```\n/m, '5. \n'),
+        },
+    },
 ]
 
 test.describe.configure({ mode: 'parallel' })
