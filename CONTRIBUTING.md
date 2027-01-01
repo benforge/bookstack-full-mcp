@@ -199,7 +199,8 @@ Then open `http://localhost:4173/bookstack-full-mcp/`.
 
 Use a systemd user timer to update a private preview from a local Git repository.
 The timer checks the local copy of `origin/main` every two minutes. It does not fetch changes.
-The service runs npm only when `site/`, `docs/guide/` or a root page that the guide links to changes.
+The service runs npm if `site/`, `docs/guide/` or a root page that the guide links to has changed since the last successful build.
+If the build fails, the service tries again each time it starts, even if the files stay the same.
 
 Sign in as the account that owns the preview directory.
 Its systemd user manager must stay active after logout.
