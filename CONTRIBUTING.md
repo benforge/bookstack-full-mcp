@@ -86,6 +86,7 @@ You can also run each file on its own.
 - `tests/Integration/build-failures.py`
 - `tests/Integration/ci-security.py`
 - `tests/Integration/ci-triggers.py`
+- `tests/Integration/demo-privacy.py`
 - `tests/Integration/composer-cache.py`
 - `tests/Integration/composer-workflow.py`
 - `tests/Integration/conformance-runner.py`
