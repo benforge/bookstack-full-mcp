@@ -7,6 +7,6 @@ return [
         'min-quality' => 82,
         'min-complexity' => 83,
         'min-architecture' => 94,
-        'min-style' => 87,
+        'min-style' => 90,
     ],
 ];
