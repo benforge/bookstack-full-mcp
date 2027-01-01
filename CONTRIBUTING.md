@@ -122,7 +122,7 @@ Replace `BRANCH` with the branch name on GitHub.
 
 The same pushes and pull requests also start the optional `zizmor` workflow if a file in `.github/workflows/**` or `.github/dependabot.yml` changes.
 It audits the workflows and the Dependabot configuration. A finding or a file that does not parse makes it fail.
-They also start the optional Documentation site workflow if a file in `site/**`, `docs/guide/**` or `.github/workflows/site.yml` changes.
+They also start the optional Documentation site workflow if a file in `site/**`, `docs/guide/**`, `docs/media/**`, `.github/workflows/site.yml` or `README.md` changes.
 It runs the commands of the [documentation site](#documentation-site) and `npm audit`. The failure of one command makes it fail.
 
 Use a candidate branch with `scripts/integrate.py ci` to start the checks on push.
@@ -169,6 +169,7 @@ It checks the package archives before it saves the cache.
 
 The `site` folder builds a documentation site with [VitePress](https://vitepress.dev/) from the guide in `docs/guide`.
 Change the guide, not the site. The site adds only its home page, `site/index.md`, and its theme.
+The home page takes most of its texts from the README and the guide: see [Sources of the home page](#sources-of-the-home-page).
 Write the guide in Markdown that GitHub shows. When commands differ by client or by system, put one block for each after the other, and give a tab name after the language, for example ```` ```sh [Claude Code] ````. The site shows these blocks in tabs.
 You need [Node.js](https://nodejs.org/en/download) and npm.
 
@@ -192,6 +193,27 @@ npm run preview
 ```
 
 Then open `http://localhost:4173/bookstack-full-mcp/`.
+
+#### Sources of the home page
+
+Each text of the home page has one source. At build time, the site reads these parts of the README and of the install guide.
+When a part does not have this form, `npm run build` stops with an error that starts with the path of the file.
+
+| Part of the home page | Source | Form |
+| --- | --- | --- |
+| Title | `README.md` | The first line: `# TITLE`. |
+| Quality checks | `README.md` | The paragraph after the title: at least one badge, one on each line. A badge is a Markdown image in a link, with its label as the alternative text, as the README has. |
+| Hook | `README.md` | The paragraph after the badges. |
+| Demonstration n° 1 | `README.md` | An optional paragraph that starts with the Markdown image of `docs/media/demonstration-1.gif` on its own line, with an alternative text. The other lines of the paragraph are the caption. The README shows the file once, and the file exists only when the README shows it. Without it, the home page shows the example of `site/index.md`. |
+| Features | `README.md` | The section `## Features`: a list of 4 to 6 items, `- **TITLE.** TEXT`, and each text links to its proof. A line of an item that wraps starts with two spaces. |
+| Install steps | `docs/guide/install.md` | The numbered list at the start of the section `## Install the ZIP`, from step 1. The home page shows the first paragraph of each step and its first code block. |
+
+While the README has no `## Features` section, the home page shows the `features:` list of `site/index.md`.
+When the features go into the README, remove this list in the same commit: the build stops when both exist.
+The example request and the questions exist only in `site/index.md`.
+
+The links of these parts go to the page of the site when the site has the file, and to the file on GitHub when it does not.
+The tests in `site/tests/home.spec.ts` check the home page against these sources, and `site/tests/contract.spec.ts` checks that the build stops for each form.
 
 ### HTTP checks of the installed module
 
