@@ -34,6 +34,7 @@ DOCUMENTATION_CHANGE = ("README.md",)
 UNWATCHED_CHANGES = (SOURCE_CHANGE, DOCUMENTATION_CHANGE)
 NIGHTLY = "23 2 * * *"
 WATCH_CRON = "17 5 * * 2"
+DEPENDENCY_CRON = "41 5 * * 2"
 WATCH_PLAN = {"Find stable BookStack tags"}
 WATCH = WATCH_PLAN | {"Compare BookStack v27.01"}
 WEEKLY = "41 3 * * 1"
@@ -510,7 +511,7 @@ class RequiredWorkflowEvents(TestCase):
         schedules = {name: [entry["cron"] for entry in workflow["on"].get("schedule", [])]
                      for name, workflow in workflows().items()}
         self.assertEqual({name: crons for name, crons in schedules.items() if crons},
-                         {**SCHEDULES, "bookstack-watch.yml": [WATCH_CRON]})
+                         {**SCHEDULES, "bookstack-watch.yml": [WATCH_CRON], "dependency-watch.yml": [DEPENDENCY_CRON]})
 
 
 class Audit(TestCase):

@@ -18,8 +18,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import TestCase, main
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/dependency-watch.py"
+WORKFLOW = ROOT / ".github/workflows/dependency-watch.yml"
 WATCH = runpy.run_path(str(SCRIPT))
 PYTHON_TOOLS = ["zizmor", "PyYAML", "jsonschema", "attrs", "jsonschema-specifications", "referencing",
                 "rpds-py", "typing-extensions"]
@@ -504,6 +507,50 @@ class Logic(TestCase):
             "| `zizmor` (PyPI) | 1.33.1 | 1.34.0 | none | new version under 7 days |\n"
             "| Module ZIP | — | — | — | error: a \\| b |\n"
             "\n1 finding(s).\n"))
+
+
+def load(path):
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+
+
+def step(job, prefix):
+    return next(item for item in job["steps"] if item.get("uses", "").startswith(prefix))
+
+
+class Workflow(TestCase):
+    def setUp(self):
+        self.workflow = load(WORKFLOW)
+        self.jobs = self.workflow["jobs"]
+
+    def test_runs_each_tuesday_before_the_watch_routine_and_on_demand_with_a_zip(self):
+        events = self.workflow["on"]
+        self.assertEqual(set(events), {"schedule", "workflow_dispatch"})
+        self.assertEqual(events["schedule"], [{"cron": "41 5 * * 2"}])
+        self.assertEqual(events["workflow_dispatch"]["inputs"]["zip"]["type"], "string")
+        self.assertEqual(events["workflow_dispatch"]["inputs"]["zip"]["required"], "false")
+
+    def test_reads_only_and_uses_no_new_secret(self):
+        self.assertEqual(self.workflow["permissions"], {})
+        self.assertEqual(list(self.jobs), ["packages", "zizmor"])
+        for name, job in self.jobs.items():
+            with self.subTest(job=name):
+                self.assertEqual(job["permissions"], {"contents": "read"})
+                self.assertEqual(step(job, "actions/checkout@")["with"], {"persist-credentials": "false"})
+        self.assertNotRegex(WORKFLOW.read_text(encoding="utf-8"), r"secrets\.")
+
+    def test_runs_the_check_with_composer_and_the_zip_input(self):
+        job = self.jobs["packages"]
+        self.assertRegex(step(job, "shivammathur/setup-php@")["with"]["tools"], r"^composer:\d+\.\d+\.\d+$")
+        run = next(item for item in job["steps"] if "run" in item)
+        self.assertEqual(run["run"], "python3 scripts/dependency-watch.py")
+        self.assertEqual(run["env"], {"GH_TOKEN": "${{ github.token }}", "ZIP": "${{ inputs.zip }}"})
+
+    def test_runs_zizmor_as_its_workflow_with_the_online_audits(self):
+        audit = step(load(ROOT / ".github/workflows/zizmor.yml")["jobs"]["zizmor"], "zizmorcore/zizmor-action@")
+        weekly = step(self.jobs["zizmor"], "zizmorcore/zizmor-action@")
+        self.assertEqual(weekly["uses"], audit["uses"])
+        self.assertEqual(weekly["with"], {**audit["with"], "online-audits": "true"})
+        self.assertNotIn("token", weekly["with"])
 
 
 if __name__ == "__main__":
