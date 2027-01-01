@@ -535,6 +535,18 @@ class LocalRegistries(TestCase):
                                   rf"{re.escape(self.urls['api'])}/github/advisories\?")
         self.assertRegex(result.stdout, r"\nIncomplete check: \d+ row\(s\) with a source error\.\n")
 
+    def test_a_composer_audit_failure_keeps_the_rows_of_the_zip(self):
+        self.use_release([package("lcobucci/jwt", "5.6.2", JWT_SOURCE)])
+        self.registry.repository_advisories["lcobucci/jwt"] = JWT_ADVISORIES
+        self.registry.failures.add("/packagist/api/security-advisories/")
+        result, rows = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertNotIn("Module ZIP", rows)
+        version, latest, advisory, verdict = rows["`lcobucci/jwt` (ZIP v9.9.9)"]
+        self.assertEqual((version, latest, advisory), ("5.6.2", "5.7.2", "GHSA-fj46-qx9r-97pg"))
+        self.assertRegex(verdict, r"^vulnerable; new version under 7 days; latest installable: 5\.6\.3; "
+                                  r"error: composer audit failed with exit code [1-9]")
+
     def test_the_token_goes_to_the_github_api_only(self):
         result, _ = self.run_check(GH_TOKEN="fixture-token")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
