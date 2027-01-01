@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use NunoMaduro\PhpInsights\Domain\Insights\MethodCyclomaticComplexityIsHigh;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Identifier;
 use PhpParser\NodeFinder;
 use PhpParser\ParserFactory;
+use SlevomatCodingStandard\Sniffs\Functions\FunctionLengthSniff;
+use SlevomatCodingStandard\Sniffs\Functions\StaticClosureSniff;
 use Symfony\Component\Yaml\Yaml;
 
 require __DIR__ . '/check-policy.php';
@@ -125,29 +128,90 @@ function phpCalls(NodeFinder $finder, array $nodes, string $path, bool $mutation
 }
 
 /**
- * @param array<Node> $nodes
- * @return iterable<string>
+ * The only PHP Insights relaxations that the project approved.
+ *
+ * @return array{remove: list<string>, config: array<string, array<string, int>>}
  */
-function insightsPolicy(NodeFinder $finder, array $nodes): iterable
+function insightsRelaxations(): array
+{
+    return [
+        'remove' => [
+            // PHP_CodeSniffer loads its sniffs with its own autoloader, not with Composer.
+            'PHP_CodeSniffer\Standards\Generic\Sniffs\Files\LineLengthSniff',
+            StaticClosureSniff::class,
+        ],
+        'config' => [
+            MethodCyclomaticComplexityIsHigh::class => ['maxMethodComplexity' => 8],
+            FunctionLengthSniff::class => ['maxLinesLength' => 30],
+        ],
+    ];
+}
+
+/** @return iterable<string> */
+function insightsPolicy(string $file): iterable
+{
+    $config = (static fn (): mixed => require $file)();
+    if (! is_array($config)) {
+        yield 'phpinsights.php: the file does not return an array.';
+
+        return;
+    }
+
+    foreach (array_keys($config) as $key) {
+        if ($key === 'exclude') {
+            yield 'phpinsights.php: targeted analysis exclusion (exclude)';
+        } elseif (! in_array($key, ['requirements', 'remove', 'config'], true)) {
+            yield "phpinsights.php: unapproved setting ($key)";
+        }
+    }
+
+    yield from insightsRemovals($config['remove'] ?? []);
+    yield from insightsSettings($config['config'] ?? []);
+    yield from insightsRequirements($config['requirements'] ?? []);
+}
+
+/** @return iterable<string> */
+function insightsRemovals(mixed $removals): iterable
+{
+    foreach (is_array($removals) ? $removals : [$removals] as $removal) {
+        if (! in_array($removal, insightsRelaxations()['remove'], true)) {
+            $name = is_string($removal) ? $removal : get_debug_type($removal);
+            yield "phpinsights.php: unapproved removal ($name)";
+        }
+    }
+}
+
+/** @return iterable<string> */
+function insightsSettings(mixed $settings): iterable
+{
+    if (! is_array($settings)) {
+        yield 'phpinsights.php: unapproved setting (config)';
+
+        return;
+    }
+
+    $approved = insightsRelaxations()['config'];
+    foreach ($settings as $insight => $setting) {
+        if (! array_key_exists($insight, $approved) || $setting !== $approved[$insight]) {
+            yield "phpinsights.php: unapproved configuration ($insight)";
+        }
+    }
+}
+
+/** @return iterable<string> */
+function insightsRequirements(mixed $requirements): iterable
 {
     $floors = ['min-quality' => 82, 'min-complexity' => 83, 'min-architecture' => 94, 'min-style' => 87];
-    $values = [];
-    foreach ($finder->findInstanceOf($nodes, Node\ArrayItem::class) as $item) {
-        if (! $item->key instanceof Node\Scalar\String_) {
-            continue;
+    $values = is_array($requirements) ? $requirements : [];
+    foreach (array_keys($values) as $name) {
+        if (! array_key_exists($name, $floors)) {
+            yield "phpinsights.php: unapproved setting (requirements.$name)";
         }
-
-        $key = $item->key->value;
-        if (in_array($key, ['exclude', 'remove'], true)) {
-            yield "phpinsights.php: targeted analysis exclusion ($key)";
-        }
-
-        $values[$key][] = $item->value instanceof Node\Scalar\Int_ ? $item->value->value : null;
     }
 
     foreach ($floors as $name => $floor) {
-        $matches = $values[$name] ?? [];
-        if (count($matches) !== 1 || ($matches[0] ?? 0) < $floor) {
+        $value = $values[$name] ?? null;
+        if (! is_int($value) && ! is_float($value) || $value < $floor) {
             yield "phpinsights.php: $name is below $floor or is missing.";
         }
     }
@@ -173,9 +237,6 @@ function phpMarkers(string $source, string $path): iterable
     $mutationConfig = isMutationConfig($path) || preg_match('~(?:->|::)\s*(?:mutate|mutation|globalConfiguration|testConfiguration)\b|Pest\\\\Mutate\b~i', $source) === 1;
     yield from phpCalls($finder, $nodes, $path, $mutationConfig);
     yield from mutationTargets($finder, $nodes, $path);
-    if ($path === 'phpinsights.php') {
-        yield from insightsPolicy($finder, $nodes);
-    }
 }
 
 /** @return array<string, string> */
@@ -359,9 +420,12 @@ try {
         checkHarnessPolicy($root);
     }
 
-    $valid = is_file("$root/phpinsights.php");
-    if (! $valid) {
-        fwrite(STDERR, "Missing phpinsights.php with the approved scores.\n");
+    $valid = true;
+    $config = "$root/phpinsights.php";
+    $issues = is_file($config) ? insightsPolicy($config) : ['Missing phpinsights.php with the approved scores.'];
+    foreach ($issues as $issue) {
+        fwrite(STDERR, $issue . "\n");
+        $valid = false;
     }
 
     foreach (sourceFiles($root) as $path) {
