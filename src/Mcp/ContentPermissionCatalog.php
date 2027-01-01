@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BookStackFullMcp\Mcp;
 
 use BookStackFullMcp\OAuth\Scopes;
+use BookStackFullMcp\Tools\AccountLookup;
 use BookStackFullMcp\Tools\Operation;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
@@ -35,7 +36,23 @@ final class ContentPermissionCatalog
                 destructive: true,
                 schema: self::update(...),
             ),
+            self::choices(),
         ];
+    }
+
+    private static function choices(): CatalogEntry
+    {
+        return new CatalogEntry(
+            new Operation('bookstack_content_permissions_choices_list', 'GET', 'content-permissions/choices', accountLookup: AccountLookup::PermissionChoices),
+            'List roles and accounts to choose',
+            'List the roles and accounts that you can use in a permission change, with their ID and name only: every role except Admin, sorted by name, and at most 20 accounts, sorted by name. Give search to find accounts whose name contains a text. Use a role ID as role_id and an account ID as owner_id. You need permission to manage permissions on your own items or on all items, or to manage users.',
+            Scopes::WRITE,
+            readOnly: true,
+            destructive: false,
+            schema: static fn (JsonSchema $schema): array => [
+                'search' => $schema->string()->description('A part of the account name. Omit it for the first 20 accounts.'),
+            ],
+        );
     }
 
     /** @return array<string, Type> */
@@ -52,9 +69,9 @@ final class ContentPermissionCatalog
     {
         return [
             ...self::target($schema),
-            'owner_id' => $schema->integer()->description('The user ID of the new owner.'),
+            'owner_id' => $schema->integer()->description('The user ID of the new owner. Find it with bookstack_content_permissions_choices_list.'),
             'role_permissions' => $schema->array()->items($schema->object([
-                'role_id' => $schema->integer()->required(),
+                'role_id' => $schema->integer()->description('The role ID. Find it with bookstack_content_permissions_choices_list.')->required(),
                 ...self::flags($schema, true),
             ])->withoutAdditionalProperties())->description('Replace all role overrides. Include every role override to keep.'),
             'fallback_permissions' => $schema->object([
