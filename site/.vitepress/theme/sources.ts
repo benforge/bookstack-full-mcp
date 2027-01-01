@@ -68,10 +68,26 @@ export function siteLinks(base: string, pages: string[], repository: string): Li
     }
 }
 
-// The text of a level 2 section, without its title, up to the next level 2 title.
-function section(markdown: string, title: string): string | undefined {
-    const part = markdown.split(/^## /m).slice(1).find((text) => text.startsWith(`${title}\n`))
-    return part?.slice(title.length + 1)
+// The level 1 and 2 titles of a Markdown file and the text after each, as GitHub reads them: a title is a line of
+// at most three spaces, "#" or "##", then a space or the end of the line. Closing "#" and end spaces are not part
+// of it. A line in a fenced code block is not a title.
+function sections(markdown: string): { level: number, title: string, text: string[] }[] {
+    const parts: { level: number, title: string, text: string[] }[] = []
+    let fenced = false
+    for (const line of markdown.split('\n')) {
+        if (/^\s*(```|~~~)/.test(line)) fenced = !fenced
+        const heading = fenced ? null : line.match(/^ {0,3}(#{1,2})(?:[ \t]+(.*?))?[ \t]*$/)
+        if (heading) parts.push({ level: heading[1].length, title: (heading[2] ?? '').replace(/(?:^|[ \t]+)#+$/, ''), text: [] })
+        else parts.at(-1)?.text.push(line)
+    }
+    return parts
+}
+
+// The text of the level 2 section with this title, without its title, up to the next level 1 or 2 title.
+function section(markdown: string, title: string, source: string): string | undefined {
+    const found = sections(markdown).filter((part) => part.level === 2 && part.title === title)
+    if (found.length > 1) throw new SourceError(source, `the file has ${found.length} "## ${title}" sections, not one`)
+    return found[0]?.text.join('\n')
 }
 
 const paragraphs = (markdown: string) => markdown.split(/\n[ \t]*\n/).map((text) => text.trim()).filter(Boolean)
@@ -104,10 +120,10 @@ function demonstration(markdown: string, exists: (path: string) => boolean, reso
 }
 
 function features(markdown: string, resolve: LinkResolver): Feature[] | undefined {
-    const list = section(markdown, 'Features')
+    const list = section(markdown, 'Features', 'README.md')?.trim()
     if (list === undefined) return undefined
     const items: string[] = []
-    for (const line of list.trim().split('\n')) {
+    for (const line of list ? list.split('\n') : []) {
         if (line.startsWith('- ')) items.push(line)
         else if (items.length > 0 && (line === '' || line.startsWith('  '))) items[items.length - 1] += `\n${line}`
         else throw new SourceError('README.md', `the "## Features" section has the line "${line}", which is not in its list`)
@@ -146,10 +162,13 @@ export function readme(markdown: string, exists: (path: string) => boolean, reso
 // The numbered steps of "## Install the ZIP": the first paragraph of each step and its first code block.
 export function installSteps(markdown: string, resolve: LinkResolver): Step[] {
     const source = 'docs/guide/install.md'
-    const list = section(markdown, 'Install the ZIP')
+    const list = section(markdown, 'Install the ZIP', source)
     if (list === undefined) throw new SourceError(source, 'no "## Install the ZIP" section')
+    const lines = list.replace(/^\n+/, '').split('\n')
     const items: string[][] = []
-    for (const line of list.replace(/^\n+/, '').split('\n')) {
+    let end = 0
+    for (; end < lines.length; end++) {
+        const line = lines[end]
         const item = line.match(/^(\d+)\. (.*)$/)
         if (item) {
             if (Number(item[1]) !== items.length + 1) throw new SourceError(source, `step ${item[1]} of "## Install the ZIP" must be step ${items.length + 1}`)
@@ -159,6 +178,12 @@ export function installSteps(markdown: string, resolve: LinkResolver): Step[] {
         } else break
     }
     if (items.length === 0) throw new SourceError(source, 'the "## Install the ZIP" section does not start with a numbered list')
+    // After the list, the section can have notes. A numbered or indented line there is a step that breaks the list.
+    const broken = lines.slice(end).find((line) => /^\s*\d+[.)]/.test(line) || line.startsWith('   '))
+    if (broken !== undefined) {
+        throw new SourceError(source, `the line "${broken.trim()}" breaks the numbered list of "## Install the ZIP": `
+            + 'start each step with "N. " and indent its other lines by three spaces')
+    }
     return items.map((lines) => {
         const text = lines.join('\n')
         const code = text.match(/^```\S*\n([\s\S]*?)\n```$/m)?.[1]
