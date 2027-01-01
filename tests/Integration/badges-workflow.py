@@ -70,8 +70,10 @@ class Measurements(TestCase):
         class Api(BaseHTTPRequestHandler):
             def do_GET(self):
                 path = self.path.split("?")[0].split("/actions/")[-1]
-                if "event=schedule" in self.path or "conformance.yml" in path:
+                if "event=schedule" in self.path:
                     body = b'{"workflow_runs":[]}'
+                elif path in invalid:
+                    body = b"invalid"
                 elif path.startswith("artifacts/"):
                     body = archive.getvalue()
                 else:
@@ -83,6 +85,8 @@ class Measurements(TestCase):
             def log_message(self, *_):
                 pass
 
+        invalid = set()
+        responses["workflows/conformance.yml/runs"] = {"workflow_runs": []}
         with HTTPServer(("127.0.0.1", 0), Api) as server, tempfile.TemporaryDirectory() as work:
             thread = Thread(target=server.serve_forever)
             thread.start()
@@ -110,6 +114,32 @@ class Measurements(TestCase):
                 responses["runs/1/jobs"] = {"jobs": []}
                 self.assertEqual(collect()["coverage"][2], "red")
                 responses["runs/1/jobs"] = previous
+
+                # Only locked ran again. Ignore both its old result and a later attempt.
+                runs[0]["run_attempt"] = 2
+                checks = responses["runs/1/artifacts"]["artifacts"]
+                checks.insert(0, {"name": "check-locked-2", "id": 3, "expired": False})
+                checks.append({"name": "check-lowest-3", "id": 4, "expired": False})
+                invalid.update({"artifacts/0/zip", "artifacts/4/zip"})
+                with self.subTest(workflow="composer"):
+                    self.assertEqual(collect(), badges)
+
+                profiles = list(json.loads((ROOT / "tests/Conformance/profiles.json").read_text()))
+                responses["workflows/conformance.yml/runs"]["workflow_runs"] = [dict(run, id=4, run_attempt=2)]
+                responses["runs/4/jobs"] = {"jobs": [
+                    {"name": f"MCP conformance ({key})", "conclusion": "success", "steps": []} for key in profiles
+                ]}
+                responses["runs/4/artifacts"] = {"artifacts": [
+                    {"name": f"profile-{key}-1", "id": index, "expired": False}
+                    for index, key in enumerate(profiles, start=5)
+                ] + [{"name": f"profile-{profiles[0]}-2", "id": 8, "expired": False}]}
+                invalid.add("artifacts/5/zip")
+                archive = io.BytesIO()
+                with zipfile.ZipFile(archive, "w") as file:
+                    file.writestr("measurement.json", '{"passed":true}')
+                with self.subTest(workflow="conformance"):
+                    self.assertEqual(collect()["mcp"][1], "passed")
+
                 archive = io.BytesIO(b"invalid")
                 self.assertEqual(collect()["phpstan"][2], "red")
             finally:
