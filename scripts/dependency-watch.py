@@ -221,11 +221,20 @@ def affected(version, ranges):
 
 
 def version_verdict(current, releases, now):
-    """Return the latest version, the verdict and whether it fails the check."""
-    newer = [release for release in releases if version_key(release.version) > version_key(current)]
+    """Return the latest version, the verdict and whether it fails the check.
+
+    The source must list the current version. A newer release without a date is an error,
+    unless another newer release is 7 days old or more."""
+    key = version_key(current)
+    if not any(version_key(release.version) == key for release in releases):
+        raise ValueError(f"the source does not list {current}")
+    newer = [release for release in releases if version_key(release.version) > key]
     latest = max([current] + [release.version for release in releases], key=version_key)
-    if any(release.date is None or now - release.date >= COOLDOWN for release in newer):
+    if any(release.date and now - release.date >= COOLDOWN for release in newer):
         return latest, "outdated", True
+    unknown = [release.version for release in newer if release.date is None]
+    if unknown:
+        raise ValueError("no release date for " + ", ".join(unknown))
     if newer:
         return latest, "new version under 7 days", False
     return latest, "up to date", False
@@ -253,9 +262,14 @@ def packagist_releases(payload, name):
 
 
 def docker_releases(tags, pinned):
-    """Keep the tags of the series of the pinned tag, for example 8.4 for 8.4.13. Docker Hub gives no release date."""
+    """Keep the tags of the series of the pinned tag, for example 8.4 for 8.4.13.
+
+    Docker Hub gives the dates of the last update and of the last push of a tag, not the date of its
+    first push. The tag exists since the older of the two dates at least."""
     series = re.escape(".".join(pinned.split(".")[:2]))
-    return [Release(tag, None) for tag in tags if re.fullmatch(rf"{series}(?:\.\d+)*", tag)]
+    return [Release(tag["name"], min((parse_date(tag[field]) for field in ("last_updated", "tag_last_pushed")
+                                      if tag.get(field)), default=None))
+            for tag in tags if re.fullmatch(rf"{series}(?:\.\d+)*", tag["name"])]
 
 
 def node_releases(index, pinned):
@@ -352,7 +366,7 @@ def latest_versions(pin, ceilings):
         tags = []
         while url:
             page = get_json(url)
-            tags += [result["name"] for result in page["results"]]
+            tags += page["results"]
             url = page.get("next")
         return docker_releases(tags, pin.version)
     if pin.source == "node":

@@ -534,8 +534,9 @@ class Logic(TestCase):
         old, recent = now - 40 * DAY, now - 3 * DAY
         cases = [
             ("1.33.1", [release("1.33.1", old), release("1.34.0", recent)], ("1.34.0", "new version under 7 days", False)),
-            ("1.33.1", [release("1.34.0", now - 7 * DAY)], ("1.34.0", "outdated", True)),
-            ("1.33.1", [release("1.33.2", now - 10 * DAY), release("1.34.0", now - DAY)], ("1.34.0", "outdated", True)),
+            ("1.33.1", [release("1.33.1", old), release("1.34.0", now - 7 * DAY)], ("1.34.0", "outdated", True)),
+            ("1.33.1", [release("1.33.1", old), release("1.33.2", now - 10 * DAY), release("1.34.0", now - DAY)],
+             ("1.34.0", "outdated", True)),
             ("8.4.13", [release("8.4.13", None), release("8.4.13.1", now - 8 * DAY), release("8.4.14", None)],
              ("8.4.14", "outdated", True)),
             ("1.33.1", [release("1.33.1", old), release("1.33.0", old)], ("1.33.1", "up to date", False)),
