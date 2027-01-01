@@ -147,6 +147,26 @@ class PinnedVersions(TestCase):
             ("`requests`", "2.32.3", "not in .github/pinned-versions.json: ci.yml:5", True),
         })
 
+    def test_a_pip_requirement_with_extras_or_spaces_is_a_pin(self):
+        files = {"ci.yml": ("steps:\n"
+                            "  - run: python -m pip install requests[socks]==2.32.3\n"
+                            "  - run: python -m pip install 'requests == 2.32.3'\n"
+                            "  - run: |\n"
+                            "      pip install --require-hashes -r /dev/stdin <<'REQUIREMENTS'\n"
+                            "      requests[socks]==2.32.3 --hash=sha256:0123\n"
+                            "      requests [socks, http2] == 2.32.3 --hash=sha256:4567\n"
+                            "      requests===2.32.3 --hash=sha256:89ab\n"
+                            "      REQUIREMENTS\n"
+                            "      (( status == 0 ))\n"
+                            "  - if: steps.count.outputs.total == 1\n")}
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, {**files, ".github/pinned-versions.json": pin_list([])})
+            pinned, findings = WATCH["read_pins"](Path(folder))
+        self.assertEqual(pinned, [])
+        self.assertEqual({(row.element, row.version, row.verdict, row.fails) for row in findings}, {
+            ("`requests`", "2.32.3", f"not in .github/pinned-versions.json: ci.yml:{line}", True)
+            for line in (2, 3, 6, 7, 8)})
+
     def test_a_listed_line_that_pins_another_name_fails(self):
         files = {"ci.yml": ("steps:\n"
                             "  - run: |\n"
@@ -219,11 +239,12 @@ def package(name, version, source):
     return {"name": name, "version": version, "source": source, "type": "library"}
 
 
-def module_zip(lock=None, installed=None):
+def module_zip(lock=None, installed=None, manifest=True):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("bookstack-full-mcp/composer.json", json.dumps(
-            {"name": "benforge/bookstack-full-mcp", "config": {"platform": {"php": "8.3.0"}}}))
+        if manifest:
+            archive.writestr("bookstack-full-mcp/composer.json", json.dumps(
+                {"name": "benforge/bookstack-full-mcp", "config": {"platform": {"php": "8.3.0"}}}))
         if lock is not None:
             archive.writestr("bookstack-full-mcp/composer.lock", json.dumps({"packages": lock, "packages-dev": []}))
         if installed is not None:
@@ -242,19 +263,22 @@ class Registry:
         self.pypi = {pin.name: [(pin.version, 40)] for pin in pinned if pin.source == "pypi"}
         # Each tag: its name and the age of its last push in days, None if Docker Hub gives no date.
         self.docker = [("8.4.13", 40), ("8.4", 40), ("8.4.13-oracle", 40), ("9.5.0", 40), ("latest", 40)]
+        # Each Node.js release: its version, its age in days (None for a null date) and its security flag.
         self.node = [("24.24.0", 40, False), ("26.1.0", 5, True)]
         self.composer = [("2.11.4", 40, False), ("2.12.0-RC1", 30, True)]
         self.global_advisories, self.repository_advisories, self.packagist_advisories = {}, {}, {}
         self.downloads, self.failures, self.requests = {}, set(), []
         self.release = None
         self.api = ""
+        # When it is set, the tag list of Docker Hub gives a next page that is not found.
+        self.docker_next = False
 
-    def set_release(self, data, downloads):
+    def set_release(self, data, downloads, url=None):
         self.downloads["/release/bookstack-full-mcp-v9.9.9.zip"] = data
         self.release = {"tag_name": "v9.9.9", "assets": [
             {"name": "release.json", "browser_download_url": f"{downloads}/release/release.json"},
             {"name": "bookstack-full-mcp-v9.9.9.zip",
-             "browser_download_url": f"{downloads}/release/bookstack-full-mcp-v9.9.9.zip"},
+             "browser_download_url": url or f"{downloads}/release/bookstack-full-mcp-v9.9.9.zip"},
         ]}
 
     def respond(self, kind, path, query):
@@ -271,8 +295,9 @@ class Registry:
     def routes(self):
         return [
             (r"/github/repos/owner/module/releases/latest", lambda m, q: (200, self.release)),
+            # Each global advisory: its ID, or the entry as the API gives it.
             (r"/github/advisories", lambda m, q: (200, [
-                {"ghsa_id": ghsa, "withdrawn_at": None}
+                ghsa if isinstance(ghsa, dict) else {"ghsa_id": ghsa, "withdrawn_at": None}
                 for ghsa in self.global_advisories.get((q["ecosystem"][0], q["affects"][0]), [])])),
             (r"/github/repos/([\w.-]+/[\w.-]+)/security-advisories",
              lambda m, q: (200, self.repository_advisories.get(m[1], []))),
@@ -285,11 +310,12 @@ class Registry:
             (r"/packagist/api/security-advisories/", lambda m, q: (200, {"advisories": self.packagist_advisories})),
             (r"/packagist/p2/([\w.-]+/[\w.-]+)\.json", self.packagist_versions),
             (r"/docker/v2/namespaces/library/repositories/mysql/tags", lambda m, q: (200, {
-                "count": len(self.docker), "next": None, "previous": None,
+                "count": len(self.docker), "previous": None,
+                "next": f"{self.api}/docker/next-page" if self.docker_next else None,
                 "results": [{"name": name, "last_updated": days and stamp(days), "tag_last_pushed": days and stamp(days)}
                             for name, days in self.docker]})),
             (r"/node/index.json", lambda m, q: (200, [
-                {"version": f"v{version}", "date": stamp(days)[:10], "lts": "Krypton", "security": security}
+                {"version": f"v{version}", "date": days and stamp(days)[:10], "lts": "Krypton", "security": security}
                 for version, days, security in self.node] + [
                 {"version": "v24.99.0", "date": stamp(50)[:10], "lts": False, "security": False}])),
             (r"/pypi/pypi/([\w.-]+)/json", self.pypi_versions),
@@ -363,8 +389,8 @@ class LocalRegistries(TestCase):
                                         "psr/http-server-handler": [("1.0.2", 400)]})
         self.use_release([package("lcobucci/jwt", "5.6.3", JWT_SOURCE)])
 
-    def use_release(self, lock=None, installed=None):
-        self.registry.set_release(module_zip(lock, installed), self.urls["downloads"])
+    def use_release(self, lock=None, installed=None, manifest=True):
+        self.registry.set_release(module_zip(lock, installed, manifest), self.urls["downloads"])
 
     def run_check(self, **variables):
         api = self.urls["api"]
@@ -597,6 +623,118 @@ class LocalRegistries(TestCase):
         self.registry.failures.clear()
         self.assertIn("No finding.", self.run_check()[0].stdout)
 
+    def assertIncomplete(self, result, rows=1):
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertNotIn("No finding.", result.stdout)
+        self.assertIn(f"\nIncomplete check: {rows} row(s) with a source error.\n", result.stdout)
+
+    def test_an_advisory_stays_when_another_repository_of_the_package_fails(self):
+        self.registry.repository_advisories["lcobucci/jwt"] = JWT_ADVISORIES
+        for mirror in ("vendor/mirror", "aaa/mirror"):
+            with self.subTest(mirror=mirror):
+                self.registry.failures = {f"/github/repos/{mirror}/security-advisories"}
+                self.use_release([{**package("lcobucci/jwt", "5.6.2", JWT_SOURCE),
+                                   "support": {"source": f"https://github.com/{mirror}/tree/main"}}])
+                result, rows = self.run_check()
+                self.assertIncomplete(result)
+                version, latest, advisory, verdict = rows["`lcobucci/jwt` (ZIP v9.9.9)"]
+                self.assertEqual((version, latest, advisory), ("5.6.2", "5.7.2", "GHSA-fj46-qx9r-97pg"))
+                self.assertRegex(verdict, r"^vulnerable; new version under 7 days; latest installable: 5\.6\.3; "
+                                          rf"error: HTTP 500 from {re.escape(self.urls['api'])}/github/repos/"
+                                          rf"{re.escape(mirror)}/security-advisories\?")
+
+    def test_an_advisory_stays_when_another_advisory_gives_no_version_range(self):
+        other = {**JWT_ADVISORIES[1], "vulnerabilities": [{"package": {"ecosystem": "composer", "name": "lcobucci/jwt"}}]}
+        self.registry.repository_advisories["lcobucci/jwt"] = [JWT_ADVISORIES[0], other]
+        self.use_release([package("lcobucci/jwt", "5.6.2", JWT_SOURCE)])
+        result, rows = self.run_check()
+        self.assertIncomplete(result)
+        self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"][2:], (
+            "GHSA-fj46-qx9r-97pg", "vulnerable; new version under 7 days; latest installable: 5.6.3; "
+            "error: advisories of lcobucci/jwt: GHSA-g3gx-p6xp-9gxq: no version range for lcobucci/jwt"))
+
+    def test_an_advisory_without_its_affected_versions_is_an_incomplete_check(self):
+        advisory = {key: value for key, value in JWT_ADVISORIES[0].items() if key != "vulnerabilities"}
+        cases = [advisory, {**advisory, "vulnerabilities": []}, {**advisory, "vulnerabilities": [{"package": None}]}]
+        self.use_release([package("lcobucci/jwt", "5.6.2", JWT_SOURCE)])
+        for item in cases:
+            with self.subTest(item=item):
+                self.registry.repository_advisories["lcobucci/jwt"] = [item]
+                result, rows = self.run_check()
+                self.assertIncomplete(result)
+                self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"][2:], (
+                    "—", "new version under 7 days; latest installable: 5.6.3; "
+                    "error: advisories of lcobucci/jwt: GHSA-fj46-qx9r-97pg: no affected package"))
+
+    def test_a_node_release_without_a_date_keeps_the_table_and_the_advisories_of_the_zip(self):
+        self.registry.node[0] = ("24.24.0", None, False)
+        self.use_release([package("lcobucci/jwt", "5.6.2", JWT_SOURCE)])
+        self.registry.repository_advisories["lcobucci/jwt"] = JWT_ADVISORIES
+        result, rows = self.run_check()
+        self.assertIncomplete(result)
+        self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"][2], "GHSA-fj46-qx9r-97pg")
+        self.assertEqual(rows["`node` (Node.js)"], ("24.24.0", "24.24.0", "none",
+                                                    "up to date; error: invalid date None for 24.24.0"))
+
+    def test_the_7_days_count_from_the_date_of_the_latest_installable_release_only(self):
+        for days, code, verdict in [(1, 0, "new version under 7 days"), (7, 1, "outdated")]:
+            with self.subTest(days=days):
+                self.registry.packagist["laravel/mcp"] = [("1.4.0", 40), ("1.5.0", 30, ">=8.4"), ("1.6.0", days),
+                                                          ("2.0.0", 30, ">=8.4")]
+                result, rows = self.run_check()
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertEqual(rows["`laravel/mcp` (Packagist)"],
+                                 ("1.4.0", "2.0.0", "none", f"{verdict}; latest installable: 1.6.0"))
+
+    def test_a_zip_without_a_package_is_an_incomplete_check(self):
+        cases = [({}, "error: the ZIP lists no package"),
+                 ({"manifest": False}, "error: the ZIP lists no package; error: The ZIP has no composer.json; "
+                                       "error: composer outdated failed with exit code ")]
+        for options, verdict in cases:
+            with self.subTest(options=options):
+                self.use_release([], **options)
+                result, rows = self.run_check()
+                self.assertIncomplete(result)
+                self.assertEqual(rows["Module ZIP"][:3], ("—", "—", "—"))
+                self.assertTrue(rows["Module ZIP"][3].startswith(verdict), rows["Module ZIP"][3])
+
+    def test_a_docker_tag_without_a_date_shows_with_a_proven_delay(self):
+        self.registry.docker = [("8.4.13", 30), ("8.4.14", 10), ("8.4.15", None)]
+        result, rows = self.run_check()
+        self.assertIncomplete(result)
+        self.assertEqual(rows["`library/mysql` (Docker Hub)"],
+                         ("8.4.13", "8.4.15", "not checked", "outdated; error: no release date for 8.4.15"))
+
+    def test_a_failed_page_keeps_the_tags_of_the_pages_before(self):
+        self.registry.docker = [("8.4.13", 30), ("8.4.14", 10)]
+        self.registry.docker_next = True
+        result, rows = self.run_check()
+        self.assertIncomplete(result)
+        self.assertEqual(rows["`library/mysql` (Docker Hub)"][:3], ("8.4.13", "8.4.14", "not checked"))
+        self.assertEqual(rows["`library/mysql` (Docker Hub)"][3],
+                         f"outdated; error: HTTP 404 from {self.urls['api']}/docker/next-page")
+
+    def test_a_global_advisory_without_an_id_keeps_the_other_advisories(self):
+        self.registry.global_advisories[("pip", "PyYAML@6.0.3")] = ["GHSA-1111-2222-3333", {"withdrawn_at": None}]
+        result, rows = self.run_check()
+        self.assertIncomplete(result)
+        self.assertEqual(rows["`PyYAML` (PyPI)"], ("6.0.3", "6.0.3", "GHSA-1111-2222-3333",
+                                                   "vulnerable; up to date; error: global advisories: no valid ghsa_id"))
+
+    def test_a_zip_package_without_a_name_keeps_the_other_packages(self):
+        self.use_release([package("lcobucci/jwt", "5.6.2", JWT_SOURCE), {"version": "1.0.0", "type": "library"}])
+        self.registry.repository_advisories["lcobucci/jwt"] = JWT_ADVISORIES
+        result, rows = self.run_check()
+        self.assertIncomplete(result)
+        self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"][2], "GHSA-fj46-qx9r-97pg")
+        self.assertEqual(rows["Package (ZIP v9.9.9)"], ("—", "—", "—", "error: no valid name"))
+
+    def test_a_release_asset_url_that_is_not_http_fails(self):
+        self.registry.set_release(module_zip([]), self.urls["downloads"], "file:///etc/hostname")
+        result, rows = self.run_check()
+        self.assertIncomplete(result)
+        self.assertEqual(rows["Module ZIP"], ("—", "—", "—", "error: Expected an http or https URL for the ZIP"))
+
 
 class Logic(TestCase):
     def test_version_ranges_of_github_advisories(self):
@@ -623,40 +761,53 @@ class Logic(TestCase):
             ("1.33.1", [release("1.33.1", old), release("1.34.0", now - 7 * DAY)], ("1.34.0", "outdated", True)),
             ("1.33.1", [release("1.33.1", old), release("1.33.2", now - 10 * DAY), release("1.34.0", now - DAY)],
              ("1.34.0", "outdated", True)),
-            ("8.4.13", [release("8.4.13", None), release("8.4.13.1", now - 8 * DAY), release("8.4.14", None)],
-             ("8.4.14", "outdated", True)),
             ("1.33.1", [release("1.33.1", old), release("1.33.0", old)], ("1.33.1", "up to date", False)),
             ("v2.4.0", [release("2.4.0", old)], ("v2.4.0", "up to date", False)),
         ]
         for current, releases, expected in cases:
             with self.subTest(current=current, releases=releases):
-                self.assertEqual(WATCH["version_verdict"](current, releases, now), expected)
+                self.assertEqual(WATCH["version_verdict"](current, releases, now), (expected, ()))
+        # A proven delay shows with the missing date.
+        releases = [release("8.4.13", None), release("8.4.13.1", now - 8 * DAY), release("8.4.14", None)]
+        self.assertEqual(WATCH["version_verdict"]("8.4.13", releases, now),
+                         (("8.4.14", "outdated", True), ("no release date for 8.4.14",)))
 
     def test_the_7_days_count_up_to_the_latest_installable_release(self):
         release = WATCH["Release"]
         now = datetime.datetime(2027, 1, 1, tzinfo=UTC)
         base = [release("1.4.0", now - 40 * DAY), release("2.0.0", now - 30 * DAY), release("3.0.0", None)]
-        cases = [("1.4.0", [], ("3.0.0", "up to date", False)),
-                 ("1.5.0", [release("1.5.0", now - 3 * DAY)], ("3.0.0", "new version under 7 days", False)),
-                 ("1.5.0", [release("1.5.0", now - 7 * DAY)], ("3.0.0", "outdated", True)),
-                 ("1.4.0", [release("1.5.0", now - 7 * DAY)], ("3.0.0", "up to date", False))]
-        for installable, extra, expected in cases:
+        cases = [("1.4.0", [], ("3.0.0", "up to date", False), ()),
+                 ("1.5.0", [release("1.5.0", now - 3 * DAY)], ("3.0.0", "new version under 7 days", False), ()),
+                 ("1.5.0", [release("1.5.0", now - 7 * DAY)], ("3.0.0", "outdated", True), ()),
+                 ("1.4.0", [release("1.5.0", now - 7 * DAY)], ("3.0.0", "up to date", False), ()),
+                 # Only the latest installable release counts: 2.0.0 is older, but 2.1.0 is the installable one.
+                 ("2.1.0", [release("2.1.0", now - DAY)], ("3.0.0", "new version under 7 days", False), ()),
+                 ("2.1.0", [release("2.1.0", None)], ("3.0.0", None, False), ("no release date for 2.1.0",)),
+                 ("2.1.0", [], ("3.0.0", None, False), ("the source does not list 2.1.0",))]
+        for installable, extra, expected, errors in cases:
             with self.subTest(installable=installable, extra=extra):
-                self.assertEqual(WATCH["version_verdict"]("1.4.0", base + extra, now, installable), expected)
-        with self.assertRaisesRegex(ValueError, "^no release date for 3.0.0$"):
-            WATCH["version_verdict"]("1.4.0", base[:1] + base[2:], now)
+                self.assertEqual(WATCH["version_verdict"]("1.4.0", base + extra, now, installable), (expected, errors))
+        self.assertEqual(WATCH["version_verdict"]("1.4.0", base[:1] + base[2:], now),
+                         (("3.0.0", None, False), ("no release date for 3.0.0",)))
 
     def test_a_verdict_without_a_reference_or_a_date_is_an_error(self):
         release = WATCH["Release"]
         now = datetime.datetime(2027, 1, 1, tzinfo=UTC)
         cases = [("v2.4.0", [], "the source does not list v2.4.0"),
-                 ("8.4.13", [release("8.4.12", now - 40 * DAY)], "the source does not list 8.4.13"),
-                 ("8.4.13", [release("8.4.13", None), release("8.4.13.1", None)], "no release date for 8.4.13.1"),
-                 ("8.4.13", [release("8.4.13", None), release("8.4.13.1", now - DAY), release("8.4.14", None)],
-                  "no release date for 8.4.14")]
+                 ("8.4.13", [release("8.4.12", now - 40 * DAY)], "the source does not list 8.4.13")]
         for current, releases, message in cases:
             with self.subTest(current=current, releases=releases), self.assertRaisesRegex(ValueError, f"^{message}$"):
                 WATCH["version_verdict"](current, releases, now)
+        cases = [([release("8.4.13", None), release("8.4.13.1", None)], "8.4.13.1", "no release date for 8.4.13.1"),
+                 ([release("8.4.13", None), release("8.4.13.1", now - DAY), release("8.4.14", None)], "8.4.14",
+                  "no release date for 8.4.14"),
+                 # The source error of a release replaces the missing date.
+                 ([release("8.4.13", None), release("8.4.14", None, False, "invalid date 'x' for 8.4.14")], "8.4.14",
+                  None)]
+        for releases, latest, message in cases:
+            with self.subTest(releases=releases):
+                self.assertEqual(WATCH["version_verdict"]("8.4.13", releases, now),
+                                 ((latest, None, False), (message,) if message else ()))
 
     def test_stable_releases_of_each_source(self):
         minified = {"minified": "composer/2.0", "packages": {"acme/x": [
@@ -665,7 +816,7 @@ class Logic(TestCase):
             {"version": "2.1.0-RC1", "version_normalized": "2.1.0.0-RC1", "time": "2026-12-20T00:00:00+00:00"},
             {"version": "v1.9.0", "version_normalized": "1.9.0.0", "extra": "__unset"},
         ]}}
-        packagist = WATCH["packagist_releases"](minified, "acme/x")
+        packagist = WATCH["packagist_releases"](minified, "acme/x").value
         self.assertEqual([(r.version, r.date.isoformat()) for r in packagist],
                          [("v2.0.0", "2026-12-10T16:54:13+00:00"), ("v1.9.0", "2026-12-20T00:00:00+00:00")])
         self.assertEqual(WATCH["expand"](minified["packages"]["acme/x"])[2],
@@ -675,7 +826,7 @@ class Logic(TestCase):
                 for name in ["8.4.13", "8.4.13-oracle", "8.4", "8.0.44", "9.5.0", "latest", "8.4.14.rc", "18.4.1"]]
         tags.insert(1, {"name": "8.4.13.1", "last_updated": "2026-12-30T00:00:00Z", "tag_last_pushed": "2026-12-20T00:00:00Z"})
         tags.append({"name": "8.4.14", "last_updated": None, "tag_last_pushed": None})
-        self.assertEqual([(r.version, r.date and r.date.isoformat()) for r in WATCH["docker_releases"](tags, "8.4.13")],
+        self.assertEqual([(r.version, r.date and r.date.isoformat()) for r in WATCH["docker_releases"](tags, "8.4.13").value],
                          [("8.4.13", "2026-12-22T05:03:03.891540+00:00"), ("8.4.13.1", "2026-12-20T00:00:00+00:00"),
                           ("8.4", "2026-12-22T05:03:03.891540+00:00"), ("8.4.14", None)])
         index = [{"version": "v27.0.0-alpha.0.6.0", "date": "2026-12-29", "lts": False, "security": False},
@@ -683,20 +834,64 @@ class Logic(TestCase):
                  {"version": "v24.25.0", "date": "2026-12-21", "lts": "Krypton", "security": True},
                  {"version": "v24.99.0", "date": "2026-12-21", "lts": False, "security": False},
                  {"version": "v24.24.0", "date": "2026-12-07", "lts": "Krypton", "security": False}]
-        self.assertEqual(WATCH["node_releases"](index, "24.24.0"), [
+        self.assertEqual(WATCH["node_releases"](index, "24.24.0"), ((
             WATCH["Release"]("24.25.0", datetime.datetime(2026, 12, 21, tzinfo=UTC), True),
-            WATCH["Release"]("24.24.0", datetime.datetime(2026, 12, 7, tzinfo=UTC), False)])
+            WATCH["Release"]("24.24.0", datetime.datetime(2026, 12, 7, tzinfo=UTC), False)), ()))
         pypi = {"releases": {"1.34.0": [{"upload_time_iso_8601": "2026-12-29T20:03:13.139434Z", "yanked": False},
                                         {"upload_time_iso_8601": "2026-12-29T20:03:11.235155Z", "yanked": False}],
                              "1.35.0rc1": [{"upload_time_iso_8601": "2026-12-30T00:00:00Z", "yanked": False}],
                              "1.33.2": [{"upload_time_iso_8601": "2026-12-20T00:00:00Z", "yanked": True}],
                              "1.33.0": []}}
-        self.assertEqual([(r.version, r.date.isoformat()) for r in WATCH["pypi_releases"](pypi)],
+        self.assertEqual([(r.version, r.date.isoformat()) for r in WATCH["pypi_releases"](pypi).value],
                          [("1.34.0", "2026-12-29T20:03:11.235155+00:00")])
         releases = [{"tag_name": "2.12.0-RC1", "published_at": "2026-12-20T00:00:00Z", "draft": False, "prerelease": True},
                     {"tag_name": "2.11.5", "published_at": "2026-12-21T00:00:00Z", "draft": True, "prerelease": False},
                     {"tag_name": "2.11.4", "published_at": "2026-12-09T16:17:00Z", "draft": False, "prerelease": False}]
-        self.assertEqual([r.version for r in WATCH["github_releases"](releases)], ["2.11.4"])
+        self.assertEqual([r.version for r in WATCH["github_releases"](releases).value], ["2.11.4"])
+
+    def test_each_source_keeps_the_entries_that_it_can_read(self):
+        node = WATCH["node_releases"]([
+            {"version": "v24.25.0", "date": "2026-12-21", "lts": "Krypton", "security": True},
+            {"date": "2026-12-20", "lts": "Krypton", "security": False},
+            {"version": "v24.24.0", "date": "7 December", "lts": "Krypton", "security": False}], "24.24.0")
+        self.assertEqual(node, ((
+            WATCH["Release"]("24.25.0", datetime.datetime(2026, 12, 21, tzinfo=UTC), True),
+            WATCH["Release"]("24.24.0", None, False, "invalid date '7 December' for 24.24.0")),
+            ("no valid version", "invalid date '7 December' for 24.24.0")))
+        packagist = WATCH["packagist_releases"]({"packages": {"acme/x": [
+            {"version": "2.0.0", "version_normalized": "2.0.0.0", "time": "2026-12-10T00:00:00+00:00"},
+            {"version": "next", "version_normalized": "1.9.0.0"},
+            {"version": "1.8.0", "version_normalized": "1.8.0.0"}]}}, "acme/x")
+        self.assertEqual([(r.version, r.date and r.date.isoformat()) for r in packagist.value],
+                         [("2.0.0", "2026-12-10T00:00:00+00:00"), ("1.8.0", None)])
+        self.assertEqual(packagist.errors, ("invalid version 'next'",))
+        pypi = WATCH["pypi_releases"]({"releases": {"1.34.0": [{"upload_time_iso_8601": None, "yanked": False}],
+                                                    "1.33.1": [{"upload_time_iso_8601": "2026-12-20T00:00:00Z", "yanked": False}],
+                                                    "1.33.0": "files"}})
+        self.assertEqual([r.version for r in pypi.value], ["1.34.0", "1.33.1"])
+        self.assertEqual(pypi.errors, ("invalid date None for 1.34.0", "expected a list, not str"))
+        github = WATCH["github_releases"]([{"tag_name": "2.11.4", "published_at": "2026-12-09T16:17:00Z",
+                                            "draft": False, "prerelease": False},
+                                           {"published_at": "2026-12-10T00:00:00Z", "draft": False, "prerelease": False}])
+        self.assertEqual(([r.version for r in github.value], github.errors), (["2.11.4"], ("no valid tag_name",)))
+        tags = WATCH["docker_releases"]([{"name": "8.4.13", "last_updated": "2026-12-22T00:00:00Z", "tag_last_pushed": "x"},
+                                         {"name": 8}], "8.4.13")
+        self.assertEqual(tags.errors, ("invalid date 'x' for 8.4.13", "no valid name"))
+        self.assertEqual(tags.value[0].date, datetime.datetime(2026, 12, 22, tzinfo=UTC))
+
+    def test_composer_audit_keeps_the_advisories_that_it_can_read(self):
+        audit = WATCH["audit_ids"]({"acme/x": [{"advisoryId": "PKSA-1", "sources": [{"remoteId": "GHSA-aaaa-bbbb-cccc"}]},
+                                               {"sources": [{"name": "FriendsOfPHP"}]}]}, {"acme/y": None})
+        self.assertEqual(audit["acme/x"], ({"GHSA-aaaa-bbbb-cccc"}, ("composer audit: an advisory of acme/x has no ID",)))
+        self.assertEqual(audit["acme/y"], ({"abandoned"}, ()))
+
+    def test_a_pin_list_that_cannot_be_read_or_is_empty_is_an_incomplete_check(self):
+        cases = [("{}", "error: .github/pinned-versions.json: no valid pins"), ('{"pins": []}', "error: .github/pinned-versions.json lists no version")]
+        for content, verdict in cases:
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as folder:
+                write(folder, {".github/pinned-versions.json": content})
+                rows = WATCH["pin_rows"](NOW, Path(folder))
+                self.assertEqual(rows, [WATCH["Row"]("Pinned versions", "—", "—", "—", verdict, True, True)])
 
     def test_report_table(self):
         row = WATCH["Row"]
