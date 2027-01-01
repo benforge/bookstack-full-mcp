@@ -8,6 +8,7 @@ use BookStack\Permissions\Permission;
 use BookStack\Users\Models\Role;
 use BookStack\Users\Models\User;
 use BookStackFullMcp\Tools\AccountLookup;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -86,9 +87,7 @@ final class AccountChoices
      */
     private static function search(array $arguments): string
     {
-        $search = $arguments['search'] ?? '';
-
-        return is_string($search) ? Str::trim($search) : '';
+        return Str::trim(Arr::string($arguments, 'search', ''));
     }
 
     /** @return array{id: int, name: string} */
