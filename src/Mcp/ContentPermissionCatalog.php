@@ -45,12 +45,12 @@ final class ContentPermissionCatalog
         return new CatalogEntry(
             new Operation('bookstack_content_permissions_choices_list', 'GET', 'content-permissions/choices', accountLookup: AccountLookup::PermissionChoices),
             'List roles and accounts to choose',
-            'List the roles and accounts that you can use in a permission change, with their ID and name only: every role except Admin, sorted by name, and at most 20 accounts, sorted by name. Give search to find accounts whose name contains a text. Use a role ID as role_id and an account ID as owner_id. You need permission to manage permissions on your own items or on all items, or to manage users.',
+            'List the roles and accounts that you can use in a permission change, with their ID and name only: every role except Admin, sorted by name, and at most 20 accounts, sorted by name. Give search to find accounts whose name contains a text. The search removes the spaces at the start and end of the text. In the text, % matches zero or more characters and _ matches exactly one character. The text 0 gives the first 20 accounts without a filter. Use a role ID as role_id and an account ID as owner_id. You need permission to manage permissions on your own items or on all items, or to manage users.',
             Scopes::WRITE,
             readOnly: true,
             destructive: false,
             schema: static fn (JsonSchema $schema): array => [
-                'search' => $schema->string()->description('A part of the account name. Omit it for the first 20 accounts.'),
+                'search' => $schema->string()->description('A part of the account name. The search removes the spaces at the start and end. % matches zero or more characters and _ matches exactly one character. Omit it, or give 0, for the first 20 accounts.'),
             ],
         );
     }
