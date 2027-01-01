@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use BookStackFullMcp\Mcp\Catalog;
+use BookStackFullMcp\Tests\ExpectedCatalog;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use PHPUnit\Framework\Assert;
 
@@ -51,11 +52,28 @@ function toolsByRoute(): array
     $tools = [];
     foreach (Catalog::entries() as $entry) {
         $operation = $entry->operation;
-        $tools[$operation->method . ' /api/' . $operation->path][] = $operation->toolName;
+        if (!in_array($operation->toolName, ExpectedCatalog::TOOLS_WITHOUT_REST_ROUTE, true)) {
+            $tools[$operation->method . ' /api/' . $operation->path][] = $operation->toolName;
+        }
     }
 
     return $tools;
 }
+
+it('keeps only the two account lookups outside the pinned REST routes', function (): void {
+    $pinned = array_keys(pinnedRouteFields());
+    $lookups = [];
+    foreach (Catalog::entries() as $entry) {
+        $operation = $entry->operation;
+        if (in_array($operation->toolName, ExpectedCatalog::TOOLS_WITHOUT_REST_ROUTE, true)) {
+            $lookups[] = $operation->toolName;
+            expect($operation->accountLookup)->not->toBeNull($operation->toolName)
+                ->and($pinned)->not->toContain($operation->method . ' /api/' . $operation->path);
+        }
+    }
+
+    expect($lookups)->toBe(ExpectedCatalog::TOOLS_WITHOUT_REST_ROUTE);
+});
 
 it('maps the catalog to exactly the pinned REST routes', function (): void {
     $expected = array_keys(pinnedRouteFields());
@@ -78,22 +96,39 @@ function assertHttpExample(string $reference): void
     Assert::assertMatchesRegularExpression("/^it\\('" . preg_quote($name, '/') . "',/m", $source, $reference);
 }
 
-it('documents each pinned route once with its catalog tools and HTTP parity tests', function (): void {
+/**
+ * The rows of the tables of docs/routes.md, before and after the heading of
+ * the tools without a REST route.
+ *
+ * @return list<list<list<string>>>
+ */
+function routeMatrixRows(): array
+{
     $path = __DIR__ . '/../../../docs/routes.md';
     Assert::assertFileExists($path);
-    $lines = file($path);
-    Assert::assertIsArray($lines);
+    $parts = explode("\n## Tools without a REST route\n", (string) file_get_contents($path));
+    Assert::assertCount(2, $parts);
+
+    return array_map(static function (string $part): array {
+        $rows = [];
+        foreach (explode("\n", $part) as $line) {
+            if (str_starts_with($line, '| `')) {
+                $cells = array_map(trim(...), explode('|', trim($line, "| \r\n")));
+                Assert::assertNotContains('', $cells, $line);
+                $rows[] = $cells;
+            }
+        }
+
+        return $rows;
+    }, $parts);
+}
+
+it('documents each pinned route once with its catalog tools and HTTP parity tests', function (): void {
     $catalog = toolsByRoute();
     $routes = [];
 
-    foreach ($lines as $line) {
-        if (!str_starts_with($line, '| `')) {
-            continue;
-        }
-
-        $cells = array_map(trim(...), explode('|', trim($line, "| \r\n")));
-        Assert::assertCount(7, $cells, $line);
-        Assert::assertNotContains('', $cells, $line);
+    foreach (routeMatrixRows()[0] as $cells) {
+        Assert::assertCount(7, $cells);
         $route = trim($cells[0], '`');
         $routes[] = $route;
         Assert::assertArrayHasKey($route, $catalog);
@@ -105,4 +140,25 @@ it('documents each pinned route once with its catalog tools and HTTP parity test
     }
 
     Assert::assertEqualsCanonicalizing(array_keys(pinnedRouteFields()), $routes);
+});
+
+it('documents each tool without a REST route once with its scopes and HTTP test', function (): void {
+    $tools = [];
+
+    foreach (routeMatrixRows()[1] as $cells) {
+        Assert::assertCount(6, $cells);
+        $tool = trim($cells[0], '`');
+        $tools[] = $tool;
+        $scopes = Catalog::find($tool)?->scope === 'mcp:read' ? '`mcp:read`' : '`mcp:read` + `' . Catalog::find($tool)?->scope . '`';
+        Assert::assertSame($scopes, $cells[4], $tool);
+        assertHttpExample(trim($cells[5], '`'));
+    }
+
+    Assert::assertSame(ExpectedCatalog::TOOLS_WITHOUT_REST_ROUTE, $tools);
+});
+
+it('gives in the route matrix the rights that list the choices of content permissions, without the guest account', function (): void {
+    $permissions = array_column(routeMatrixRows()[1], 3, 0);
+
+    Assert::assertSame('Manage users, or manage permissions on own or all items; never the guest account', $permissions['`bookstack_content_permissions_choices_list`'] ?? null);
 });

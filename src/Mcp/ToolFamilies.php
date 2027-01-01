@@ -9,8 +9,8 @@ use BookStackFullMcp\OAuth\Scopes;
 /**
  * The families of tools that the administrator of the instance can disable.
  * A tool belongs to the family of its REST resource, which is the first
- * segment of its route, and to "write" or "admin" when its scope is
- * mcp:write or mcp:admin. The catalog gives the names: no second list.
+ * segment of its path, and to "write" or "admin" when its scope is
+ * mcp:write or mcp:admin. The path of an account lookup has no REST route. The catalog gives the names: no second list.
  */
 final class ToolFamilies
 {

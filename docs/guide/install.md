@@ -143,7 +143,8 @@ Give your users the MCP URL: `BOOKSTACK_URL/mcp`. `BOOKSTACK_URL` is the value o
 
 Turn off the tools that your users do not need. No client then sees these tools, and no client can call them.
 
-Add `disabled_tool_families` to `storage/bookstack-full-mcp/settings.json`. This example turns off the tools for accounts and every tool that changes content:
+Add `disabled_tool_families` to `storage/bookstack-full-mcp/settings.json`. This example turns off the tools for accounts, every tool that creates, changes, or deletes content, and the tool that lists the roles and accounts to choose for content permissions.
+The tool that reads the name and ID of the signed-in account stays on.
 
 ```json
 {
@@ -161,21 +162,22 @@ Use these names:
 | `books` | The tools for books, and the book exports |
 | `chapters` | The tools for chapters, and the chapter exports |
 | `comments` | The tools for comments |
-| `content-permissions` | The tools for the permissions of content |
+| `content-permissions` | The tools for the permissions of content, and the tool that lists the roles and accounts to choose for them |
 | `docs.json` | The tool for the BookStack API documentation |
 | `image-gallery` | The tools for images |
 | `imports` | The tools for imports |
+| `my-account` | The tool that reads the name and ID of the signed-in account |
 | `pages` | The tools for pages, and the page exports |
 | `recycle-bin` | The tools for the recycle bin |
 | `revisions` | The tools for page revisions |
-| `roles` | The tools for roles |
+| `roles` | The tools for roles. It does not turn off the tool that lists the roles and accounts to choose for content permissions (`content-permissions`), or the tool that reads the name and ID of the signed-in account (`my-account`). |
 | `search` | The tools for search |
 | `shelves` | The tools for shelves |
 | `system` | The tool for the BookStack version and the instance details |
 | `tags` | The tools for tag names and tag values |
-| `users` | The tools for accounts |
-| `write` | Every tool that creates, changes, or deletes content. The tools for accounts and roles are in `admin`, not in `write`. |
-| `admin` | Every tool for accounts and roles, and the tool for the audit log |
+| `users` | The tools for accounts. It does not turn off the tool that lists the roles and accounts to choose for content permissions (`content-permissions`), or the tool that reads the name and ID of the signed-in account (`my-account`). |
+| `write` | Every tool that creates, changes, or deletes content, and the tool that lists the roles and accounts to choose for content permissions. The tools for accounts and roles are in `admin`, not in `write`. |
+| `admin` | Every tool for accounts and roles, and the tool for the audit log. It does not turn off the tool that lists the roles and accounts to choose for content permissions (`content-permissions`), or the tool that reads the name and ID of the signed-in account (`my-account`). |
 
 Restart the PHP workers after you change the file.
 
