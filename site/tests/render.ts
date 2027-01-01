@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { site } from './source'
 
 // The four renderings that the checks cover: a phone and a desktop width, in light and dark.
-export const widths = [390, 1440]
+export const widths = [375, 1440]
 export const schemes = ['light', 'dark'] as const
 
 export const captures = process.env.SITE_CAPTURES ?? join(site, 'captures')

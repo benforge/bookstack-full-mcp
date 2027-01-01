@@ -185,3 +185,41 @@ test('explains how to change roles and keep the permissions that members need', 
     const article = page.locator('#manage-roles ~ p')
     await expect(article).toContainText(['Manage roles & role permissions', 'mcp:admin', 'Read the role before you change it'])
 })
+
+// The cascade layers of Tailwind CSS. The home page takes its styles from them: they must not change a guide page.
+const tailwindLayers = ['theme', 'base', 'components', 'utilities', 'properties']
+
+for (const url of pages.slice(1)) {
+    test(`${url} keeps the styles of the VitePress theme, without a style of Tailwind CSS`, async ({ page }) => {
+        await open(page, url)
+        const result = await page.evaluate((layers) => {
+            // The computed styles of each element and of its ::before and ::after boxes, except the variables of Tailwind.
+            const styles = () => [...document.querySelectorAll('*')].flatMap((node) => [null, '::before', '::after'].map((box) => {
+                const style = getComputedStyle(node, box)
+                const values: string[] = []
+                for (let index = 0; index < style.length; index++) {
+                    const name = style.item(index)
+                    if (!name.startsWith('--tw-')) values.push(`${name}: ${style.getPropertyValue(name)}`)
+                }
+                return `${node.tagName}${box ?? ''} ${values.join('; ')}`
+            }))
+            const before = styles()
+            let removed = 0
+            for (const sheet of [...document.styleSheets]) {
+                for (let index = sheet.cssRules.length - 1; index >= 0; index--) {
+                    const rule = sheet.cssRules[index]
+                    const tailwind = (rule instanceof CSSLayerBlockRule && layers.includes(rule.name))
+                        || (rule instanceof CSSPropertyRule && rule.name.startsWith('--tw-'))
+                    if (tailwind) {
+                        sheet.deleteRule(index)
+                        removed++
+                    }
+                }
+            }
+            const after = styles()
+            return { removed, changed: before.flatMap((style, index) => (style === after[index] ? [] : [style.slice(0, 200)])) }
+        }, tailwindLayers)
+        expect(result.removed, 'The site has no Tailwind CSS layer').toBeGreaterThan(0)
+        expect(result.changed).toEqual([])
+    })
+}
