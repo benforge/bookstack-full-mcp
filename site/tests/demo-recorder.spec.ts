@@ -11,10 +11,12 @@ import { root } from './source'
 const recorder = join(root, 'scripts/demo/record.mjs')
 const maxGifBytes = 10 * 1024 * 1024
 
-// Answers each line after 4 s without a change on the screen: the recorder must cut this wait.
+// Answers each line after 4 s without a change on the screen, with a busy line as Claude Code shows while it works.
+// The recorder must wait for the answer, and cut the wait from the film.
 const slowShell = [
     'bash', '--norc', '--noprofile', '-c',
-    'echo "Fake assistant ready"; while IFS= read -r line; do echo "Working on: $line"; sleep 4; echo "Done: $line"; done',
+    'echo "Fake assistant ready"; while IFS= read -r line; do echo "Working on: $line";' +
+    ' printf "Thinking (esc to interrupt)"; sleep 4; printf "\\r\\033[K"; echo "Done: $line"; done',
 ]
 // Shows a busy line and never ends the request.
 const stuckShell = [
