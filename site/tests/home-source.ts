@@ -92,8 +92,10 @@ export function features(): Feature[] {
         return [...list.matchAll(/^- \*\*(.+?)\.\*\* (.+(?:\n {2}.+)*)$/gm)]
             .map(([, title, text]) => ({ title, text: plain(text) }))
     }
+    // A YAML value in double quotes, such as a text with ": ", without a backslash reads as a JSON string.
+    const value = (text: string) => (text.startsWith('"') ? JSON.parse(text) as string : text)
     const home = read(join(site, 'index.md'))
-    return [...home.matchAll(/^ {2}- title: (.+)\n {4}details: (.+)$/gm)].map(([, title, text]) => ({ title, text }))
+    return [...home.matchAll(/^ {2}- title: (.+)\n {4}details: (.+)$/gm)].map(([, title, text]) => ({ title, text: value(text) }))
 }
 
 export interface Step {
