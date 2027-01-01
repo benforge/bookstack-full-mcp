@@ -97,9 +97,15 @@ class Measurements(TestCase):
                 self.assertEqual(badges["coverage"][1], "100.00%")
                 self.assertEqual(badges["routes"][2], "green")
                 self.assertEqual(badges["mutation"][2], "red")
-                responses["workflows/composer.yml/runs"]["workflow_runs"][0]["conclusion"] = "cancelled"
+                runs = responses["workflows/composer.yml/runs"]["workflow_runs"]
+                pending = dict(run, id=3, status="in_progress", conclusion=None)
+                runs.insert(0, pending)
+                self.assertEqual(collect(), badges)
+                runs[:] = [pending]
                 self.assertEqual(collect()["coverage"][2], "red")
-                responses["workflows/composer.yml/runs"]["workflow_runs"].pop(0)
+                runs[:] = [dict(run, id=2, conclusion="cancelled"), dict(run, id=1, head_branch="DEV-1")]
+                self.assertEqual(collect()["coverage"][2], "red")
+                runs.pop(0)
                 previous = responses.pop("runs/1/jobs")
                 responses["runs/1/jobs"] = {"jobs": []}
                 self.assertEqual(collect()["coverage"][2], "red")
