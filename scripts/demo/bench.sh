@@ -38,6 +38,7 @@
 #                       Schema of the instance and its account. Required. The
 #                       password is read from the environment only.
 #   DEMO_START_TIMEOUT  Seconds for BookStack to answer GET /status (default 20).
+#                       Each request of the check ends when this time ends.
 #   DEMO_STOP_TIMEOUT   Seconds for BookStack to stop (default 5).
 set -euo pipefail
 
@@ -60,6 +61,9 @@ pid_file=$work/bookstack.pid
 router=$instance/vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
 start_timeout=${DEMO_START_TIMEOUT:-20}
 stop_timeout=${DEMO_STOP_TIMEOUT:-5}
+for timeout in "$start_timeout" "$stop_timeout"; do
+    [[ $timeout =~ ^[1-9][0-9]{0,5}$ ]] || { echo "DEMO_START_TIMEOUT and DEMO_STOP_TIMEOUT are whole seconds." >&2; exit 2; }
+done
 
 # True when the process is the BookStack server of this work folder:
 # php -S 127.0.0.1:<port> <router of this instance>.
@@ -168,14 +172,25 @@ EOF
 EOF
 }
 
-# Starts BookStack and waits until the server of the instance answers. When it
-# does not answer in time, stops it.
+# The time in milliseconds.
+milliseconds() {
+    echo $(($(date +%s%N) / 1000000))
+}
+
+# Starts BookStack and waits until the server of the instance answers. Each
+# request ends when the start timeout ends: a server that accepts the
+# connection but does not answer cannot keep the bench. When it does not answer
+# in time, stops it.
 start_server() {
     (cd "$instance/public" && PHP_CLI_SERVER_WORKERS=4 exec nohup php -S "127.0.0.1:$port" "$router" \
         > "$work/bookstack.log" 2>&1) &
-    echo $! > "$pid_file"
-    for _ in $(seq 1 $((start_timeout * 5))); do
-        if is_bench_server "$!" && curl -fs -o /dev/null "http://127.0.0.1:$port/status"; then
+    local pid=$! now deadline left
+    echo "$pid" > "$pid_file"
+    deadline=$(($(milliseconds) + start_timeout * 1000))
+    while now=$(milliseconds) && ((now < deadline)); do
+        left=$(printf '%d.%03d' $(((deadline - now) / 1000)) $(((deadline - now) % 1000)))
+        if is_bench_server "$pid" \
+            && curl -fs -o /dev/null --connect-timeout "$left" --max-time "$left" "http://127.0.0.1:$port/status"; then
             echo "GET /status -> 200"
             return 0
         fi
