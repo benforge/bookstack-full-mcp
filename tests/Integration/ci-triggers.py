@@ -37,6 +37,8 @@ WATCH_CRON = "17 5 * * 2"
 DEPENDENCY_CRON = "41 5 * * 2"
 WATCH_PLAN = {"Find stable BookStack tags"}
 WATCH = WATCH_PLAN | {"Compare BookStack v27.01"}
+DEPENDENCIES = {"Advisories and newer releases of the release ZIP and the pinned versions",
+                "Security audit of the workflows with the online audits"}
 WEEKLY = "41 3 * * 1"
 
 COMPOSER = {f"Composer harness (PHP 8.5, {resolution})" for resolution in ("locked", "lowest", "latest")}
@@ -600,6 +602,9 @@ class Schedule(TestCase):
         self.assertEqual(checks(Event("schedule", cron=WATCH_CRON, tags=("v27.01", "v27.02"))),
                          WATCH | {"Compare BookStack v27.02"})
 
+    def test_dependency_watch_runs_weekly_alone(self):
+        self.assertEqual(checks(Event("schedule", cron=DEPENDENCY_CRON)), DEPENDENCIES)
+
     def test_runs_the_composer_and_host_matrices_and_all_the_mutation_batches_each_night(self):
         self.assertEqual(checks(Event("schedule", cron=NIGHTLY)), COMPOSER | HOST | HOST_LATEST | PLAN | mutation_checks(BATCHES))
 
@@ -614,7 +619,7 @@ class ManualRun(TestCase):
     def test_runs_the_pinned_suite_on_any_branch(self):
         for ref in (MAIN, CANDIDATE):
             with self.subTest(ref=ref):
-                self.assertEqual(checks(Event("workflow_dispatch", ref)), REQUIRED | HOST_LATEST | WATCH)
+                self.assertEqual(checks(Event("workflow_dispatch", ref)), REQUIRED | HOST_LATEST | WATCH | DEPENDENCIES)
 
     def test_selects_the_latest_suite_on_main_only(self):
         conformance = workflows()["conformance.yml"]
@@ -961,7 +966,8 @@ class RequiredChecks(TestCase):
                    "needs.batches.outputs.batches": nightly["batches"]["outputs"]["batches"]}
         names = [name for workflow in workflows().values() for key, job in workflow["jobs"].items()
                  if key != "previous" for name in check_names(key, job, matrix_values(job, context))]
-        self.assertEqual(sorted(set(names) - LATEST), sorted(REQUIRED | HOST_LATEST | WATCH | ZIZMOR | SITE | PLAN | mutation_checks(BATCHES)))
+        self.assertEqual(sorted(set(names) - LATEST),
+                         sorted(REQUIRED | HOST_LATEST | WATCH | DEPENDENCIES | ZIZMOR | SITE | PLAN | mutation_checks(BATCHES)))
         self.assertEqual(len(names), len(set(names)))
 
 

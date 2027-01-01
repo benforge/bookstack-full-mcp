@@ -39,7 +39,8 @@
                 ".github/workflows/bookstack.yml:154",
                 ".github/workflows/composer.yml:53",
                 ".github/workflows/composer.yml:146",
-                ".github/workflows/conformance.yml:131"
+                ".github/workflows/conformance.yml:131",
+                ".github/workflows/dependency-watch.yml:36"
             ]
         },
         {
@@ -47,6 +48,7 @@
             "source": "pypi",
             "locations": [
                 ".github/workflows/composer.yml:194",
+                ".github/workflows/dependency-watch.yml:65",
                 ".github/workflows/zizmor.yml:62"
             ]
         },

@@ -151,6 +151,43 @@ It checks the package archives before it saves the cache.
 - [MCP conformance](docs/conformance.md) tells how CI runs the official MCP conformance suite.
 - [Release ZIP](docs/release-zip.md) tells how CI builds and tests the module ZIP.
 
+### Dependency watch
+
+Dependabot follows the actions of the workflows and `composer.lock`.
+The [Dependency watch](.github/workflows/dependency-watch.yml) workflow checks the rest each Tuesday at 05:41 UTC.
+Its `packages` job runs `scripts/dependency-watch.py`:
+
+- It downloads the module ZIP of the latest release and reads its `composer.lock`. If the ZIP has no lock, it reads `vendor/composer/installed.json`.
+- It looks for the advisories of each package with `composer audit`, in the [global advisory database](https://docs.github.com/en/rest/security-advisories/global-advisories) of GitHub and in the [advisories of the source repository](https://docs.github.com/en/rest/security-advisories/repository-advisories). An advisory of the source repository can be missing from the two databases.
+- It compares each package with the latest stable release that the PHP platform of the ZIP can install (`composer outdated`).
+- It compares each version of `.github/pinned-versions.json` with the latest release of its source: Packagist for PHP 8.3, Docker Hub in the same series (for example `8.4`), the Node.js LTS releases of the same major version, the GitHub releases of Composer, and PyPI.
+- A newer release that is less than 7 days old shows in the report, but it does not fail the check. Docker Hub gives no release date, so a newer tag fails the check at once.
+
+Its `zizmor` job runs zizmor with the online audits, such as `known-vulnerable-actions`. GitHub sends no alert for an action that a workflow pins by SHA.
+
+The summary of the run has a table with the element, its version, the latest version, the advisories and the verdict.
+An advisory, an outdated version, a registry error or a gap in the list makes the run fail.
+
+Each entry of `.github/pinned-versions.json` gives the name at the source, the source, and the `file:line` of each pin.
+When you add, move or remove a version that you pin by hand, update the list.
+`tests/Integration/dependency-watch.py` fails if a pin is not in the list, if a listed line has no pin, or if an entry has two versions.
+It finds these pins: an exact constraint in `composer.json`, an image tag, a `*-version` input with a full version, a `tools` entry of setup-php, a pip requirement with `==` and the `version` input of an action.
+It does not read the folders of `.gitignore` or the fixtures in `tests/Integration/`.
+
+To check another ZIP, for example a test ZIP, give its URL:
+
+```sh
+gh workflow run dependency-watch.yml -f zip=URL
+```
+
+To run the check on your computer, run this command from the root of the repository:
+
+```sh
+GITHUB_REPOSITORY=benforge/bookstack-full-mcp python3 scripts/dependency-watch.py
+```
+
+Without `GH_TOKEN`, a run uses about 30 of the 60 GitHub API requests that GitHub allows each hour.
+
 ### Update the route matrix for a BookStack release
 
 1. Read the **BookStack API watch** report in GitHub Actions. `scripts/bookstack-watch.py` compares routes, validation rules and source files with the pinned inventory.
