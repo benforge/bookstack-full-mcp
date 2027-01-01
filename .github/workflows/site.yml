@@ -5,6 +5,9 @@ on:
     paths:
       - 'site/**'
       - 'docs/guide/**'
+      # The sources of the home page outside the guide. See "Sources of the home page" in CONTRIBUTING.md.
+      - 'README.md'
+      - 'docs/media/**'
       - '.github/workflows/site.yml'
   push:
     branches:
@@ -14,6 +17,9 @@ on:
     paths:
       - 'site/**'
       - 'docs/guide/**'
+      # The sources of the home page outside the guide. See "Sources of the home page" in CONTRIBUTING.md.
+      - 'README.md'
+      - 'docs/media/**'
       - '.github/workflows/site.yml'
 
 permissions: {}

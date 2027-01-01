@@ -29,7 +29,7 @@ CANDIDATE = "refs/heads/DEV-1-sample-change"
 SOURCE_CHANGE = ("src/Mcp/Server.php",)
 WORKFLOW_CHANGE = (".github/workflows/composer.yml",)
 DEPENDABOT_CHANGE = (".github/dependabot.yml",)
-DOCUMENTATION_CHANGE = ("README.md",)
+DOCUMENTATION_CHANGE = ("CONTRIBUTING.md",)
 # The changes outside the paths that the audit watches.
 UNWATCHED_CHANGES = (SOURCE_CHANGE, DOCUMENTATION_CHANGE)
 NIGHTLY = "23 2 * * *"
