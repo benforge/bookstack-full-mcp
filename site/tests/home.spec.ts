@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-    badges, demonstration, demonstrationAlt, features, fileExists, hook, plain, repositoryFile, sourceTexts, steps, title,
+    badges, demonstration, demonstrationAlt, features, featureSource, fileExists, hook, plain, repositoryFile, sourceTexts, steps, title,
 } from './home-source'
 import { captures, contrast, hasOutline, schemes, widths } from './render'
 import { base, linkedPages, read, root, route, site, title as pageTitle } from './source'
@@ -265,24 +265,36 @@ test('moves on hover when the visitor allows motion', async ({ page }) => {
     for (const duration of durations) expect(duration).toBeGreaterThan(0)
 })
 
-test('says that the user approves the access that the client asks for', async ({ page }) => {
-    await page.goto(base)
-    const feature = part(page, 'features').locator('li').filter({ has: page.getByRole('heading', { name: 'Keep your permissions' }) })
-    await expect(feature.locator('p')).toHaveText(
-        'Each call uses the BookStack account that signs in, with its roles and permissions. '
-        + 'You approve the access that the client asks for.',
-    )
-})
+// The texts that the features of site/index.md must give, while they are the features of the home page.
+// The features of the README are its own: the test of the features above checks them against the README.
+const homeFeatureTexts = [
+    {
+        fact: 'says that the user approves the access that the client asks for',
+        title: 'Keep your permissions',
+        text: 'Each call uses the BookStack account that signs in, with its roles and permissions. '
+            + 'You approve the access that the client asks for.',
+    },
+    {
+        fact: 'names the audit log, the accounts, and the roles that an administrator can manage',
+        title: 'Administer BookStack',
+        text: 'Read the audit log, and list, create, change, and delete accounts and roles. '
+            + 'These actions need administrative access that you approve, and BookStack still checks your permissions.',
+        link: new RegExp(`^${base}docs/guide/use\\.html#manage-accounts$`),
+    },
+]
 
-test('names the audit log, the accounts, and the roles that an administrator can manage', async ({ page }) => {
-    await page.goto(base)
-    const feature = part(page, 'features').locator('li').filter({ has: page.getByRole('heading', { name: 'Administer BookStack' }) })
-    await expect(feature.locator('p')).toHaveText(
-        'Read the audit log, and list, create, change, and delete accounts and roles. '
-        + 'These actions need administrative access that you approve, and BookStack still checks your permissions.',
-    )
-    await expect(feature.locator('a')).toHaveAttribute('href', new RegExp(`^${base}docs/guide/use\\.html#manage-accounts$`))
-})
+for (const { fact, title, text, link } of homeFeatureTexts) {
+    test(`${fact}, while the features come from the home page`, async ({ page }) => {
+        await page.goto(base)
+        const feature = part(page, 'features').locator('li').filter({ has: page.getByRole('heading', { name: title }) })
+        if (featureSource() === 'README.md') {
+            expect(read(join(site, 'index.md')), 'features: in site/index.md with a "## Features" section in README.md').not.toMatch(/^features:/m)
+            return
+        }
+        await expect(feature.locator('p')).toHaveText(text)
+        if (link) await expect(feature.locator('a')).toHaveAttribute('href', link)
+    })
+}
 
 for (const scheme of schemes) {
     test.describe(`identity in ${scheme}`, () => {

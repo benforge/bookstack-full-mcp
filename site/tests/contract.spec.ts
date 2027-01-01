@@ -1,45 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { build, type Changes } from './copy'
 import { demonstration } from './home-source'
-import { linkedPages, read, root, site } from './source'
 
 // Builds the site in a copy of its sources, after a change to one source file. The contract of the sources of
 // the home page is in CONTRIBUTING.md, section "Sources of the home page".
-
-const siteOutput = ['node_modules', '.vitepress/cache', '.vitepress/dist', 'test-results', 'captures']
-
-interface Build {
-    status: number | null
-    output: string
-    home: string
-}
-
-function build(folder: string, changes: Record<string, (text: string) => string>, files: Record<string, Buffer> = {}): Build {
-    for (const path of ['README.md', 'docs/guide', ...linkedPages()]) cpSync(join(root, path), join(folder, path), { recursive: true })
-    for (const entry of readdirSync(site, { recursive: true })) {
-        const path = String(entry)
-        if (!siteOutput.some((output) => path === output || path.startsWith(`${output}/`))) {
-            const target = join(folder, 'site', path)
-            if (statSync(join(site, path)).isDirectory()) mkdirSync(target, { recursive: true })
-            else cpSync(join(site, path), target)
-        }
-    }
-    symlinkSync(join(site, 'node_modules'), join(folder, 'site/node_modules'))
-    for (const [path, change] of Object.entries(changes)) writeFileSync(join(folder, path), change(read(join(folder, path))))
-    for (const [path, content] of Object.entries(files)) {
-        mkdirSync(dirname(join(folder, path)), { recursive: true })
-        writeFileSync(join(folder, path), content)
-    }
-    const result = spawnSync(process.execPath, [join(site, 'node_modules/vitepress/bin/vitepress.js'), 'build'], {
-        cwd: join(folder, 'site'),
-        encoding: 'utf8',
-        timeout: 120_000,
-    })
-    const page = join(folder, 'site/.vitepress/dist/index.html')
-    return { status: result.status, output: result.stdout + result.stderr, home: existsSync(page) ? readFileSync(page, 'utf8') : '' }
-}
 
 const features = [
     '## Features',
@@ -51,11 +15,36 @@ const features = [
     '',
 ].join('\n')
 
+const homeFeatures = [
+    'features:',
+    ...['Find', 'Write', 'Export', 'Administer'].flatMap((title) => [`  - title: ${title}`, `    details: ${title} the content.`, '    link: /docs/guide/use']),
+    '',
+].join('\n')
+
+// The README without its features and its demonstration, and the home page without its features: each scenario
+// adds the parts that it needs, whatever the sources of the repository have now.
+const withoutFeatures = (readme: string) => readme.replace(/^## Features[ \t]*\n[\s\S]*?(?=^## )/m, '')
+const withoutDemonstration = (readme: string) => readme.replace(/^!\[[^\]]*\]\(docs\/media\/demonstration-1\.gif\)\n(?:.+\n)*\n?/m, '')
+const withoutHomeFeatures = (home: string) => home.replace(/^features:\n(?: {2}.*\n)+/m, '')
+const withHomeFeatures = (home: string) => withoutHomeFeatures(home).replace(/^---\n/, `---\n${homeFeatures}`)
+
 // Adds a section before the "Quick start" section of the README.
 const beforeQuickStart = (text: string) => (readme: string) => readme.replace(/^## Quick start$/m, `${text}\n## Quick start`)
-const withoutHomeFeatures = (home: string) => home.replace(/^features:\n(?: {2}.*\n)+/m, '')
 
-const broken: { name: string, source: string, changes: Record<string, (text: string) => string> }[] = [
+// The changes of a scenario, after the README and the home page lose the parts that the scenario does not give.
+// Without a change to the home page, the home page has its own features.
+function scenario(changes: Changes = {}): Changes {
+    const readme = changes['README.md'] ?? ((text: string) => text)
+    const home = changes['site/index.md'] ?? withHomeFeatures
+    return {
+        ...changes,
+        'README.md': (text) => readme(withoutDemonstration(withoutFeatures(text))),
+        'site/index.md': (text) => home(withoutHomeFeatures(text)),
+        [demonstration]: changes[demonstration] ?? null,
+    }
+}
+
+const broken: { name: string, source: string, changes: Changes }[] = [
     {
         name: 'features in the README and on the home page',
         source: 'site/index.md',
@@ -113,10 +102,10 @@ test('builds the site from the sources as they are', () => {
 test('shows the features and demonstration n° 1 of the README when the README has them', () => {
     const alt = 'Claude Code makes a Disaster recovery book in BookStack'
     const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==', 'base64')
-    const result = build(test.info().outputPath('copy'), {
+    const result = build(test.info().outputPath('copy'), scenario({
         'README.md': beforeQuickStart(`![${alt}](${demonstration})\n\n${features}`),
-        'site/index.md': withoutHomeFeatures,
-    }, { [demonstration]: gif })
+        'site/index.md': (home) => home,
+    }), { [demonstration]: gif })
     expect(result.status, result.output).toBe(0)
     expect(result.home).toMatch(new RegExp(`<img[^>]+alt="${alt}"`))
     const titles = [...result.home.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g)].map(([, html]) => html.replace(/<[^>]*>/g, '').trim())
@@ -125,7 +114,7 @@ test('shows the features and demonstration n° 1 of the README when the README h
 
 for (const { name, source, changes } of broken) {
     test(`stops the build and names ${source} for ${name}`, () => {
-        const result = build(test.info().outputPath('copy'), changes)
+        const result = build(test.info().outputPath('copy'), scenario(changes))
         expect(result.status, result.output).not.toBe(0)
         expect(result.output).toContain(`${source}:`)
     })

@@ -54,6 +54,11 @@ export interface Feature {
     text: string
 }
 
+// The file that gives the features: the README when it has a "## Features" section, else the home page.
+export function featureSource(): 'README.md' | 'site/index.md' {
+    return section(readme(), 'Features') === undefined ? 'site/index.md' : 'README.md'
+}
+
 // The features of the README, or the features of the home page while the README has none.
 export function features(): Feature[] {
     const list = section(readme(), 'Features')
