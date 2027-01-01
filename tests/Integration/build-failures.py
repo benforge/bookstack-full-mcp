@@ -95,6 +95,15 @@ class BuildFailures(TestCase):
                 self.assertIn("Cannot write " + str(output) + "/" + target, result.stderr)
                 self.assertNotIn('"module"', result.stdout)
 
+    def test_refresh_requires_the_reference_host(self):
+        (self.repo / "tests/Fixtures").mkdir(parents=True)
+        (self.repo / "tests/Fixtures/bookstack-api.json").write_text('{"version":"v1.2.3"}')
+        self.refusal("module", "--refresh-lock", "Expected BookStack v1.2.3")
+        self.assertFalse((self.repo / "release").exists())
+
+    def test_module_requires_the_release_lock_before_composer_runs(self):
+        self.refusal("module", self.output, "release/composer.lock")
+
     def test_module_directory(self):
         self.refusal("module", self.host / "version/out", "Cannot create")
 
