@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { build, copyOrigin, serve, type Changes } from './copy'
-import { demonstration } from './home-source'
+import { demonstration, withoutSection } from './home-source'
 import { base, site } from './source'
 
 // Builds the site in a copy of its sources, after a change to one source file. The contract of the sources of
@@ -26,8 +26,8 @@ const homeFeatures = [
 
 // The README without its features and its demonstration, and the home page without its features: each scenario
 // adds the parts that it needs, whatever the sources of the repository have now.
-// The "## Features" section goes up to the next level 1 or 2 title or to the end of the file.
-const withoutFeatures = (readme: string) => readme.replace(/^ {0,3}## +Features[ \t]*(?:#+[ \t]*)?(?:\n|$)[\s\S]*?(?=^ {0,3}##? |(?![\s\S]))/m, '')
+// The "## Features" section goes up to the next level 1 or 2 title or to the end of the file. A line in a fence is not a title.
+const withoutFeatures = (readme: string) => withoutSection(readme, 'Features')
 const withoutDemonstration = (readme: string) => readme.replace(/^!\[[^\]]*\]\(docs\/media\/demonstration-1\.gif\)\n(?:.+\n)*\n?/m, '')
 const withoutHomeFeatures = (home: string) => home.replace(/^features:\n(?: {2}.*\n)+/m, '')
 const withHomeFeatures = (home: string) => withoutHomeFeatures(home).replace(/^---\n/, `---\n${homeFeatures}`)

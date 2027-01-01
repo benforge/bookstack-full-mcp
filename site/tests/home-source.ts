@@ -16,21 +16,37 @@ export function plain(markdown: string): string {
     return markdown.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim()
 }
 
-// The text of a level 2 section, without its title, up to the next level 1 or 2 title or the end of the file.
+// The level 1 and 2 sections of a Markdown file: the title of each (empty for level 1), the position of its title
+// line in the text, and its lines after the title, up to the next level 1 or 2 title or the end of the file.
 // A title is a line of "#" or "##", a space and its text, with end spaces or closing "#" marks as GitHub allows.
 // A line in a fence is not a title: a fence ends on a line of the same mark, at least as long as its opening.
-function section(markdown: string, title: string): string | undefined {
-    const parts: { title: string, lines: string[] }[] = []
+function sections(markdown: string): { title: string, start: number, lines: string[] }[] {
+    const parts: { title: string, start: number, lines: string[] }[] = []
     let fence = ''
+    let start = 0
     for (const line of markdown.split('\n')) {
         const mark = line.match(/^ *(`{3,}|~{3,})/)?.[1]
         if (mark && !fence) fence = mark
         else if (mark && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = ''
         const heading = fence || mark ? null : line.match(/^ {0,3}(##?)(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/)
-        if (heading) parts.push({ title: heading[1] === '##' ? heading[2] ?? '' : '', lines: [] })
+        if (heading) parts.push({ title: heading[1] === '##' ? heading[2] ?? '' : '', start, lines: [] })
         else parts.at(-1)?.lines.push(line)
+        start += line.length + 1
     }
-    return parts.find((part) => part.title === title)?.lines.join('\n')
+    return parts
+}
+
+// The text of a level 2 section, without its title.
+function section(markdown: string, title: string): string | undefined {
+    return sections(markdown).find((part) => part.title === title)?.lines.join('\n')
+}
+
+// The Markdown file without its level 2 section with this title, from its title line up to the next level 1 or 2 title.
+export function withoutSection(markdown: string, title: string): string {
+    const parts = sections(markdown)
+    const index = parts.findIndex((part) => part.title === title)
+    if (index < 0) return markdown
+    return markdown.slice(0, parts[index].start) + markdown.slice(parts[index + 1]?.start ?? markdown.length)
 }
 
 export interface Badge {
