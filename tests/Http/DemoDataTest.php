@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\DemoCompany;
+use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\Json;
 
 /*
@@ -10,7 +12,44 @@ use BookStackFullMcp\Tests\Http\Support\Json;
  * instance with the module, then again after the data changed.
  */
 
-afterAll(fn () => DemoCompany::remove());
+/**
+ * Tables of the schema outside the prefix of the demonstration data, as the
+ * tables of the demonstration bench or of another bench in the same schema.
+ *
+ * @return list<string>
+ */
+function demoWitnessTables(): array
+{
+    return ['bsfm_dem2_witness', 'bsfm_demo_witness'];
+}
+
+/** @return list<string> The tables of the test schema whose name starts with the text. */
+function demoSchemaTables(string $start): array
+{
+    $statement = Database::pdo()->prepare('SELECT table_name FROM information_schema.tables WHERE table_schema = ? AND table_name LIKE ? ORDER BY table_name');
+    $statement->execute([Fixtures::get()->database()['name'], str_replace('_', '\\_', $start) . '%']);
+
+    return array_values(array_filter($statement->fetchAll(PDO::FETCH_COLUMN), is_string(...)));
+}
+
+/** @return list<string> The witness tables that the schema still has. */
+function demoWitnessesLeft(): array
+{
+    return array_values(array_filter(demoWitnessTables(), fn (string $table): bool => demoSchemaTables($table) === [$table]));
+}
+
+beforeAll(function (): void {
+    foreach (demoWitnessTables() as $table) {
+        Database::pdo()->exec('CREATE TABLE IF NOT EXISTS `' . $table . '` (id INT)');
+    }
+});
+
+afterAll(function (): void {
+    DemoCompany::remove();
+    foreach (demoWitnessTables() as $table) {
+        Database::pdo()->exec('DROP TABLE IF EXISTS `' . $table . '`');
+    }
+});
 
 /** @return array<string, int> The ID of each account, by e-mail address. */
 function companyAccounts(DemoCompany $company): array
@@ -164,4 +203,17 @@ it('gives the same state when it runs again after the films changed the data', f
     $company = DemoCompany::get();
 
     expect($company->second)->toBe($company->first);
+});
+
+it('creates and drops only the tables of a prefix of its own', function (): void {
+    DemoCompany::get();
+    expect(demoWitnessesLeft())->toBe(demoWitnessTables());
+
+    $prefix = DemoCompany::prefix();
+    expect($prefix)->toMatch('/^bsfm_[0-9a-f]{4}_$/');
+    expect($prefix)->not->toBe(Fixtures::get()->database()['prefix']);
+    expect(demoSchemaTables($prefix))->toContain($prefix . 'users');
+    DemoCompany::remove();
+    expect(demoSchemaTables($prefix))->toBe([])
+        ->and(demoWitnessesLeft())->toBe(demoWitnessTables());
 });
