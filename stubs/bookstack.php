@@ -14,6 +14,9 @@ namespace BookStack\Permissions {
         case BookUpdate = 'book-update';
         case BookshelfCreateAll = 'bookshelf-create-all';
         case BookshelfUpdate = 'bookshelf-update';
+        case RestrictionsManageAll = 'restrictions-manage-all';
+        case RestrictionsManageOwn = 'restrictions-manage-own';
+        case UsersManage = 'users-manage';
     }
 
     class PermissionsRepo
@@ -70,11 +73,19 @@ namespace BookStack\Users\Models {
         {
             return false;
         }
+
+        public function isGuest(): bool
+        {
+            return false;
+        }
     }
 
     interface OwnableInterface {}
 
-    /** @property int $id */
+    /**
+     * @property int $id
+     * @property string $display_name
+     */
     class Role extends Model implements \BookStack\Activity\Models\Loggable
     {
         public function logDescriptor(): string

@@ -23,3 +23,10 @@ it('tells the user that a write approval can change content permissions or owner
     $approval = explode("\n## ", explode("\n## Give write access\n", $guide)[1] ?? '')[0];
     expect($approval)->toContain('change content permissions or owners');
 });
+
+it('tells in the write access item that the choices and the change of permissions and owner depend on the BookStack permissions of the account', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/connect.md');
+    $write = preg_match('/^\h*-\h*`mcp:write`(.+)$/m', $guide, $match) === 1 ? $match[1] : '';
+
+    expect($write)->toContain('The list and the change depend on the BookStack permissions of your account. See [the permissions that they need](use.md#read-and-change-content-permissions).');
+});

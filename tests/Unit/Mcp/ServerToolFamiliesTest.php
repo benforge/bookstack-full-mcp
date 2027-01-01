@@ -87,7 +87,7 @@ it('lists no tool of a disabled family, and the other tools with the same schema
     }));
 
     expect($kept)->toEqual($expected)
-        ->and(count($kept))->toBe(53);
+        ->and(count($kept))->toBe(54);
 });
 
 it('refuses a call to a disabled tool and names the tool and the instance setting', function (): void {
