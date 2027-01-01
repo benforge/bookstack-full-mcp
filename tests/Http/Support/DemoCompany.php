@@ -17,6 +17,10 @@ use RuntimeException;
  * schema has. So the test creates and drops only its own tables, also when
  * the demonstration bench or another bench uses the same schema. Between the
  * two runs of the script, the data changes as the films change it.
+ *
+ * Each command gets the schema of the test instance. A Pest worker of a
+ * parallel run has no DB_DATABASE, and its schema is not the schema of the
+ * other workers.
  */
 final class DemoCompany
 {
@@ -170,12 +174,26 @@ final class DemoCompany
         return is_array($state) ? $state : throw new RuntimeException('The demonstration state is not a JSON object.');
     }
 
+    /** @return array<string, string> The database settings of the test instance, with the prefix of this run. */
+    private static function environment(): array
+    {
+        $database = Fixtures::get()->database();
+
+        return [
+            'DB_HOST' => $database['host'],
+            'DB_PORT' => (string) $database['port'],
+            'DB_DATABASE' => $database['name'],
+            'DB_USERNAME' => $database['user'],
+            'DB_TABLE_PREFIX' => self::prefix(),
+        ];
+    }
+
     /** @param list<string> $command */
     private static function run(string $folder, array $command): string
     {
         $result = (new PendingProcess(new Factory()))
             ->path($folder)
-            ->env(['DB_TABLE_PREFIX' => self::prefix()])
+            ->env(self::environment())
             ->timeout(300)
             ->run($command);
 

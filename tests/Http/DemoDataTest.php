@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\DemoCompany;
+use BookStackFullMcp\Tests\Http\Support\DemoWitnesses;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
 use BookStackFullMcp\Tests\Http\Support\Json;
 
@@ -11,17 +12,6 @@ use BookStackFullMcp\Tests\Http\Support\Json;
  * The data of the demonstration films: scripts/demo/seed.php on an empty
  * instance with the module, then again after the data changed.
  */
-
-/**
- * Tables of the schema outside the prefix of the demonstration data, as the
- * tables of the demonstration bench or of another bench in the same schema.
- *
- * @return list<string>
- */
-function demoWitnessTables(): array
-{
-    return ['bsfm_dem2_witness', 'bsfm_demo_witness'];
-}
 
 /** @return list<string> The tables of the test schema whose name starts with the text. */
 function demoSchemaTables(string $start): array
@@ -35,20 +25,16 @@ function demoSchemaTables(string $start): array
 /** @return list<string> The witness tables that the schema still has. */
 function demoWitnessesLeft(): array
 {
-    return array_values(array_filter(demoWitnessTables(), fn (string $table): bool => demoSchemaTables($table) === [$table]));
+    return array_values(array_filter(DemoWitnesses::tables(), fn (string $table): bool => demoSchemaTables($table) === [$table]));
 }
 
 beforeAll(function (): void {
-    foreach (demoWitnessTables() as $table) {
-        Database::pdo()->exec('CREATE TABLE IF NOT EXISTS `' . $table . '` (id INT)');
-    }
+    DemoWitnesses::create();
 });
 
 afterAll(function (): void {
     DemoCompany::remove();
-    foreach (demoWitnessTables() as $table) {
-        Database::pdo()->exec('DROP TABLE IF EXISTS `' . $table . '`');
-    }
+    DemoWitnesses::dropCreated();
 });
 
 /** @return array<string, int> The ID of each account, by e-mail address. */
@@ -205,9 +191,18 @@ it('gives the same state when it runs again after the films changed the data', f
     expect($company->second)->toBe($company->first);
 });
 
+it('names its witness tables for this run only', function (): void {
+    $tables = DemoWitnesses::tables();
+
+    expect($tables)->toHaveCount(2);
+    foreach ($tables as $table) {
+        expect($table)->toMatch('/^bsfm_dem[o2]_[0-9a-f]{12}_witness$/');
+    }
+});
+
 it('creates and drops only the tables of a prefix of its own', function (): void {
     DemoCompany::get();
-    expect(demoWitnessesLeft())->toBe(demoWitnessTables());
+    expect(demoWitnessesLeft())->toBe(DemoWitnesses::tables());
 
     $prefix = DemoCompany::prefix();
     expect($prefix)->toMatch('/^bsfm_[0-9a-f]{4}_$/');
@@ -215,5 +210,5 @@ it('creates and drops only the tables of a prefix of its own', function (): void
     expect(demoSchemaTables($prefix))->toContain($prefix . 'users');
     DemoCompany::remove();
     expect(demoSchemaTables($prefix))->toBe([])
-        ->and(demoWitnessesLeft())->toBe(demoWitnessTables());
+        ->and(demoWitnessesLeft())->toBe(DemoWitnesses::tables());
 });
