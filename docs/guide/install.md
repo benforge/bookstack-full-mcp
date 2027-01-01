@@ -161,10 +161,11 @@ Use these names:
 | `books` | The tools for books, and the book exports |
 | `chapters` | The tools for chapters, and the chapter exports |
 | `comments` | The tools for comments |
-| `content-permissions` | The tools for the permissions of content |
+| `content-permissions` | The tools for the permissions of content, and the tool that lists the roles and accounts to choose for them |
 | `docs.json` | The tool for the BookStack API documentation |
 | `image-gallery` | The tools for images |
 | `imports` | The tools for imports |
+| `my-account` | The tool that reads the name and ID of the signed-in account |
 | `pages` | The tools for pages, and the page exports |
 | `recycle-bin` | The tools for the recycle bin |
 | `revisions` | The tools for page revisions |
@@ -174,7 +175,7 @@ Use these names:
 | `system` | The tool for the BookStack version and the instance details |
 | `tags` | The tools for tag names and tag values |
 | `users` | The tools for accounts |
-| `write` | Every tool that creates, changes, or deletes content. The tools for accounts and roles are in `admin`, not in `write`. |
+| `write` | Every tool that creates, changes, or deletes content, and the tool that lists the roles and accounts to choose for content permissions. The tools for accounts and roles are in `admin`, not in `write`. |
 | `admin` | Every tool for accounts and roles, and the tool for the audit log |
 
 Restart the PHP workers after you change the file.

@@ -147,6 +147,7 @@ Archive the comment that started the discussion about backups.
 You can read comments only on pages you can see. You need permission to create comments to post a question or reply.
 You need permission to edit a comment to change its text, archive it, or restore it.
 You can archive and restore only the first comment in a discussion. You cannot archive a reply.
+To find your own comments and replies, the client can read the name of your account.
 
 ## Organize
 
@@ -340,6 +341,8 @@ Let the Support role view the Operations book. Keep all other permissions as the
 ```
 
 You can also change the owner or ask BookStack to inherit permissions again.
+The client can list the roles and the accounts that you can choose as the owner or give permissions to.
+This needs one of these two permissions, or **Manage users**.
 **A change to a book or chapter can remove access to its pages.** This includes your own access.
 Ask the client to keep the roles you still need when it changes the role permissions.
 If you ask the client to remove all role permissions, BookStack removes the permissions that this item sets for specific roles.
