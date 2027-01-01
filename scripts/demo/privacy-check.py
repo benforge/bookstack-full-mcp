@@ -9,7 +9,16 @@ token, and each secret field of a JSON text, for example "access_token".
 
 A terminal cuts a long line in rows. So the check also reads each line
 together with the next line, with and without a space between them, and
-refuses an address or a token that the cut hides.
+refuses an address or a token that the cut hides. It also reads all the lines
+of one screen as one text, without their indentation and frame: a JSON field
+can have its key, its colon and its value on three lines.
+
+The recorder writes one screen after the other, with a line that has only a
+NUL character between two screens. The check does not join two screens.
+
+A JSON string can write a character as an escape, for example \\u0061 for
+"a". The check decodes the escapes of each line and of each screen, also the
+escapes of an escaped JSON text, before it searches.
 
 It prints the file, the line and the kind of each finding, never the value.
 Exit code: 0 when all captures are clean, 1 when a capture has a finding, 2
@@ -18,6 +27,7 @@ when a capture is missing, cannot be read or is empty.
 
 import re
 import sys
+from bisect import bisect_right
 from pathlib import Path
 
 ADDRESS = re.compile(r"[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b")
@@ -43,15 +53,58 @@ TOKENS = {
                                 r"(?=[A-Za-z0-9_+/=-]*[0-9])(?<![A-Za-z0-9_+/=-])[A-Za-z0-9_+/=-]{32,}"),
 }
 
+# The kinds that the check also searches in the joined lines of one screen. An address and a random secret are not
+# in this list: words of two lines without a space between them can look like them.
+JOINED_KINDS = [kind for kind in TOKENS if kind != "random secret"]
 
-def matches(text):
+SCREEN_SEPARATOR = "\0"
+# The indentation and the frame of a line on the screen, for example the "⎿" of a Claude Code tool result.
+FRAME = re.compile(r"^[\s\u2500-\u257f\u23bf]+|[\s\u2500-\u257f\u23bf]+$")
+ESCAPE = re.compile(r'\\(?:u([0-9A-Fa-f]{4})|(["\\/])|[bfnrt])')
+# An escaped JSON text in a JSON string escapes its escapes again: decode up to this number of times.
+DECODE_ROUNDS = 4
+
+
+def matches(text, kinds=None):
     """Yield (match, kind) for each real address and each token of the text."""
-    for match in ADDRESS.finditer(text):
-        if not FICTITIOUS_DOMAIN.fullmatch(match.group(1)):
-            yield match, "real e-mail address"
+    if kinds is None:
+        for match in ADDRESS.finditer(text):
+            if not FICTITIOUS_DOMAIN.fullmatch(match.group(1)):
+                yield match, "real e-mail address"
     for kind, pattern in TOKENS.items():
-        for match in pattern.finditer(text):
-            yield match, kind
+        if kinds is None or kind in kinds:
+            for match in pattern.finditer(text):
+                yield match, kind
+
+
+def decode_once(text):
+    """The text with its JSON escapes decoded, and the position in the text of each character of the result.
+
+    A control character or a line break becomes a space, so that the decoded text keeps its lines.
+    """
+    parts, positions, last = [], [], 0
+    for escape in ESCAPE.finditer(text):
+        parts.append(text[last:escape.start()])
+        positions.extend(range(last, escape.start()))
+        character = chr(int(escape.group(1), 16)) if escape.group(1) else escape.group(2) or " "
+        parts.append(character if character.isprintable() else " ")
+        positions.append(escape.start())
+        last = escape.end()
+    parts.append(text[last:])
+    positions.extend(range(last, len(text)))
+    return "".join(parts), positions
+
+
+def decodings(text):
+    """Yield the text, then each different decoding of its JSON escapes, with the position map of each."""
+    positions = list(range(len(text)))
+    yield text, positions
+    for _ in range(DECODE_ROUNDS):
+        decoded, inner = decode_once(text)
+        if decoded == text:
+            return
+        text, positions = decoded, [positions[position] for position in inner]
+        yield text, positions
 
 
 def is_fictitious_address(text):
@@ -89,15 +142,49 @@ def cut_findings(first, second):
     yield from sorted(kinds)
 
 
+def line_findings(lines):
+    """Yield (index, kind) for each finding of a line, and of a line with the next line."""
+    for index, line in enumerate(lines):
+        for _, kind in matches(line):
+            yield index, kind
+        if index + 1 < len(lines):
+            for kind in cut_findings(line, lines[index + 1]):
+                yield index, kind
+
+
+def joined_findings(lines):
+    """Yield (index, kind) for each token of the lines of one screen, joined without their indentation and frame."""
+    parts = [FRAME.sub("", line) for line in lines]
+    starts, length = [], 0
+    for part in parts:
+        starts.append(length)
+        length += len(part)
+    for text, positions in decodings("".join(parts)):
+        for match, kind in matches(text, JOINED_KINDS):
+            yield bisect_right(starts, positions[match.start()]) - 1, kind
+
+
+def screens(lines):
+    """Yield (index of the first line, lines) for each screen."""
+    first = 0
+    for index, line in enumerate(lines + [SCREEN_SEPARATOR]):
+        if line == SCREEN_SEPARATOR:
+            yield first, lines[first:index]
+            first = index + 1
+
+
 def findings(text):
     """Yield (line number, kind) for each real address and each token of the text."""
-    lines = text.splitlines()
-    for number, line in enumerate(lines, start=1):
-        for _, kind in matches(line):
-            yield number, kind
-        if number < len(lines):
-            for kind in cut_findings(line, lines[number]):
-                yield number, kind
+    found = set()
+    for first, lines in screens(text.splitlines()):
+        for index, kind in joined_findings(lines):
+            found.add((first + index + 1, kind))
+        # The lines as they are, then after each round of decoding.
+        steps = [[decoding for decoding, _ in decodings(line)] for line in lines]
+        for round_ in range(max(map(len, steps), default=0)):
+            for index, kind in line_findings([step[min(round_, len(step) - 1)] for step in steps]):
+                found.add((first + index + 1, kind))
+    yield from sorted(found)
 
 
 def main(paths):
