@@ -97,6 +97,7 @@ class SitePreview(TestCase):
                 self.commit()
                 self.preview()
                 self.assertNotEqual(before, self.link.readlink())
+        self.assertEqual(self.events.read_text().splitlines(), ["ci", "build"] * 5)
 
     def test_retries_failed_build_without_replacing_preview(self):
         self.preview()
