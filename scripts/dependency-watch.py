@@ -355,7 +355,8 @@ def checked(element, version, check, now):
     except ERRORS as error:
         return Row(element, version, "—", "—", f"error: {error}", True)
     advisory = "not checked" if advisories is None else ", ".join(sorted(advisories)) or "none"
-    verdict = "; ".join((["vulnerable"] if advisories else []) + [state])
+    labels = {"abandoned" if item.startswith("abandoned") else "vulnerable" for item in advisories or ()}
+    verdict = "; ".join(sorted(labels, reverse=True) + [state])
     return Row(element, version, latest, advisory, verdict, late or bool(advisories))
 
 
