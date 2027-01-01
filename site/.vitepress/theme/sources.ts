@@ -1,4 +1,5 @@
 import { posix } from 'node:path'
+import type { MarkdownRenderer } from 'vitepress'
 
 // Reads the texts of the home page from their single sources: the README and the install guide.
 // The contract of these sources is in CONTRIBUTING.md, section "Sources of the home page".
@@ -68,33 +69,61 @@ export function siteLinks(base: string, pages: string[], repository: string): Li
     }
 }
 
-// The level 1 and 2 titles of a Markdown file and the text after each, as GitHub reads them: a title is a line of
-// at most three spaces, "#" or "##", then a space or the end of the line. Closing "#" and end spaces are not part
-// of it. A line in a fenced code block is not a title.
-function sections(markdown: string): { level: number, title: string, text: string[] }[] {
-    const parts: { level: number, title: string, text: string[] }[] = []
-    let fenced = false
-    for (const line of markdown.split('\n')) {
-        if (/^\s*(```|~~~)/.test(line)) fenced = !fenced
-        const heading = fenced ? null : line.match(/^ {0,3}(#{1,2})(?:[ \t]+(.*?))?[ \t]*$/)
-        if (heading) parts.push({ level: heading[1].length, title: (heading[2] ?? '').replace(/(?:^|[ \t]+)#+$/, ''), text: [] })
-        else parts.at(-1)?.text.push(line)
+// The Markdown parser of the site: the markdown-it instance that VitePress makes with createMarkdownRenderer.
+// The reader takes the structure of the sources from its tokens, as the pages of the site and GitHub read it
+// (CommonMark): a code block, a fence of any length, or an indent has the same meaning here.
+// Tokens: https://markdown-it.github.io/markdown-it/#Token
+export type MarkdownParser = Pick<MarkdownRenderer, 'parse'>
+type Token = ReturnType<MarkdownParser['parse']>[number]
+
+// The blocks at the top level of a Markdown file, each with its tokens from its opening token to its closing token.
+function blocks(md: MarkdownParser, markdown: string): Token[][] {
+    const result: Token[][] = []
+    for (const token of md.parse(markdown, {})) {
+        if (token.level === 0 && token.nesting !== -1) result.push([token])
+        else result.at(-1)?.push(token)
     }
-    return parts
+    return result
 }
 
-// The text of the level 2 section with this title, without its title, up to the next level 1 or 2 title.
-function section(markdown: string, title: string, source: string): string | undefined {
-    const found = sections(markdown).filter((part) => part.level === 2 && part.title === title)
-    if (found.length > 1) throw new SourceError(source, `the file has ${found.length} "## ${title}" sections, not one`)
-    return found[0]?.text.join('\n')
-}
+// The text of the first paragraph or title in these tokens, without the Markdown marks of its block.
+const text = (tokens: Token[]) => tokens.find((token) => token.type === 'inline')?.content ?? ''
+const heading = (block: Token[], tags: string[]) => block[0].type === 'heading_open' && tags.includes(block[0].tag)
+// The first line of a block in the source, for the errors.
+const line = (markdown: string, block: Token[]) => markdown.split('\n')[block[0].map?.[0] ?? 0].trim()
 
-const paragraphs = (markdown: string) => markdown.split(/\n[ \t]*\n/).map((text) => text.trim()).filter(Boolean)
 const join = (lines: string) => lines.split('\n').map((line) => line.trim()).filter(Boolean).join(' ')
 
+// The level 1 title of a Markdown file. A "#" line in a code block is not a title.
+export function pageTitle(md: MarkdownParser, markdown: string, source: string): string {
+    const title = blocks(md, markdown).find((block) => heading(block, ['h1']))
+    if (!title || !text(title).trim()) throw new SourceError(source, 'no level 1 title "# TITLE" with a text')
+    return text(title).trim()
+}
+
+// The blocks of the level 2 section with this title, up to the next level 1 or 2 title.
+function section(md: MarkdownParser, markdown: string, title: string, source: string): Token[][] | undefined {
+    const sections: { title?: string, blocks: Token[][] }[] = []
+    for (const block of blocks(md, markdown)) {
+        if (heading(block, ['h1', 'h2'])) sections.push({ title: block[0].tag === 'h2' ? text(block).trim() : undefined, blocks: [] })
+        else sections.at(-1)?.blocks.push(block)
+    }
+    const found = sections.filter((part) => part.title === title)
+    if (found.length > 1) throw new SourceError(source, `the file has ${found.length} "## ${title}" sections, not one`)
+    return found[0]?.blocks
+}
+
+// The items of a list block, each with its tokens, from its opening token to its closing token.
+function items(list: Token[]): Token[][] {
+    const result: Token[][] = []
+    for (const token of list.slice(1, -1)) {
+        if (token.type === 'list_item_open' && token.level === list[0].level + 1) result.push([token])
+        else result.at(-1)?.push(token)
+    }
+    return result
+}
+
 const badgeLine = /^\[!\[([^\]]+)\]\(([^)\s]+)\)\]\(([^)\s]+)\)$/
-const notParagraph = /^(#|-|\*|>|\||!|\d+\.|```|<)/
 
 function badges(block: string, resolve: LinkResolver): Badge[] {
     return block.split('\n').map((line) => {
@@ -104,33 +133,34 @@ function badges(block: string, resolve: LinkResolver): Badge[] {
     })
 }
 
-function demonstration(markdown: string, exists: (path: string) => boolean, resolve: LinkResolver): Demonstration | undefined {
+function demonstration(md: MarkdownParser, markdown: string, exists: (path: string) => boolean, resolve: LinkResolver): Demonstration | undefined {
     const image = new RegExp(`^!\\[([^\\]]*)\\]\\(${demonstrationFile.replace(/[.]/g, '\\.')}\\)$`)
-    const shown = paragraphs(markdown).filter((text) => text.includes(demonstrationFile))
+    const shown = md.parse(markdown, {}).filter((token) => token.type === 'inline' && token.content.includes(demonstrationFile))
     if (shown.length === 0) {
         if (exists(demonstrationFile)) throw new SourceError('README.md', `${demonstrationFile} exists, but the README does not show it`)
         return undefined
     }
     if (shown.length > 1) throw new SourceError('README.md', `the README shows ${demonstrationFile} more than once`)
-    const [line, ...caption] = shown[0].split('\n')
-    const alt = line.match(image)?.[1]
+    const [first, ...caption] = shown[0].content.split('\n')
+    const alt = first.trim().match(image)?.[1]
     if (!alt) throw new SourceError('README.md', `${demonstrationFile} must be alone on its line, with an alternative text: ![TEXT](${demonstrationFile})`)
     if (!exists(demonstrationFile)) throw new SourceError('README.md', `the README shows ${demonstrationFile}, which does not exist`)
     return { alt, caption: inline(join(caption.join('\n')), 'README.md', resolve) }
 }
 
-function features(markdown: string, resolve: LinkResolver): Feature[] | undefined {
-    const list = section(markdown, 'Features', 'README.md')?.trim()
-    if (list === undefined) return undefined
-    const items: string[] = []
-    for (const line of list ? list.split('\n') : []) {
-        if (line.startsWith('- ')) items.push(line)
-        else if (items.length > 0 && (line === '' || line.startsWith('  '))) items[items.length - 1] += `\n${line}`
-        else throw new SourceError('README.md', `the "## Features" section has the line "${line}", which is not in its list`)
-    }
-    const features = items.map((item) => {
-        const match = join(item).match(/^- \*\*([^*]+?)\.\*\* (.+)$/)
-        if (!match) throw new SourceError('README.md', `the "## Features" item "${item.split('\n')[0]}" is not "- **Title.** Text"`)
+function features(md: MarkdownParser, markdown: string, resolve: LinkResolver): Feature[] | undefined {
+    const parts = section(md, markdown, 'Features', 'README.md')
+    if (parts === undefined) return undefined
+    const [list, ...others] = parts
+    const bullets = list?.[0].type === 'bullet_list_open' && list[0].markup === '-'
+    const outside = bullets ? others[0] : list
+    if (outside) throw new SourceError('README.md', `the "## Features" section has the line "${line(markdown, outside)}", which is not in its list`)
+    const features = (bullets ? items(list) : []).map((item) => {
+        const blocks = item.filter((token) => token.level === item[0].level + 1 && token.nesting !== -1)
+        const match = join(text(item)).match(/^\*\*([^*]+?)\.\*\* (.+)$/)
+        if (!match || blocks.length !== 1 || blocks[0].type !== 'paragraph_open') {
+            throw new SourceError('README.md', `the "## Features" item "${line(markdown, item)}" is not "- **Title.** Text"`)
+        }
         if (!/\[[^\]]+\]\([^)\s]+\)/.test(match[2])) {
             throw new SourceError('README.md', `the "## Features" item "${match[1]}" has no link to its proof`)
         }
@@ -142,52 +172,59 @@ function features(markdown: string, resolve: LinkResolver): Feature[] | undefine
     return features
 }
 
-export function readme(markdown: string, exists: (path: string) => boolean, resolve: LinkResolver): Readme {
-    const blocks = paragraphs(markdown)
-    const title = blocks[0]?.match(/^# (.+)$/)?.[1]
-    if (!title) throw new SourceError('README.md', 'the file does not start with a "# " title on one line')
-    const badgeBlock = blocks[1]?.startsWith('[![') || blocks[1]?.startsWith('![') ? blocks[1] : undefined
-    if (!badgeBlock) throw new SourceError('README.md', 'no badge line [![LABEL](IMAGE)](LINK) follows the title')
-    const hook = blocks[2]
-    if (!hook || notParagraph.test(hook)) throw new SourceError('README.md', 'the first paragraph after the title and the badges must be the hook')
+export function readme(md: MarkdownParser, markdown: string, exists: (path: string) => boolean, resolve: LinkResolver): Readme {
+    const [title, badgeBlock, hook] = blocks(md, markdown)
+    if (!title || !heading(title, ['h1']) || !text(title).trim()) {
+        throw new SourceError('README.md', 'the file does not start with a "# " title on one line')
+    }
+    if (badgeBlock?.[0].type !== 'paragraph_open' || !text(badgeBlock).startsWith('[![')) {
+        throw new SourceError('README.md', 'no badge line [![LABEL](IMAGE)](LINK) follows the title')
+    }
+    if (hook?.[0].type !== 'paragraph_open' || /^[!<]/.test(text(hook))) {
+        throw new SourceError('README.md', 'the first paragraph after the title and the badges must be the hook')
+    }
     return {
-        title,
-        badges: badges(badgeBlock, resolve),
-        hook: inline(join(hook), 'README.md', resolve),
-        demonstration: demonstration(markdown, exists, resolve),
-        features: features(markdown, resolve),
+        title: text(title).trim(),
+        badges: badges(text(badgeBlock), resolve),
+        hook: inline(join(text(hook)), 'README.md', resolve),
+        demonstration: demonstration(md, markdown, exists, resolve),
+        features: features(md, markdown, resolve),
     }
 }
 
 // The numbered steps of "## Install the ZIP": the first paragraph of each step and its first code block.
-export function installSteps(markdown: string, resolve: LinkResolver): Step[] {
+export function installSteps(md: MarkdownParser, markdown: string, resolve: LinkResolver): Step[] {
     const source = 'docs/guide/install.md'
-    const list = section(markdown, 'Install the ZIP', source)
-    if (list === undefined) throw new SourceError(source, 'no "## Install the ZIP" section')
-    const lines = list.replace(/^\n+/, '').split('\n')
-    const items: string[][] = []
-    let end = 0
-    for (; end < lines.length; end++) {
-        const line = lines[end]
-        const item = line.match(/^(\d+)\. (.*)$/)
-        if (item) {
-            if (Number(item[1]) !== items.length + 1) throw new SourceError(source, `step ${item[1]} of "## Install the ZIP" must be step ${items.length + 1}`)
-            items.push([item[2]])
-        } else if (items.length > 0 && (line === '' || line.startsWith('   '))) {
-            items[items.length - 1].push(line.slice(3))
-        } else break
+    const blocks_ = section(md, markdown, 'Install the ZIP', source)
+    if (blocks_ === undefined) throw new SourceError(source, 'no "## Install the ZIP" section')
+    const [list, ...notes] = blocks_
+    if (list?.[0].type !== 'ordered_list_open' || list[0].markup !== '.') {
+        throw new SourceError(source, 'the "## Install the ZIP" section does not start with a numbered list "1. "')
     }
-    if (items.length === 0) throw new SourceError(source, 'the "## Install the ZIP" section does not start with a numbered list')
-    // After the list, the section can have notes. A numbered or indented line there is a step that breaks the list.
-    const broken = lines.slice(end).find((line) => /^\s*\d+[.)]/.test(line) || line.startsWith('   '))
-    if (broken !== undefined) {
-        throw new SourceError(source, `the line "${broken.trim()}" breaks the numbered list of "## Install the ZIP": `
-            + 'start each step with "N. " and indent its other lines by three spaces')
+    // After the list, the section can have notes: paragraphs that do not start with a number.
+    // A numbered line or another block there is a step that breaks the list.
+    const breaks = (start: string) => /^\d+[.)](\s|$)/.test(start)
+    for (const note of notes) {
+        if (note[0].type !== 'paragraph_open' || breaks(text(note))) {
+            throw new SourceError(source, `the line "${line(markdown, note)}" breaks the numbered list of "## Install the ZIP": `
+                + 'start each step with "N. " and indent its other lines by three spaces')
+        }
     }
-    return items.map((lines) => {
-        const text = lines.join('\n')
-        const code = text.match(/^```\S*\n([\s\S]*?)\n```$/m)?.[1]
-        return { html: inline(join(paragraphs(text)[0]), source, resolve), code }
+    return items(list).map((item, index) => {
+        const number = index + 1
+        if (Number(item[0].info) !== number) throw new SourceError(source, `step ${item[0].info} of "## Install the ZIP" must be step ${number}`)
+        const paragraph = item.findIndex((token) => token.type === 'paragraph_open')
+        if (paragraph < 0) throw new SourceError(source, `step ${number} of "## Install the ZIP" has no text`)
+        // A line of a step that starts with a number, or a numbered list in a step, is a step with a wrong indent:
+        // Markdown joins it to this step.
+        const lines = item.filter((token) => token.type === 'inline').flatMap((token) => token.content.split('\n')).slice(1)
+        const wrong = item.some((token) => token.type === 'ordered_list_open') ? 'a numbered list' : lines.find((part) => breaks(part.trim()))
+        if (wrong) {
+            throw new SourceError(source, `step ${number} of "## Install the ZIP" has "${wrong.trim()}", which starts a step: `
+                + 'start each step with "N. " at the start of its line')
+        }
+        const code = item.find((token) => token.type === 'fence')?.content.replace(/\n$/, '')
+        return { html: inline(join(text(item.slice(paragraph))), source, resolve), code }
     })
 }
 
