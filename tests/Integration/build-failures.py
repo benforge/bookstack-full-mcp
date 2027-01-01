@@ -41,10 +41,10 @@ class BuildFailures(TestCase):
         }))
         self.output = self.work / "out"
 
-    def refusal(self, script, output, diagnostic, **options):
+    def refusal(self, script, output, diagnostic, *arguments, **options):
         result = subprocess.run(
             [shutil.which("php"), "-d", "display_errors=stderr", "-d", f"open_basedir={self.work}",
-             f"scripts/build-{script}.php", self.host, output],
+             f"scripts/build-{script}.php", self.host, output, *arguments],
             cwd=self.repo, capture_output=True, text=True, timeout=5, env=dict(os.environ, PATH=str(self.work)),
             **options,
         )
@@ -161,7 +161,7 @@ class BuildFailures(TestCase):
         self.refusal("module", self.output, "Cannot list")
 
     def test_module_manifest(self):
-        self.refusal("module", self.output, "Cannot write", preexec_fn=limit_writes)
+        self.refusal("module", self.output, "Cannot write", "latest", preexec_fn=limit_writes)
 
 
 if __name__ == "__main__":

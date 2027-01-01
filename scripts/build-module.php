@@ -122,11 +122,21 @@ function createFolder(string $path): void
     }
 }
 
+function referenceVersion(string $repository): string
+{
+    $version = readManifest($repository . '/tests/Fixtures/bookstack-api.json')['version'] ?? null;
+    if (! is_string($version) || $version === '') {
+        throw new RuntimeException('Missing BookStack reference version.');
+    }
+
+    return $version;
+}
+
 $release = $repository . '/release';
 $refresh = $output === '--refresh-lock';
 if ($refresh) {
-    $reference = readManifest($repository . '/tests/Fixtures/bookstack-api.json')['version'] ?? null;
-    if (! is_string($reference) || $reference === '' || $resolution !== 'locked') {
+    $reference = referenceVersion($repository);
+    if ($resolution !== 'locked') {
         throw new RuntimeException('Refresh the lock with the reference version and the release platform.');
     }
 
@@ -175,18 +185,20 @@ if ($refresh) {
 
     $copy($repository . '/src', $output . '/src');
     $copy($repository . '/LICENSE', $output . '/LICENSE');
-
 }
 
-if (file_put_contents($output . '/composer.json', $json) !== strlen($json)) {
-    throw new RuntimeException("Cannot write $output/composer.json.");
-}
-
-if ($resolution === 'locked' && ! $refresh) {
+$install = $resolution === 'locked' && ! $refresh;
+if ($install) {
     $copy($release . '/composer.lock', $output . '/composer.lock');
-    if (file_get_contents($release . '/composer.json') !== $json) {
-        throw new RuntimeException('The release manifest differs from the host or repository. Refresh the release lock.');
+    $copy($release . '/composer.json', $output . '/composer.json');
+
+    // Compatibility jobs test the release unchanged on another BookStack version.
+    if (trim((string) file_get_contents($host . '/version')) === referenceVersion($repository)
+        && file_get_contents($output . '/composer.json') !== $json) {
+        throw new RuntimeException('The release manifest differs from the reference host or repository. Refresh the release lock.');
     }
+} elseif (file_put_contents($output . '/composer.json', $json) !== strlen($json)) {
+    throw new RuntimeException("Cannot write $output/composer.json.");
 }
 
 $flags = match ($resolution) {
@@ -199,7 +211,7 @@ echo "Module Composer resolution: $resolution\n";
 $command = sprintf(
     'cd %s && composer %s --no-dev --no-interaction --no-progress --no-plugins --no-scripts%s 2>&1',
     escapeshellarg($output),
-    $resolution === 'locked' && ! $refresh ? 'install' : 'update',
+    $install ? 'install' : 'update',
     $flags,
 );
 
