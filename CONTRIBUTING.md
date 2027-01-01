@@ -120,16 +120,18 @@ gh workflow run bookstack.yml --ref BRANCH
 
 Replace `BRANCH` with the branch name on GitHub.
 
-The same pushes and pull requests also start the optional `zizmor` workflow if a file in `.github/workflows/**` or `.github/dependabot.yml` changes.
-It audits the workflows and the Dependabot configuration. A finding or a file that does not parse makes it fail.
+The same pushes and pull requests also start the optional `zizmor` workflow when any file under `.github/` changes.
+It audits workflows, actions and the Dependabot configuration. A finding or a parse error in an audit input makes it fail.
 They also start the optional Documentation site workflow if a file in `site/**`, `docs/guide/**` or `.github/workflows/site.yml` changes.
 It runs the commands of the [documentation site](#documentation-site) and `npm audit`. The failure of one command makes it fail.
 
 Use a candidate branch with `scripts/integrate.py ci` to start the checks on push.
 If a check is missing, `ci` warns when the branch name does not match the pattern.
 The `ci` and `land` commands exit with code 2 if the branch rules specify no required checks.
-Both commands use the zizmor job on the candidate commit when it exists.
-If no job exists and the push does not require an audit, they require a successful run on the same `.github` tree.
+If the push changes the `.github` tree, `ci` waits for the zizmor job on the candidate commit.
+Both commands use that job when it exists.
+They can reuse a successful run only if the push leaves `.github` unchanged and the candidate has no zizmor job.
+The entire `.github` tree must match the tree from that run.
 
 The integration script limits each command to 420 seconds by default.
 Use `--timeout S` to set a different limit in seconds.
