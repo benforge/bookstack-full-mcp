@@ -109,7 +109,7 @@ const code = 'tw:rounded-xl tw:bg-(--vp-code-block-bg) tw:px-5 tw:py-4 tw:font-(
             <h2 id="home-scores" :class="heading">Quality checks</h2>
             <ul role="list" class="tw:mt-8 tw:flex tw:list-none tw:flex-wrap tw:gap-3 tw:p-0">
                 <li v-for="badge in data.badges" :key="badge.image">
-                    <a :href="badge.href" class="tw:block">
+                    <a :href="badge.href" class="tw:flex tw:min-h-6 tw:items-center">
                         <img :src="badge.image" :alt="badge.label" height="20" class="tw:h-5 tw:w-auto">
                     </a>
                 </li>
