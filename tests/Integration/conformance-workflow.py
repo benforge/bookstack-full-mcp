@@ -22,8 +22,8 @@ if "github.ref == 'refs/heads/main'" not in source:
 job = workflow["jobs"]["conformance"]
 if workflow.get("permissions") is not None or job["permissions"] != {"contents": "read"}:
     raise SystemExit("Expected a conformance job with a read-only token.")
-if re.search(r"\bsecrets\s*[.\[]", source) or "upload-artifact" in source:
-    raise SystemExit("Expected a conformance job without secrets and without artifacts.")
+if re.search(r"\bsecrets\s*[.\[]", source) or source.count("upload-artifact") != 1:
+    raise SystemExit("Expected a conformance job without secrets and with one profile artifact.")
 if job["runs-on"] != "ubuntu-24.04" or not job["services"].get("mysql"):
     raise SystemExit("Expected a fresh MySQL service on a GitHub-hosted runner.")
 
@@ -35,6 +35,10 @@ if "${{ matrix.profile }}" not in job["name"]:
     raise SystemExit("Expected the profile in the name of each job.")
 
 steps = job["steps"]
+uploads = [step["with"]["path"] for step in steps if "upload-artifact" in step.get("uses", "")]
+if uploads != ["${{ runner.temp }}/measurement.json"]:
+    raise SystemExit("Expected only the profile verdict.")
+
 for step in steps:
     if "uses" in step and not re.fullmatch(r"[^@]+@[0-9a-f]{40}", step["uses"]):
         raise SystemExit(f"Expected a full action SHA in {step['uses']}.")
