@@ -15,7 +15,8 @@ const maxGifBytes = 10 * 1024 * 1024
 // The recorder must wait for the answer, and cut the wait from the film.
 const slowShell = [
     'bash', '--norc', '--noprofile', '-c',
-    'echo "Fake assistant ready"; while IFS= read -r line; do echo "Working on: $line";' +
+    'echo "Fake assistant ready: demo=$IS_DEMO hide-cwd=$CLAUDE_CODE_HIDE_CWD claude.ai-servers=$ENABLE_CLAUDEAI_MCP_SERVERS";' +
+    ' while IFS= read -r line; do echo "Working on: $line";' +
     ' printf "Thinking (esc to interrupt)"; sleep 4; printf "\\r\\033[K"; echo "Done: $line"; done',
 ]
 // Shows a busy line and never ends the request.
@@ -120,7 +121,12 @@ test.describe('demonstration recorder', () => {
         const lengths = output.match(/^Raw film: (\d+\.\d) s, film: (\d+\.\d) s, (\d+) waits cut\.$/m)
         expect(lengths).not.toBeNull()
         expect(Number(lengths![2])).toBeLessThan(Number(lengths![1]) - 4)
-        expect(readFileSync(join(film, 'terminal.txt'), 'utf8')).toContain('Done: Tag the old drafts')
+        expect(output).toMatch(/^Request 1: \d+\.\d s, "Turn these notes into a book"\.$/m)
+        expect(output).toMatch(/^Request 2: \d+\.\d s, "Tag the old drafts"\.$/m)
+        const terminalText = readFileSync(join(film, 'terminal.txt'), 'utf8')
+        expect(terminalText).toContain('Done: Tag the old drafts')
+        // Claude Code hides the account and the folder, and loads no MCP server of the claude.ai account.
+        expect(terminalText).toContain('Fake assistant ready: demo=1 hide-cwd=1 claude.ai-servers=false')
         expect(readFileSync(join(film, 'bookstack.txt'), 'utf8')).toContain('Shelf of morgan.lee@example.com')
     })
 
