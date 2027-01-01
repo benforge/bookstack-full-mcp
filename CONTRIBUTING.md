@@ -151,20 +151,33 @@ It checks the package archives before it saves the cache.
 - [MCP conformance](docs/conformance.md) tells how CI runs the official MCP conformance suite.
 - [Release ZIP](docs/release-zip.md) tells how CI builds and tests the module ZIP.
 
-### Update the route matrix for a BookStack release
+### Update the reference BookStack version
 
-1. Read the **BookStack API watch** report in GitHub Actions. `scripts/bookstack-watch.py` compares routes, validation rules and source files with the pinned inventory.
-2. Check the changed controllers for input, response and permission changes. Compare each affected tool with REST for the same account in `tests/Http/`.
-3. Generate the inventory from a clean installation of the target tag. Replace `BOOKSTACK_PATH` with its directory.
+The [API inventory](tests/Fixtures/bookstack-api.json) sets the reference tag and commit.
+
+1. In GitHub Actions, select **Run workflow** for **BookStack host** and **MCP conformance** on the same branch.
+   Enter the stable tag (`vYY.MM` or `vYY.MM.PATCH`) in `bookstack` for each run.
+   Leave it empty to test the reference version.
+   The host runs both dependency sets. Conformance uses `pinned` by default. Select `latest` only on `main`.
+   Check the tag and commit in each job summary and review the results.
+2. Read the **BookStack API watch** report. Check the changed controllers for input, response and permission changes.
+   Compare each affected tool with REST for the same account in `tests/Http/`.
+3. Use a clean Git checkout of BookStack at the tested tag with its production dependencies installed.
+   Check that the local tag points to the commit in the job summaries.
+   Regenerate the reference from that installation.
 
    ```sh
-   php scripts/bookstack-inventory.php BOOKSTACK_PATH > tests/Fixtures/bookstack-api.json
+   python3 scripts/bookstack-watch.py update TAG BOOKSTACK_PATH
    ```
 
-4. Update the expected tag in [RouteInventoryTest.php](tests/Unit/Mcp/RouteInventoryTest.php) and the catalog for the supported release.
+   Replace `TAG` with the stable tag and `BOOKSTACK_PATH` with the checkout directory.
+   The command checks the local tag, commit and version file. It writes the routes, validation rules and file hashes.
+4. Compare [the stubs](stubs/bookstack.php) with the classes in the checkout. Update the signatures and the tool catalog as needed.
 5. Keep one row per method and path in the [route matrix](docs/routes.md). Include all tools, input and response variants, permissions and scopes.
    Copy the exact Pest name from the HTTP test. Separate tools with a comma and space and test references with `<br>`.
-6. Run the [checks](#checks). The unit suite reports missing and extra routes and checks the tools and test references in each row.
+6. Add a line under `Unreleased` in [the changelog](CHANGELOG.md) that links to the API inventory.
+   Update the list of compatible BookStack versions in the [installation guide](docs/guide/install.md) when you publish the release.
+7. Run the [checks](#checks). The unit suite reports missing and extra routes and checks the tools and test references in each row.
 
 ### Documentation site
 

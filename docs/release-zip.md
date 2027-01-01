@@ -168,7 +168,7 @@ After the end of the run, check the conclusion, the jobs, the artifacts and the 
 
 For each of the three `locked` BookStack host jobs, the script computes the primary key that the checkout gives:
 the key of the restore step in `.github/workflows/bookstack.yml`, with the runner OS `Linux`, the PHP version and the resolution of the job, and the hash of `composer.lock`.
-This key holds the prefix and the BookStack commit of the workflow.
+This key holds the prefix and the BookStack commit from the [API inventory](../tests/Fixtures/bookstack-api.json).
 The script accepts this key for a job if one of these two conditions is true:
 
 - The save step of the job saved the key.

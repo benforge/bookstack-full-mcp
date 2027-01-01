@@ -71,6 +71,25 @@ def fetch(path):
         print(f"BookStack `{tag}` (`{commit}`)\n", file=summary)
 
 
+def write_reference(target, tag, commit, inventory):
+    if inventory["version"] != tag:
+        raise SystemExit(f"Expected BookStack {tag}, got {inventory['version']}")
+    reference = {"version": tag, "commit": commit, "routes": inventory["routes"], "files": inventory["files"]}
+    target.write_text(json.dumps(reference, indent=4) + "\n")
+
+
+def update(tag, path):
+    check_tag(tag)
+    git = ["git", "-C", path]
+    commit = subprocess.check_output([*git, "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"], text=True).strip()
+    head = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+    if head != commit or subprocess.check_output([*git, "status", "--porcelain"]):
+        raise SystemExit(f"Use a clean BookStack checkout at {tag}")
+    script = Path(__file__).with_name("bookstack-inventory.php")
+    inventory = json.loads(subprocess.check_output(["php", script, path]))
+    write_reference(BASELINE, tag, commit, inventory)
+
+
 def version(tag):
     return tuple(map(int, tag[1:].split(".")))
 
@@ -131,9 +150,11 @@ if __name__ == "__main__":
             resolve()
         case ["fetch", path]:
             fetch(path)
+        case ["update", tag, path]:
+            update(tag, path)
         case ["tags"]:
             discover()
         case ["compare", baseline, candidate]:
             sys.exit(compare(json.loads(Path(baseline).read_text()), json.loads(Path(candidate).read_text())))
         case _:
-            raise SystemExit("Expected resolve, fetch PATH, tags or compare BASELINE CANDIDATE")
+            raise SystemExit("Expected resolve, fetch PATH, update TAG PATH, tags or compare BASELINE CANDIDATE")
