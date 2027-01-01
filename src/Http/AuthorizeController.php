@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
 use League\OAuth2\Server\AuthorizationServer;
 use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
+use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -42,11 +43,11 @@ final class AuthorizeController
             return Psr::error($exception);
         }
 
-        $key = Str::random(40);
-        self::rememberPending($request, $key, PendingAuthorization::sessionData($psr, Endpoints::resource()));
+        $redirectUri = self::redirectUri($authorization);
+        $key = self::rememberPending($request, PendingAuthorization::sessionData($psr, Endpoints::resource(), $redirectUri));
 
         $client = $authorization->getClient();
-        $site = RedirectSite::fromUri($authorization->getRedirectUri() ?? self::onlyRedirectUri($client));
+        $site = RedirectSite::fromUri($redirectUri);
         $fields = ['authorization' => $key];
 
         return response()->view('bookstack-full-mcp::consent', [
@@ -75,6 +76,10 @@ final class AuthorizeController
         $context->resource = $pending->resource;
         try {
             $authorization = $server->validateAuthorizationRequest($pending->request(Endpoints::authorization()));
+            if (self::redirectUri($authorization) !== $pending->redirectUri) {
+                return response()->json(['error' => 'invalid_request', 'error_description' => 'The redirect site of the client changed after the consent page. Start the connection again from the client.'], 400);
+            }
+
             $authorization->setUser(new UserEntity((string) $user->id));
             $authorization->setAuthorizationApproved($request->input('decision') === 'approve');
 
@@ -82,6 +87,14 @@ final class AuthorizeController
         } catch (OAuthServerException $exception) {
             return Psr::error($exception);
         }
+    }
+
+    /**
+     * The redirect URI where League sends the user after the decision.
+     */
+    private static function redirectUri(AuthorizationRequestInterface $authorization): string
+    {
+        return $authorization->getRedirectUri() ?? self::onlyRedirectUri($authorization->getClient());
     }
 
     /**
@@ -99,16 +112,20 @@ final class AuthorizeController
     /**
      * Adds the pending authorization to the session and keeps only the most
      * recent ones. A decision on a removed authorization finds nothing.
+     * Returns the key of the pending authorization.
      *
      * @param array<string, mixed> $data
      */
-    private static function rememberPending(Request $request, string $key, array $data): void
+    private static function rememberPending(Request $request, array $data): string
     {
+        $key = Str::random(40);
         $pending = $request->session()->get(self::SESSION_KEY);
         $pending = is_array($pending) ? $pending : [];
         $pending[$key] = $data;
 
         $request->session()->put(self::SESSION_KEY, array_slice($pending, -self::pendingLimit()));
+
+        return $key;
     }
 
     /**
