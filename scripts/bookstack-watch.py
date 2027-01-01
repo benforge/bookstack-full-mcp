@@ -1,4 +1,4 @@
-"""Report differences from the pinned BookStack API."""
+"""Select a BookStack release, update its API inventory or report differences."""
 
 import json
 import os
@@ -25,14 +25,12 @@ def compare(before, after):
 
 BASELINE = Path(__file__).resolve().parents[1] / "tests/Fixtures/bookstack-api.json"
 STABLE = re.compile(r"v[0-9]{2}\.(?:0[1-9]|1[0-2])(?:\.[0-9]+)?")
-
-
 UPSTREAM = "https://github.com/BookStackApp/BookStack.git"
 
 
 def check_tag(tag):
     if not STABLE.fullmatch(tag):
-        raise SystemExit("Invalid stable tag. Use vYY.MM or vYY.MM.PATCH.")
+        raise SystemExit("Invalid stable tag")
 
 
 def resolve():
@@ -64,16 +62,19 @@ def fetch(path):
     subprocess.run(["git", "-C", path, "fetch", "--depth", "1", UPSTREAM, commit], check=True, timeout=180)
     subprocess.run(["git", "-C", path, "checkout", "--detach", commit], check=True)
     actual = Path(path, "version").read_text().rstrip("\n")
-    if actual != tag:
-        raise SystemExit(f"Expected BookStack {tag}, got {actual}")
+    check_version(tag, actual)
     print(f"bookstack/version = {tag} ({commit})")
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         print(f"BookStack `{tag}` (`{commit}`)\n", file=summary)
 
 
+def check_version(tag, actual):
+    if actual != tag:
+        raise SystemExit(f"Expected BookStack {tag}, got {actual}")
+
+
 def write_reference(target, tag, commit, inventory):
-    if inventory["version"] != tag:
-        raise SystemExit(f"Expected BookStack {tag}, got {inventory['version']}")
+    check_version(tag, inventory["version"])
     reference = {"version": tag, "commit": commit, "routes": inventory["routes"], "files": inventory["files"]}
     target.write_text(json.dumps(reference, indent=4) + "\n")
 
@@ -125,8 +126,7 @@ def discover():
     pinned = json.loads(BASELINE.read_text())["version"]
     tag = os.environ.get("TAG", "")
     if tag:
-        if not STABLE.fullmatch(tag):
-            raise SystemExit("Invalid stable tag")
+        check_tag(tag)
         selected = [tag]
         message = f"Selected stable tag: {tag}"
     else:

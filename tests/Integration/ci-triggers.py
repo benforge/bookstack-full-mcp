@@ -610,6 +610,18 @@ class Schedule(TestCase):
 
 
 class ManualRun(TestCase):
+    def test_manual_bookstack_tag_runs_all_jobs_even_after_a_success(self):
+        for name, key, expected in [("bookstack.yml", "host", HOST | HOST_LATEST),
+                                    ("conformance.yml", "conformance", CONFORMANCE)]:
+            workflow = workflows()[name]
+            event = Event("workflow_dispatch", MAIN, inputs={"bookstack": "v14.12"},
+                          successful_workflows=(workflow["name"],))
+            jobs = running_jobs(workflow, event)
+            self.assertNotIn("previous", jobs)
+            self.assertEqual(set(jobs[key]["checks"]), expected)
+            for env in jobs[key]["envs"]:
+                self.assertNotEqual(env["CACHE_ONLY"], "true")
+
     def test_runs_the_pinned_suite_on_any_branch(self):
         for ref in (MAIN, CANDIDATE):
             with self.subTest(ref=ref):

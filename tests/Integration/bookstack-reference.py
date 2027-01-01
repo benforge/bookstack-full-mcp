@@ -6,10 +6,10 @@ import re
 import runpy
 import subprocess
 import tempfile
-
-import yaml
 from pathlib import Path
 from unittest import TestCase, main
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "tests/Fixtures/bookstack-api.json"
@@ -42,13 +42,12 @@ class BookStackReference(TestCase):
                 # Published release notes preserve the versions tested at release time.
                 content = re.split(r"^## v\d+\.\d+\.\d+\s*$", content, maxsplit=1, flags=re.M)[0]
             for number, line in enumerate(content.splitlines(), 1):
-                if REFERENCE["version"] in line or REFERENCE.get("commit", "") and REFERENCE["commit"] in line:
+                if REFERENCE["version"] in line or REFERENCE["commit"] in line:
                     duplicates.append(f"{path.relative_to(ROOT)}:{number}")
         self.assertFalse(duplicates, f"Use {BASELINE.name} in " + ", ".join(duplicates))
 
-
     def test_reference_has_a_stable_tag_and_full_commit(self):
-        self.assertRegex(REFERENCE["version"], runpy.run_path(str(SCRIPT))["STABLE"])
+        self.assertIsNotNone(runpy.run_path(str(SCRIPT))["STABLE"].fullmatch(REFERENCE["version"]))
         self.assertRegex(REFERENCE["commit"], r"^[0-9a-f]{40}$")
 
     def test_workflows_select_the_host_before_installation(self):
@@ -60,9 +59,10 @@ class BookStackReference(TestCase):
                 self.assertEqual(option["type"], "string")
                 self.assertEqual(option["default"], "")
                 jobs = workflow["jobs"]
-                self.assertEqual(jobs["previous"]["if"], "github.event_name == 'push' && github.ref == 'refs/heads/main'")
+                self.assertEqual(jobs[key]["env"]["CACHE_ONLY"], "${{ needs.previous.outputs.reuse }}")
                 steps = jobs[key]["steps"]
                 select = steps[1]
+                self.assertEqual(select["id"], "bookstack")
                 self.assertEqual(select["env"], {"BOOKSTACK_TAG": "${{ inputs.bookstack }}"})
                 self.assertEqual(select["run"], "python3 scripts/bookstack-watch.py resolve")
                 self.assertEqual(select["working-directory"], "bookstack-full-mcp")
@@ -70,6 +70,7 @@ class BookStackReference(TestCase):
                 restore = next(s for s in steps if s.get("id") == "composer-restore")
                 self.assertIn("bookstack-${{ steps.bookstack.outputs.commit }}-", restore["with"]["key"])
                 fetch = next(s for s in steps if s.get("name") == "Fetch BookStack")
+                self.assertEqual(fetch["if"], "env.CACHE_ONLY != 'true' || steps.composer-restore.outputs.cache-hit != 'true'")
                 self.assertEqual(fetch["env"], {
                     "BOOKSTACK_VERSION": "${{ steps.bookstack.outputs.version }}",
                     "BOOKSTACK_COMMIT": "${{ steps.bookstack.outputs.commit }}",
