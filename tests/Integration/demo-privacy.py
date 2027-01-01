@@ -1,5 +1,6 @@
 """Check the privacy check of the demonstration films on real and fictitious text."""
 
+import re
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,8 @@ Support desk: help@support.example.com
 http://127.0.0.1:8044/books/disaster-recovery/page/restore-procedure
 Commit d2f7f483dc114ecbbcb01fdfc8952f65b72c108b, request 0b9f4c3e-5d1a-4f7e-9a40-2c6b1f0e8d77
 Tool call: bookstack_search_tags {"tag_name": "Status", "tag_value": "Draft"}
+Owner: morgan.lee@example.com
+Operations shelf, {"token_type": "Bearer", "expires_in": 3600, "code": 200}
 """
 
 # Each value is fake, but has the shape of a real address or token.
@@ -31,6 +34,25 @@ REFUSED = {
     "a token parameter": "http://127.0.0.1/callback?access_token=abcdef123456",
     "an authorization code parameter": "http://localhost:4567/callback?code=a1b2c3d4&state=x",
     "a random secret": "secret Q2x1ZGVDb2RlRGVtb1NlY3JldDEyMzQ1Njc4OTA",
+    "an access token in a JSON field": '{"access_token": "abc123def456ghi789jkl", "token_type": "Bearer"}',
+    "a refresh token in an escaped JSON field": '"{\\"refresh_token\\":\\"abc123def456ghi789\\"}"',
+    "a password in a JSON field": '{"email": "morgan.lee@example.com", "password": "Vq7rT2mK9pLxW3sN8dQa4zYb"}',
+}
+
+
+def wrapped(line, columns=20):
+    """The line as a terminal of the given width shows it: cut in rows."""
+    return "\n".join(line[start:start + columns] for start in range(0, len(line), columns))
+
+
+# A terminal cuts a long line in rows. Each row alone has no finding.
+CUT = {
+    "an address cut after the @ sign": "Signed in as pat.doe@\ngmail.com",
+    "an address cut in its domain": "Signed in as pat.doe@gm\nail.com",
+    "an address outside example.com cut after example.com": "Mail lee@example.com\n.mailer.net",
+    "a JSON Web Token cut at column 20": wrapped(REFUSED["a JSON Web Token"]),
+    "an encrypted OAuth code cut at column 20": wrapped(REFUSED["an encrypted OAuth code"]),
+    "a bearer token cut after the word Bearer": "Authorization: Bearer\nabc123def456ghi789jkl",
 }
 
 
@@ -51,19 +73,26 @@ class PrivacyCheck(TestCase):
         self.assertEqual(result.stdout.strip(), "Privacy check: 1 file, no address outside example.com, no token.")
 
     def test_refuses_a_real_address_or_a_token(self):
-        for kind, line in REFUSED.items():
+        for kind, line in {**REFUSED, **CUT}.items():
             with self.subTest(kind=kind):
                 result = self.run_check(CLEAN, CLEAN + line + "\n")
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertRegex(result.stdout, r"capture-1\.txt:6: ")
+                self.assertRegex(result.stdout, r"capture-1\.txt:8: ")
                 self.assertNotIn("capture-0.txt", result.stdout)
 
     def test_does_not_print_the_refused_value(self):
-        for kind, line in REFUSED.items():
+        for kind, line in {**REFUSED, **CUT}.items():
             with self.subTest(kind=kind):
                 result = self.run_check(line)
-                value = line.split()[-1]
+                value = max(re.findall(r'[^\s"\\{}:,]+', line.replace("\n", "")), key=len)
                 self.assertNotIn(value[8:], result.stdout + result.stderr)
+
+    def test_refuses_an_empty_capture(self):
+        for text in ["", "\n\n  \n"]:
+            with self.subTest(text=text):
+                result = self.run_check(CLEAN, text)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("capture-1.txt is empty", result.stderr)
 
     def test_accepts_the_data_of_the_demonstrations(self):
         data = [ROOT / "scripts/demo/company.json", ROOT / "scripts/demo/incident-notes.md"]
