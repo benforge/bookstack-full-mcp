@@ -123,11 +123,13 @@ final class ExpectedCatalog
         ['tool' => 'bookstack_recycle_bin_purge', 'route' => 'DELETE recycle-bin/{deletionId}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
         ['tool' => 'bookstack_content_permissions_read', 'route' => 'GET content-permissions/{contentType}/{contentId}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_content_permissions_update', 'route' => 'PUT content-permissions/{contentType}/{contentId}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_content_permissions_choices_list', 'route' => 'GET content-permissions/choices', 'scope' => Scopes::WRITE, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_imports_list', 'route' => 'GET imports', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_imports_read', 'route' => 'GET imports/{id}', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_imports_create', 'route' => 'POST imports', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => false],
         ['tool' => 'bookstack_imports_run', 'route' => 'POST imports/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
         ['tool' => 'bookstack_imports_delete', 'route' => 'DELETE imports/{id}', 'scope' => Scopes::WRITE, 'readOnlyHint' => false, 'destructiveHint' => true],
+        ['tool' => 'bookstack_my_account_read', 'route' => 'GET my-account', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_users_list', 'route' => 'GET users', 'scope' => Scopes::ADMIN, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_users_read', 'route' => 'GET users/{id}', 'scope' => Scopes::ADMIN, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_users_create', 'route' => 'POST users', 'scope' => Scopes::ADMIN, 'readOnlyHint' => false, 'destructiveHint' => false],
@@ -141,6 +143,15 @@ final class ExpectedCatalog
         ['tool' => 'bookstack_roles_delete', 'route' => 'DELETE roles/{id}', 'scope' => 'mcp:admin', 'readOnlyHint' => false, 'destructiveHint' => true],
         ['tool' => 'bookstack_system_read', 'route' => 'GET system', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
         ['tool' => 'bookstack_api_docs_read', 'route' => 'GET docs.json', 'scope' => Scopes::READ, 'readOnlyHint' => true, 'destructiveHint' => false],
+    ];
+
+    /**
+     * The tools that read BookStack accounts and roles in the application,
+     * because BookStack has no REST route for them. In catalog order.
+     */
+    public const array TOOLS_WITHOUT_REST_ROUTE = [
+        'bookstack_content_permissions_choices_list',
+        'bookstack_my_account_read',
     ];
 
     /** @return array<string, array{readOnlyHint: bool, destructiveHint: bool}> */
