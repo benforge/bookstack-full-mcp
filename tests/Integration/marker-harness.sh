@@ -112,8 +112,44 @@ probe scripts/setup.php $'<?php\npest()->mutate()->ignore("src");' 'scripts/setu
 witness tests/Collection.php '<?php return $collection->except("example");' '' || failures=1
 witness scripts/sample.sh 'npm ci --ignore-scripts' ''
 cp "$work/phpinsights.php" "$work/config"
-for key in exclude remove; do
-    sed "/^return \[/a\    '$key' => ['sample']," "$work/config" > "$work/phpinsights.php"
-    expect_result "phpinsights.php: targeted analysis exclusion ($key)" || failures=1
-done
+# Write the approved relaxations and minimums, then one entry that replaces or adds a setting.
+insights() {
+    local entry=$1 diagnostic=$2
+    {
+        cat <<'PHP'
+<?php
+
+return [
+    'remove' => [
+        \PHP_CodeSniffer\Standards\Generic\Sniffs\Files\LineLengthSniff::class,
+        \SlevomatCodingStandard\Sniffs\Functions\StaticClosureSniff::class,
+    ],
+    'config' => [
+        \NunoMaduro\PhpInsights\Domain\Insights\MethodCyclomaticComplexityIsHigh::class => ['maxMethodComplexity' => 8],
+        \SlevomatCodingStandard\Sniffs\Functions\FunctionLengthSniff::class => ['maxLinesLength' => 30],
+    ],
+PHP
+        sed -n '/requirements/,/^    \],/p' "$work/config"
+        printf '    %s\n' "$entry" '];'
+    } > "$work/phpinsights.php"
+    expect_result "$diagnostic" || failures=1
+}
+insights '' ''
+insights "'exclude' => ['src']," 'phpinsights.php: targeted analysis exclusion (exclude)'
+insights "'paths' => ['src']," 'phpinsights.php: unapproved setting (paths)'
+insights "'add' => []," 'phpinsights.php: unapproved setting (add)'
+insights "'remove' => ['Sample\\\\Sniff']," 'phpinsights.php: unapproved removal (Sample\Sniff)'
+insights "'config' => ['Sample\\\\Sniff' => []]," 'phpinsights.php: unapproved configuration (Sample\Sniff)'
+complexity='\NunoMaduro\PhpInsights\Domain\Insights\MethodCyclomaticComplexityIsHigh::class'
+insights "'config' => [$complexity => ['maxMethodComplexity' => 9]]," \
+    'phpinsights.php: unapproved configuration (NunoMaduro\PhpInsights\Domain\Insights\MethodCyclomaticComplexityIsHigh)'
+insights "'config' => [$complexity => ['maxMethodComplexity' => 8, 'exclude' => ['src']]]," \
+    'phpinsights.php: unapproved configuration (NunoMaduro\PhpInsights\Domain\Insights\MethodCyclomaticComplexityIsHigh)'
+sed -i "/min-style/a\        'disable-security-check' => true," "$work/config"
+insights '' 'phpinsights.php: unapproved setting (requirements.disable-security-check)'
+sed -i '/disable-security-check/d' "$work/config"
+sed -i "s/min-style' => 87/min-style' => 87.5/" "$work/config"
+insights '' ''
+sed -i "s/min-style' => 87.5/min-style' => 86.9/" "$work/config"
+insights '' 'phpinsights.php: min-style is below 87 or is missing.'
 exit "$failures"
