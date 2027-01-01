@@ -72,7 +72,7 @@ def reused(run, jobs, step):
 def current(workflow, prefix, job_prefix, step):
     try:
         for run in listing(f"workflows/{workflow}.yml/runs?head_sha={SHA}", "workflow_runs"):
-            if run["head_sha"] != SHA:
+            if run["head_sha"] != SHA or run["status"] != "completed":
                 continue
             if run["conclusion"] not in ("success", "failure"):
                 return {}
