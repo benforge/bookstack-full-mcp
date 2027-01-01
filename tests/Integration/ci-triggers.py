@@ -62,6 +62,10 @@ SITE = {"Build and test the documentation site"}
 SITE_PATHS = ["site/**", "docs/guide/**", ".github/workflows/site.yml"]
 SITE_CHANGES = (("site/index.md",), ("docs/guide/install.md",), (".github/workflows/site.yml",))
 SITE_COMMANDS = ["npm ci", "npm audit", "npm run build", "npx playwright install --with-deps chromium", "npm test"]
+# The checks that a Dependabot pull request must start for each npm folder of .github/dependabot.yml.
+NPM_CHECKS = {"/site": SITE, "/tests/Conformance": CONFORMANCE}
+# The install of the pinned conformance suite from tests/Conformance/package-lock.json.
+PINNED_INSTALL = "npm ci --ignore-scripts --no-audit --no-fund"
 # The checks of CONTRIBUTING.md that need a host or a test environment, each as one command line of a step.
 HOST_CHECKS = {
     "bash tests/Integration/architecture-harness.sh",
@@ -582,6 +586,41 @@ class Site(TestCase):
         event = Event("push", MAIN, SITE_CHANGES[0], successful_workflows=(workflows()["site.yml"]["name"],))
         self.assertEqual(checks(event), REQUIRED)
         self.assertIn("site", running_jobs(workflows()["site.yml"], Event("push", MAIN, SITE_CHANGES[0])))
+
+
+def npm_update_folders():
+    updates = load(ROOT / ".github/dependabot.yml")["updates"]
+    return {update["directory"] for update in updates if update["package-ecosystem"] == "npm"}
+
+
+class DependabotPullRequest(TestCase):
+    """A Dependabot pull request changes the package.json file of a folder, its lock file, or both."""
+
+    def changes(self, folder):
+        files = tuple(f"{folder.lstrip('/')}/{name}" for name in ("package.json", "package-lock.json"))
+        return [files[:1], files[1:], files]
+
+    def test_each_npm_folder_starts_the_checks_of_its_packages(self):
+        self.assertEqual(npm_update_folders(), set(NPM_CHECKS))
+        for folder, expected in NPM_CHECKS.items():
+            for files in self.changes(folder):
+                with self.subTest(files=files):
+                    self.assertEqual(checks(Event("pull_request", "refs/pull/1/merge", files)), REQUIRED | expected)
+
+    def test_installs_the_pinned_suite_from_the_changed_lock(self):
+        workflow = workflows()["conformance.yml"]
+        steps = workflow["jobs"]["conformance"]["steps"]
+        checkout = next(step for step in steps if step.get("uses", "").startswith("actions/checkout@"))
+        install = next(step for step in steps if PINNED_INSTALL in step.get("run", "").splitlines())
+        self.assertEqual(install["working-directory"], f"{checkout['with']['path']}/tests/Conformance")
+        for files in self.changes("/tests/Conformance"):
+            event = Event("pull_request", "refs/pull/1/merge", files)
+            with self.subTest(files=files):
+                jobs = running_jobs(workflow, event)
+                self.assertIn("conformance", jobs)
+                self.assertEqual([env["SUITE_TRACK"] for env in jobs["conformance"]["envs"]], ["pinned"] * len(CONFORMANCE))
+                found = commands_by_check(event, [PINNED_INSTALL])
+                self.assertEqual({name: found[name] for name in CONFORMANCE}, dict.fromkeys(CONFORMANCE, [PINNED_INSTALL]))
 
 
 class Schedule(TestCase):
