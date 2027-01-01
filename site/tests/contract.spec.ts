@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { build, type Changes } from './copy'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { build, copyOrigin, serve, type Changes } from './copy'
 import { demonstration } from './home-source'
+import { base, site } from './source'
 
 // Builds the site in a copy of its sources, after a change to one source file. The contract of the sources of
 // the home page is in CONTRIBUTING.md, section "Sources of the home page".
@@ -144,6 +147,38 @@ test('shows the features and demonstration n° 1 of the README when the README h
     expect(result.home).toMatch(new RegExp(`<img[^>]+alt="${alt}"`))
     const titles = [...result.home.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g)].map(([, html]) => html.replace(/<[^>]*>/g, '').trim())
     expect(titles).toEqual(['Your own account', 'Inside BookStack', 'All routes', 'Only the tools you need'])
+})
+
+// A GIF of 2 s that plays in a loop, made with FFmpeg:
+// ffmpeg -f lavfi -i "testsrc=size=80x48:rate=4:duration=2" -vf "split[a][b];[a]palettegen=max_colors=32[p];[b][p]paletteuse" -loop 0 animated.gif
+const part = (page: import('@playwright/test').Page) => page.locator('#home > section[data-section="demonstration"] img')
+const film = () => readFileSync(join(site, 'tests/fixtures/animated.gif'))
+
+test('shows a still image of demonstration n° 1 with reduced motion, and the film without it', async ({ browser }) => {
+    const alt = 'A test animation that plays in a loop'
+    const result = build(test.info().outputPath('copy'), scenario({
+        'README.md': beforeQuickStart(`![${alt}](${demonstration})\n`),
+    }), { [demonstration]: film() })
+    expect(result.status, result.output).toBe(0)
+    // The number of different images in five screenshots of the demonstration, 360 ms apart.
+    const images = async (reducedMotion: 'reduce' | 'no-preference') => {
+        const context = await browser.newContext({ reducedMotion })
+        const page = await context.newPage()
+        await serve(page, result.dist)
+        await page.goto(`${copyOrigin}${base}`)
+        const image = part(page)
+        await expect(image).toHaveAttribute('alt', alt)
+        await expect(image).toHaveJSProperty('complete', true)
+        const shots = new Set<string>()
+        for (let shot = 0; shot < 5; shot++) {
+            if (shot > 0) await page.waitForTimeout(360)
+            shots.add((await image.screenshot()).toString('base64'))
+        }
+        await context.close()
+        return shots.size
+    }
+    expect(await images('reduce'), 'Images of the demonstration with reduced motion').toBe(1)
+    expect(await images('no-preference'), 'Images of the demonstration without reduced motion').toBeGreaterThan(1)
 })
 
 test('shows six features of the README', () => {

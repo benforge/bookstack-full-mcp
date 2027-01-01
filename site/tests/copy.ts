@@ -63,7 +63,7 @@ export async function serve(page: Page, dist: string) {
     await page.route(`${copyOrigin}/**`, (route) => {
         const path = new URL(route.request().url()).pathname
         if (!path.startsWith(base)) return route.fulfill({ status: 404 })
-        const file = join(dist, path.slice(base.length)).replace(/\/$/, '/index.html')
+        const file = join(dist, path.slice(base.length).replace(/(^|\/)$/, '$1index.html'))
         if (!existsSync(file) || statSync(file).isDirectory()) return route.fulfill({ status: 404 })
         return route.fulfill({ path: file })
     })
