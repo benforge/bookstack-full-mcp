@@ -171,7 +171,7 @@ it('refuses the decision, without a code or a redirect, when the only redirect U
             ->and($response->header('Location'))->toBeNull()
             ->and($response->json())->toBe([
                 'error' => 'invalid_request',
-                'error_description' => 'The redirect site of the client changed after the consent page. Start the connection again from the client.',
+                'error_description' => 'The redirect address of the client changed after the consent page. Start the connection again from the client.',
             ])
             ->and(Database::dump('full_mcp_auth_codes'))->toBe($codes);
     });
