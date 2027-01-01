@@ -1,5 +1,29 @@
 # Changelog
 
+## v1.0.1
+
+### Sign-in and permissions
+
+- On the consent page, the read access includes reading your account name, and the write access includes listing the roles and accounts to choose. See [Sign in](docs/guide/connect.md#sign-in).
+
+### Tool families
+
+- Let the BookStack administrator turn off the tool that reads your account name and the tool that lists the roles and accounts to choose. See [Turn off tool families](docs/guide/install.md#turn-off-tool-families).
+
+### Content
+
+- Add a tool that reads the name of the signed-in account, for example to find your own comments and replies. See [Discuss a page in comments](docs/guide/use.md#discuss-a-page-in-comments).
+- Add a tool that reads the names of roles and accounts, to help you choose the owner or the roles when you change the permissions of a shelf, book, chapter, or page. See [Read and change content permissions](docs/guide/use.md#read-and-change-content-permissions).
+
+### Documentation
+
+- Add the tools that have no BookStack REST route to the [route matrix](https://github.com/benforge/bookstack-full-mcp/blob/main/docs/routes.md#tools-without-a-rest-route).
+
+### Install and tests
+
+- Test BookStack v26.12.1 with PHP 8.3, 8.4, and 8.5, with and without the route cache.
+- Exercise MCP profiles 2026-07-28, 2025-11-25, and 2025-06-18 in the installed-module HTTP tests.
+
 ## v1.0.0
 
 ### Sign-in and permissions
