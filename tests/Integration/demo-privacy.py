@@ -111,6 +111,42 @@ def escaped(key, value):
 LAYOUTS = {"on one line": one_line, "on three lines": three_lines, "in an escaped JSON text": escaped}
 
 
+def unicode_escapes(text):
+    """The text with each character as a JSON Unicode escape."""
+    return "".join(f"\\u{ord(character):04x}" for character in text)
+
+
+# The spellings of a key in a JSON text.
+KEY_SPELLINGS = {
+    "in clear": lambda key: key,
+    "with its first letter as a JSON Unicode escape": lambda key: unicode_escapes(key[0]) + key[1:],
+    "with all its characters as JSON Unicode escapes": unicode_escapes,
+}
+# A quote that an escape writes, at the start of a string value: it is a character of the value, it does not close it
+# (RFC 8259, section 7). The last three are the same escapes, escaped once more.
+QUOTE_ESCAPES = ['\\"', "\\u0022", "\\u0027", '\\\\\\"', "\\\\u0022", "\\\\u0027"]
+# The characters after the quote: words, or the end of a field or of an object, as if the value closed there.
+QUOTE_TAILS = ["quiet harbor", ", quiet harbor", "} quiet harbor"]
+ESCAPED_QUOTE_VALUES = [f'"{escape}{tail}"' for escape in QUOTE_ESCAPES for tail in QUOTE_TAILS]
+
+
+def escape_json_text(text):
+    """The text as a JSON string: an escaped JSON text."""
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def secret_fields(value):
+    """Yield (form, text) for a field of each secret key with the value, in each spelling of the key, in a JSON text
+    escaped zero, one or two times, on one line and on three lines."""
+    for key in SECRET_KEYS:
+        for spelling, spell in KEY_SPELLINGS.items():
+            text = one_line(spell(key), value)
+            for depth in range(3):
+                yield f"{key} {spelling}, escaped {depth} times, on one line", text
+                yield f"{key} {spelling}, escaped {depth} times, on three lines", text.replace(": ", "\n    :\n      ", 1)
+                text = escape_json_text(text)
+
+
 def load_check():
     """The privacy check as a module, to test its decoding of the JSON escapes."""
     # No __pycache__ folder in scripts/demo.
@@ -163,6 +199,32 @@ class PrivacyCheck(TestCase):
                     with self.subTest(key=key, kind=kind, layout=layout):
                         result = self.run_check(CLEAN + field(key, value) + "\n")
                         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def check_fields(self, values):
+        """Run the check once on the field of each form with each value. Give the forms and the captures refused."""
+        cases = [(f"{form}, value {value}", text) for value in values for form, text in secret_fields(value)]
+        result = self.run_check(*(CLEAN + text + "\n" for _, text in cases))
+        refused = {int(number) for number in re.findall(r"/capture-(\d+)\.txt:\d+: ", result.stdout)}
+        return result, [(case, number in refused) for number, (case, _) in enumerate(cases)]
+
+    def test_refuses_a_secret_value_that_starts_with_an_escaped_quote(self):
+        result, cases = self.check_fields(ESCAPED_QUOTE_VALUES)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(len(cases), 9 * 3 * 3 * 2 * 18)
+        for case, refused in cases:
+            with self.subTest(case=case):
+                self.assertTrue(refused)
+        self.assertRegex(result.stdout, r"capture-0\.txt:8: secret field")
+        for word in ("quiet", "harbor"):
+            self.assertNotIn(word, result.stdout + result.stderr)
+
+    def test_accepts_a_secret_field_without_a_string_value_in_each_spelling_of_its_key(self):
+        result, cases = self.check_fields(NOT_SECRET_VALUES.values())
+        self.assertEqual(len(cases), 9 * 3 * 3 * 2 * 4)
+        for case, refused in cases:
+            with self.subTest(case=case):
+                self.assertFalse(refused)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_decodes_a_json_surrogate_pair_as_one_character(self):
         check = load_check()
