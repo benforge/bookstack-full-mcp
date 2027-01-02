@@ -16,7 +16,10 @@
 // Usage: node scripts/demo/record.mjs <scenario.json> <output-folder>
 //
 // The scenario file has a name, the BookStack path to show first ("start") and
-// the requests: [{"text": "...", "show": "/optional/path/to/show"}].
+// the requests: [{"text": "...", "show": "/optional/path/to/show"}]. "show" can
+// also be a list of paths: the recorder shows the last path of the list that
+// BookStack finds, else the first. For example, the shelf until the request
+// creates the book, then the book.
 //
 // ttyd runs only during the film, on the loopback interface (-i lo), for one
 // client (-o): the page of the recorder. The recorder stops it at the end of
@@ -224,9 +227,25 @@ class Sampler {
         }
     }
 
-    show(path) {
-        if (!path) return undefined
-        return this.exclusive(() => this.siteFrame.goto(new URL(path, site).href))
+    // Shows the last path of the list that BookStack finds, else the first. A request with the session of the page
+    // checks each path first, so that the film never shows a page that BookStack does not find.
+    show(show) {
+        const paths = [show ?? []].flat()
+        if (paths.length === 0) return undefined
+        return this.exclusive(async () => {
+            const request = this.siteFrame.page().context().request
+            let shown = paths[0]
+            for (const path of paths.slice(1).reverse()) {
+                const response = await request.get(new URL(path, site).href)
+                const found = response.ok()
+                await response.dispose()
+                if (found) {
+                    shown = path
+                    break
+                }
+            }
+            await this.siteFrame.goto(new URL(shown, site).href)
+        })
     }
 
     settled() {
