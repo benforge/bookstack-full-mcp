@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { dateMarks, frameKey, readPage } from '../../scripts/demo/film.mjs'
+import { dateMarks, findWaits, frameKey, readPage } from '../../scripts/demo/film.mjs'
 
 // How the recorder of the demonstration films, scripts/demo/record.mjs, reads a BookStack page.
 
@@ -77,6 +77,37 @@ test.describe('BookStack page of the demonstration recorder', () => {
             for (const { key, shown } of [before, after]) expect(key).toBe(shown)
         })
     }
+
+    // Pages whose texts have the characters of the marks, or the text that a date becomes in the image. Only the
+    // rendered text tells them apart.
+    const marked = [
+        ['<p>&#xE000;Backup 17&#xE001;</p>', '<p>&#xE000;Backup 22&#xE001;</p>'],
+        ['<p>&#xE002;0</p>', '<p>&#xE000;</p>'],
+        ['<div class="entity-meta-item"><div>Created <span title="2027-01-02 09:43:00 UTC">17 hours ago</span></div></div>',
+            '<div class="entity-meta-item"><div>Created <span>some time ago</span></div></div>'],
+    ]
+    for (const [first, second] of marked) {
+        test(`keeps a text like the marks of a date in the image: ${second}`, async ({ page }) => {
+            const read = async (html: string) => {
+                await page.setContent(html)
+                const { text, key } = await page.evaluate(readPage, dateMarks)
+                expect(text).toBe(await page.evaluate(() => document.body.innerText))
+                return frameKey(['Ready'], key)
+            }
+            const keys = [await read(first), await read(second)]
+            expect(keys[1]).not.toBe(keys[0])
+            const samples = Array.from({ length: 16 }, (_, index) => ({ time: index / 4, key: keys[+(index >= 4 && index < 12)] }))
+            expect(findWaits(samples)).toEqual([])
+        })
+    }
+
+    test('masks a date of BookStack that changes alone in a page with the characters of the marks', async ({ page }) => {
+        const key = async (created: string) => {
+            await page.setContent(bookPage('Incident report', created).replace('<h1>', '<p>&#xE000;Backup&#xE001; &#xE002;</p><h1>'))
+            return frameKey(['Ready'], (await page.evaluate(readPage, dateMarks)).key)
+        }
+        expect(await key('22 hours ago')).toBe(await key('17 hours ago'))
+    })
 
     test('gives the rendered text of a BookStack page as its key, with the marks around its dates only', async ({ page }) => {
         const { text, key } = await read(page, 'Incident report', '17 hours ago')

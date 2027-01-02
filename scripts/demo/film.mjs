@@ -51,8 +51,10 @@ const terminalLines = [
     { line: statusBar, still: (line) => line.replace(statusBar, '$1') },
 ]
 // The marks around the relative time of a BookStack date, for example
-// "17 seconds ago", in the key of a page.
-export const dateMarks = ['\u{E000}', '\u{E001}']
+// "17 seconds ago", in the key of a page, and the escape character. In the
+// key, each of these characters that the text of the page has becomes the
+// escape character and its index in this list: only a date has the marks.
+export const dateMarks = ['\u{E000}', '\u{E001}', '\u{E002}']
 const markedDate = new RegExp(`${dateMarks[0]}[^${dateMarks.join('')}]*${dateMarks[1]}`, 'gu')
 
 // The terminal screen without the texts that change on their own.
@@ -66,8 +68,9 @@ export function stillScreen(lines) {
 // Runs in the BookStack page, with dateMarks. Gives the text of the page, for
 // the privacy check, and the key of the page, for the wait detection: the
 // same rendered text, with the relative time of each BookStack date between
-// the marks.
-export function readPage([open, close]) {
+// the marks, and the characters of dateMarks of the text escaped.
+export function readPage(marks) {
+    const [open, close, escape] = marks
     const body = document.body
     if (!body) return { text: '', key: '' }
     // The elements of the BookStack v26.12.1 views that show a date: the
@@ -83,6 +86,20 @@ export function readPage([open, close]) {
     const absolute = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \S+$/u
     const relative = /\b\d+ (?:second|minute|hour|day|week|month|year)s? ago\b/u
     const text = body.innerText
+    // The read marks the dates with two characters that the text does not
+    // have, then the key gets dateMarks in their place.
+    const free = []
+    for (let code = open.codePointAt(0); free.length < 2; code++) {
+        const char = String.fromCodePoint(code)
+        if (!text.includes(char)) free.push(char)
+    }
+    const [start, end] = free
+    const special = new RegExp(`[${[start, end, ...marks].join('')}]`, 'gu')
+    const keyChar = (char) => {
+        if (char === start) return open
+        if (char === end) return close
+        return `${escape}${marks.indexOf(char)}`
+    }
     // The marks go in the text of the dates for the time of one read of
     // innerText. The page changes back before it can show them, because the
     // browser paints the page only after this function.
@@ -93,12 +110,12 @@ export function readPage([open, close]) {
         for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
             if (!relative.test(node.data)) continue
             marked.push([node, node.data])
-            node.data = node.data.replace(relative, `${open}$&${close}`)
+            node.data = node.data.replace(relative, `${start}$&${end}`)
             break
         }
     }
     try {
-        return { text, key: body.innerText }
+        return { text, key: body.innerText.replace(special, keyChar) }
     } finally {
         for (const [node, data] of marked) node.data = data
     }
@@ -106,10 +123,10 @@ export function readPage([open, close]) {
 
 // The image of one sample, for the wait detection: the terminal screen and
 // the key of the BookStack page, without the texts that change on their own.
-// Only the dates of BookStack lose their relative time: a title or a
-// paragraph stays as it is.
+// Only the dates of BookStack lose their relative time, and keep their marks:
+// a title or a paragraph stays as it is.
 export function frameKey(lines, pageKey) {
-    const page = pageKey.replace(markedDate, 'some time ago')
+    const page = pageKey.replace(markedDate, `${dateMarks[0]}${dateMarks[1]}`)
     return `${stillScreen(lines)}\n\0\n${page}`
 }
 
