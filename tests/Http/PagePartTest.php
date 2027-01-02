@@ -31,16 +31,19 @@ it('returns only headings and reads a section by block or title', function (stri
     $response = Mcp::callTool($token, 'bookstack_pages_outline', $args);
     $outline = Json::array(Mcp::result($response), 'structuredContent');
     $block = Json::string($outline, 'headings.0.id');
-    expect($response->body)->not->toContain('Old text', 'Before', 'After')
-        ->and($block)->toStartWith('bkmrk-')
+    expect($response->body)->not->toContain('Old text');
+    expect($response->body)->not->toContain('Before');
+    expect($response->body)->not->toContain('After');
+    expect($block)->toStartWith('bkmrk-')
         ->and(Json::string($page, 'raw_html'))->toContain('id="' . $block . '"')
         ->and(array_column(Json::array($outline, 'headings'), 'title'))->toBe(['Setup', 'Detail', 'End'])
         ->and(Json::int($outline, 'revision_count'))->toBe(Json::int($page, 'revision_count'));
 
     foreach ([$block, 'Setup'] as $section) {
         $read = Mcp::callTool($token, 'bookstack_pages_read_section', $args + ['section' => $section]);
-        expect(Json::string(Mcp::result($read), 'structuredContent.content'))->toContain('Old text', 'More')
-            ->and($read->body)->not->toContain('Before', 'After');
+        expect(Json::string(Mcp::result($read), 'structuredContent.content'))->toContain('Old text', 'More');
+        expect($read->body)->not->toContain('Before');
+        expect($read->body)->not->toContain('After');
     }
 })->with(['html', 'markdown']);
 
@@ -64,8 +67,9 @@ it('changes only the requested part and records the change in BookStack', functi
         $response = Mcp::callTool($token, 'bookstack_pages_' . $action, $fields + [
             'id' => $id, 'revision_count' => 1, 'changelog' => 'Change setup', 'content' => 'New text',
         ]);
-        expect(Json::int(Mcp::result($response), 'structuredContent.revision_count'))->toBe(2)
-            ->and($response->body)->not->toContain('Before', 'After');
+        expect(Json::int(Mcp::result($response), 'structuredContent.revision_count'))->toBe(2);
+        expect($response->body)->not->toContain('Before');
+        expect($response->body)->not->toContain('After');
         $after = Fixtures::get()->nativeReadAs('writer', 'pages/' . $id)->json();
         $revision = Database::rows('page_revisions', ['page_id' => $id, 'revision_number' => 2]);
         expect(Json::get($after, 'editor'))->toBe(Json::get($page, 'editor'))
@@ -86,7 +90,8 @@ function expectPageEdit(string $action, string $before, string $after, string $f
         $end = $format === 'html' ? '<h2' : '## End';
         expect(str_starts_with($after, explode($start, $before)[0] . $start))->toBeTrue()
             ->and(str_ends_with($after, substr($before, (int) strrpos($before, $end))))->toBeTrue();
-        expect($after)->not->toContain('Old text', 'More');
+        expect($after)->not->toContain('Old text');
+        expect($after)->not->toContain('More');
     }
 }
 
