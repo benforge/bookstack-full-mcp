@@ -57,11 +57,14 @@ def mutation_checks(batches):
 
 # This check runs only when a change touches a watched path. It is not a required status check.
 ZIZMOR = {"Security audit of the workflows and the Dependabot configuration"}
-# The site check runs only when a change touches the site, the guide or its workflow. It is not a required status check.
+# The site check runs only when a change touches the site, the guide, the recorder of the demonstration films, whose
+# test is in site/tests, or its workflow. It is not a required status check.
 SITE = {"Build and test the documentation site"}
-SITE_PATHS = ["site/**", "docs/guide/**", ".github/workflows/site.yml"]
-SITE_CHANGES = (("site/index.md",), ("docs/guide/install.md",), (".github/workflows/site.yml",))
-SITE_COMMANDS = ["npm ci", "npm audit", "npm run build", "npx playwright install --with-deps chromium", "npm test"]
+SITE_PATHS = ["site/**", "docs/guide/**", "scripts/demo/**", ".github/workflows/site.yml"]
+SITE_CHANGES = (("site/index.md",), ("docs/guide/install.md",), ("scripts/demo/record.mjs",),
+                (".github/workflows/site.yml",))
+SITE_COMMANDS = ["npm ci", "npm audit", "npm run build", "npx playwright install --with-deps chromium",
+                 "sudo apt-get update", "sudo apt-get install --yes --no-install-recommends ffmpeg ttyd", "npm test"]
 # The checks of CONTRIBUTING.md that need a host or a test environment, each as one command line of a step.
 HOST_CHECKS = {
     "bash tests/Integration/architecture-harness.sh",

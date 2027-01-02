@@ -1,0 +1,10 @@
+{
+    "name": "Find what is out of date",
+    "start": "/search?term=%5BStatus%3DDraft%5D",
+    "requests": [
+        {
+            "text": "Find the pages tagged Status=Draft that nobody has updated since June. Group them by book and tag them Review=Needed.",
+            "show": "/search?term=%5BReview%3DNeeded%5D"
+        }
+    ]
+}

@@ -342,6 +342,8 @@ Let the Support role view the Operations book. Keep all other permissions as the
 
 You can also change the owner or ask BookStack to inherit permissions again.
 To help you choose, the client can list the accounts that can become the owner, and the roles that you can give permissions to.
+The list gives every role except Admin, and at most 20 accounts. Both are sorted by name.
+To find another account, ask the client to search for a part of its name.
 This list needs one of these two permissions, or **Manage users**.
 The guest account cannot get this list, even with these permissions.
 **A change to a book or chapter can remove access to its pages.** This includes your own access.
