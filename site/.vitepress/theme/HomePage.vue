@@ -44,11 +44,11 @@ const code = 'tw:rounded-xl tw:border tw:border-(--bfm-card-border) tw:bg-(--vp-
     >
         <section data-section="hero" aria-labelledby="home-title" class="tw:grid tw:items-center tw:gap-6 tw:pt-6 tw:pb-14 tw:md:grid-cols-[minmax(0,1fr)_auto] tw:md:gap-16 tw:md:pt-20 tw:md:pb-20">
             <!-- The halo: a teal light around the logo, an amber light behind the texts (see home.css). -->
-            <div class="tw:relative tw:w-fit tw:md:order-last">
+            <div class="bfm-enter tw:relative tw:w-fit tw:md:order-last">
                 <span aria-hidden="true" class="bfm-halo bfm-halo-teal" />
                 <img :src="withBase('/logo.svg')" alt="" width="208" height="208" class="tw:relative tw:block tw:size-14 tw:rounded-[22%] tw:shadow-lg tw:shadow-(color:--vp-c-brand-soft) tw:md:size-52">
             </div>
-            <div class="tw:relative">
+            <div class="bfm-enter tw:relative">
                 <span aria-hidden="true" class="bfm-halo bfm-halo-amber" />
                 <h1 id="home-title" class="tw:relative tw:font-(family-name:--bfm-font-family-title) tw:text-4xl tw:font-bold tw:tracking-tight tw:text-balance tw:text-(--vp-c-brand-1) tw:sm:text-5xl tw:lg:text-6xl">
                     {{ data.title }}
