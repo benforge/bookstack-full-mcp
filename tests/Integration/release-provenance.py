@@ -40,7 +40,7 @@ MARKER_TEXT = "Fictitious ignored marker of the provenance check.\n"
 # The build copies these entries of module/ to the top folder of the module.
 MODULE_ENTRIES = ("bookstack-module.json", "functions.php", "templates/")
 # The build makes these entries. They are not files of the repository.
-BUILT = ("composer.json", "composer.lock", "vendor/")
+BUILT = ("vendor/",)
 
 
 def git(*arguments: str, cwd: Path = REPOSITORY) -> str:
@@ -59,6 +59,8 @@ def expected_files(checkout: Path, sha: str) -> dict[str, bytes]:
         files[name] = subprocess.run(
             ["git", "-C", str(checkout), "cat-file", "blob", f"{sha}:{path}"], check=True, capture_output=True,
         ).stdout
+    for filename in ("composer.json", "composer.lock"):
+        files[filename] = (checkout / "release" / filename).read_bytes()
     return files
 
 
@@ -119,7 +121,15 @@ def check_build(name: str, checkout: Path, host: str, output: Path, conditions: 
         if target in entries:
             errors.append(f"{name}: the ZIP of {sha} holds the ignored marker {marker}.")
 
+    def versions(data):
+        return sorted((p["name"], p["version"]) for p in json.loads(data)["packages"])
+
+    if versions(entries["vendor/composer/installed.json"]) != versions(entries["composer.lock"]):
+        errors.append(f"{name}: the installed packages differ from the lock.")
+
     sources = {path: data for path, data in entries.items() if not path.startswith(BUILT)}
+    if not (checkout / "release/composer.lock").is_file():
+        return [f"{name}: missing release/composer.lock in {sha}."], ""
     expected = expected_files(checkout, sha)
     for path in sorted(set(sources) - set(expected)):
         errors.append(f"{name}: the ZIP holds {path}, which is not a tracked file of {sha}.")

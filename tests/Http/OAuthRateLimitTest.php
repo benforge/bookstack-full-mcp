@@ -17,8 +17,8 @@ use BookStackFullMcp\Tests\Http\Support\Script;
  * The module limits the OAuth routes to 30 requests per minute for each client
  * address. Each test sends its requests from its own loopback address.
  *
- * The client of these requests has a document that the module refuses, so the
- * module reads the document again for each request that it does not limit.
+ * The module refuses this document. It reads it for each authorization
+ * request under the limit. Token requests must never read it.
  */
 
 const OAUTH_LIMIT_DOCUMENT = 'mismatch.json';
@@ -101,9 +101,7 @@ it('answers 429 with Retry-After to the 31st token request of one address in a m
 
     expectOAuthLimit($run);
 
-    // The 30 requests under the limit and the request of the other address
-    // each read the document.
-    expect(CimdServer::readsAtLeast(OAUTH_LIMIT_DOCUMENT, $before + 31) - $before)->toBe(31);
+    expect(CimdServer::reads(OAUTH_LIMIT_DOCUMENT) - $before)->toBe(0);
 });
 
 it('answers 429 with Retry-After to the 31st revocation request of one address in a minute', function (): void {
@@ -264,9 +262,8 @@ function httpOAuthLimitAfterEntry(int $hits, int $resetsIn): array
 it('opens a new window of 60 s when the count of the address outlives the end of its window', function (int $hits, int $resetsIn): void {
     $run = httpOAuthLimitAfterEntry($hits, $resetsIn);
 
-    // The token controller reads the client metadata document.
-    expect($run['response']->status)->not->toBe(429)
-        ->and(CimdServer::readsAtLeast(OAUTH_LIMIT_DOCUMENT, $run['readsBefore'] + 1) - $run['readsBefore'])->toBe(1)
+    expect($run['response']->status)->toBe(400)
+        ->and(CimdServer::reads(OAUTH_LIMIT_DOCUMENT) - $run['readsBefore'])->toBe(0)
         ->and(CimdCache::entry($run['key']))->toBe(['expires' => $run['second'] + 60, 'value' => [1, $run['second'] + 60]]);
 })->with([
     '30 requests, window ends now' => [30, 0],

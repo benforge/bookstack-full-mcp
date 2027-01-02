@@ -43,6 +43,13 @@ In the pull request, give the full SHA of the commit, each command that you ran,
 
 ## Checks
 
+The [badge script](scripts/badges.py) uses CI results for the commit on `main` and the last completed nightly mutation run.
+The [workflow](.github/workflows/badges.yml) renders the images with [badge-maker](https://github.com/badges/shields/tree/master/badge-maker#as-a-library).
+The PHPStan badge shows the [analysis level](phpstan.neon) when all dependency sets pass.
+The [PHP Insights](phpinsights.php) badges show the lowest score across dependency sets for each category.
+Quality, architecture and style measure the share of rules without findings.
+Simplicity measures the share of file and complexity rule pairs without a finding.
+
 `composer check` runs the commands in the `check-steps` script in `composer.json`.
 `composer check`, `composer coverage`, `composer mutation` and `scripts/check-http.sh` take the repository lock `harness.lock` in the Git common folder themselves: one of these commands runs at a time in all the worktrees, and a command waits at most 7 minutes, then stops with exit code 75.
 Pest runs the unit tests, the PHP and security presets, and the module architecture tests.
@@ -69,6 +76,32 @@ The BookStack host provides some of them, such as `laravel/framework` and `guzzl
 Its vendor folder holds only the packages that the host does not provide.
 The lock file of the host does not change.
 
+### Prepare the release lock
+
+Refresh the lock before each module release and when you change the reference BookStack version or production requirements.
+On `main`, [release/composer.lock](release/composer.lock) lists the packages for the next release.
+For a published release, use its tag and the lock in its ZIP.
+
+1. Get the BookStack tag in the `version` field of [the API inventory](tests/Fixtures/bookstack-api.json).
+2. In a clean copy of that tag, install the host packages.
+
+   ```sh
+   composer install --no-dev
+   ```
+
+3. From the module repository root, regenerate both Composer files in `release/`.
+
+   ```sh
+   php scripts/build-module.php BOOKSTACK_FOLDER --refresh-lock
+   ```
+
+   Replace `BOOKSTACK_FOLDER` with the path to that copy of BookStack.
+   The script checks the host version and uses PHP 8.3.0 as the Composer platform.
+   It copies the production requirements and uses [replace](https://getcomposer.org/doc/04-schema.md#replace) for packages that BookStack supplies.
+
+4. Review and commit the changes to `release/composer.json` and `release/composer.lock` together.
+5. [Build and check the release ZIP](docs/release-zip.md) from the clean commit.
+
 ### Standalone checks
 
 `composer check` runs all the standalone checks.
@@ -81,6 +114,7 @@ composer check-standalone
 
 You can also run each file on its own.
 
+- `tests/Integration/badges-workflow.py`
 - `tests/Integration/bookstack-watch.py`
 - `tests/Integration/bookstack-workflow.py`
 - `tests/Integration/build-failures.py`
@@ -121,16 +155,18 @@ gh workflow run bookstack.yml --ref BRANCH
 
 Replace `BRANCH` with the branch name on GitHub.
 
-The same pushes and pull requests also start the optional `zizmor` workflow if a file in `.github/workflows/**` or `.github/dependabot.yml` changes.
-It audits the workflows and the Dependabot configuration. A finding or a file that does not parse makes it fail.
+The same pushes and pull requests also start the optional `zizmor` workflow when any file under `.github/` changes.
+It audits workflows, actions and the Dependabot configuration. A finding or a parse error in an audit input makes it fail.
 They also start the optional Documentation site workflow if a file in `site/**`, `docs/guide/**` or `.github/workflows/site.yml` changes.
 It runs the commands of the [documentation site](#documentation-site) and `npm audit`. The failure of one command makes it fail.
 
 Use a candidate branch with `scripts/integrate.py ci` to start the checks on push.
 If a check is missing, `ci` warns when the branch name does not match the pattern.
 The `ci` and `land` commands exit with code 2 if the branch rules specify no required checks.
-Both commands use the zizmor job on the candidate commit when it exists.
-If no job exists and the push does not require an audit, they require a successful run on the same `.github` tree.
+If the push changes the `.github` tree, `ci` waits for the zizmor job on the candidate commit.
+Both commands use that job when it exists.
+They can reuse a successful run only if the push leaves `.github` unchanged and the candidate has no zizmor job.
+The entire `.github` tree must match the tree from that run.
 
 The integration script limits each command to 420 seconds by default.
 Use `--timeout S` to set a different limit in seconds.
@@ -164,7 +200,8 @@ It checks the package archives before it saves the cache.
 4. Update the expected tag in [RouteInventoryTest.php](tests/Unit/Mcp/RouteInventoryTest.php) and the catalog for the supported release.
 5. Keep one row per method and path in the [route matrix](docs/routes.md). Include all tools, input and response variants, permissions and scopes.
    Copy the exact Pest name from the HTTP test. Separate tools with a comma and space and test references with `<br>`.
-6. Run the [checks](#checks). The unit suite reports missing and extra routes and checks the tools and test references in each row.
+6. [Prepare the release lock](#prepare-the-release-lock) with the target tag.
+7. Run the [checks](#checks). The unit suite reports missing and extra routes and checks the tools and test references in each row.
 
 ### Documentation site
 
@@ -197,6 +234,8 @@ npm run preview
 Then open `http://localhost:4173/bookstack-full-mcp/`.
 
 ### HTTP checks of the installed module
+
+The [coverage badge](scripts/badges.py) shows the lowest [executable line coverage](scripts/check-line-coverage.php) across dependency sets.
 
 The checks in `tests/Http` install the module in a disposable BookStack instance and call it over HTTP.
 The full harness runs them with and without the route cache.
@@ -262,6 +301,11 @@ With the 20 s of `--kill-after`, the slowest job takes about 60 s + 350 s + 20 s
 With the HTTP limit of 1,050 s, the slowest job takes about 1,600 s, less than the 1,800 s of the job limit.
 
 ### Mutation tests of OAuth and the rights
+
+The [security badge](scripts/badges.py) shows the lowest share of mutants the tests kill across dependency sets for the OAuth and rights batches combined.
+The project badge measures this share across [all batches](tests/Mutation/batches.json) with locked dependencies.
+It appears when the batches cover every source file and the score reaches the [display threshold](scripts/badges.py).
+At the green threshold, it replaces the security badge. Missing or failed nights show both badges in red.
 
 `composer mutation` runs Pest mutation tests on the OAuth and rights code. `composer check` does not run them.
 It uses the settings of the [HTTP checks](#http-checks-of-the-installed-module).
@@ -481,7 +525,8 @@ To film a new version of the module, run `bench.sh down`, remove `/path/to/work/
 ### Connect Claude Code
 
 BookStack must run: start it with `bench.sh up`.
-Use a separate profile and a working folder that contains only a copy of `scripts/demo/incident-notes.md`:
+Use a separate profile and a working folder that contains only a copy of `scripts/demo/incident-notes.md`.
+Give the working folder a neutral name, for example `/var/tmp/quillfield-it`: Claude Code reads the notes by their full path, so the film shows the folder.
 
 ```sh
 export CLAUDE_CONFIG_DIR=/path/to/profile
@@ -495,6 +540,8 @@ claude
 `connect.mjs` signs in to BookStack as the account and approves the consent in a headless browser.
 It prints only the step and the exit code of `claude mcp login`, never its output, the URL or a token.
 Then start `claude` once in the working folder and trust the folder.
+In this session, type `/letter`, press Esc, type `/passes` and press Esc.
+After this, the profile no longer shows "You've got mail" and "Share Claude Code and earn $10" at start-up.
 `claude mcp list` must show `bookstack-demo` as connected.
 Then stop BookStack:
 
@@ -507,18 +554,36 @@ scripts/demo/bench.sh down /path/to/work
 
 `scripts/demo/scenarios` has the requests of each demonstration, in English.
 `bench.sh run` recreates the data, starts BookStack, runs the recorder with the scenario and an output folder, then stops BookStack, also when the recorder fails.
-It keeps the instance for the next film, and exits with the exit code of the recorder:
+It keeps the instance for the next film, and exits with the exit code of the recorder.
+
+Write `/path/to/mcp.json` with only the server of the demonstrations:
+
+```json
+{"mcpServers": {"bookstack-demo": {"type": "http", "url": "http://127.0.0.1:8080/mcp"}}}
+```
+
+Then film:
 
 ```sh
 cd /path/to/repository
 export DEMO_STAGE=/path/to/stage DEMO_EMAIL=morgan.lee@example.com
+export DEMO_TERMINAL='["claude", "--allowedTools", "mcp__bookstack-demo", "--strict-mcp-config", "--mcp-config", "/path/to/mcp.json"]'
+export DISABLE_AUTOUPDATER=1 CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false
 scripts/demo/bench.sh run /path/to/work node scripts/demo/record.mjs scripts/demo/scenarios/1-notes-to-book.json /path/to/film
 ```
+
+These settings keep the start screen of Claude Code clean:
+
+- `--strict-mcp-config` with `--mcp-config` loads only `bookstack-demo`, not the other servers of the profile or of its plugins. Without it, the film can show "MCP servers need authentication".
+- `DISABLE_AUTOUPDATER=1` stops the automatic updates, and so the "Update available" notice.
+- `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` removes the grayed-out suggestion in the prompt input.
 
 `bench.sh run` gives the URL of BookStack and the accounts file to the recorder in `DEMO_URL` and `DEMO_ACCOUNTS`.
 
 The recorder opens one page of 1280x720 pixels: Claude Code in `ttyd` on the left, BookStack on the right.
 It types each request, waits until Claude Code is idle, and shows the BookStack page of the scenario.
+A request can give a list of pages: the recorder shows the last page of the list that BookStack finds, else the first.
+For example, scenario 1 shows the Operations shelf until Claude Code creates the book, then the book.
 Claude Code runs with the tools of `bookstack-demo` allowed, without the account and the folder on the screen, and without the MCP servers of the claude.ai account.
 The header of `record.mjs` lists its settings.
 
@@ -526,7 +591,7 @@ Then the recorder:
 
 1. writes the text of the terminal and of BookStack in `terminal.txt` and `bookstack.txt`. The terminal text has each screen with all its lines, and a line that the terminal cuts stays one line;
 2. runs `scripts/demo/privacy-check.py` on them. It refuses an address outside `example.com`, a token and a secret JSON field, also when a line cut hides them, when a JSON field has its key, its colon and its value on different lines of one screen, or when a JSON escape such as `\u0061` writes a character. It also refuses an empty capture;
-3. cuts the waits: each part of the film that does not change for more than 2 s keeps 1 s;
+3. cuts the waits: each part of the film that does not change for more than 2 s keeps 1 s. Texts that change on their own do not count as a change: the turning sign, the time and the tokens of the status line of Claude Code, the blinking sign and the call counter of a tool summary line, the hint of the status bar, and the relative time of a BookStack date, such as "17 seconds ago". A tool summary line has only tool parts, such as "reading 1 file" or "calling bookstack-demo 2 times". A BookStack date is in the metadata of an entity, in an activity or on a book card, where BookStack puts the absolute date in the title. Each other line of the terminal and each other text of the page counts whole, with its spaces, also a sentence such as "Reading the report shows we tried calling Support 17 times" or a link such as "Last backup failed 17 hours ago";
 4. writes `film.mp4` and `film.gif`. The GIF must be under 10 MB, the limit of GitHub. It lists the cut waits and their length, also in `cuts.txt`.
 
 The log of the recorder gives only the steps, the lengths and the reason of a failure, never a request or a captured text.

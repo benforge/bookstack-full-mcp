@@ -32,4 +32,9 @@ foreach ($problems as $problem) {
     echo $problem . PHP_EOL;
 }
 
+$output = getenv('BADGE_MUTATION');
+if ($problems === [] && is_string($output) && file_put_contents($output, json_encode($report->badgeCounts(), JSON_THROW_ON_ERROR)) === false) {
+    throw new RuntimeException('Cannot write the mutant counts.');
+}
+
 exit($problems === [] ? 0 : 1);

@@ -98,7 +98,9 @@ function checkModuleZip(array $entries, array $arguments = []): array
 it('accepts a module ZIP of exactly 50 × 1024² uncompressed bytes and reports its measure', function (): void {
     $result = checkModuleZip([
         'bookstack-full-mcp/bookstack-module.json' => MODULE_ZIP_MANIFEST,
-        'bookstack-full-mcp/data.bin' => MODULE_ZIP_LIMIT - strlen(MODULE_ZIP_MANIFEST),
+        'bookstack-full-mcp/composer.lock' => '{"packages":[]}',
+        'bookstack-full-mcp/vendor/composer/installed.json' => '{"packages":[]}',
+        'bookstack-full-mcp/data.bin' => MODULE_ZIP_LIMIT - strlen(MODULE_ZIP_MANIFEST) - 2 * strlen('{"packages":[]}'),
     ]);
 
     expect($result['exit'])->toBe(0, $result['stderr'])
@@ -106,7 +108,7 @@ it('accepts a module ZIP of exactly 50 × 1024² uncompressed bytes and reports 
             'folder' => 'bookstack-full-mcp',
             'name' => 'BookStack Full MCP',
             'version' => 'v0.1.0',
-            'files' => 2,
+            'files' => 4,
             'uncompressed_bytes' => MODULE_ZIP_LIMIT,
             'limit_bytes' => MODULE_ZIP_LIMIT,
         ]);
@@ -166,3 +168,19 @@ it('refuses a file that contains a forbidden text, and does not show the text', 
         ->and($result['stderr'])->toContain('bookstack-full-mcp/vendor/composer/paths.php contains forbidden text 2');
     expect($result['stderr'])->not->toContain('/home/builder');
 });
+
+it('refuses a module ZIP whose installed packages differ from its lock', function (string $packages): void {
+    $result = checkModuleZip([
+        'bookstack-full-mcp/bookstack-module.json' => MODULE_ZIP_MANIFEST,
+        'bookstack-full-mcp/composer.lock' => '{"packages":[{"name":"a/b","version":"1.0"}]}',
+        'bookstack-full-mcp/vendor/composer/installed.json' => '{"packages":' . $packages . '}',
+    ]);
+
+    expect($result['exit'])->toBe(1)
+        ->and($result['stderr'])->toContain('installed.json differs from composer.lock');
+})->with([
+    'wrong version' => '[{"name":"a/b","version":"1.1"}]',
+    'different package' => '[{"name":"c/d","version":"1.0"}]',
+    'missing package' => '[]',
+    'extra package' => '[{"name":"a/b","version":"1.0"},{"name":"c/d","version":"1.0"}]',
+]);

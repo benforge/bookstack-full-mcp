@@ -23,15 +23,34 @@ final class ClientResolver
      */
     private array $resolved = [];
 
-    public function __construct(private readonly DataFolder $data) {}
+    public function __construct(
+        private readonly DataFolder $data,
+        private readonly ResourceContext $context,
+    ) {}
 
     public function resolve(string $clientId): ?ClientMetadata
     {
         if (!array_key_exists($clientId, $this->resolved)) {
-            $this->resolved[$clientId] = $this->data->settings()->client($clientId) ?? $this->document($clientId);
+            $this->resolved[$clientId] = $this->data->settings()->client($clientId) ?? $this->cimd($clientId);
         }
 
         return $this->resolved[$clientId];
+    }
+
+    private function cimd(string $clientId): ?ClientMetadata
+    {
+        if (!ClientMetadataDocument::acceptsUrl($clientId, $this->data->settings()->clientMetadataOrigins)) {
+            return $this->refuse($clientId, 'not a preregistered client nor an HTTPS metadata URL of an allowed origin');
+        }
+
+        if ($this->context->forConsent) {
+            return $this->document($clientId);
+        }
+
+        // The grant identifies the client. A token request needs no redirect URIs.
+        $this->context->cimdTokenClientId = $clientId;
+
+        return new ClientMetadata($clientId, $clientId, [], $this->data->settings()->isNative($clientId));
     }
 
     /**
@@ -40,10 +59,6 @@ final class ClientResolver
      */
     private function document(string $clientId): ?ClientMetadata
     {
-        if (!ClientMetadataDocument::acceptsUrl($clientId, $this->data->settings()->clientMetadataOrigins)) {
-            return $this->refuse($clientId, 'not a preregistered client nor an HTTPS metadata URL of an allowed origin');
-        }
-
         $key = 'bookstack-full-mcp:client-metadata:' . hash('sha256', $clientId);
         $cached = $this->cached($clientId, $key);
 

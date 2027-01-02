@@ -134,7 +134,7 @@ class ZizmorWorkflow(TestCase):
 
 class Workflows(TestCase):
     def test_every_action_is_pinned_to_a_full_sha(self):
-        for path in sorted(WORKFLOWS.glob("*.yml")):
+        for path in sorted(WORKFLOWS.glob("*.y*ml")):
             text = path.read_text(encoding="utf-8")
             for line in re.findall(r"^\s*(?:-\s+)?uses:\s*(.+)$", text, re.M):
                 reference, _, comment = line.partition("#")
@@ -142,8 +142,19 @@ class Workflows(TestCase):
                     self.assertRegex(reference.strip(), FULL_SHA_PIN)
                     self.assertRegex(comment.strip(), r"^v?\d", "Expected the version after the SHA")
 
-    def test_every_job_has_read_access_at_most_and_no_privileged_trigger(self):
-        for path in sorted(WORKFLOWS.glob("*.yml")):
+    def test_only_the_badge_publisher_can_write(self):
+        self.assertTrue((WORKFLOWS / "badges.yml").is_file())
+        for path in WORKFLOWS.glob("*.y*ml"):
+            workflow = load(path)
+            self.assertFalse(set(workflow.get("permissions", {}).values()) - {"read"})
+            for name, job in workflow["jobs"].items():
+                if (path.name, name) == ("badges.yml", "publish"):
+                    self.assertEqual(job["permissions"], {"contents": "write", "actions": "read"})
+                else:
+                    self.assertFalse(set(job.get("permissions", {}).values()) - {"read"})
+
+    def test_jobs_have_only_the_required_access_and_no_privileged_trigger(self):
+        for path in sorted(WORKFLOWS.glob("*.y*ml")):
             workflow = load(path)
             with self.subTest(file=path.name):
                 self.assertFalse({"pull_request_target", "workflow_run"} & set(workflow["on"]))
@@ -151,9 +162,11 @@ class Workflows(TestCase):
                 with self.subTest(file=path.name, job=name):
                     permissions = job.get("permissions", workflow.get("permissions"))
                     self.assertIsInstance(permissions, dict, "Expected explicit permissions for each job")
+                    if (path.name, name) == ("badges.yml", "publish"):
+                        continue
                     self.assertEqual(set(permissions.values()) - {"read"}, set())
                     self.assertNotIn("actions", workflow.get("permissions") or {})
-                    if name == "previous":
+                    if name == "previous" or (path.name, name) == ("badges.yml", "calculate"):
                         self.assertEqual(job.get("permissions"), {"actions": "read", "contents": "read"})
                     else:
                         self.assertNotIn("actions", permissions)
@@ -163,18 +176,28 @@ class Dependabot(TestCase):
     def setUp(self):
         self.assertTrue(DEPENDABOT.is_file(), "Missing .github/dependabot.yml")
         self.configuration = load(DEPENDABOT)
-        self.updates = {update["package-ecosystem"]: update for update in self.configuration["updates"]}
+        self.updates = self.configuration["updates"]
 
-    def test_groups_updates_by_ecosystem(self):
+    def entries(self):
+        for update in self.updates:
+            yield (update["package-ecosystem"], update["directory"]), update
+
+    def test_groups_updates_by_ecosystem_and_folder(self):
         self.assertEqual(self.configuration["version"], "2")
-        self.assertEqual(sorted(self.updates), ["composer", "github-actions"])
-        for ecosystem, update in self.updates.items():
-            with self.subTest(ecosystem=ecosystem):
-                self.assertEqual(update["directory"], "/")
-                self.assertEqual(update["groups"], {ecosystem: {"patterns": ["*"]}})
+        groups = {("composer", "/"): "composer", ("composer", "/release"): "release",
+                  ("github-actions", "/"): "github-actions"}
+        self.assertEqual(sorted(key for key, _ in self.entries()), sorted(groups))
+        for key, update in self.entries():
+            with self.subTest(entry=key):
+                self.assertEqual(update["groups"], {groups[key]: {"patterns": ["*"]}})
+                self.assertEqual(update["schedule"], {"interval": "weekly"})
+                self.assertEqual(update["cooldown"], {"default-days": "7"})
+                if key[0] == "composer":
+                    self.assertEqual(update["versioning-strategy"], "lockfile-only")
 
-    def test_keeps_the_composer_constraints(self):
-        self.assertEqual(self.updates["composer"]["versioning-strategy"], "lockfile-only")
+    def test_tracks_transitive_packages_in_the_release_lock(self):
+        release = dict(self.entries())[("composer", "/release")]
+        self.assertEqual(release["allow"], [{"dependency-type": "all"}])
 
 
 class Zizmor(TestCase):
