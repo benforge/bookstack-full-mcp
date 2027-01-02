@@ -32,15 +32,22 @@ function screen(tool: string, status: string, extra: string[] = []): string[] {
     ]
 }
 
-// The book page of BookStack after a reload: the relative times grow.
-function page(seconds: number, pages: string[] = []): string {
+// A date of BookStack in the text of a page, as readPage of film.mjs gives it: between the marks U+E000 and U+E001.
+function date(text: string): string {
+    return `\u{E000}${text}\u{E001}`
+}
+
+// The book page of BookStack after a reload: the relative times of its dates grow. The content lines come after the
+// title of the book.
+function page(seconds: number, pages: string[] = [], content: string[] = []): string {
     return [
         'Disaster recovery',
-        `Created ${seconds} seconds ago by Morgan Lee`,
+        ...content,
+        `Created ${date(`${seconds} seconds ago`)} by Morgan Lee`,
         'Recent Activity',
-        ...pages.flatMap((name) => [`Morgan Lee created page ${name}`, `${seconds - 3} seconds ago`]),
+        ...pages.flatMap((name) => [`Morgan Lee created page ${name}`, date(`${seconds - 3} seconds ago`)]),
         'Morgan Lee created book Disaster recovery',
-        `${seconds} seconds ago`,
+        date(`${seconds} seconds ago`),
         '1. Detect and assess',
     ].join('\n')
 }
@@ -66,14 +73,26 @@ test.describe('wait detection of the demonstration films', () => {
     })
 
     test('sees one image when a relative time of BookStack goes from seconds to minutes', () => {
-        const before = frameKey(screen(calling[0].tool, calling[0].status), 'Updated 59 seconds ago by Morgan Lee')
-        expect(frameKey(screen(calling[1].tool, calling[1].status), 'Updated 1 minute ago by Morgan Lee')).toBe(before)
+        const before = frameKey(screen(calling[0].tool, calling[0].status), `Updated ${date('59 seconds ago')} by Morgan Lee`)
+        expect(frameKey(screen(calling[1].tool, calling[1].status), `Updated ${date('1 minute ago')} by Morgan Lee`)).toBe(before)
     })
 
     const changes: { kind: string, frame: (index: number) => Frame }[] = [
         {
             kind: 'a new page title in BookStack',
             frame: (index) => ({ screen: screen(calling[0].tool, calling[0].status), page: page(17 + index, index % 2 ? ['Checklist: restore'] : []) }),
+        },
+        {
+            // The title and a date of the page have the same relative time, and both change.
+            kind: 'a relative time that changes in a title of BookStack',
+            frame: (index) => {
+                const hours = index % 2 ? 22 : 17
+                return { screen: screen(calling[0].tool, calling[0].status), page: page(17, [], [`Last backup failed ${hours} hours ago`, date(`${hours} hours ago`)]) }
+            },
+        },
+        {
+            kind: 'a relative time that changes in a paragraph of BookStack',
+            frame: (index) => ({ screen: screen(calling[0].tool, calling[0].status), page: page(17 + index, [], [`The last restore test ran ${index % 2 ? 22 : 17} days ago, without errors.`]) }),
         },
         {
             // The new line takes the place of an empty line: the screen keeps its number of lines.

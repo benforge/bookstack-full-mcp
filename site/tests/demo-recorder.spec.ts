@@ -99,7 +99,9 @@ test.beforeAll(async () => {
             ? '<script>let reads = 0; Object.defineProperty(document, "body", { get() { if (++reads > 8) throw new Error("x"); ' +
               'return document.documentElement } })</script>'
             : ''
-        response.end(`<!doctype html><title>Fake BookStack</title>${unreadable}<h1>Operations</h1><p>Shelf of morgan.lee@example.com</p>`)
+        response.end(`<!doctype html><title>Fake BookStack</title>${unreadable}<h1>Operations</h1><p>Shelf of morgan.lee@example.com</p>` +
+            // A date of BookStack: the privacy check reads the text of the page as it shows.
+            '<p>Created <span title="2027-01-02 09:43:00 UTC">17 seconds ago</span></p>')
     })
     await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve))
     const address = site.address()
@@ -215,7 +217,10 @@ test.describe('demonstration recorder', () => {
         expect(terminalText).toContain('Done: Tag the old drafts')
         // Claude Code hides the account and the folder, and loads no MCP server of the claude.ai account.
         expect(terminalText).toContain('Fake assistant ready: demo=1 hide-cwd=1 claude.ai-servers=false')
-        expect(readFileSync(join(film, 'bookstack.txt'), 'utf8')).toContain('Shelf of morgan.lee@example.com')
+        const siteText = readFileSync(join(film, 'bookstack.txt'), 'utf8')
+        expect(siteText).toContain('Shelf of morgan.lee@example.com')
+        expect(siteText).toContain('Created 17 seconds ago')
+        expect(siteText).not.toMatch(/[\u{E000}\u{E001}]/u)
     })
 
     test('stops ttyd after a request that does not end, checks the capture and keeps no output', async () => {
