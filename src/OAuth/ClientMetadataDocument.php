@@ -9,17 +9,16 @@ use Illuminate\Support\Str;
 /**
  * Rules for a Client ID Metadata Document (CIMD).
  *
- * The client identifier is the HTTPS URL of the document. The server reads it
- * only from the origins of the module settings, which keeps internal hosts out
- * of reach. The document must describe a public client of this server: the
+ * The client identifier is the HTTPS URL of the document. When the module
+ * settings list origins, the server reads it only from these origins. Without
+ * the list, it reads it from any HTTPS origin whose host has no internal
+ * address (MetadataAddress). The document must describe a public client of this server: the
  * "none" authentication method, the code flow and absolute redirect URIs
  * that RedirectUriMatcher allows. Only the module settings make a client
  * native. The document cannot, for example with its application_type.
  */
 final class ClientMetadataDocument
 {
-    public const string REDIRECT_URI_RULE = 'redirect_uris must be absolute HTTPS URIs; plain HTTP is allowed only on 127.0.0.1, [::1] or localhost, for a client in native_client_ids';
-
     /**
      * The origin and the path of a client identifier, for the log. The query,
      * the fragment and the user information can hold secrets, so they are left
@@ -59,10 +58,20 @@ final class ClientMetadataDocument
     }
 
     /**
-     * @param list<string> $allowedOrigins
+     * The redirect URIs that a client may use, for an error message.
+     */
+    public static function redirectUriRule(bool $native): string
+    {
+        return $native
+            ? 'redirect_uris must be absolute HTTPS URIs, or plain HTTP URIs on 127.0.0.1, [::1] or localhost'
+            : 'redirect_uris must be absolute HTTPS URIs; plain HTTP is allowed only on 127.0.0.1, [::1] or localhost, for a client in native_client_ids';
+    }
+
+    /**
+     * @param list<string>|null $allowedOrigins null allows every origin
      * @phpstan-assert-if-true non-empty-string $clientId
      */
-    public static function acceptsUrl(string $clientId, array $allowedOrigins): bool
+    public static function acceptsUrl(string $clientId, ?array $allowedOrigins): bool
     {
         $parts = parse_url($clientId);
 
@@ -76,7 +85,7 @@ final class ClientMetadataDocument
 
         $origin = 'https://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '');
 
-        return in_array($origin, $allowedOrigins, true);
+        return $allowedOrigins === null || in_array($origin, $allowedOrigins, true);
     }
 
     /** @param array<string, int|string> $parts */
@@ -138,7 +147,7 @@ final class ClientMetadataDocument
 
         foreach ($uris as $uri) {
             if (!is_string($uri) || !RedirectUriMatcher::isAllowed($uri, $native)) {
-                throw InvalidClientMetadata::because(self::REDIRECT_URI_RULE);
+                throw InvalidClientMetadata::because(self::redirectUriRule($native));
             }
 
             $valid[] = $uri;

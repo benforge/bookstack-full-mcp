@@ -15,12 +15,13 @@ use BookStackFullMcp\OAuth\InvalidClientMetadata;
  *
  * - client_metadata_origins: the HTTPS origins that may serve Client ID
  *   Metadata Documents, for example "https://claude.ai". Each origin must
- *   send the documents without a content coding.
+ *   send the documents without a content coding. Without this key, every
+ *   HTTPS origin whose host has no internal address may serve them.
  * - native_client_ids: the exact client_id of each native client, for
  *   example a command-line client that listens on a loopback port. It can
  *   name a preregistered client or a Client ID Metadata Document. Only
  *   these clients may use plain HTTP redirect URIs on 127.0.0.1, [::1] or
- *   localhost, with any port.
+ *   localhost, with any port. Without this key, every client may use them.
  * - clients: the preregistered public clients, with their redirect URIs.
  *   Each redirect URI must use HTTPS, or plain HTTP on a loopback host for
  *   a native client.
@@ -32,21 +33,24 @@ use BookStackFullMcp\OAuth\InvalidClientMetadata;
 final readonly class Settings
 {
     /**
-     * @param list<string> $clientMetadataOrigins
-     * @param list<string> $nativeClientIds
+     * A list that is null allows every origin or every client: the settings
+     * do not have its key.
+     *
+     * @param list<string>|null $clientMetadataOrigins
+     * @param list<string>|null $nativeClientIds
      * @param array<string, ClientMetadata> $clients
      * @param list<string> $disabledToolFamilies
      */
     private function __construct(
-        public array $clientMetadataOrigins,
-        private array $nativeClientIds,
+        public ?array $clientMetadataOrigins,
+        private ?array $nativeClientIds,
         private array $clients,
         public array $disabledToolFamilies,
     ) {}
 
     public static function defaults(): self
     {
-        return new self([], [], [], []);
+        return new self(null, null, [], []);
     }
 
     /**
@@ -56,10 +60,11 @@ final readonly class Settings
      */
     public static function fromArray(array $settings): self
     {
-        $nativeClientIds = self::nativeClientIds($settings['native_client_ids'] ?? []);
+        $nativeClientIds = array_key_exists('native_client_ids', $settings) ? self::nativeClientIds($settings['native_client_ids'] ?? []) : null;
+        $origins = array_key_exists('client_metadata_origins', $settings) ? self::origins($settings['client_metadata_origins'] ?? []) : null;
 
         return new self(
-            self::origins($settings['client_metadata_origins'] ?? []),
+            $origins,
             $nativeClientIds,
             self::clients($settings['clients'] ?? [], $nativeClientIds),
             self::toolFamilies(array_key_exists('disabled_tool_families', $settings) ? $settings['disabled_tool_families'] : []),
@@ -67,12 +72,18 @@ final readonly class Settings
     }
 
     /**
-     * True when the settings list this exact client_id as native. The case
-     * counts.
+     * True when the settings list this exact client_id as native, or have no
+     * list of native clients. The case counts.
      */
     public function isNative(string $clientId): bool
     {
-        return in_array($clientId, $this->nativeClientIds, true);
+        return self::listsNative($this->nativeClientIds, $clientId);
+    }
+
+    /** @param list<string>|null $nativeClientIds */
+    private static function listsNative(?array $nativeClientIds, string $clientId): bool
+    {
+        return $nativeClientIds === null || in_array($clientId, $nativeClientIds, true);
     }
 
     public function client(string $clientId): ?ClientMetadata
@@ -81,13 +92,24 @@ final readonly class Settings
     }
 
     /**
-     * @return array{client_metadata_origins: list<string>, native_client_ids: list<string>, clients: list<array{client_id: string, client_name: string, redirect_uris: list<string>}>, disabled_tool_families: list<string>}
+     * The settings as the settings file holds them. A list that allows
+     * everything has no key.
+     *
+     * @return array{client_metadata_origins?: list<string>, native_client_ids?: list<string>, clients: list<array{client_id: string, client_name: string, redirect_uris: list<string>}>, disabled_tool_families: list<string>}
      */
     public function toArray(): array
     {
-        return [
-            'client_metadata_origins' => $this->clientMetadataOrigins,
-            'native_client_ids' => $this->nativeClientIds,
+        $lists = [];
+
+        if ($this->clientMetadataOrigins !== null) {
+            $lists['client_metadata_origins'] = $this->clientMetadataOrigins;
+        }
+
+        if ($this->nativeClientIds !== null) {
+            $lists['native_client_ids'] = $this->nativeClientIds;
+        }
+
+        return $lists + [
             'clients' => array_values(array_map(static fn (ClientMetadata $client): array => [
                 'client_id' => $client->clientId,
                 'client_name' => $client->name,
@@ -186,11 +208,11 @@ final readonly class Settings
     }
 
     /**
-     * @param list<string> $nativeClientIds
+     * @param list<string>|null $nativeClientIds
      *
      * @return array<string, ClientMetadata>
      */
-    private static function clients(mixed $clients, array $nativeClientIds): array
+    private static function clients(mixed $clients, ?array $nativeClientIds): array
     {
         if (!is_array($clients) || !array_is_list($clients)) {
             throw InvalidSettings::because('clients is not a list');
@@ -208,7 +230,7 @@ final readonly class Settings
                 throw InvalidSettings::because('each client needs its own non-empty client_id');
             }
 
-            $valid[$clientId] = self::clientMetadata($client, $clientId, in_array($clientId, $nativeClientIds, true));
+            $valid[$clientId] = self::clientMetadata($client, $clientId, self::listsNative($nativeClientIds, $clientId));
         }
 
         return $valid;
@@ -238,7 +260,7 @@ final readonly class Settings
         try {
             $redirectUris = ClientMetadataDocument::redirectUris($client['redirect_uris'] ?? null, $native);
         } catch (InvalidClientMetadata) {
-            throw InvalidSettings::because('the redirect_uris of client "' . $clientId . '" are not valid: ' . ClientMetadataDocument::REDIRECT_URI_RULE);
+            throw InvalidSettings::because('the redirect_uris of client "' . $clientId . '" are not valid: ' . ClientMetadataDocument::redirectUriRule($native));
         }
 
         return new ClientMetadata($clientId, is_string($name) ? $name : $clientId, $redirectUris, $native);
