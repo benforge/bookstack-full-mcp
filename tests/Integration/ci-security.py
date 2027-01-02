@@ -176,18 +176,28 @@ class Dependabot(TestCase):
     def setUp(self):
         self.assertTrue(DEPENDABOT.is_file(), "Missing .github/dependabot.yml")
         self.configuration = load(DEPENDABOT)
-        self.updates = {update["package-ecosystem"]: update for update in self.configuration["updates"]}
+        self.updates = self.configuration["updates"]
 
-    def test_groups_updates_by_ecosystem(self):
+    def entries(self):
+        for update in self.updates:
+            yield (update["package-ecosystem"], update["directory"]), update
+
+    def test_groups_updates_by_ecosystem_and_folder(self):
         self.assertEqual(self.configuration["version"], "2")
-        self.assertEqual(sorted(self.updates), ["composer", "github-actions"])
-        for ecosystem, update in self.updates.items():
-            with self.subTest(ecosystem=ecosystem):
-                self.assertEqual(update["directory"], "/")
-                self.assertEqual(update["groups"], {ecosystem: {"patterns": ["*"]}})
+        groups = {("composer", "/"): "composer", ("composer", "/release"): "release",
+                  ("github-actions", "/"): "github-actions"}
+        self.assertEqual(sorted(key for key, _ in self.entries()), sorted(groups))
+        for key, update in self.entries():
+            with self.subTest(entry=key):
+                self.assertEqual(update["groups"], {groups[key]: {"patterns": ["*"]}})
+                self.assertEqual(update["schedule"], {"interval": "weekly"})
+                self.assertEqual(update["cooldown"], {"default-days": "7"})
+                if key[0] == "composer":
+                    self.assertEqual(update["versioning-strategy"], "lockfile-only")
 
-    def test_keeps_the_composer_constraints(self):
-        self.assertEqual(self.updates["composer"]["versioning-strategy"], "lockfile-only")
+    def test_tracks_transitive_packages_in_the_release_lock(self):
+        release = dict(self.entries())[("composer", "/release")]
+        self.assertEqual(release["allow"], [{"dependency-type": "all"}])
 
 
 class Zizmor(TestCase):
