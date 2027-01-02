@@ -27,7 +27,7 @@
             "locations": [
                 ".github/workflows/conformance.yml:57",
                 ".github/workflows/conformance.yml:177",
-                ".github/workflows/site.yml:64"
+                ".github/workflows/site.yml:69"
             ]
         },
         {
