@@ -64,6 +64,78 @@ function bookStackLog(): string
 }
 
 /**
+ * The worker holds the connection until the test closes its input.
+ *
+ * @return array{resource, resource, resource}
+ */
+function silentWorker(): array
+{
+    $code = <<<'PHP'
+        $server = stream_socket_server('tcp://127.0.0.1:0');
+        echo stream_socket_get_name($server, false), "\n";
+        $client = stream_socket_accept($server, 5, $address);
+        $date = date('[D M j H:i:s Y]');
+        $accepted = sprintf('[%d] %s %s Accepted', getmypid(), $date, $address);
+        [$method, $uri] = explode(' ', fgets($client));
+        $request = "$date $address [$method] URI: $uri";
+        file_put_contents($argv[1], "$accepted\n$request\n", FILE_APPEND);
+        fgets(STDIN);
+        PHP;
+    $worker = proc_open([PHP_BINARY, '-r', $code, bookStackLog()], [['pipe', 'r'], ['pipe', 'w']], $pipes);
+    if ($worker === false || ! is_resource($pipes[0] ?? null) || ! is_resource($pipes[1] ?? null)) {
+        throw new RuntimeException('Cannot start the test worker.');
+    }
+
+    $socket = Http::connect(trim((string) fgets($pipes[1])), '127.0.0.1:0');
+    fclose($pipes[1]);
+
+    return [$worker, $pipes[0], $socket];
+}
+
+it('reports the worker state and only the request method and path for the failed connection', function (string $state, string $reason, string $target): void {
+    // The BookStack server keeps its log open at its own write position.
+    $log = bookStackLog();
+    rename($log, $log . '.original');
+    try {
+        checkSilentWorker($state, $reason, $target);
+    } finally {
+        rename($log . '.original', $log);
+    }
+})->with([
+    ['exited', 'Empty HTTP response', '/mcp?private#private'],
+    ['running', 'HTTP read timed out', '/mcp#private'],
+]);
+
+function checkSilentWorker(string $state, string $reason, string $target): void
+{
+    [$worker, $input, $socket] = silentWorker();
+    try {
+        $pid = proc_get_status($worker)['pid'];
+        $address = (string) stream_socket_get_name($socket, false);
+        fwrite($socket, "POST $target HTTP/1.1\r\n\r\n");
+        LogLines::withText(bookStackLog(), Http::logStart($socket), "$address [POST] URI:");
+        $date = '[Sat Jan 2 10:00:00 2027]';
+        $other = sprintf('[%d] %s 127.0.0.1:1 Accepted', getmypid(), $date);
+        file_put_contents(bookStackLog(), "$other\n$date 127.0.0.1:1 [GET] URI: /other\n$date $address X-Private: private\n$date $address private body\n", FILE_APPEND);
+        if ($state === 'exited') {
+            fclose($input);
+            expect(proc_close($worker))->toBe(0);
+        }
+
+        stream_set_timeout($socket, 0, 100_000);
+        expect(fn () => Http::readBytes($socket))->toThrow(function (RuntimeException $error) use ($pid, $reason, $state): void {
+            expect($error->getMessage())->toContain($reason, "worker $pid $state", 'POST /mcp');
+            expect($error->getMessage())->not->toContain('private', '/other', '127.0.0.1:1 ');
+        });
+    } finally {
+        if (is_resource($worker)) {
+            fclose($input);
+            proc_close($worker);
+        }
+    }
+}
+
+/**
  * Sends one complete request from the client address, reads the response and
  * waits until the log has the Closing event of the connection.
  */
@@ -106,7 +178,12 @@ it('reports a read timeout with the connection event from the BookStack log', fu
     expect($events)->toHaveCount(1);
 
     // The server can log Closing as soon as the client closes the socket.
-    $prefix = sprintf('HTTP read timed out (0 bytes, client %s). BookStack log: %s', $address, end($events));
+    $event = (string) end($events);
+    if (preg_match('/^\[(\d+)\]/', $event, $matches) !== 1) {
+        throw new RuntimeException('The Accepted event has no worker ID.');
+    }
+
+    $prefix = sprintf('HTTP read timed out (0 bytes, client %s). BookStack log: %s | worker %s running', $address, $event, $matches[1]);
     expect(fn () => Http::readBytes($socket))->toThrow(function (RuntimeException $error) use ($prefix, $address): void {
         expect($error->getMessage())->toMatch('/^' . preg_quote($prefix, '/') . '(?: \| [^|]+ ' . preg_quote($address, '/') . ' Closing)?$/D');
     });
