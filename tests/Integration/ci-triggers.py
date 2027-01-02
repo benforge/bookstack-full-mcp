@@ -43,6 +43,7 @@ HOST = {f"BookStack host (PHP {php}, locked)" for php in ("8.3", "8.4", "8.5")}
 HOST_LATEST = {f"BookStack host (PHP {php}, latest)" for php in ("8.3", "8.4", "8.5")}
 CONFORMANCE = {f"MCP conformance ({profile})" for profile in ("2025-06-18", "2025-11-25", "2026-07-28")}
 # The nine required status checks of main, with their exact names.
+BADGES = {"Calculate badges", "Publish badges"}
 REQUIRED = COMPOSER | HOST | CONFORMANCE
 RESOLUTIONS = ("locked", "lowest", "latest")
 BATCHES = [batch["name"] for batch in json.loads((ROOT / "tests/Mutation/batches.json").read_text(encoding="utf-8"))["batches"]]
@@ -348,15 +349,20 @@ class CandidateBranchPush(TestCase):
 
 
 class MainPush(TestCase):
+    def test_only_main_publishes_badges(self):
+        self.assertEqual(checks(Event("schedule", MAIN, cron="37 * * * *")), BADGES)
+        for ref in (CANDIDATE, "refs/heads/MAIN", "refs/tags/main"):
+            self.assertEqual(checks(Event("workflow_dispatch", ref)) & BADGES, {"Calculate badges"})
+
     def test_runs_the_required_checks_without_the_audit_for_an_unwatched_change(self):
         for files in UNWATCHED_CHANGES:
             with self.subTest(files=files):
-                self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED)
+                self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED | BADGES)
 
     def test_runs_the_required_checks_and_the_audit_for_a_watched_change(self):
         for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
             with self.subTest(files=files):
-                self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED | ZIZMOR)
+                self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED | BADGES | ZIZMOR)
 
 
 class CacheOnlyPush(TestCase):
@@ -513,7 +519,7 @@ class RequiredWorkflowEvents(TestCase):
         schedules = {name: [entry["cron"] for entry in workflow["on"].get("schedule", [])]
                      for name, workflow in workflows().items()}
         self.assertEqual({name: crons for name, crons in schedules.items() if crons},
-                         {**SCHEDULES, "bookstack-watch.yml": [WATCH_CRON]})
+                         {**SCHEDULES, "badges.yml": ["37 * * * *"], "bookstack-watch.yml": [WATCH_CRON]})
 
 
 class Audit(TestCase):
@@ -566,7 +572,7 @@ class Site(TestCase):
                           Event("pull_request", "refs/pull/1/merge", files)):
                 with self.subTest(event=event):
                     expected = REQUIRED | SITE | (ZIZMOR if files[0].startswith(".github/") else set())
-                    self.assertEqual(checks(event), expected)
+                    self.assertEqual(checks(event), expected | (BADGES if event.ref == MAIN else set()))
 
                     found = commands_by_check(event, SITE_COMMANDS)
                     self.assertEqual(found[next(iter(SITE))], SITE_COMMANDS)
@@ -583,7 +589,7 @@ class Site(TestCase):
 
     def test_reuses_a_previous_success_on_main(self):
         event = Event("push", MAIN, SITE_CHANGES[0], successful_workflows=(workflows()["site.yml"]["name"],))
-        self.assertEqual(checks(event), REQUIRED)
+        self.assertEqual(checks(event), REQUIRED | BADGES)
         self.assertIn("site", running_jobs(workflows()["site.yml"], Event("push", MAIN, SITE_CHANGES[0])))
 
 
@@ -616,7 +622,7 @@ class ManualRun(TestCase):
     def test_runs_the_pinned_suite_on_any_branch(self):
         for ref in (MAIN, CANDIDATE):
             with self.subTest(ref=ref):
-                self.assertEqual(checks(Event("workflow_dispatch", ref)), REQUIRED | HOST_LATEST | WATCH)
+                self.assertEqual(checks(Event("workflow_dispatch", ref)), REQUIRED | HOST_LATEST | WATCH | (BADGES if ref == MAIN else {"Calculate badges"}))
 
     def test_selects_the_latest_suite_on_main_only(self):
         conformance = workflows()["conformance.yml"]
@@ -963,7 +969,7 @@ class RequiredChecks(TestCase):
                    "needs.batches.outputs.batches": nightly["batches"]["outputs"]["batches"]}
         names = [name for workflow in workflows().values() for key, job in workflow["jobs"].items()
                  if key != "previous" for name in check_names(key, job, matrix_values(job, context))]
-        self.assertEqual(sorted(set(names) - LATEST), sorted(REQUIRED | HOST_LATEST | WATCH | ZIZMOR | SITE | PLAN | mutation_checks(BATCHES)))
+        self.assertEqual(sorted(set(names) - LATEST), sorted(BADGES | REQUIRED | HOST_LATEST | WATCH | ZIZMOR | SITE | PLAN | mutation_checks(BATCHES)))
         self.assertEqual(len(names), len(set(names)))
 
 

@@ -53,7 +53,7 @@ The ZIP of the v0.2.0 release has the earlier name, `bookstack-full-mcp-v0.2.0-<
 
 The repository is public.
 GitHub lets each account with read access download the artifacts of its runs.
-CI keeps no artifact.
+CI keeps only the [badge images and their measurements](../CONTRIBUTING.md#checks) as artifacts.
 It keeps one type of cache only: the Composer archives of public packages.
 GitHub deletes a cache entry after 7 days without access.
 The section [Composer cache](#composer-cache) gives the full rule of the cache.

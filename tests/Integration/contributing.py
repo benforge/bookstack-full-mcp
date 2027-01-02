@@ -95,14 +95,26 @@ class BugForm(TestCase):
 
 
 class PublicDocuments(TestCase):
-    def test_readme_has_one_bookstack_host_badge_below_the_title(self):
+    def test_readme_links_each_quality_badge_below_the_title(self):
         readme = text(ROOT / "README.md")
-        workflow = f"{REPOSITORY}/actions/workflows/bookstack.yml"
-        image = f"{workflow}/badge.svg?branch=main&event=push"
-        runs = f"{workflow}?query=branch%3Amain+event%3Apush"
-        badge = f"[![BookStack host tests]({image})]({runs})"
-        self.assertEqual(readme.split("\n\n", 2)[:2], ["# BookStack Full MCP", badge])
-        self.assertEqual(len(re.findall(r"(?i)!\[|<img\b", readme)), 1)
+        images = "https://raw.githubusercontent.com/benforge/bookstack-full-mcp/badges"
+        checks = "CONTRIBUTING.md#checks"
+        mutation = "CONTRIBUTING.md#mutation-tests-of-oauth-and-the-rights"
+        expected = [
+            ("Test coverage", "coverage", "CONTRIBUTING.md#http-checks-of-the-installed-module"),
+            ("Security mutation score", "security", mutation),
+            ("Mutation score", "mutation", mutation),
+            ("BookStack API", "routes", "docs/routes.md"),
+            ("Official MCP tests", "mcp", "docs/conformance.md"),
+            ("PHPStan", "phpstan", checks),
+            ("Code quality", "quality", checks),
+            ("Code simplicity", "simplicity", checks),
+            ("Architecture", "architecture", checks),
+            ("Code style", "style", checks),
+        ]
+        badges = "\n".join(f"[![{label}]({images}/{key}.svg)]({link})" for label, key, link in expected)
+        self.assertEqual(readme.split("\n\n", 2)[:2], ["# BookStack Full MCP", badges])
+        self.assertEqual(len(re.findall(r"(?i)!\[|<img\b", readme)), len(expected))
 
     def test_readme_states_that_the_project_is_independent_before_quick_start(self):
         introduction = text(ROOT / "README.md").split("\n## Quick start\n", 1)[0]
