@@ -76,8 +76,9 @@ test.describe('wait detection of the demonstration films', () => {
             frame: (index) => ({ screen: screen(calling[0].tool, calling[0].status), page: page(17 + index, index % 2 ? ['Checklist: restore'] : []) }),
         },
         {
+            // The new line takes the place of an empty line: the screen keeps its number of lines.
             kind: 'a new line of the conversation',
-            frame: (index) => ({ screen: screen(calling[0].tool, calling[0].status, index % 2 ? ['● The book is ready.', ''] : []), page: page(17) }),
+            frame: (index) => ({ screen: screen(calling[0].tool, calling[0].status, [index % 2 ? '● The book is ready.' : '']), page: page(17) }),
         },
         {
             kind: 'a new tool line',
