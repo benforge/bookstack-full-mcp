@@ -80,11 +80,17 @@ it('lists no tool of a disabled family and keeps the other tools with their sche
     });
 
     $expected = toolsNotInFamilies(true, true);
+    // Without the write family, the role list description names no tool to choose a role.
+    $referral = 'To choose a role or an account in a permission or owner change, use bookstack_content_permissions_choices_list. It needs mcp:write, not mcp:admin. ';
+    $unchanged = array_intersect_key($all, $kept);
+    $roles = Json::string($unchanged['bookstack_roles_list'] ?? [], 'description');
+    $unchanged['bookstack_roles_list']['description'] = substr($roles, strlen($referral));
 
     expect(count($all))->toBe(92)
         ->and(count($expected))->toBe(54)
         ->and(array_keys($kept))->toBe(array_values(array_filter(array_keys($all), static fn (string $name): bool => in_array($name, $expected, true))))
-        ->and($kept)->toBe(array_intersect_key($all, $kept));
+        ->and($roles)->toStartWith($referral)
+        ->and($kept)->toBe($unchanged);
 })->with(FAMILY_PROFILES);
 
 it('lists every tool when the key is missing or the list is empty', function (bool $keyPresent): void {

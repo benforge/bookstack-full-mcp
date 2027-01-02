@@ -43,7 +43,7 @@ final class CatalogTool extends Tool
 
     public function description(): string
     {
-        return $this->entry->description;
+        return ToolGuidance::referral($this->name(), $this->registry) . $this->entry->description;
     }
 
     public function schema(JsonSchema $schema): array
