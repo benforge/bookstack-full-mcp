@@ -11,6 +11,7 @@ import math
 import os
 import shutil
 import re
+import runpy
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
@@ -28,7 +29,7 @@ MAIN = "refs/heads/main"
 CANDIDATE = "refs/heads/DEV-1-sample-change"
 SOURCE_CHANGE = ("src/Mcp/Server.php",)
 WORKFLOW_CHANGE = (".github/workflows/composer.yml",)
-DEPENDABOT_CHANGE = (".github/dependabot.yml",)
+WATCHED_CHANGES = (WORKFLOW_CHANGE, (".github/dependabot.yml",), (".github/other",), (".github/actions/build/action.yml",))
 DOCUMENTATION_CHANGE = ("README.md",)
 # The changes outside the paths that the audit watches.
 UNWATCHED_CHANGES = (SOURCE_CHANGE, DOCUMENTATION_CHANGE)
@@ -57,7 +58,6 @@ def mutation_checks(batches):
 
 # This check runs only when a change touches a watched path. It is not a required status check.
 ZIZMOR = {"Security audit of the workflows and the Dependabot configuration"}
-WATCHED_PATHS = [".github/workflows/**", ".github/dependabot.yml"]
 # The site check runs only when a change touches the site, the guide, the recorder of the demonstration films, whose
 # test is in site/tests, or its workflow. It is not a required status check.
 SITE = {"Build and test the documentation site"}
@@ -332,7 +332,7 @@ class CandidateBranchPush(TestCase):
                 self.assertEqual(checks(Event("push", CANDIDATE, files)), REQUIRED)
 
     def test_runs_the_required_checks_and_the_audit_for_a_watched_change(self):
-        for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
+        for files in WATCHED_CHANGES:
             with self.subTest(files=files):
                 self.assertEqual(checks(Event("push", CANDIDATE, files)), REQUIRED | ZIZMOR)
 
@@ -360,7 +360,7 @@ class MainPush(TestCase):
                 self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED | BADGES)
 
     def test_runs_the_required_checks_and_the_audit_for_a_watched_change(self):
-        for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
+        for files in WATCHED_CHANGES:
             with self.subTest(files=files):
                 self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED | BADGES | ZIZMOR)
 
@@ -498,11 +498,11 @@ class PreviousRunApi(TestCase):
 
 
 class PullRequest(TestCase):
-    def test_audits_the_workflows_only_when_they_change(self):
+    def test_runs_the_audit_only_for_changes_under_github(self):
         for files in UNWATCHED_CHANGES:
             with self.subTest(files=files):
                 self.assertEqual(checks(Event("pull_request", "refs/pull/1/merge", files)), REQUIRED)
-        for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
+        for files in WATCHED_CHANGES:
             with self.subTest(files=files):
                 self.assertEqual(checks(Event("pull_request", "refs/pull/1/merge", files)), REQUIRED | ZIZMOR)
 
@@ -523,10 +523,15 @@ class RequiredWorkflowEvents(TestCase):
 
 
 class Audit(TestCase):
-    def test_push_and_pull_request_watch_the_same_paths(self):
+    def test_integration_and_both_events_watch_the_entire_github_tree(self):
+        # The integration command removes its token from the environment.
+        if "GH_TOKEN" in os.environ:
+            self.addCleanup(os.environ.update, GH_TOKEN=os.environ["GH_TOKEN"])
+        watched = runpy.run_path(str(ROOT / "scripts/integrate.py"))["WATCHED"]
+        self.assertEqual(watched, [".github/**"])
         events = workflows()["zizmor.yml"]["on"]
-        self.assertEqual(events["pull_request"], {"paths": WATCHED_PATHS})
-        self.assertEqual(events["push"], {"branches": ["main", "DEV-*"], "paths": WATCHED_PATHS})
+        self.assertEqual(events["pull_request"], {"paths": watched})
+        self.assertEqual(events["push"], {"branches": ["main", "DEV-*"], "paths": watched})
 
 
 # A push to main without a previous success runs all the checks, as a push to a candidate branch or a pull request.
