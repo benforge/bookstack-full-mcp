@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import {
     badges, demonstration, demonstrationAlt, features, featureSource, fileExists, hook, plain, repositoryFile, sourceTexts, steps, title,
 } from './home-source'
-import { captures, contrast, hasOutline, schemes, widths } from './render'
+import {
+    backgroundBehind, captures, type Color, contrast, hasOutline, over, parseColor, ratio, schemes, settle, shownColors, widths,
+} from './render'
 import { base, linkedPages, read, root, route, site, title as pageTitle } from './source'
 
 // The brand colors of the default VitePress theme, in light and dark.
@@ -111,6 +113,88 @@ async function walkTheHome(page: Page) {
     }
     await walk('Tab')
     await walk('Shift+Tab')
+}
+
+// The parts of the home page that have a relief: the example of a request (or the demonstration), each feature,
+// each install step, and each score. The features and the steps are also cards.
+const example = (page: Page) => part(page, 'demonstration').locator('pre, picture img').first()
+const featureCards = (page: Page) => part(page, 'features').locator('li')
+const stepCards = (page: Page) => part(page, 'install').locator('ol > li')
+const scores = (page: Page) => part(page, 'scores').locator('a')
+
+// The layers of a box-shadow of getComputedStyle, without the transparent layers.
+function shadows(value: string): { color: Color, blur: number }[] {
+    if (value === 'none') return []
+    return value.split(/,(?![^(]*\))/).map((layer) => {
+        const color = parseColor(layer.match(/rgba?\([^)]*\)/)![0])
+        const lengths = layer.replace(/rgba?\([^)]*\)/, '').match(/-?[\d.]+px/g)!.map(parseFloat)
+        return { color, blur: lengths[2] ?? 0 }
+    }).filter((layer) => layer.color.a > 0)
+}
+
+// Fails unless the element has a shadow, and each layer of the shadow is soft: blurred and partly transparent.
+async function expectSoftShadow(element: Locator, name: string) {
+    const layers = shadows(await element.evaluate((node) => getComputedStyle(node).boxShadow))
+    expect(layers.length, `Shadow of ${name}`).toBeGreaterThan(0)
+    for (const layer of layers) {
+        expect(layer.blur, `Blur of the shadow of ${name}`).toBeGreaterThan(0)
+        expect(layer.color.a, `Opacity of the shadow of ${name}`).toBeLessThan(1)
+    }
+}
+
+// How much a card stands out from the page: the contrast of its surface and of its border with the page behind it.
+async function cardEdges(element: Locator): Promise<{ surface: number, border: number }> {
+    const page = await backgroundBehind(element)
+    const style = await element.evaluate((node) => {
+        const style = getComputedStyle(node)
+        return {
+            background: style.backgroundColor,
+            widths: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].map(parseFloat),
+            colors: [style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor],
+        }
+    })
+    const surface = over(parseColor(style.background), page)
+    for (const width of style.widths) expect(width, 'Width of each edge of the card').toBeGreaterThan(0)
+    const border = Math.min(...style.colors.map((color) => ratio(over(parseColor(color), surface), page)))
+    return { surface: ratio(surface, page), border }
+}
+
+// The properties that show the reaction of an element to the pointer or to the focus.
+const reaction = ['translate', 'transform', 'scale', 'box-shadow', 'background-color', 'border-color']
+
+function look(element: Locator): Promise<Record<string, string>> {
+    return element.evaluate((node, names) => {
+        const style = getComputedStyle(node)
+        return Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)]))
+    }, reaction)
+}
+
+// The longest transition of an element, in seconds.
+async function longestTransition(element: Locator): Promise<number> {
+    const value = await element.evaluate((node) => getComputedStyle(node).transitionDuration)
+    return Math.max(...value.split(',').map((duration) => parseFloat(duration) * (duration.trim().endsWith('ms') ? 0.001 : 1)))
+}
+
+// The elements that react to the pointer: each card, each button, and each score. The score reacts with its image.
+async function pointerTargets(page: Page): Promise<{ name: string, hover: Locator, target: Locator }[]> {
+    const cards = [...await featureCards(page).all(), ...await stepCards(page).all()]
+        .map((card, index) => ({ name: `card ${index + 1}`, hover: card, target: card }))
+    const buttons = (await part(page, 'hero').locator('a.action').all())
+        .map((button, index) => ({ name: `button ${index + 1}`, hover: button, target: button }))
+    const badges = (await scores(page).all())
+        .map((score, index) => ({ name: `score ${index + 1}`, hover: score, target: score.locator('img') }))
+    return [...cards, ...buttons, ...badges]
+}
+
+// The CSS transitions that run now on the content of a question, which the browser shows in ::details-content.
+function answerTransitions(question: Locator): Promise<{ property: string, duration: number }[]> {
+    return question.evaluate((node) => document.getAnimations()
+        .filter((animation): animation is CSSTransition => animation instanceof CSSTransition)
+        .filter((animation) => {
+            const effect = animation.effect as KeyframeEffect
+            return effect.target === node && effect.pseudoElement === '::details-content'
+        })
+        .map((animation) => ({ property: animation.transitionProperty, duration: Number(animation.effect!.getComputedTiming().duration) })))
 }
 
 // The URL of a link of the README on the site: a site page, or the file on GitHub.
@@ -274,6 +358,174 @@ for (const width of widths) {
                 await part(page, 'hero').locator('a.action').first().focus()
                 await page.screenshot({ path: join(captures, `home-focus-${width}-${scheme}.png`) })
             })
+
+            test('surrounds the title and the logo with a halo of the brand colors, and keeps an AA contrast on it', async ({ page }) => {
+                await page.goto(base, { waitUntil: 'networkidle' })
+                await settle(page)
+                const hero = part(page, 'hero')
+                const brand = await page.evaluate(() => ['--vp-c-brand-1', '--vp-c-brand-2', '--bfm-teal', '--bfm-amber'].map((name) => {
+                    const probe = document.body.appendChild(document.createElement('span'))
+                    probe.style.color = `var(${name})`
+                    const color = getComputedStyle(probe).color
+                    probe.remove()
+                    return color
+                }))
+                // Each color of each gradient of the top of the page is a brand color, in any opacity.
+                const gradients = await hero.evaluate((node) => [node, ...node.querySelectorAll('*')]
+                    .map((element) => getComputedStyle(element).backgroundImage).filter((image) => image.includes('gradient')))
+                expect(gradients.length, 'Gradients of the top of the page').toBeGreaterThan(0)
+                const stops = gradients.flatMap((image) => image.match(/rgba?\([^)]*\)/g) ?? []).map(parseColor).filter((color) => color.a > 0)
+                expect(stops.length).toBeGreaterThan(0)
+                const brandColors = brand.map(parseColor)
+                for (const stop of stops) {
+                    expect(brandColors.some((color) => color.r === stop.r && color.g === stop.g && color.b === stop.b), `Color ${JSON.stringify(stop)} of the halo`).toBe(true)
+                }
+                // The texts, their colors, and their boxes; then the colors that the page shows behind them, without them.
+                const page0 = await backgroundBehind(hero.locator('h1'))
+                const texts = await hero.locator('h1, p, p a').evaluateAll((nodes) => nodes.map((node) => {
+                    const rect = node.getBoundingClientRect()
+                    return { text: (node.textContent ?? '').trim().slice(0, 40), color: getComputedStyle(node).color, box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height } }
+                }))
+                const logo = await hero.locator('img').evaluate((node) => {
+                    const rect = node.getBoundingClientRect()
+                    return { x: rect.x - 24, y: rect.y - 24, width: rect.width + 48, height: rect.height + 48 }
+                })
+                await page.addStyleTag({ content: '#home [data-section="hero"] :is(h1, p, a, img) { visibility: hidden !important }' })
+                const differs = (colors: Color[]) => colors.some((color) => ratio(color, page0) > 1.02 || Math.abs(color.r - page0.r) + Math.abs(color.g - page0.g) + Math.abs(color.b - page0.b) > 12)
+                expect(differs(await shownColors(page, texts[0].box)), 'Halo behind the title').toBe(true)
+                expect(differs(await shownColors(page, logo)), 'Halo around the logo').toBe(true)
+                for (const { text, color, box } of texts) {
+                    const behind = await shownColors(page, box)
+                    const worst = Math.min(...behind.map((background) => ratio(over(parseColor(color), background), background)))
+                    expect(worst, `Contrast of "${text}" on the least favorable color behind it`).toBeGreaterThanOrEqual(4.5)
+                }
+            })
+
+            test('brings in the top of the page once, in a short animation, without a layout shift', async ({ page }) => {
+                await page.goto(base, { waitUntil: 'networkidle' })
+                const entries = await part(page, 'hero').evaluate((node) => [node, ...node.querySelectorAll('*')].flatMap((element) => {
+                    const style = getComputedStyle(element)
+                    return style.animationName === 'none' ? [] : [{
+                        holdsTitle: element.contains(node.querySelector('h1')),
+                        iterations: style.animationIterationCount,
+                        seconds: Math.max(...style.animationDuration.split(',').map(parseFloat)) + Math.max(...style.animationDelay.split(',').map(parseFloat)),
+                    }]
+                }))
+                expect(entries.some((entry) => entry.holdsTitle), 'An animation that brings in the title').toBe(true)
+                for (const entry of entries) {
+                    expect(entry.iterations).toBe('1')
+                    expect(entry.seconds).toBeGreaterThan(0)
+                    expect(entry.seconds).toBeLessThanOrEqual(1)
+                }
+                await settle(page)
+                const shift = await page.evaluate(() => new Promise<number>((done) => {
+                    new PerformanceObserver((list) => done(list.getEntries()
+                        .reduce((sum, entry) => sum + ((entry as PerformanceEntry & { value: number }).value ?? 0), 0)))
+                        .observe({ type: 'layout-shift', buffered: true })
+                    setTimeout(() => done(0), 500)
+                }))
+                expect(shift, 'Layout shift of the load').toBe(0)
+            })
+
+            test('makes each card, button, and score react to the pointer in a short transition, and each button to the focus', async ({ page }) => {
+                await page.goto(base, { waitUntil: 'networkidle' })
+                await settle(page)
+                for (const { name, hover, target } of await pointerTargets(page)) {
+                    const before = await look(target)
+                    await hover.hover()
+                    const seconds = await longestTransition(target)
+                    expect(seconds, `Transition of ${name}`).toBeGreaterThan(0)
+                    expect(seconds, `Transition of ${name}`).toBeLessThanOrEqual(0.3)
+                    await settle(page)
+                    const hovered = await look(target)
+                    expect(hovered, `Reaction of ${name} to the pointer`).not.toEqual(before)
+                    await page.mouse.move(0, page.viewportSize()!.height - 1)
+                    await settle(page)
+                    expect(await look(target), `${name} after the pointer goes`).toEqual(before)
+                    if (!name.startsWith('button')) continue
+                    await target.focus()
+                    expect(await target.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+                    await settle(page)
+                    expect(await look(target), `Reaction of ${name} to the focus`).toEqual(hovered)
+                    await target.blur()
+                }
+            })
+
+            test('opens and closes each question in a short CSS transition', async ({ page }) => {
+                await page.goto(base, { waitUntil: 'networkidle' })
+                for (const question of await part(page, 'faq').locator('details').all()) {
+                    const summary = question.locator('summary')
+                    for (const opens of [true, false]) {
+                        await summary.click()
+                        const transitions = await answerTransitions(question)
+                        expect(transitions.map((transition) => transition.property), `Transition of ${await summary.textContent()}`).toContain('height')
+                        for (const { duration } of transitions) {
+                            expect(duration).toBeGreaterThan(0)
+                            expect(duration).toBeLessThanOrEqual(400)
+                        }
+                        await settle(page)
+                        if (opens) {
+                            await expect(question).toHaveAttribute('open', '')
+                            await expect(question.locator('p').first()).toBeVisible()
+                        } else {
+                            await expect(question).not.toHaveAttribute('open', '')
+                            await expect(question.locator('p').first()).toBeHidden()
+                        }
+                    }
+                }
+            })
+        })
+    }
+}
+
+for (const width of widths) {
+    test(`gives a soft shadow to the example, the features, the steps, and the scores, and makes the features and the steps cards, as distinct in dark as in light, at ${width} px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 })
+        const edges: Record<string, { surface: number, border: number }> = {}
+        for (const scheme of schemes) {
+            await page.emulateMedia({ colorScheme: scheme })
+            await page.goto(base, { waitUntil: 'networkidle' })
+            await expect(page.locator('html')).toHaveClass(scheme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/)
+            await settle(page)
+            await expectSoftShadow(example(page), `the example in ${scheme}`)
+            for (const [index, score] of (await scores(page).all()).entries()) await expectSoftShadow(score.locator('img'), `score ${index + 1} in ${scheme}`)
+            const cards = [...await featureCards(page).all(), ...await stepCards(page).all()]
+            expect(cards.length).toBeGreaterThan(0)
+            const measures = []
+            for (const [index, card] of cards.entries()) {
+                await expectSoftShadow(card, `card ${index + 1} in ${scheme}`)
+                measures.push(await cardEdges(card))
+            }
+            edges[scheme] = {
+                surface: Math.min(...measures.map((measure) => measure.surface)),
+                border: Math.min(...measures.map((measure) => measure.border)),
+            }
+        }
+        // The surface differs from the page, and the border stands out more: the levels of the default light theme.
+        expect(edges.light.surface, 'Contrast of the surface of the cards with the page, in light').toBeGreaterThanOrEqual(1.05)
+        expect(edges.light.border, 'Contrast of the border of the cards with the page, in light').toBeGreaterThanOrEqual(1.2)
+        expect(edges.dark.surface, 'Surface of the cards in dark, against light').toBeGreaterThanOrEqual(edges.light.surface)
+        expect(edges.dark.border, 'Border of the cards in dark, against light').toBeGreaterThanOrEqual(edges.light.border)
+    })
+
+    for (const scheme of schemes) {
+        test.describe(`home on a touch screen at ${width} px in ${scheme}`, () => {
+            test.use({ viewport: { width, height: 844 }, colorScheme: scheme, hasTouch: true, isMobile: true })
+
+            test('keeps no hover state after a touch', async ({ page }) => {
+                // A touch on a link would open its page: the check keeps the home page. Its listener comes before the
+                // one of the VitePress router, which also listens on the window in the capture phase.
+                await page.addInitScript(() => window.addEventListener('click', (event) => event.preventDefault(), { capture: true }))
+                await page.goto(base, { waitUntil: 'networkidle' })
+                expect(await page.evaluate(() => matchMedia('(hover: hover)').matches), 'A screen without hover').toBe(false)
+                await settle(page)
+                for (const { name, hover, target } of await pointerTargets(page)) {
+                    const before = await look(target)
+                    await hover.tap()
+                    await settle(page)
+                    expect(await look(target), `${name} after a touch`).toEqual(before)
+                }
+            })
         })
     }
 }
@@ -307,11 +559,17 @@ test.describe('home with reduced motion', () => {
             await element.hover()
             await element.focus()
         }
+        for (const card of [...await featureCards(page).all(), ...await stepCards(page).all()]) await card.hover()
         for (const question of await part(page, 'faq').locator('summary').all()) await question.click()
+        // Each element and each of its parts that can move: its ::before and ::after, and the content of a question.
         const moving = await page.evaluate(() => [...document.querySelectorAll('#home, #home *')].flatMap((node) => {
-            const style = getComputedStyle(node)
-            const transitions = style.transitionDuration.split(',').map((value) => parseFloat(value))
-            return style.animationName !== 'none' || transitions.some((value) => value > 0) ? [node.outerHTML.slice(0, 80)] : []
+            const parts = [null, '::before', '::after', ...(node.tagName === 'DETAILS' ? ['::details-content'] : [])]
+            return parts.flatMap((pseudo) => {
+                const style = getComputedStyle(node, pseudo)
+                const transitions = style.transitionDuration.split(',').map((value) => parseFloat(value))
+                const animated = Boolean(style.animationName) && style.animationName !== 'none'
+                return animated || transitions.some((value) => value > 0) ? [`${pseudo ?? ''} ${node.outerHTML.slice(0, 80)}`] : []
+            })
         }))
         expect(moving).toEqual([])
         expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
