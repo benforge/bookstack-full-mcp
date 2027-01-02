@@ -59,6 +59,39 @@ test.describe('BookStack page of the demonstration recorder', () => {
         })
     }
 
+    // Pages that the key must tell apart, as body.innerText does: a text in an element without a box of its own, and
+    // words in separate elements with or without a space between them.
+    const versions = [
+        ['<h1>Incident report</h1><p style="display: contents">Last backup failed 17 hours ago</p>',
+            '<h1>Incident report</h1><p style="display: contents">Last backup failed 22 hours ago</p>'],
+        ['<p>Type <code>git</code> <code>status</code></p>', '<p>Type <code>git</code><code>status</code></p>'],
+    ]
+    for (const [first, second] of versions) {
+        test(`keeps the rendered text of the page in the image: ${second}`, async ({ page }) => {
+            const read = async (html: string) => {
+                await page.setContent(html)
+                return { ...await page.evaluate(readPage, dateMarks), shown: await page.evaluate(() => document.body.innerText) }
+            }
+            const [before, after] = [await read(first), await read(second)]
+            expect(frameKey(['Ready'], after.key)).not.toBe(frameKey(['Ready'], before.key))
+            for (const { key, shown } of [before, after]) expect(key).toBe(shown)
+        })
+    }
+
+    test('gives the rendered text of a BookStack page as its key, with the marks around its dates only', async ({ page }) => {
+        const { text, key } = await read(page, 'Incident report', '17 hours ago')
+        const [open, close] = dateMarks
+        expect(key.replaceAll(`${open}17 hours ago${close}`, '17 hours ago')).toBe(text)
+        expect(key.split(open)).toHaveLength(3)
+    })
+
+    test('leaves the page as it was after the read', async ({ page }) => {
+        await page.setContent(bookPage('Incident report', '17 hours ago'))
+        const html = await page.evaluate(() => document.body.innerHTML)
+        await page.evaluate(readPage, dateMarks)
+        expect(await page.evaluate(() => document.body.innerHTML)).toBe(html)
+    })
+
     test('gives the privacy check the text of the page as the page shows it', async ({ page }) => {
         const { text } = await read(page, 'Last backup failed 17 hours ago', '17 hours ago')
         expect(text).toBe(await page.evaluate(() => document.body.innerText))
