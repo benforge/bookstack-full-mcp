@@ -525,7 +525,7 @@ Then the recorder:
 
 1. writes the text of the terminal and of BookStack in `terminal.txt` and `bookstack.txt`. The terminal text has each screen with all its lines, and a line that the terminal cuts stays one line;
 2. runs `scripts/demo/privacy-check.py` on them. It refuses an address outside `example.com`, a token and a secret JSON field, also when a line cut hides them, when a JSON field has its key, its colon and its value on different lines of one screen, or when a JSON escape such as `\u0061` writes a character. It also refuses an empty capture;
-3. cuts the waits: each part of the film that does not change for more than 2 s keeps 1 s. Texts that change on their own do not count as a change: the turning sign, the seconds, the tokens and the call counter of Claude Code, and the relative times of BookStack, such as "17 seconds ago";
+3. cuts the waits: each part of the film that does not change for more than 2 s keeps 1 s. Texts that change on their own do not count as a change: the turning sign, the time and the tokens of the status line of Claude Code, the blinking sign and the call counter of a tool line, the hint of the status bar, and the relative time of a BookStack date, such as "17 seconds ago". A BookStack date is an element whose title has the absolute date. Each other line of the terminal and each other text of the page counts whole, also a title such as "Last backup failed 17 hours ago";
 4. writes `film.mp4` and `film.gif`. The GIF must be under 10 MB, the limit of GitHub. It lists the cut waits and their length, also in `cuts.txt`.
 
 The log of the recorder gives only the steps, the lengths and the reason of a failure, never a request or a captured text.
