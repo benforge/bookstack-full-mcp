@@ -12,6 +12,9 @@ namespace BookStackFullMcp\OAuth;
  * question must be the query: the same name without case, type and class.
  * The module follows the CNAME chain from the name, 8 links at most, and
  * keeps only the records of the asked type for the last name of the chain.
+ * A name with a CNAME has no other data and one target (RFC 2181, section
+ * 10.1): the module refuses an answer with a CNAME and an A or AAAA record
+ * for the same name, or with two CNAME targets for it.
  * It refuses a truncated answer, because it does not ask again over TCP.
  */
 final readonly class DnsQuery
@@ -87,39 +90,56 @@ final readonly class DnsQuery
     private function addresses(DnsReader $reply, array $records): array
     {
         $aliases = [];
+        // A name with only records of the other type has an empty list.
         $addresses = [];
 
         foreach ($records as $record) {
             if ($record->is(5)) {
-                $aliases[$record->owner] = self::alias($reply, $record);
-            } elseif ($record->is($this->type)) {
-                $addresses[$record->owner][] = $this->address($record->data);
+                $aliases[$record->owner] = self::alias($reply, $record, $aliases[$record->owner] ?? null);
+            } elseif ($record->is(1) || $record->is(28)) {
+                $addresses[$record->owner] = [...$addresses[$record->owner] ?? [], ...$this->address($record)];
             }
+        }
+
+        if (array_intersect_key($aliases, $addresses) !== []) {
+            throw DnsReader::invalid();
         }
 
         return $addresses[$this->lastName($aliases)] ?? [];
     }
 
     /**
-     * The target of a CNAME record, which must end with the data of the record.
+     * The target of a CNAME record, which must end with the data of the
+     * record, and which must be the target of an earlier CNAME record of the
+     * same name.
      *
      * @throws InvalidClientMetadata
      */
-    private static function alias(DnsReader $reply, DnsRecord $record): string
+    private static function alias(DnsReader $reply, DnsRecord $record, ?string $earlier): string
     {
         [$target, $after] = $reply->name($record->offset);
+        $target = strtolower($target);
+        $valid = $after === $record->offset + strlen($record->data) && ($earlier ?? $target) === $target;
 
-        return $after === $record->offset + strlen($record->data) ? strtolower($target) : throw DnsReader::invalid();
+        return $valid ? $target : throw DnsReader::invalid();
     }
 
     /**
+     * The address of an A or AAAA record, when it has the asked type.
+     *
+     * @return list<string>
+     *
      * @throws InvalidClientMetadata
      */
-    private function address(string $data): string
+    private function address(DnsRecord $record): array
     {
-        $address = strlen($data) === ($this->type === 1 ? 4 : 16) ? inet_ntop($data) : false;
+        if ($record->type !== $this->type) {
+            return [];
+        }
 
-        return $address === false ? throw DnsReader::invalid() : $address;
+        $address = strlen($record->data) === ($this->type === 1 ? 4 : 16) ? inet_ntop($record->data) : false;
+
+        return $address === false ? throw DnsReader::invalid() : [$address];
     }
 
     /**
