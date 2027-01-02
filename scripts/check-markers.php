@@ -64,6 +64,41 @@ function tokenMarkers(string $source, string $path): iterable
     }
 }
 
+/** @param list<Node\Arg> $args */
+function hasSingleArrayItem(array $args): bool
+{
+    foreach ($args as $arg) {
+        if ($arg->name?->toString() === 'message') {
+            continue;
+        }
+
+        return ! $arg->unpack && $arg->value instanceof Expr\Array_
+            && count($arg->value->items) === 1 && ! $arg->value->items[0]->unpack;
+    }
+
+    return false;
+}
+
+function negativeExpectationMarker(Expr\CallLike $call, string $name): ?string
+{
+    if (! ($call instanceof Expr\MethodCall || $call instanceof Expr\NullsafeMethodCall)
+        || ! $call->var instanceof Expr\PropertyFetch || ! $call->var->name instanceof Identifier
+        || $call->var->name->toString() !== 'not' || $call->isFirstClassCallable()) {
+        return null;
+    }
+
+    // Pest negates the whole call. One missing value makes the negative expectation pass.
+    $args = $call->getArgs();
+
+    return match ($name) {
+        'tocontain', 'tocontainequal' => count($args) > 1 || ($args[0]->unpack ?? false)
+            ? 'Use one negative expectation per value' : null,
+        'tohavekeys', 'tohaveproperties', 'tomatcharray' => hasSingleArrayItem($args)
+            ? null : 'Use a literal array with one item',
+        default => null,
+    };
+}
+
 function callMarker(string $name, string $path): ?string
 {
     if (str_starts_with($path, 'tests/')) {
@@ -107,6 +142,13 @@ function phpCalls(NodeFinder $finder, array $nodes, string $path, bool $mutation
         }
 
         $name = $call->name->toLowerString();
+        if (str_starts_with($path, 'tests/')) {
+            $reason = negativeExpectationMarker($call, $name);
+            if ($reason !== null) {
+                yield "$path:{$call->name->getStartLine()} $reason ($call->name)";
+            }
+        }
+
         if ($mutationConfig && isMutationFilter($name, count($call->args))) {
             yield "$path:{$call->name->getStartLine()} mutation scope ($call->name)";
         }
