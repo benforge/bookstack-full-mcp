@@ -65,7 +65,7 @@ function tokenMarkers(string $source, string $path): iterable
 }
 
 /** @param array<Node\Arg> $args */
-function negativeArrayReason(array $args, string $method): ?string
+function singleArrayValue(array $args): ?Expr
 {
     foreach ($args as $arg) {
         if ($arg->name?->toString() === 'message') {
@@ -73,29 +73,39 @@ function negativeArrayReason(array $args, string $method): ?string
         }
 
         if ($arg->unpack || ! $arg->value instanceof Expr\Array_ || count($arg->value->items) !== 1) {
-            break;
+            return null;
         }
 
         $item = $arg->value->items[0];
-        if ($item->unpack) {
-            break;
-        }
 
-        // Only toHaveKeys() expands a nested array into separate key paths.
-        return $method === 'tohavekeys' && $item->value instanceof Expr\Array_
-            ? 'Use one negative toHaveKey() call per key' : null;
+        return $item->unpack ? null : $item->value;
     }
 
-    return 'Use a literal array with one item';
+    return null;
+}
+
+function negativeArrayReason(?Expr $value, string $method): ?string
+{
+    if ($value === null) {
+        return 'Use a literal array with one item';
+    }
+
+    // Only toHaveKeys() expands a nested array into separate key paths.
+    return $method === 'tohavekeys' && $value instanceof Expr\Array_
+        ? 'Use one negative toHaveKey() call per key' : null;
+}
+
+function isNotProperty(Expr $expr): bool
+{
+    return ($expr instanceof Expr\PropertyFetch || $expr instanceof Expr\NullsafePropertyFetch)
+        && $expr->name instanceof Identifier && $expr->name->toString() === 'not';
 }
 
 function isNegativeExpectation(Expr\CallLike $call, string $path): bool
 {
     return str_starts_with($path, 'tests/')
         && ($call instanceof Expr\MethodCall || $call instanceof Expr\NullsafeMethodCall)
-        && ($call->var instanceof Expr\PropertyFetch || $call->var instanceof Expr\NullsafePropertyFetch)
-        && $call->var->name instanceof Identifier
-        && $call->var->name->toString() === 'not' && ! $call->isFirstClassCallable();
+        && isNotProperty($call->var) && ! $call->isFirstClassCallable();
 }
 
 /** @return iterable<string> */
@@ -108,10 +118,11 @@ function negativeExpectationMarkers(Expr\CallLike $call, Identifier $method, str
     // Pest negates the whole call. One missing value makes the negative expectation pass.
     $args = $call->getArgs();
 
-    $reason = match ($method->toLowerString()) {
+    $name = $method->toLowerString();
+    $reason = match ($name) {
         'tocontain', 'tocontainequal' => count($args) > 1 || ($args[0]->unpack ?? false)
             ? 'Use one negative expectation per value' : null,
-        'tohavekeys', 'tohaveproperties', 'tomatcharray' => negativeArrayReason($args, $method->toLowerString()),
+        'tohavekeys', 'tohaveproperties', 'tomatcharray' => negativeArrayReason(singleArrayValue($args), $name),
         default => null,
     };
     if ($reason !== null) {
