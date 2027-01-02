@@ -193,8 +193,7 @@ it('gives the error that the troubleshoot guide quotes for a disabled tool', fun
 it('tells the client first which tools give the account and role IDs, then which tools need mcp:admin', function (): void {
     expect(serverInstructions([]))->toBe(
         OWN_ACCOUNT_SENTENCE . ' ' . CHOICES_SENTENCE
-        . ' These tools need mcp:admin: bookstack_users_list, bookstack_users_read, bookstack_users_create, bookstack_users_update, bookstack_users_delete, bookstack_audit_log_list, bookstack_roles_list, bookstack_roles_read, bookstack_roles_create, bookstack_roles_update, bookstack_roles_delete.'
-        . ' Tools act on BookStack with the rights of the signed-in account.',
+        . ' These tools need mcp:admin: bookstack_users_list, bookstack_users_read, bookstack_users_create, bookstack_users_update, bookstack_users_delete, bookstack_audit_log_list, bookstack_roles_list, bookstack_roles_read, bookstack_roles_create, bookstack_roles_update, bookstack_roles_delete. Tools act on BookStack with the rights of the signed-in account.',
     );
 });
 
