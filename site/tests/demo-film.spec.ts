@@ -77,6 +77,18 @@ test.describe('wait detection of the demonstration films', () => {
         expect(frameKey(screen(calling[1].tool, calling[1].status), `Updated ${date('1 minute ago')} by Morgan Lee`)).toBe(before)
     })
 
+    test('sees one image when only the call counter of a tool summary line and the minutes of the status line change', () => {
+        // Tool summary lines of Claude Code 2.1.352 that the terminal shows on two lines.
+        const frames = seconds((index) => ({
+            screen: screen(`${index % 2 ? ' ' : '●'} Reading 1 file, listing 1 directory, calling bookstack-demo ${index + 2} times,`,
+                `${calling[index % calling.length].status.at(0)} Deliberating… (1m ${index + 10}s · ↓ 2.${index}k tokens${index % 2 ? ' · thinking' : ''})`,
+                ['  running 1 shell command, recalling 1 memory…']),
+            page: page(17 + index),
+        }))
+        expect(new Set(frames.map((frame) => frameKey(frame.screen, frame.page))).size).toBe(1)
+        expect(findWaits(samples(frames))).toEqual([{ from: 0.5, to: 3.25 }])
+    })
+
     const changes: { kind: string, frame: (index: number) => Frame }[] = [
         {
             kind: 'a new page title in BookStack',
@@ -102,6 +114,24 @@ test.describe('wait detection of the demonstration films', () => {
         {
             kind: 'a new tool line',
             frame: (index) => ({ screen: screen(index % 2 ? '● Searching for 1 pattern, reading 1 file…' : calling[0].tool, calling[0].status), page: page(17) }),
+        },
+        {
+            // A line that is not a status line of Claude Code: a number in parentheses after a word with an ellipsis.
+            kind: 'a number that changes in parentheses in a line of the conversation',
+            frame: (index) => ({ screen: screen(calling[0].tool, calling[0].status, [`● Retrying… (server ${index % 2 ? 22 : 17})`]), page: page(17) }),
+        },
+        {
+            kind: 'a number that changes in parentheses after the sign of a status line',
+            frame: (index) => ({ screen: screen(calling[0].tool, `✢ Retrying… (server ${index % 2 ? 22 : 17})`), page: page(17) }),
+        },
+        {
+            // A line that is not a tool line of Claude Code: a counter of calls in a sentence.
+            kind: 'a counter of calls that changes in a sentence of the conversation',
+            frame: (index) => ({ screen: screen(calling[0].tool, calling[0].status, [`● I tried calling Support ${index % 2 ? 22 : 17} times, without success.`]), page: page(17) }),
+        },
+        {
+            kind: 'a hint to interrupt in a sentence of the conversation',
+            frame: (index) => ({ screen: screen(calling[0].tool, calling[0].status, [`● Stop the restore with Enter${index % 2 ? ' · esc to interrupt' : ''}`]), page: page(17) }),
         },
         {
             kind: 'a new status line of Claude Code',
