@@ -95,7 +95,8 @@ final readonly class NameResolver
 
     /**
      * Sends the queries to one name server and reads its answers until the
-     * deadline.
+     * deadline. Without time that remains, the module opens no socket and
+     * sends no query.
      *
      * @param array<int, DnsQuery> $queries by type
      *
@@ -105,7 +106,7 @@ final readonly class NameResolver
      */
     private static function ask(string $server, array $queries, Deadline $deadline): array
     {
-        $socket = self::quietly(static fn (): mixed => stream_socket_client('udp://' . $server));
+        $socket = $deadline->remaining() === 0 ? false : self::quietly(static fn (): mixed => stream_socket_client('udp://' . $server));
         $answers = [];
 
         if (!is_resource($socket) || !self::send($socket, $queries)) {
