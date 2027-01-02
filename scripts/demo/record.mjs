@@ -189,8 +189,8 @@ class Sampler {
         this.running = this.loop()
     }
 
-    // Runs one read or one page change at a time, so that a read never meets a page that loads. The caller gets the
-    // result or the error of the action.
+    // Runs one read of the page or one page change at a time, so that a read never meets a page that loads. The caller
+    // gets the result or the error of the action.
     exclusive(action) {
         const run = this.queue.then(action)
         this.queue = run.then(() => undefined, () => undefined)
@@ -209,6 +209,12 @@ class Sampler {
         if (screen !== this.screen) this.changedAt = Date.now()
         this.screen = screen
         this.busy = lines.some((line) => busy.test(line))
+        // While a page loads, the sample keeps the page before it, and the capture of the terminal goes on.
+        if (!this.loading) await this.exclusive(() => this.readPage())
+        this.samples.push({ time: (Date.now() - this.startedAt) / 1000, key: frameKey(lines, this.pageKey) })
+    }
+
+    async readPage() {
         const { text, key } = await this.siteFrame.evaluate(readPage, dateMarks).catch(() => {
             throw new FilmError('the capture of BookStack is incomplete')
         })
@@ -217,35 +223,38 @@ class Sampler {
             this.pageKey = key
             this.siteTexts.add(`${this.siteFrame.url()}\n${text}`)
         }
-        this.samples.push({ time: (Date.now() - this.startedAt) / 1000, key: frameKey(lines, this.pageKey) })
     }
 
     async loop() {
         while (!this.stopped && !this.error) {
-            await this.exclusive(() => this.read()).catch((error) => { this.error = error })
+            await this.read().catch((error) => { this.error = error })
             await sleep(250)
         }
     }
 
     // Shows the last path of the list that BookStack finds, else the first. A request with the session of the page
-    // checks each path first, so that the film never shows a page that BookStack does not find.
-    show(show) {
+    // checks each path first, so that the film never shows a page that BookStack does not find. The capture goes on
+    // during the checks and while the page loads.
+    async show(show) {
         const paths = [show ?? []].flat()
-        if (paths.length === 0) return undefined
-        return this.exclusive(async () => {
-            const request = this.siteFrame.page().context().request
-            let shown = paths[0]
-            for (const path of paths.slice(1).reverse()) {
-                const response = await request.get(new URL(path, site).href)
-                const found = response.ok()
-                await response.dispose()
-                if (found) {
-                    shown = path
-                    break
-                }
+        if (paths.length === 0) return
+        const request = this.siteFrame.page().context().request
+        let shown = paths[0]
+        for (const path of paths.slice(1).reverse()) {
+            const response = await request.get(new URL(path, site).href)
+            const found = response.ok()
+            await response.dispose()
+            if (found) {
+                shown = path
+                break
             }
-            await this.siteFrame.goto(new URL(shown, site).href)
-        })
+        }
+        this.loading = true
+        try {
+            await this.exclusive(() => this.siteFrame.goto(new URL(shown, site).href))
+        } finally {
+            this.loading = false
+        }
     }
 
     settled() {
