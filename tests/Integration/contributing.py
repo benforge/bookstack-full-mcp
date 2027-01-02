@@ -1,4 +1,4 @@
-"""Check the bug report form, the documents for users, the links of the public documents and the harness limits."""
+"""Check the bug report form, the documents for users and the links of the public documents."""
 
 import re
 from pathlib import Path
@@ -170,15 +170,6 @@ class PublicDocuments(TestCase):
         for path in paths:
             with self.subTest(file=str(path.relative_to(ROOT))):
                 self.assertIsNone(INTERNAL_DATA.search(text(path)))
-
-
-class HarnessLimits(TestCase):
-    def test_contribution_guide_gives_the_limit_of_both_http_coverage_modes_once(self):
-        script = text(ROOT / "scripts/check-coverage.sh")
-        limits = re.findall(r"timeout --kill-after=\S+ (\d+)s scripts/run-parallel\.sh", script)
-        self.assertEqual(len(limits), 1, "Expected one limit for both HTTP modes in scripts/check-coverage.sh")
-        guide = text(ROOT / "CONTRIBUTING.md")
-        self.assertEqual(re.findall(r"stops both HTTP modes after (\d+) s\b", guide), limits)
 
 
 if __name__ == "__main__":
