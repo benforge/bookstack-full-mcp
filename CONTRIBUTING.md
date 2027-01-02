@@ -488,7 +488,8 @@ To film a new version of the module, run `bench.sh down`, remove `/path/to/work/
 ### Connect Claude Code
 
 BookStack must run: start it with `bench.sh up`.
-Use a separate profile and a working folder that contains only a copy of `scripts/demo/incident-notes.md`:
+Use a separate profile and a working folder that contains only a copy of `scripts/demo/incident-notes.md`.
+Give the working folder a neutral name, for example `/var/tmp/quillfield-it`: Claude Code reads the notes by their full path, so the film shows the folder.
 
 ```sh
 export CLAUDE_CONFIG_DIR=/path/to/profile
@@ -502,6 +503,8 @@ claude
 `connect.mjs` signs in to BookStack as the account and approves the consent in a headless browser.
 It prints only the step and the exit code of `claude mcp login`, never its output, the URL or a token.
 Then start `claude` once in the working folder and trust the folder.
+In this session, type `/letter`, press Esc, type `/passes` and press Esc.
+After this, the profile no longer shows "You've got mail" and "Share Claude Code and earn $10" at start-up.
 `claude mcp list` must show `bookstack-demo` as connected.
 Then stop BookStack:
 
@@ -514,18 +517,36 @@ scripts/demo/bench.sh down /path/to/work
 
 `scripts/demo/scenarios` has the requests of each demonstration, in English.
 `bench.sh run` recreates the data, starts BookStack, runs the recorder with the scenario and an output folder, then stops BookStack, also when the recorder fails.
-It keeps the instance for the next film, and exits with the exit code of the recorder:
+It keeps the instance for the next film, and exits with the exit code of the recorder.
+
+Write `/path/to/mcp.json` with only the server of the demonstrations:
+
+```json
+{"mcpServers": {"bookstack-demo": {"type": "http", "url": "http://127.0.0.1:8080/mcp"}}}
+```
+
+Then film:
 
 ```sh
 cd /path/to/repository
 export DEMO_STAGE=/path/to/stage DEMO_EMAIL=morgan.lee@example.com
+export DEMO_TERMINAL='["claude", "--allowedTools", "mcp__bookstack-demo", "--strict-mcp-config", "--mcp-config", "/path/to/mcp.json"]'
+export DISABLE_AUTOUPDATER=1 CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false
 scripts/demo/bench.sh run /path/to/work node scripts/demo/record.mjs scripts/demo/scenarios/1-notes-to-book.json /path/to/film
 ```
+
+These settings keep the start screen of Claude Code clean:
+
+- `--strict-mcp-config` with `--mcp-config` loads only `bookstack-demo`, not the other servers of the profile or of its plugins. Without it, the film can show "MCP servers need authentication".
+- `DISABLE_AUTOUPDATER=1` stops the automatic updates, and so the "Update available" notice.
+- `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` removes the grayed-out suggestion in the prompt input.
 
 `bench.sh run` gives the URL of BookStack and the accounts file to the recorder in `DEMO_URL` and `DEMO_ACCOUNTS`.
 
 The recorder opens one page of 1280x720 pixels: Claude Code in `ttyd` on the left, BookStack on the right.
 It types each request, waits until Claude Code is idle, and shows the BookStack page of the scenario.
+A request can give a list of pages: the recorder shows the last page of the list that BookStack finds, else the first.
+For example, scenario 1 shows the Operations shelf until Claude Code creates the book, then the book.
 Claude Code runs with the tools of `bookstack-demo` allowed, without the account and the folder on the screen, and without the MCP servers of the claude.ai account.
 The header of `record.mjs` lists its settings.
 
@@ -533,7 +554,7 @@ Then the recorder:
 
 1. writes the text of the terminal and of BookStack in `terminal.txt` and `bookstack.txt`. The terminal text has each screen with all its lines, and a line that the terminal cuts stays one line;
 2. runs `scripts/demo/privacy-check.py` on them. It refuses an address outside `example.com`, a token and a secret JSON field, also when a line cut hides them, when a JSON field has its key, its colon and its value on different lines of one screen, or when a JSON escape such as `\u0061` writes a character. It also refuses an empty capture;
-3. cuts the waits: each part of the film that does not change for more than 2 s keeps 1 s;
+3. cuts the waits: each part of the film that does not change for more than 2 s keeps 1 s. Texts that change on their own do not count as a change: the turning sign, the time and the tokens of the status line of Claude Code, the blinking sign and the call counter of a tool summary line, the hint of the status bar, and the relative time of a BookStack date, such as "17 seconds ago". A tool summary line has only tool parts, such as "reading 1 file" or "calling bookstack-demo 2 times". A BookStack date is in the metadata of an entity, in an activity or on a book card, where BookStack puts the absolute date in the title. Each other line of the terminal and each other text of the page counts whole, with its spaces, also a sentence such as "Reading the report shows we tried calling Support 17 times" or a link such as "Last backup failed 17 hours ago";
 4. writes `film.mp4` and `film.gif`. The GIF must be under 10 MB, the limit of GitHub. It lists the cut waits and their length, also in `cuts.txt`.
 
 The log of the recorder gives only the steps, the lengths and the reason of a failure, never a request or a captured text.

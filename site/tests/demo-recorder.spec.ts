@@ -64,6 +64,29 @@ const escapedQuoteFields = [
     { layout: 'on one line', field: escapedQuoteField },
     { layout: 'on three lines', field: escapedQuoteField.replace(': ', '\n:\n') },
 ]
+// Works 8 s on each line, then creates the book of the fake BookStack: it writes the file BOOK.
+const bookShell = [
+    'bash', '--norc', '--noprofile', '-c',
+    'echo "Fake assistant ready"; while IFS= read -r line; do echo "Working on: $line";' +
+    ' printf "Thinking (esc to interrupt)"; sleep 8; touch "$BOOK"; printf "\\r\\033[K"; echo "Done: $line"; done',
+]
+// The shelf and the book of the fake BookStack. The book exists when the file of the test exists.
+const shelfPath = '/shelves/operations'
+const bookPath = '/books/disaster-recovery'
+let book = ''
+// The page of the fake BookStack that answers late once, after 3.5 s: to the request that checks the path, or to the
+// navigation of the film. The server writes the file start when its late answer starts.
+const slowPath = '/books/slow'
+let slow = { navigation: false, start: '' }
+// Works until the late answer of the fake BookStack starts. During this answer, shows a message on a green background
+// for 2 s, then shows the text before the message again.
+const transientShell = [
+    'bash', '--norc', '--noprofile', '-c',
+    'echo "Fake assistant ready"; read -r line; printf "Working (esc to interrupt)";' +
+    ' for i in $(seq 300); do [ -e "$SLOW_START" ] && break; sleep 0.1; done; sleep 0.6;' +
+    ' printf "\\r\\033[K\\033[42mCreating chapter Restore (esc to interrupt)\\033[0m"; sleep 2;' +
+    ' printf "\\r\\033[KWorking (esc to interrupt)"; sleep 2; printf "\\r\\033[KDone\\n"; read -r line',
+]
 // Answers each line at once.
 const quickShell = ['bash', '--norc', '--noprofile', '-c', 'echo "Fake assistant ready"; while IFS= read -r line; do echo "Done"; done']
 // A fictitious value that has the shape of a real address.
@@ -74,13 +97,34 @@ let siteUrl: string
 
 test.beforeAll(async () => {
     site = createServer((request, response) => {
+        if (request.url === shelfPath) {
+            response.writeHead(200, { 'Content-Type': 'text/html' })
+            return response.end('<!doctype html><title>Fake BookStack</title><h1>Shelf Operations</h1>')
+        }
+        if (request.url === slowPath) {
+            // Chromium gives this header to the navigation of a frame, not to a request of the recorder.
+            const navigation = request.headers['sec-fetch-dest'] === 'iframe'
+            const late = slow.start !== '' && !existsSync(slow.start) && navigation === slow.navigation
+            if (late) writeFileSync(slow.start, '')
+            return setTimeout(() => {
+                response.writeHead(200, { 'Content-Type': 'text/html' })
+                response.end('<!doctype html><title>Fake BookStack</title><h1>Book Restore</h1>')
+            }, late ? 3500 : 0)
+        }
+        if (request.url === bookPath) {
+            const found = book !== '' && existsSync(book)
+            response.writeHead(found ? 200 : 404, { 'Content-Type': 'text/html' })
+            return response.end(`<!doctype html><title>Fake BookStack</title><h1>${found ? 'Book Disaster recovery' : 'Book not found'}</h1>`)
+        }
         response.writeHead(200, { 'Content-Type': 'text/html' })
         // A page whose text cannot be read after some reads, as a page that the recorder cannot capture.
         const unreadable = request.url === '/unreadable'
             ? '<script>let reads = 0; Object.defineProperty(document, "body", { get() { if (++reads > 8) throw new Error("x"); ' +
               'return document.documentElement } })</script>'
             : ''
-        response.end(`<!doctype html><title>Fake BookStack</title>${unreadable}<h1>Operations</h1><p>Shelf of morgan.lee@example.com</p>`)
+        response.end(`<!doctype html><title>Fake BookStack</title>${unreadable}<h1>Operations</h1><p>Shelf of morgan.lee@example.com</p>` +
+            // A date of BookStack: the privacy check reads the text of the page as it shows.
+            '<p>Created <span title="2027-01-02 09:43:00 UTC">17 seconds ago</span></p>')
     })
     await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve))
     const address = site.address()
@@ -149,6 +193,31 @@ function filesOf(run: Run): string[] {
     return existsSync(film) ? readdirSync(film, { recursive: true, encoding: 'utf8' }) : []
 }
 
+// The BookStack pages that the film showed, in their order: the path of each page and its text.
+function shownPages(run: Run): { path: string, text: string }[] {
+    return readFileSync(join(run.folder, 'film', 'bookstack.txt'), 'utf8').trimEnd().split('\n\0\n').map((page) => {
+        const [url, ...text] = page.split('\n')
+        return { path: new URL(url).pathname, text: text.join('\n') }
+    })
+}
+
+// The number of frames of the film, at 10 frames per second, that show a green background at the top of the terminal.
+function greenFrames(run: Run): number {
+    const [width, height] = [640, 160]
+    const video = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', join(run.folder, 'film', 'film.mp4'),
+        '-vf', `fps=10,crop=${width}:${height}:0:0`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 28 })
+    const frame = width * height * 3
+    let frames = 0
+    for (let start = 0; start + frame <= video.length; start += frame) {
+        let green = 0
+        for (let pixel = start; pixel < start + frame; pixel += 3) {
+            if (video[pixel + 1] > 150 && video[pixel] < 100 && video[pixel + 2] < 100) green++
+        }
+        if (green > 500) frames++
+    }
+    return frames
+}
+
 // A JSON file with a comma after its last value: JSON.parse refuses it, and its error message can show a part of it.
 function invalidJson(value: string): string {
     return `{"name": "test", "requests": [{"text": "${value}"}],}`
@@ -188,7 +257,10 @@ test.describe('demonstration recorder', () => {
         expect(terminalText).toContain('Done: Tag the old drafts')
         // Claude Code hides the account and the folder, and loads no MCP server of the claude.ai account.
         expect(terminalText).toContain('Fake assistant ready: demo=1 hide-cwd=1 claude.ai-servers=false')
-        expect(readFileSync(join(film, 'bookstack.txt'), 'utf8')).toContain('Shelf of morgan.lee@example.com')
+        const siteText = readFileSync(join(film, 'bookstack.txt'), 'utf8')
+        expect(siteText).toContain('Shelf of morgan.lee@example.com')
+        expect(siteText).toContain('Created 17 seconds ago')
+        expect(siteText).not.toMatch(/[\u{E000}\u{E001}]/u)
     })
 
     test('stops ttyd after a request that does not end, checks the capture and keeps no output', async () => {
@@ -310,6 +382,41 @@ test.describe('demonstration recorder', () => {
             rmSync(run.folder, { recursive: true, force: true })
         }
     })
+
+    test('shows the first path of a show list while BookStack does not find the last one, then the last one', async () => {
+        book = join(mkdtempSync(join(tmpdir(), 'bsfm-book-')), 'created')
+        const scenario = JSON.stringify({ name: 'test', start: '/', requests: [{ text: 'Create the book', show: [shelfPath, bookPath] }] })
+        const run = record(bookShell, [], { BOOK: book }, '/', scenario)
+        expect(await run.exit, run.output()).toBe(0)
+        const pages = shownPages(run)
+        expect(pages.map(({ path }) => path)).toEqual(['/', shelfPath, bookPath])
+        expect(pages.find(({ path }) => path === bookPath)?.text).toContain('Book Disaster recovery')
+        expect(pages.map(({ text }) => text).join('\n')).not.toContain('not found')
+    })
+
+    test('shows the path of a show string', async () => {
+        const scenario = JSON.stringify({ name: 'test', start: '/', requests: [{ text: 'Hello', show: shelfPath }] })
+        const run = record(quickShell, [], {}, '/', scenario)
+        expect(await run.exit, run.output()).toBe(0)
+        expect(shownPages(run).map(({ path }) => path)).toEqual(['/', shelfPath])
+    })
+
+    for (const { kind, navigation, show } of [
+        { kind: 'the check of a show path', navigation: false, show: ['/', slowPath] },
+        { kind: 'the navigation to a show path', navigation: true, show: [slowPath] },
+    ]) {
+        test(`captures the terminal while ${kind} waits for a late answer of BookStack`, async () => {
+            slow = { navigation, start: join(mkdtempSync(join(tmpdir(), 'bsfm-slow-')), 'started') }
+            const scenario = JSON.stringify({ name: 'test', start: '/', requests: [{ text: 'Create a chapter', show }] })
+            const run = record(transientShell, [], { SLOW_START: slow.start, DEMO_TIMEOUT: '30' }, '/', scenario)
+            expect(await run.exit, run.output()).toBe(0)
+            expect(existsSync(slow.start)).toBe(true)
+            // The privacy check reads terminal.txt.
+            expect(readFileSync(join(run.folder, 'film', 'terminal.txt'), 'utf8')).toContain('Creating chapter Restore')
+            expect(greenFrames(run)).toBeGreaterThanOrEqual(5)
+            expect(shownPages(run).map(({ path }) => path)).toEqual(['/', slowPath])
+        })
+    }
 
     test('refuses a film when a read of the BookStack page fails after a successful read', async () => {
         const run = record(quickShell, ['Hello'], {}, '/unreadable')
