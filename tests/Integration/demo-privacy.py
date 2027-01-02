@@ -143,7 +143,8 @@ def secret_fields(value):
             text = one_line(spell(key), value)
             for depth in range(3):
                 yield f"{key} {spelling}, escaped {depth} times, on one line", text
-                yield f"{key} {spelling}, escaped {depth} times, on three lines", text.replace(": ", "\n    :\n      ", 1)
+                three_lines_text = text.replace(": ", "\n    :\n      ", 1)
+                yield f"{key} {spelling}, escaped {depth} times, on three lines", three_lines_text
                 text = escape_json_text(text)
 
 
