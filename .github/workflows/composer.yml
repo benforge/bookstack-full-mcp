@@ -98,8 +98,8 @@ jobs:
       matrix:
         resolution: [locked, lowest, latest]
     runs-on: ubuntu-24.04
-    # Run 52445043217 took up to 12 min 10 s without mutation batches. Allow at least 1.5 times that duration.
-    timeout-minutes: 20
+    # CONTRIBUTING.md, section Time limits of both HTTP modes, gives the reason and the measures of this limit.
+    timeout-minutes: 30
     env:
       CHECK_COMMITS: >-
         ${{ case(matrix.resolution == 'locked' && needs.previous.outputs.reuse != 'true' &&

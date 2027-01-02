@@ -225,6 +225,42 @@ Each HTTP worker uses its own database, BookStack folder and loopback ports.
 The runner stops the worker services, drops their databases and removes their folders on exit.
 The header of `tests/Http/bin/run-installed.sh` lists the settings for standalone HTTP runs.
 
+#### Time limits of both HTTP modes
+
+The coverage check stops both HTTP modes after 1,050 s, setup and cleanup included (`scripts/check-coverage.sh`).
+This limit stops a suite that hangs. The runner then stops the worker services and removes their databases and folders, and the check gives the duration of both HTTP modes.
+The Composer harness jobs `locked`, `lowest` and `latest` stop after 30 minutes (`timeout-minutes` in [composer.yml](.github/workflows/composer.yml)).
+The job limit must be longer than the HTTP limit plus the other steps of the job.
+Otherwise, a slow runner stops the job before the HTTP limit, and the job shows no diagnostic of the HTTP modes.
+
+Two tests check these limits:
+
+- `tests/Integration/ci-triggers.py` checks that each limit is 1.5 to 2 times its reference duration: 686.4 s for both HTTP modes, and 18 minutes 4 seconds for the job.
+- `tests/Integration/composer-workflow.py` checks that the job limit is at least the HTTP limit plus 550 s.
+
+In CI, with 2 Pest workers for each mode, the line `HTTP modes, including setup and cleanup` of each job gave these durations.
+The same code took from 470 s to more than 720 s, because the speed of GitHub runners changes.
+
+| Run | `locked` | `lowest` | `latest` |
+|---|---|---|---|
+| 53224950681 | 536.5 s | 560.1 s | 656.3 s |
+| 53225027996 | 650.5 s | 470.4 s | 554.0 s |
+| 53227105589, attempt 1 | 494.9 s | stopped at 720.1 s, the earlier limit | 500.4 s |
+| 53227105589, attempt 2 | | 686.4 s | |
+
+The HTTP reference is the longest complete duration, 686.4 s. The limit of 1,050 s is 1.53 times this duration.
+
+The job durations come from the 45 Composer runs from 53188178193 to 53229352263.
+The longest successful harness job took 1,084 s, 18 minutes 4 seconds (run 53201611311, job `latest`, and run 53223832039, job `lowest`).
+This is the job reference. The limit of 30 minutes is 1.66 times this duration.
+
+In these runs, the step that runs `composer check` took at most 1,090 s (run 53229352263, job `locked`).
+Its HTTP modes took at most 740 s, the earlier limit plus the 20 s of `--kill-after`. Thus the other checks of this step took at least 350 s.
+This job exceeded the earlier job limit of 20 minutes.
+Before this step, a job takes about 60 s. After it, a job takes at most 120 s.
+With the 20 s of `--kill-after`, the slowest job takes about 60 s + 350 s + 20 s + 120 s = 550 s more than its HTTP modes.
+With the HTTP limit of 1,050 s, the slowest job takes about 1,600 s, less than the 1,800 s of the job limit.
+
 ### Mutation tests of OAuth and the rights
 
 `composer mutation` runs Pest mutation tests on the OAuth and rights code. `composer check` does not run them.
@@ -381,6 +417,7 @@ gh workflow run composer.yml --ref BRANCH -f mutation=oauth-schema
 The [Composer](.github/workflows/composer.yml), [BookStack host](.github/workflows/bookstack.yml),
 [MCP conformance](.github/workflows/conformance.yml) and [zizmor](.github/workflows/zizmor.yml) workflows
 give the measurement or estimate for each job’s `timeout-minutes` limit.
+For the Composer harness jobs, see [Time limits of both HTTP modes](#time-limits-of-both-http-modes).
 The mutation job limit includes setup time. The batch limit applies only to the batch.
 
 ### Checks with a host or a test environment
