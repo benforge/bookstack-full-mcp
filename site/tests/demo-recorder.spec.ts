@@ -64,6 +64,16 @@ const escapedQuoteFields = [
     { layout: 'on one line', field: escapedQuoteField },
     { layout: 'on three lines', field: escapedQuoteField.replace(': ', '\n:\n') },
 ]
+// Works 8 s on each line, then creates the book of the fake BookStack: it writes the file BOOK.
+const bookShell = [
+    'bash', '--norc', '--noprofile', '-c',
+    'echo "Fake assistant ready"; while IFS= read -r line; do echo "Working on: $line";' +
+    ' printf "Thinking (esc to interrupt)"; sleep 8; touch "$BOOK"; printf "\\r\\033[K"; echo "Done: $line"; done',
+]
+// The shelf and the book of the fake BookStack. The book exists when the file of the test exists.
+const shelfPath = '/shelves/operations'
+const bookPath = '/books/disaster-recovery'
+let book = ''
 // Answers each line at once.
 const quickShell = ['bash', '--norc', '--noprofile', '-c', 'echo "Fake assistant ready"; while IFS= read -r line; do echo "Done"; done']
 // A fictitious value that has the shape of a real address.
@@ -74,6 +84,15 @@ let siteUrl: string
 
 test.beforeAll(async () => {
     site = createServer((request, response) => {
+        if (request.url === shelfPath) {
+            response.writeHead(200, { 'Content-Type': 'text/html' })
+            return response.end('<!doctype html><title>Fake BookStack</title><h1>Shelf Operations</h1>')
+        }
+        if (request.url === bookPath) {
+            const found = book !== '' && existsSync(book)
+            response.writeHead(found ? 200 : 404, { 'Content-Type': 'text/html' })
+            return response.end(`<!doctype html><title>Fake BookStack</title><h1>${found ? 'Book Disaster recovery' : 'Book not found'}</h1>`)
+        }
         response.writeHead(200, { 'Content-Type': 'text/html' })
         // A page whose text cannot be read after some reads, as a page that the recorder cannot capture.
         const unreadable = request.url === '/unreadable'
@@ -147,6 +166,14 @@ function expectNoOutput(run: Run) {
 function filesOf(run: Run): string[] {
     const film = join(run.folder, 'film')
     return existsSync(film) ? readdirSync(film, { recursive: true, encoding: 'utf8' }) : []
+}
+
+// The BookStack pages that the film showed, in their order: the path of each page and its text.
+function shownPages(run: Run): { path: string, text: string }[] {
+    return readFileSync(join(run.folder, 'film', 'bookstack.txt'), 'utf8').trimEnd().split('\n\0\n').map((page) => {
+        const [url, ...text] = page.split('\n')
+        return { path: new URL(url).pathname, text: text.join('\n') }
+    })
 }
 
 // A JSON file with a comma after its last value: JSON.parse refuses it, and its error message can show a part of it.
@@ -309,6 +336,24 @@ test.describe('demonstration recorder', () => {
             if (existsSync(locked)) chmodSync(locked, 0o700)
             rmSync(run.folder, { recursive: true, force: true })
         }
+    })
+
+    test('shows the first path of a show list while BookStack does not find the last one, then the last one', async () => {
+        book = join(mkdtempSync(join(tmpdir(), 'bsfm-book-')), 'created')
+        const scenario = JSON.stringify({ name: 'test', start: '/', requests: [{ text: 'Create the book', show: [shelfPath, bookPath] }] })
+        const run = record(bookShell, [], { BOOK: book }, '/', scenario)
+        expect(await run.exit, run.output()).toBe(0)
+        const pages = shownPages(run)
+        expect(pages.map(({ path }) => path)).toEqual(['/', shelfPath, bookPath])
+        expect(pages.find(({ path }) => path === bookPath)?.text).toContain('Book Disaster recovery')
+        expect(pages.map(({ text }) => text).join('\n')).not.toContain('not found')
+    })
+
+    test('shows the path of a show string', async () => {
+        const scenario = JSON.stringify({ name: 'test', start: '/', requests: [{ text: 'Hello', show: shelfPath }] })
+        const run = record(quickShell, [], {}, '/', scenario)
+        expect(await run.exit, run.output()).toBe(0)
+        expect(shownPages(run).map(({ path }) => path)).toEqual(['/', shelfPath])
     })
 
     test('refuses a film when a read of the BookStack page fails after a successful read', async () => {
