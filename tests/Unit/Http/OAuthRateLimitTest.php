@@ -131,6 +131,28 @@ it('keeps the count under a lock of the address that expires after 10 s', functi
         ->and($cache['store']->locks)->toBe([]);
 });
 
+it('counts the request once and stops waiting as soon as a retry gets the lock', function (): void {
+    $lock = Cache::lock(rateLimitLockName('192.0.2.10'), 10);
+    expect($lock->get())->toBeTrue();
+    Sleep::fake();
+
+    try {
+        $waits = 0;
+        Sleep::whenFakingSleep(static function () use ($lock, &$waits): void {
+            ++$waits;
+            if ($waits === 3) {
+                $lock->release();
+            }
+        });
+
+        expect(rateLimitRequest())->toBe([200, null])
+            ->and(Cache::get(rateLimitKey()))->toBe([1, Carbon::now()->getTimestamp() + 60]);
+        Sleep::assertSleptTimes(3);
+    } finally {
+        Sleep::fake(false);
+    }
+});
+
 it('waits 10 ms before each of the 100 retries for a busy lock of the address', function (): void {
     Cache::lock(rateLimitLockName('192.0.2.10'), 10)->get();
     Sleep::fake();

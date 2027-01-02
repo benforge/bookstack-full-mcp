@@ -219,6 +219,11 @@ try {
     }
 
     printf("%d / %d executable lines covered (%.8f%%).\n", $covered, $executable, 100 * $covered / $executable);
+    $output = getenv('BADGE_COVERAGE');
+    // Probes pass a separate source directory. Only record the installed test run.
+    if (!isset($argv[2]) && is_string($output) && file_put_contents($output, json_encode([$covered, $executable], JSON_THROW_ON_ERROR)) === false) {
+        throw new RuntimeException('Cannot write the line counts.');
+    }
     printUncoveredLines($lines);
     if ($covered !== $executable) {
         exit(1);

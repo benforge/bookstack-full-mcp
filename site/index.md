@@ -29,7 +29,7 @@ features:
     details: Get pages, chapters, and books as HTML, PDF, plain text, Markdown, or ZIP. Add a book, chapter, or page from a portable ZIP export.
     link: /docs/guide/use#export
   - title: Administer BookStack
-    details: Read the audit log, and list, create, change, and delete accounts and roles. These actions need administrative access that you approve, and BookStack still checks your permissions.
+    details: "Read the audit log, and manage accounts and roles: list, read, create, change, and delete them. These actions need administrative access that you approve, and BookStack still checks your permissions. To choose an owner or a role for content permissions, write access can list account and role names, if your BookStack permissions allow it."
     link: /docs/guide/use#manage-accounts
   - title: Choose the tools
     details: As an administrator, turn off the tool families that your users do not need.

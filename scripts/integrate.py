@@ -20,7 +20,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 TOKEN = os.environ.pop("GH_TOKEN", "")
 AUDIT = "Security audit of the workflows and the Dependabot configuration"
-WATCHED = [".github/workflows/", ".github/dependabot.yml"]
+WATCHED = [".github/**"]
 HELPER = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]
 
 

@@ -70,8 +70,8 @@ The client opens the BookStack sign-in page in your browser.
 
 1. Check the BookStack address, then sign in.
 2. On the consent page, check the account, the client name, and the access that the client asks for:
-   - `mcp:read` lets the client list and read pages, chapters, books, shelves, attachments, images, comments, revisions, and imports, compare revisions, export pages, chapters, and books, search content, list tags and recycle bin items, and read content permissions, system details, and API documentation.
-   - `mcp:write` also lets the client create, change, and delete pages, chapters, books, shelves, attachments, images, and comments, restore and delete revisions, upload, run, and delete imports, and move pages, chapters, and attachments. It can also restore or permanently purge recycle bin items and [change content permissions and ownership](use.md#read-and-change-content-permissions). Restoring a revision replaces the page name and content. Deleting a revision is permanent. The client can change the owner and remove access to a book and its contents. See [what a deletion removes](use.md#delete), [how to use the recycle bin](use.md#use-the-recycle-bin), and [how to import content](use.md#import-content-from-a-zip-file).
+   - `mcp:read` lets the client list and read pages, chapters, books, shelves, attachments, images, comments, revisions, and imports, compare revisions, export pages, chapters, and books, search content, list tags and recycle bin items, and read content permissions, system details, API documentation, and your account name.
+   - `mcp:write` also lets the client create, change, and delete pages, chapters, books, shelves, attachments, images, and comments, restore and delete revisions, upload, run, and delete imports, and move pages, chapters, and attachments. It can also restore or permanently purge recycle bin items, list roles and accounts to choose, and change content permissions and ownership. The list and the change depend on the BookStack permissions of your account. See [the permissions that they need](use.md#read-and-change-content-permissions). Restoring a revision replaces the page name and content. Deleting a revision is permanent. The client can change the owner and remove access to a book and its contents. See [what a deletion removes](use.md#delete), [how to use the recycle bin](use.md#use-the-recycle-bin), and [how to import content](use.md#import-content-from-a-zip-file).
    - `mcp:admin` lets the client [read audit log entries](use.md#read-the-audit-log), including IP addresses, and [list, read, create, update, and delete accounts](use.md#manage-accounts), with email addresses. The same consent covers reading roles, and creating, changing, or deleting roles. It covers immediate changes to role and account permissions, including your own. BookStack permanently deletes an account that you delete.
 3. Select **Approve** to give this access, or **Deny** to refuse it.
 
@@ -88,7 +88,7 @@ codex mcp login bookstack --scopes mcp:read,mcp:write
 
 ## Give administrative access
 
-At the first sign-in, the module suggests only read and write access to content.
+At the first sign-in, the module suggests only `mcp:read` and `mcp:write`. See what they let the client do in step 2 of [Sign in](#sign-in).
 If you ask to read the audit log, [manage accounts](use.md#manage-accounts), or [manage roles](use.md#manage-roles) without administrative access, the module asks the client to add the first access that is missing to your existing access: read access first, then `mcp:admin`. A tool that the instance turned off can get another answer. See [Turn off tool families](install.md#turn-off-tool-families).
 If your client supports this request, it opens the consent page again.
 Check the full list of permissions before you approve.

@@ -1,0 +1,13 @@
+{
+    "name": "Reorganise a book",
+    "start": "/books/operations",
+    "requests": [
+        {
+            "text": "The Operations book is a mess. Propose a clearer structure, then move the pages once I agree."
+        },
+        {
+            "text": "Yes, go ahead.",
+            "show": "/books/operations"
+        }
+    ]
+}

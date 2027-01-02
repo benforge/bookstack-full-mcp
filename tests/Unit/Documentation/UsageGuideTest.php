@@ -220,3 +220,29 @@ it('describes the two instance reads and the details of the instance that they s
         ->toContain('**Access system API**')
         ->toContain('changes nothing in BookStack');
 });
+
+it('says that the client can list the roles and at most 20 accounts to choose for permissions, search an account by name, with the BookStack rights', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $permissions = explode("\n## ", explode("\n## Read and change content permissions\n", $guide)[1] ?? '')[0];
+
+    expect($permissions)->toContain('To help you choose, the client can list the accounts that can become the owner, and the roles that you can give permissions to.')
+        ->toContain('The list gives every role except Admin, and at most 20 accounts. Both are sorted by name.')
+        ->toContain('To find another account, ask the client to search for a part of its name.')
+        ->toContain('This list needs one of these two permissions, or **Manage users**.')
+        ->toContain('The guest account cannot get this list, even with these permissions.');
+    expect($permissions)->not->toContain('the accounts that you can choose as the owner or give permissions to');
+});
+
+it('keeps the role permissions and administrative access of the roles section to the management of roles', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $roles = explode("\n## ", explode("\n## Manage roles\n", $guide)[1] ?? '')[0];
+
+    expect($roles)->toContain('To choose a role for the permissions of a shelf, book, chapter, or page, you need neither this permission nor administrative access. See [Read and change content permissions](#read-and-change-content-permissions).');
+});
+
+it('says that the client can read your account name to find your own comments', function (): void {
+    $guide = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/guide/use.md');
+    $comments = explode("\n## ", explode("\n## Discuss a page in comments\n", $guide)[1] ?? '')[0];
+
+    expect($comments)->toContain('To find your own comments and replies, the client can read the name of your account.');
+});

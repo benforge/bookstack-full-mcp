@@ -195,6 +195,7 @@ const HTTP_EXPECTED_SCHEMAS = [
     'bookstack_pages_update' => [['id' => 'integer', 'book_id' => 'integer', 'chapter_id' => 'integer', 'name' => 'string', 'html' => 'string', 'markdown' => 'string', 'tags' => 'array', 'changelog' => 'string', 'priority' => 'integer'], ['id']],
     'bookstack_content_permissions_read' => [['contentType' => 'string', 'contentId' => 'integer'], ['contentType', 'contentId']],
     'bookstack_content_permissions_update' => [['contentType' => 'string', 'contentId' => 'integer', 'owner_id' => 'integer', 'role_permissions' => 'array', 'fallback_permissions' => ['object', 'null']], ['contentType', 'contentId']],
+    'bookstack_content_permissions_choices_list' => [['search' => 'string'], []],
     'bookstack_recycle_bin_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
     'bookstack_recycle_bin_purge' => [['deletionId' => 'integer'], ['deletionId']],
     'bookstack_recycle_bin_restore' => [['deletionId' => 'integer'], ['deletionId']],
@@ -223,6 +224,7 @@ const HTTP_EXPECTED_SCHEMAS = [
     'bookstack_users_list' => [['count' => 'integer', 'offset' => 'integer', 'sort' => 'string', 'filter' => 'object'], []],
     'bookstack_users_read' => [['id' => 'integer'], ['id']],
     'bookstack_users_update' => [['id' => 'integer', 'name' => 'string', 'email' => 'string', 'external_auth_id' => 'string', 'language' => 'string', 'password' => 'string', 'roles' => 'array'], ['id']],
+    'bookstack_my_account_read' => [[], []],
     'bookstack_system_read' => [[], []],
     'bookstack_api_docs_read' => [[], []],
 ];

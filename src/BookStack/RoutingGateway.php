@@ -7,6 +7,7 @@ namespace BookStackFullMcp\BookStack;
 use BookStack\Api\ApiTokenGuard;
 use BookStack\Entities\Queries\EntityQueries;
 use BookStack\Http\Middleware\TrimStrings;
+use BookStackFullMcp\Tools\AccountLookup;
 use BookStackFullMcp\Tools\Export;
 use BookStackFullMcp\Tools\Operation;
 use BookStackFullMcp\Tools\PageAction;
@@ -46,6 +47,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * The module calls the gateway only from its MCP route. The router of
  * BookStack has bound that route.
  *
+ * An account lookup has no REST route. It reads the models of BookStack as
+ * the account of the request, without the "api" guard (AccountChoices).
+ *
  * A file argument goes to the route as an uploaded file, from a temporary
  * file that is deleted after the call. The other arguments stay in the JSON
  * body, so that null and empty lists keep their meaning next to a file.
@@ -61,6 +65,10 @@ final readonly class RoutingGateway implements BookStackGateway
     {
         if ($operation->pageAction instanceof PageAction) {
             return (new PageParts($this))->call($operation->pageAction, $arguments);
+        }
+
+        if ($operation->accountLookup instanceof AccountLookup) {
+            return AccountChoices::read($operation->accountLookup, $this->app->make(Identity::class)->user, $arguments);
         }
 
         $identity = $this->app->make(Identity::class);
