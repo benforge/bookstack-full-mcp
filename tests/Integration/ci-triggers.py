@@ -11,6 +11,7 @@ import math
 import os
 import shutil
 import re
+import runpy
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
@@ -28,7 +29,7 @@ MAIN = "refs/heads/main"
 CANDIDATE = "refs/heads/DEV-1-sample-change"
 SOURCE_CHANGE = ("src/Mcp/Server.php",)
 WORKFLOW_CHANGE = (".github/workflows/composer.yml",)
-DEPENDABOT_CHANGE = (".github/dependabot.yml",)
+WATCHED_CHANGES = (WORKFLOW_CHANGE, (".github/dependabot.yml",), (".github/other",), (".github/actions/build/action.yml",))
 DOCUMENTATION_CHANGE = ("README.md",)
 # The changes outside the paths that the audit watches.
 UNWATCHED_CHANGES = (SOURCE_CHANGE, DOCUMENTATION_CHANGE)
@@ -43,6 +44,7 @@ HOST = {f"BookStack host (PHP {php}, locked)" for php in ("8.3", "8.4", "8.5")}
 HOST_LATEST = {f"BookStack host (PHP {php}, latest)" for php in ("8.3", "8.4", "8.5")}
 CONFORMANCE = {f"MCP conformance ({profile})" for profile in ("2025-06-18", "2025-11-25", "2026-07-28")}
 # The nine required status checks of main, with their exact names.
+BADGES = {"Calculate badges", "Publish badges"}
 REQUIRED = COMPOSER | HOST | CONFORMANCE
 RESOLUTIONS = ("locked", "lowest", "latest")
 BATCHES = [batch["name"] for batch in json.loads((ROOT / "tests/Mutation/batches.json").read_text(encoding="utf-8"))["batches"]]
@@ -56,12 +58,14 @@ def mutation_checks(batches):
 
 # This check runs only when a change touches a watched path. It is not a required status check.
 ZIZMOR = {"Security audit of the workflows and the Dependabot configuration"}
-WATCHED_PATHS = [".github/workflows/**", ".github/dependabot.yml"]
-# The site check runs only when a change touches the site, the guide or its workflow. It is not a required status check.
+# The site check runs only when a change touches the site, the guide, the recorder of the demonstration films, whose
+# test is in site/tests, or its workflow. It is not a required status check.
 SITE = {"Build and test the documentation site"}
-SITE_PATHS = ["site/**", "docs/guide/**", ".github/workflows/site.yml"]
-SITE_CHANGES = (("site/index.md",), ("docs/guide/install.md",), (".github/workflows/site.yml",))
-SITE_COMMANDS = ["npm ci", "npm audit", "npm run build", "npx playwright install --with-deps chromium", "npm test"]
+SITE_PATHS = ["site/**", "docs/guide/**", "scripts/demo/**", ".github/workflows/site.yml"]
+SITE_CHANGES = (("site/index.md",), ("docs/guide/install.md",), ("scripts/demo/record.mjs",),
+                (".github/workflows/site.yml",))
+SITE_COMMANDS = ["npm ci", "npm audit", "npm run build", "npx playwright install --with-deps chromium",
+                 "sudo apt-get update", "sudo apt-get install --yes --no-install-recommends ffmpeg ttyd", "npm test"]
 # The checks of CONTRIBUTING.md that need a host or a test environment, each as one command line of a step.
 HOST_CHECKS = {
     "bash tests/Integration/architecture-harness.sh",
@@ -328,7 +332,7 @@ class CandidateBranchPush(TestCase):
                 self.assertEqual(checks(Event("push", CANDIDATE, files)), REQUIRED)
 
     def test_runs_the_required_checks_and_the_audit_for_a_watched_change(self):
-        for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
+        for files in WATCHED_CHANGES:
             with self.subTest(files=files):
                 self.assertEqual(checks(Event("push", CANDIDATE, files)), REQUIRED | ZIZMOR)
 
@@ -345,15 +349,20 @@ class CandidateBranchPush(TestCase):
 
 
 class MainPush(TestCase):
+    def test_only_main_publishes_badges(self):
+        self.assertEqual(checks(Event("schedule", MAIN, cron="37 * * * *")), BADGES)
+        for ref in (CANDIDATE, "refs/heads/MAIN", "refs/tags/main"):
+            self.assertEqual(checks(Event("workflow_dispatch", ref)) & BADGES, {"Calculate badges"})
+
     def test_runs_the_required_checks_without_the_audit_for_an_unwatched_change(self):
         for files in UNWATCHED_CHANGES:
             with self.subTest(files=files):
-                self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED)
+                self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED | BADGES)
 
     def test_runs_the_required_checks_and_the_audit_for_a_watched_change(self):
-        for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
+        for files in WATCHED_CHANGES:
             with self.subTest(files=files):
-                self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED | ZIZMOR)
+                self.assertEqual(checks(Event("push", MAIN, files)), REQUIRED | BADGES | ZIZMOR)
 
 
 class CacheOnlyPush(TestCase):
@@ -489,11 +498,11 @@ class PreviousRunApi(TestCase):
 
 
 class PullRequest(TestCase):
-    def test_audits_the_workflows_only_when_they_change(self):
+    def test_runs_the_audit_only_for_changes_under_github(self):
         for files in UNWATCHED_CHANGES:
             with self.subTest(files=files):
                 self.assertEqual(checks(Event("pull_request", "refs/pull/1/merge", files)), REQUIRED)
-        for files in (WORKFLOW_CHANGE, DEPENDABOT_CHANGE):
+        for files in WATCHED_CHANGES:
             with self.subTest(files=files):
                 self.assertEqual(checks(Event("pull_request", "refs/pull/1/merge", files)), REQUIRED | ZIZMOR)
 
@@ -510,14 +519,19 @@ class RequiredWorkflowEvents(TestCase):
         schedules = {name: [entry["cron"] for entry in workflow["on"].get("schedule", [])]
                      for name, workflow in workflows().items()}
         self.assertEqual({name: crons for name, crons in schedules.items() if crons},
-                         {**SCHEDULES, "bookstack-watch.yml": [WATCH_CRON]})
+                         {**SCHEDULES, "badges.yml": ["37 * * * *"], "bookstack-watch.yml": [WATCH_CRON]})
 
 
 class Audit(TestCase):
-    def test_push_and_pull_request_watch_the_same_paths(self):
+    def test_integration_and_both_events_watch_the_entire_github_tree(self):
+        # The integration command removes its token from the environment.
+        if "GH_TOKEN" in os.environ:
+            self.addCleanup(os.environ.update, GH_TOKEN=os.environ["GH_TOKEN"])
+        watched = runpy.run_path(str(ROOT / "scripts/integrate.py"))["WATCHED"]
+        self.assertEqual(watched, [".github/**"])
         events = workflows()["zizmor.yml"]["on"]
-        self.assertEqual(events["pull_request"], {"paths": WATCHED_PATHS})
-        self.assertEqual(events["push"], {"branches": ["main", "DEV-*"], "paths": WATCHED_PATHS})
+        self.assertEqual(events["pull_request"], {"paths": watched})
+        self.assertEqual(events["push"], {"branches": ["main", "DEV-*"], "paths": watched})
 
 
 # A push to main without a previous success runs all the checks, as a push to a candidate branch or a pull request.
@@ -563,7 +577,7 @@ class Site(TestCase):
                           Event("pull_request", "refs/pull/1/merge", files)):
                 with self.subTest(event=event):
                     expected = REQUIRED | SITE | (ZIZMOR if files[0].startswith(".github/") else set())
-                    self.assertEqual(checks(event), expected)
+                    self.assertEqual(checks(event), expected | (BADGES if event.ref == MAIN else set()))
 
                     found = commands_by_check(event, SITE_COMMANDS)
                     self.assertEqual(found[next(iter(SITE))], SITE_COMMANDS)
@@ -580,7 +594,7 @@ class Site(TestCase):
 
     def test_reuses_a_previous_success_on_main(self):
         event = Event("push", MAIN, SITE_CHANGES[0], successful_workflows=(workflows()["site.yml"]["name"],))
-        self.assertEqual(checks(event), REQUIRED)
+        self.assertEqual(checks(event), REQUIRED | BADGES)
         self.assertIn("site", running_jobs(workflows()["site.yml"], Event("push", MAIN, SITE_CHANGES[0])))
 
 
@@ -613,7 +627,7 @@ class ManualRun(TestCase):
     def test_runs_the_pinned_suite_on_any_branch(self):
         for ref in (MAIN, CANDIDATE):
             with self.subTest(ref=ref):
-                self.assertEqual(checks(Event("workflow_dispatch", ref)), REQUIRED | HOST_LATEST | WATCH)
+                self.assertEqual(checks(Event("workflow_dispatch", ref)), REQUIRED | HOST_LATEST | WATCH | (BADGES if ref == MAIN else {"Calculate badges"}))
 
     def test_selects_the_latest_suite_on_main_only(self):
         conformance = workflows()["conformance.yml"]
@@ -960,7 +974,7 @@ class RequiredChecks(TestCase):
                    "needs.batches.outputs.batches": nightly["batches"]["outputs"]["batches"]}
         names = [name for workflow in workflows().values() for key, job in workflow["jobs"].items()
                  if key != "previous" for name in check_names(key, job, matrix_values(job, context))]
-        self.assertEqual(sorted(set(names) - LATEST), sorted(REQUIRED | HOST_LATEST | WATCH | ZIZMOR | SITE | PLAN | mutation_checks(BATCHES)))
+        self.assertEqual(sorted(set(names) - LATEST), sorted(BADGES | REQUIRED | HOST_LATEST | WATCH | ZIZMOR | SITE | PLAN | mutation_checks(BATCHES)))
         self.assertEqual(len(names), len(set(names)))
 
 

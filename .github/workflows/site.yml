@@ -5,6 +5,8 @@ on:
     paths:
       - 'site/**'
       - 'docs/guide/**'
+      # The recorder of the demonstration films. Its test is in site/tests.
+      - 'scripts/demo/**'
       - '.github/workflows/site.yml'
   push:
     branches:
@@ -14,6 +16,8 @@ on:
     paths:
       - 'site/**'
       - 'docs/guide/**'
+      # The recorder of the demonstration films. Its test is in site/tests.
+      - 'scripts/demo/**'
       - '.github/workflows/site.yml'
 
 permissions: {}
@@ -46,7 +50,8 @@ jobs:
     if: ${{ !cancelled() && needs.previous.outputs.reuse != 'true' }}
     name: Build and test the documentation site
     runs-on: ubuntu-24.04
-    # On the server, npm ci took 2 s, npm audit 1 s, the build 2 s, the Chromium download 16 s and npm test 22 s.
+    # On the server, npm ci took 2 s, npm audit 1 s, the build 2 s, the Chromium download 16 s and npm test 22 s,
+    # then 41 s more with the test of the recorder of the demonstration films.
     # Allow time for the download of the packages and of the system libraries of the browser.
     timeout-minutes: 10
     permissions:
@@ -80,6 +85,13 @@ jobs:
       # https://playwright.dev/docs/browsers#install-system-dependencies
       - name: Install Chromium and its system libraries
         run: npx playwright install --with-deps chromium
+
+      # The test of the recorder of the demonstration films, site/tests/demo-recorder.spec.ts, starts ttyd and
+      # ffmpeg. Ubuntu 24.04 has both, ttyd 1.7.4 in universe: https://packages.ubuntu.com/noble/ttyd
+      - name: Install ffmpeg and ttyd for the recorder of the demonstration films
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg ttyd
 
       - name: Test the site in the browser
         env:
