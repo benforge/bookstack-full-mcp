@@ -74,6 +74,19 @@ const bookShell = [
 const shelfPath = '/shelves/operations'
 const bookPath = '/books/disaster-recovery'
 let book = ''
+// The page of the fake BookStack that answers late once, after 3.5 s: to the request that checks the path, or to the
+// navigation of the film. The server writes the file start when its late answer starts.
+const slowPath = '/books/slow'
+let slow = { navigation: false, start: '' }
+// Works until the late answer of the fake BookStack starts. During this answer, shows a message on a green background
+// for 2 s, then shows the text before the message again.
+const transientShell = [
+    'bash', '--norc', '--noprofile', '-c',
+    'echo "Fake assistant ready"; read -r line; printf "Working (esc to interrupt)";' +
+    ' for i in $(seq 300); do [ -e "$SLOW_START" ] && break; sleep 0.1; done; sleep 0.6;' +
+    ' printf "\\r\\033[K\\033[42mCreating chapter Restore (esc to interrupt)\\033[0m"; sleep 2;' +
+    ' printf "\\r\\033[KWorking (esc to interrupt)"; sleep 2; printf "\\r\\033[KDone\\n"; read -r line',
+]
 // Answers each line at once.
 const quickShell = ['bash', '--norc', '--noprofile', '-c', 'echo "Fake assistant ready"; while IFS= read -r line; do echo "Done"; done']
 // A fictitious value that has the shape of a real address.
@@ -87,6 +100,16 @@ test.beforeAll(async () => {
         if (request.url === shelfPath) {
             response.writeHead(200, { 'Content-Type': 'text/html' })
             return response.end('<!doctype html><title>Fake BookStack</title><h1>Shelf Operations</h1>')
+        }
+        if (request.url === slowPath) {
+            // Chromium gives this header to the navigation of a frame, not to a request of the recorder.
+            const navigation = request.headers['sec-fetch-dest'] === 'iframe'
+            const late = slow.start !== '' && !existsSync(slow.start) && navigation === slow.navigation
+            if (late) writeFileSync(slow.start, '')
+            return setTimeout(() => {
+                response.writeHead(200, { 'Content-Type': 'text/html' })
+                response.end('<!doctype html><title>Fake BookStack</title><h1>Book Restore</h1>')
+            }, late ? 3500 : 0)
         }
         if (request.url === bookPath) {
             const found = book !== '' && existsSync(book)
@@ -176,6 +199,23 @@ function shownPages(run: Run): { path: string, text: string }[] {
         const [url, ...text] = page.split('\n')
         return { path: new URL(url).pathname, text: text.join('\n') }
     })
+}
+
+// The number of frames of the film, at 10 frames per second, that show a green background at the top of the terminal.
+function greenFrames(run: Run): number {
+    const [width, height] = [640, 160]
+    const video = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', join(run.folder, 'film', 'film.mp4'),
+        '-vf', `fps=10,crop=${width}:${height}:0:0`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 28 })
+    const frame = width * height * 3
+    let frames = 0
+    for (let start = 0; start + frame <= video.length; start += frame) {
+        let green = 0
+        for (let pixel = start; pixel < start + frame; pixel += 3) {
+            if (video[pixel + 1] > 150 && video[pixel] < 100 && video[pixel + 2] < 100) green++
+        }
+        if (green > 500) frames++
+    }
+    return frames
 }
 
 // A JSON file with a comma after its last value: JSON.parse refuses it, and its error message can show a part of it.
@@ -360,6 +400,23 @@ test.describe('demonstration recorder', () => {
         expect(await run.exit, run.output()).toBe(0)
         expect(shownPages(run).map(({ path }) => path)).toEqual(['/', shelfPath])
     })
+
+    for (const { kind, navigation, show } of [
+        { kind: 'the check of a show path', navigation: false, show: ['/', slowPath] },
+        { kind: 'the navigation to a show path', navigation: true, show: [slowPath] },
+    ]) {
+        test(`captures the terminal while ${kind} waits for a late answer of BookStack`, async () => {
+            slow = { navigation, start: join(mkdtempSync(join(tmpdir(), 'bsfm-slow-')), 'started') }
+            const scenario = JSON.stringify({ name: 'test', start: '/', requests: [{ text: 'Create a chapter', show }] })
+            const run = record(transientShell, [], { SLOW_START: slow.start, DEMO_TIMEOUT: '30' }, '/', scenario)
+            expect(await run.exit, run.output()).toBe(0)
+            expect(existsSync(slow.start)).toBe(true)
+            // The privacy check reads terminal.txt.
+            expect(readFileSync(join(run.folder, 'film', 'terminal.txt'), 'utf8')).toContain('Creating chapter Restore')
+            expect(greenFrames(run)).toBeGreaterThanOrEqual(5)
+            expect(shownPages(run).map(({ path }) => path)).toEqual(['/', slowPath])
+        })
+    }
 
     test('refuses a film when a read of the BookStack page fails after a successful read', async () => {
         const run = record(quickShell, ['Hello'], {}, '/unreadable')
