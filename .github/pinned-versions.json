@@ -25,6 +25,7 @@
             "name": "node",
             "source": "node",
             "locations": [
+                ".github/workflows/badges.yml:41",
                 ".github/workflows/conformance.yml:57",
                 ".github/workflows/conformance.yml:177",
                 ".github/workflows/site.yml:69"
@@ -52,7 +53,7 @@
             "locations": [
                 ".github/workflows/composer.yml:194",
                 ".github/workflows/dependency-watch.yml:65",
-                ".github/workflows/zizmor.yml:62"
+                ".github/workflows/zizmor.yml:60"
             ]
         },
         {
