@@ -88,3 +88,32 @@ it('refuses a URL that curl cannot take, without a connection', function (): voi
     expect(stream_select($read, $write, $except, 0))->toBe(0);
     fclose($server);
 });
+
+it('connects only to the checked address, whatever the host of the URL resolves to', function (?string $address, array $connectTo): void {
+    $options = MetadataFetch::options('https://client.example.test/client.json', new MetadataTransfer(5120), $address);
+
+    expect(array_key_exists(CURLOPT_CONNECT_TO, $options) ? $options[CURLOPT_CONNECT_TO] : [])->toBe($connectTo);
+})->with([
+    'an IPv4 address' => ['93.184.215.14', ['::93.184.215.14:']],
+    'an IPv6 address' => ['2606:4700:4700::1111', ['::[2606:4700:4700::1111]:']],
+    'no checked address, for a listed origin' => [null, []],
+]);
+
+it('connects to the checked address of a host name that does not resolve', function (): void {
+    // A server that accepts one connection, says so, and closes it.
+    $script = '$s = stream_socket_server("tcp://127.0.0.1:0"); echo stream_socket_get_name($s, false), "\n";'
+        . ' $c = stream_socket_accept($s, 10); echo $c === false ? "none\n" : "accepted\n";';
+    $process = proc_open([PHP_BINARY, '-r', $script], [1 => ['pipe', 'w']], $pipes);
+    assert(is_resource($process));
+    $address = trim((string) fgets($pipes[1]));
+    $port = substr($address, (int) strrpos($address, ':') + 1);
+
+    try {
+        expect(fn (): string => MetadataFetch::document("https://pinned.invalid:{$port}/client.json", '127.0.0.1'))
+            ->toThrow(InvalidClientMetadata::class, 'the metadata document cannot be fetched');
+        expect(trim((string) fgets($pipes[1])))->toBe('accepted');
+    } finally {
+        proc_terminate($process);
+        proc_close($process);
+    }
+});
