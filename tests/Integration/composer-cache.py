@@ -1,7 +1,7 @@
 """Check the artifacts and caches of the workflows, and the check of the Composer cache.
 
 The repository is public, so the artifacts and caches of its runs are public too.
-No workflow keeps an artifact. The only cache is the Composer cache of package
+Only the badge SVGs and the measurements are public artifacts. The only cache is the Composer cache of package
 archives: each Composer job restores it, and only main saves it.
 """
 
@@ -74,6 +74,8 @@ ALLOWED_ACTIONS = (
     # The restore and the save of the Composer cache:
     # https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/restore/action.yml
     # https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/save/action.yml
+    # https://github.com/actions/upload-artifact/blob/cf430e030ddbb5b0abf93d22962f4752f3646cd9/action.yml
+    "actions/upload-artifact",
     "actions/cache/restore",
     "actions/cache/save",
 )
@@ -183,7 +185,19 @@ def step_problems(where, step):
     """Refuses an action out of the closed list, and a cache that is part of an allowed action."""
     name, inputs = action(step), step.get("with", {})
     problems = []
-    if "uses" in step and name not in ALLOWED_ACTIONS:
+    uploads = {
+        "composer.yml check": "check-${{ matrix.resolution }}",
+        "composer.yml mutation": "mutation-${{ matrix.resolution }}-${{ matrix.batch }}",
+        "conformance.yml conformance": "profile-${{ matrix.profile }}",
+        "badges.yml calculate": "badges",
+    }
+    if name == "actions/upload-artifact":
+        expected = {"name": uploads.get(where, "") + "-${{ github.run_attempt }}",
+                    "path": "badges/*.svg" if where == "badges.yml calculate" else "${{ runner.temp }}/measurement.json",
+                    "if-no-files-found": "error"}
+        if where not in uploads or inputs != expected:
+            problems.append(f"{where}: refused action {name}")
+    elif "uses" in step and name not in ALLOWED_ACTIONS:
         problems.append(f"{where}: refused action {name}")
     for item, value in inputs.items():
         if "cache" in item and not (name == "actions/setup-node" and item == "package-manager-cache"):
@@ -307,6 +321,15 @@ def composer_jobs(checked):
 
 
 class Workflows(TestCase):
+    def test_only_the_expected_files_can_be_uploaded(self):
+        for file, key in (("badges.yml", "calculate"), ("composer.yml", "check"), ("composer.yml", "mutation"),
+                          ("conformance.yml", "conformance")):
+            checked = workflows()
+            steps = checked[file]["jobs"][key]["steps"]
+            [step] = [item for item in steps if action(item) == "actions/upload-artifact"]
+            step["with"]["path"] = "**/*.zip"
+            self.assertIn(f"{file} {key}: refused action actions/upload-artifact", cache_problems(checked))
+
     def test_follow_the_artifact_and_cache_rules(self):
         self.assertEqual(cache_problems(workflows()), [])
 

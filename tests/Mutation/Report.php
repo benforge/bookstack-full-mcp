@@ -106,6 +106,17 @@ final readonly class Report
         return $total === 0 ? null : intdiv($counts['tested'] * 10_000, $total) / 100;
     }
 
+    /** @return array{int, int} */
+    public function badgeCounts(): array
+    {
+        $counts = $this->counts($this->line('Mutations: .*') ?? '');
+        if ($counts === null) {
+            throw new UnexpectedValueException('Missing mutation counts.');
+        }
+
+        return [$counts['tested'], array_sum($counts)];
+    }
+
     private function line(string $pattern): ?string
     {
         return preg_match("/^  {$pattern}$/m", $this->log, $match) === 1 ? $match[0] : null;

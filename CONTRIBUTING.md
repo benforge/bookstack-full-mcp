@@ -43,6 +43,13 @@ In the pull request, give the full SHA of the commit, each command that you ran,
 
 ## Checks
 
+The [badge script](scripts/badges.py) uses CI results for the commit on `main` and the last completed nightly mutation run.
+The [workflow](.github/workflows/badges.yml) renders the images with [badge-maker](https://github.com/badges/shields/tree/master/badge-maker#as-a-library).
+The PHPStan badge shows the [analysis level](phpstan.neon) when all dependency sets pass.
+The [PHP Insights](phpinsights.php) badges show the lowest score across dependency sets for each category.
+Quality, architecture and style measure the share of rules without findings.
+Simplicity measures the share of file and complexity rule pairs without a finding.
+
 `composer check` runs the commands in the `check-steps` script in `composer.json`.
 `composer check`, `composer coverage`, `composer mutation` and `scripts/check-http.sh` take the repository lock `harness.lock` in the Git common folder themselves: one of these commands runs at a time in all the worktrees, and a command waits at most 7 minutes, then stops with exit code 75.
 Pest runs the unit tests, the PHP and security presets, and the module architecture tests.
@@ -81,6 +88,7 @@ composer check-standalone
 
 You can also run each file on its own.
 
+- `tests/Integration/badges-workflow.py`
 - `tests/Integration/bookstack-watch.py`
 - `tests/Integration/bookstack-workflow.py`
 - `tests/Integration/build-failures.py`
@@ -122,16 +130,18 @@ gh workflow run bookstack.yml --ref BRANCH
 
 Replace `BRANCH` with the branch name on GitHub.
 
-The same pushes and pull requests also start the optional `zizmor` workflow if a file in `.github/workflows/**` or `.github/dependabot.yml` changes.
-It audits the workflows and the Dependabot configuration. A finding or a file that does not parse makes it fail.
+The same pushes and pull requests also start the optional `zizmor` workflow when any file under `.github/` changes.
+It audits workflows, actions and the Dependabot configuration. A finding or a parse error in an audit input makes it fail.
 They also start the optional Documentation site workflow if a file in `site/**`, `docs/guide/**` or `.github/workflows/site.yml` changes.
 It runs the commands of the [documentation site](#documentation-site) and `npm audit`. The failure of one command makes it fail.
 
 Use a candidate branch with `scripts/integrate.py ci` to start the checks on push.
 If a check is missing, `ci` warns when the branch name does not match the pattern.
 The `ci` and `land` commands exit with code 2 if the branch rules specify no required checks.
-Both commands use the zizmor job on the candidate commit when it exists.
-If no job exists and the push does not require an audit, they require a successful run on the same `.github` tree.
+If the push changes the `.github` tree, `ci` waits for the zizmor job on the candidate commit.
+Both commands use that job when it exists.
+They can reuse a successful run only if the push leaves `.github` unchanged and the candidate has no zizmor job.
+The entire `.github` tree must match the tree from that run.
 
 The integration script limits each command to 420 seconds by default.
 Use `--timeout S` to set a different limit in seconds.
@@ -256,6 +266,8 @@ Then open `http://localhost:4173/bookstack-full-mcp/`.
 
 ### HTTP checks of the installed module
 
+The [coverage badge](scripts/badges.py) shows the lowest [executable line coverage](scripts/check-line-coverage.php) across dependency sets.
+
 The checks in `tests/Http` install the module in a disposable BookStack instance and call it over HTTP.
 The full harness runs them with and without the route cache.
 The coverage check runs the Pest `Unit` suite in `tests/Unit`, then the `Http` suite in both modes.
@@ -284,6 +296,11 @@ The runner stops the worker services, drops their databases and removes their fo
 The header of `tests/Http/bin/run-installed.sh` lists the settings for standalone HTTP runs.
 
 ### Mutation tests of OAuth and the rights
+
+The [security badge](scripts/badges.py) shows the lowest share of mutants the tests kill across dependency sets for the OAuth and rights batches combined.
+The project badge measures this share across [all batches](tests/Mutation/batches.json) with locked dependencies.
+It appears when the batches cover every source file and the score reaches the [display threshold](scripts/badges.py).
+At the green threshold, it replaces the security badge. Missing or failed nights show both badges in red.
 
 `composer mutation` runs Pest mutation tests on the OAuth and rights code. `composer check` does not run them.
 It uses the settings of the [HTTP checks](#http-checks-of-the-installed-module).

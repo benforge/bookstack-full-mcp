@@ -111,7 +111,7 @@ if "@check-standalone" not in check:
     raise SystemExit("Expected composer check to run the standalone checks.")
 # Each file of tests/Integration is a standalone check or needs a host or a test environment.
 standalone_checks = {
-    "server-json.py",
+    "badges-workflow.py", "server-json.py",
     "bookstack-watch.py", "bookstack-workflow.py", "build-failures.py", "ci-security.py", "ci-triggers.py", "composer-cache.py", "composer-workflow.py",
     "conformance-runner.py", "conformance-workflow.py", "contributing.py", "demo-bench.py", "demo-privacy.py",
     "dependency-watch.py", "integrate.py", "release-replay.py", "test-doubles.sh",

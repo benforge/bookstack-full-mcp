@@ -55,14 +55,17 @@
             "@composer validate --no-interaction",
             "@composer audit --no-interaction",
             "@analyse",
+            "python3 scripts/measure.py analyse",
             "@rector",
             "@deps",
             "@insights",
+            "python3 scripts/measure.py insights",
             "@bounds",
             "bash scripts/test-harness-guards.sh",
             "@coverage"
         ],
         "check-standalone": [
+            "python3 tests/Integration/badges-workflow.py",
             "python3 tests/Integration/contributing.py",
             "python3 tests/Integration/bookstack-watch.py",
             "python3 tests/Integration/bookstack-workflow.py",
@@ -89,7 +92,7 @@
         ],
         "rector": "rector process --dry-run --no-progress-bar",
         "deps": "composer-dependency-analyser",
-        "insights": "phpinsights analyse module src tests scripts --no-interaction",
+        "insights": "phpinsights analyse module src tests scripts --no-interaction --format=console --format='BookStackFullMcp\\Tests\\BadgeInsights'",
         "bounds": "@php scripts/check-source-bounds.php",
         "coverage": [
             "Composer\\Config::disableProcessTimeout",

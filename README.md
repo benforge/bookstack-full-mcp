@@ -1,6 +1,15 @@
 # BookStack Full MCP
 
-[![BookStack host tests](https://github.com/benforge/bookstack-full-mcp/actions/workflows/bookstack.yml/badge.svg?branch=main&event=push)](https://github.com/benforge/bookstack-full-mcp/actions/workflows/bookstack.yml?query=branch%3Amain+event%3Apush)
+[![Test coverage](https://raw.githubusercontent.com/benforge/bookstack-full-mcp/badges/coverage.svg)](CONTRIBUTING.md#http-checks-of-the-installed-module)
+[![Security mutation score](https://raw.githubusercontent.com/benforge/bookstack-full-mcp/badges/security.svg)](CONTRIBUTING.md#mutation-tests-of-oauth-and-the-rights)
+[![Mutation score](https://raw.githubusercontent.com/benforge/bookstack-full-mcp/badges/mutation.svg)](CONTRIBUTING.md#mutation-tests-of-oauth-and-the-rights)
+[![BookStack API](https://raw.githubusercontent.com/benforge/bookstack-full-mcp/badges/routes.svg)](docs/routes.md)
+[![Official MCP tests](https://raw.githubusercontent.com/benforge/bookstack-full-mcp/badges/mcp.svg)](docs/conformance.md)
+[![PHPStan](https://raw.githubusercontent.com/benforge/bookstack-full-mcp/badges/phpstan.svg)](CONTRIBUTING.md#checks)
+[![Code quality](https://raw.githubusercontent.com/benforge/bookstack-full-mcp/badges/quality.svg)](CONTRIBUTING.md#checks)
+[![Code simplicity](https://raw.githubusercontent.com/benforge/bookstack-full-mcp/badges/simplicity.svg)](CONTRIBUTING.md#checks)
+[![Architecture](https://raw.githubusercontent.com/benforge/bookstack-full-mcp/badges/architecture.svg)](CONTRIBUTING.md#checks)
+[![Code style](https://raw.githubusercontent.com/benforge/bookstack-full-mcp/badges/style.svg)](CONTRIBUTING.md#checks)
 
 BookStack Full MCP is a BookStack module that lets an AI client read, search, change, export, and import BookStack pages, chapters, and books, read the audit log, the instance details, and the BookStack API documentation, and manage shelves, comments, attachments, images, page history, the recycle bin, content permissions, accounts, and roles.
 The client connects through the Model Context Protocol (MCP).

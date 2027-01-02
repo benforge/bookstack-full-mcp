@@ -7,6 +7,7 @@ namespace BookStackFullMcp\OAuth\League;
 use BookStackFullMcp\OAuth\GrantStore;
 use BookStackFullMcp\OAuth\ResourceContext;
 use League\OAuth2\Server\Entities\AuthCodeEntityInterface;
+use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\Repositories\AuthCodeRepositoryInterface;
 
 /**
@@ -54,6 +55,12 @@ final readonly class AuthCodeRepository implements AuthCodeRepositoryInterface
 
         if ($grant === null) {
             return true;
+        }
+
+        // Reject a CIMD client mismatch as an invalid grant before League
+        // reports it as a malformed request.
+        if ($this->context->cimdTokenClientId !== null && $this->context->cimdTokenClientId !== $grant->clientId) {
+            throw OAuthServerException::invalidGrant('The authorization code belongs to another client.');
         }
 
         $this->context->bindTo($grant->resource);
