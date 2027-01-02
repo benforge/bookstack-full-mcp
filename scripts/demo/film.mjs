@@ -50,15 +50,10 @@ const terminalLines = [
     { line: toolLine, still: stillToolLine },
     { line: statusBar, still: (line) => line.replace(statusBar, '$1') },
 ]
-// BookStack gives dates as a time from now, for example "17 seconds ago".
-const dateParts = [[/\b\d+ (?:second|minute|hour|day|week|month|year)s? ago\b/gu, 'some time ago']]
-// The marks around the text of a BookStack date in the key of a page.
+// The marks around the relative time of a BookStack date, for example
+// "17 seconds ago", in the key of a page.
 export const dateMarks = ['\u{E000}', '\u{E001}']
-const markedDate = new RegExp(`${dateMarks[0]}([^${dateMarks.join('')}]*)${dateMarks[1]}`, 'gu')
-
-function still(text, parts) {
-    return parts.reduce((result, [pattern, replacement]) => result.replace(pattern, replacement), text)
-}
+const markedDate = new RegExp(`${dateMarks[0]}[^${dateMarks.join('')}]*${dateMarks[1]}`, 'gu')
 
 // The terminal screen without the texts that change on their own.
 export function stillScreen(lines) {
@@ -70,21 +65,31 @@ export function stillScreen(lines) {
 
 // Runs in the BookStack page, with dateMarks. Gives the text of the page, for
 // the privacy check, and the key of the page, for the wait detection: each
-// visible text on its line, with the text of each BookStack date between the
-// marks. BookStack writes a date as a time from now in an element whose title
-// has the absolute date, in the format "Y-m-d H:i:s T" of
-// DateFormatter::absolute.
+// visible text on its line, with the relative time of each BookStack date
+// between the marks.
 export function readPage([open, close]) {
     const body = document.body
     if (!body) return { text: '', key: '' }
+    // The elements of the BookStack v26.12.1 views that show a date: the
+    // metadata of an entity (resources/views/entities/meta.blade.php, lines
+    // 34, 42, 51 and 59), an activity (common/activity-list.blade.php, line 5,
+    // and common/activity-item.blade.php, line 29) and a book card of a shelf
+    // (entities/grid-item.blade.php, lines 13 and 14). Each one has the
+    // absolute date in its title, in the format "Y-m-d H:i:s T" of
+    // DateFormatter::absolute, and the relative time of
+    // DateFormatter::relative in its text.
+    const dates = '.entity-meta-item > span[title], .entity-meta-item > div > span[title], ' +
+        '.activity-list-item > div > span.text-muted[title], .grid-card-footer > p > span[title]'
+    const absolute = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \S+$/u
+    const relative = /\b\d+ (?:second|minute|hour|day|week|month|year)s? ago\b/u
     const texts = []
     const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
         const text = node.data.trim()
         const element = node.parentElement
         if (text === '' || !element?.checkVisibility({ visibilityProperty: true })) continue
-        const date = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \S+$/u.test(element.closest('[title]')?.title ?? '')
-        texts.push(date ? `${open}${text}${close}` : text)
+        const date = absolute.test(element.closest(dates)?.title ?? '')
+        texts.push(date ? text.replace(relative, `${open}$&${close}`) : text)
     }
     return { text: body.innerText, key: texts.join('\n') }
 }
@@ -94,7 +99,7 @@ export function readPage([open, close]) {
 // Only the dates of BookStack lose their relative time: a title or a
 // paragraph stays as it is.
 export function frameKey(lines, pageKey) {
-    const page = pageKey.replace(markedDate, (date) => still(date, dateParts))
+    const page = pageKey.replace(markedDate, 'some time ago')
     return `${stillScreen(lines)}\n\0\n${page}`
 }
 

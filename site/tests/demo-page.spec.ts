@@ -29,7 +29,7 @@ test.describe('BookStack page of the demonstration recorder', () => {
         expect(await key('Last backup failed 17 hours ago', '22 hours ago')).toBe(before)
     })
 
-    // The other dates of the BookStack views: an entity without a user (entities/meta.blade.php, lines 41 and 57),
+    // The other dates of the BookStack views: an entity without a user (entities/meta.blade.php, lines 42 and 59),
     // and a book card of a shelf (entities/grid-item.blade.php, lines 13 and 14).
     test('masks a date of the other BookStack views that changes alone', async ({ page }) => {
         const key = async (created: string) => {
