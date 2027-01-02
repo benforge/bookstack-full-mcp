@@ -450,8 +450,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
-        if url.path in registry.links:
-            self.send_header("Link", registry.links[url.path])
+        # A list gives a Link field for each of its values.
+        links = registry.links.get(url.path, [])
+        for link in [links] if isinstance(links, str) else links:
+            self.send_header("Link", link)
         self.end_headers()
         self.wfile.write(data)
 
@@ -1029,6 +1031,67 @@ class LocalRegistries(TestCase):
                                                               "match the ZIP bookstack-full-mcp-v9.9.9.zip"))
         self.assertEqual(rows["`lcobucci/jwt` (ZIP bookstack-full-mcp-v9.9.9.zip)"],
                          ("5.6.3", "5.7.2", "none", "up to date; latest installable: 5.6.3"))
+
+    def test_each_link_field_of_a_github_page_gives_its_next_page(self):
+        page = f"{self.urls['api']}/github/page2"
+        self.use_release([package("lcobucci/jwt", "5.6.2", JWT_SOURCE)])
+        release = {"tag_name": "2.11.5", "draft": False, "prerelease": False, "published_at": stamp(30)}
+        cases = [("/github/repos/lcobucci/jwt/security-advisories", JWT_ADVISORIES, "`lcobucci/jwt` (ZIP v9.9.9)", 2,
+                  "GHSA-fj46-qx9r-97pg"),
+                 ("/github/advisories", JWT_ADVISORIES[:1], "`PyYAML` (PyPI)", 2, "GHSA-fj46-qx9r-97pg"),
+                 ("/github/repos/composer/composer/releases", [release], "`composer/composer` (GitHub releases)", 1,
+                  "2.11.5")]
+        for path, second, element, column, expected in cases:
+            with self.subTest(path=path):
+                self.registry.requests.clear()
+                # GitHub can give the relations of the Link header in two fields.
+                self.registry.links = {path: [f'<{page}>; rel="last"', f'<{page}>; rel="next"']}
+                self.registry.pages = {"/github/page2": second}
+                result, rows = self.run_check()
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertNotIn("Incomplete check", result.stdout)
+                self.assertIn(expected, rows[element][column])
+                self.assertIn("/github/page2", {path for _, _, path, _ in self.registry.requests})
+
+    def test_a_stable_packagist_version_with_an_unstable_version_normalized_is_an_incomplete_check(self):
+        self.registry.packagist["laravel/mcp"].append(("1.5.0", 10))
+        self.registry.packagist["lcobucci/jwt"].append(("5.6.4", 10))
+        self.registry.normalized.update({("laravel/mcp", "1.5.0"): "1.5.0.0-beta1",
+                                         ("lcobucci/jwt", "5.6.4"): "5.6.4.0-beta1"})
+        result, rows = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertNotIn("No finding.", result.stdout)
+        self.assertRegex(result.stdout, r"\nIncomplete check: \d+ row\(s\) with a source error\.\n")
+        for element, version in [("`laravel/mcp` (Packagist)", "1.5.0"), ("`lcobucci/jwt` (ZIP v9.9.9)", "5.6.4")]:
+            with self.subTest(element=element):
+                verdict = rows[element][3]
+                self.assertIn(f"error: version '{version}' does not match version_normalized '{version}.0-beta1'",
+                              verdict)
+                self.assertNotIn("up to date", verdict)
+
+    def test_a_repository_advisory_with_a_composer_name_without_its_vendor_and_project_is_an_incomplete_check(self):
+        first = JWT_ADVISORIES[0]
+        targets = [{**item, "package": {**item["package"], "name": "lcobucci/"}} for item in first["vulnerabilities"]]
+        self.use_release([package("lcobucci/jwt", "5.6.2", JWT_SOURCE)])
+        self.registry.repository_advisories["lcobucci/jwt"] = [{**first, "vulnerabilities": targets}]
+        result, rows = self.run_check()
+        self.assertIncomplete(result)
+        self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"][2:], (
+            "—", "new version under 7 days; latest installable: 5.6.3; "
+                 "error: advisories of lcobucci/jwt: GHSA-fj46-qx9r-97pg: invalid package name 'lcobucci/'"))
+
+    def test_a_docker_hub_page_whose_next_is_not_null_or_a_docker_hub_url_is_an_incomplete_check(self):
+        tags = list(self.registry.docker)
+        for value in ("", " ", "/docker/page2"):
+            for extra, expected in [([], ("8.4.13", "8.4.13", "not checked", f"error: invalid next {value!r}")),
+                                    # The tags of the page stay.
+                                    ([("8.4.14", 10)], ("8.4.13", "8.4.14", "not checked",
+                                                        f"outdated; error: invalid next {value!r}"))]:
+                with self.subTest(next=value, extra=extra):
+                    self.registry.docker_page, self.registry.docker = {"next": value}, tags + extra
+                    result, rows = self.run_check()
+                    self.assertIncomplete(result)
+                    self.assertEqual(rows["`library/mysql` (Docker Hub)"], expected)
 
 
 class Logic(TestCase):
