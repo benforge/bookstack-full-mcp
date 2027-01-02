@@ -17,6 +17,12 @@
     --vp-button-brand-bg: var(--bfm-teal);
     --vp-button-brand-hover-bg: var(--bfm-teal-light);
     --vp-button-brand-active-bg: var(--bfm-teal);
+
+    /* The cards of the home page: a surface and a border apart from the page, and soft shadows. */
+    --bfm-card-bg: var(--vp-c-bg-soft);
+    --bfm-card-border: var(--vp-c-divider);
+    --bfm-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.07);
+    --bfm-shadow-lift: 0 2px 4px rgba(15, 23, 42, 0.06), 0 12px 28px rgba(15, 23, 42, 0.12);
 }
 
 .dark {
@@ -24,6 +30,12 @@
     --vp-c-brand-2: #52c4b9;
     --vp-c-brand-soft: rgba(111, 214, 204, 0.16);
     --bfm-focus: var(--bfm-amber);
+
+    /* A shadow shows little on a dark page: the surface and the border stand out more than in light. */
+    --bfm-card-bg: #232429;
+    --bfm-card-border: #37383e;
+    --bfm-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 14px rgba(0, 0, 0, 0.3);
+    --bfm-shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.4), 0 12px 28px rgba(0, 0, 0, 0.5);
 }
 
 /* The header: the name in the title face over an amber rule. */

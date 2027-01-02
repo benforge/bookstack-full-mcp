@@ -27,10 +27,12 @@ const page = (link: string) => withBase(link.replace(/^([^#]*?)(?:\.html)?(#.*)?
 const features = computed(() => data.features?.map((feature) => ({ ...feature, link: undefined, text: undefined }))
     ?? (frontmatter.value.features as PageFeature[]).map((feature) => ({ title: feature.title, html: undefined, text: feature.details, link: page(feature.link) })))
 
-const heading = 'tw:font-(family-name:--bfm-font-family-title) tw:text-3xl tw:font-semibold tw:tracking-tight tw:text-balance tw:text-(--vp-c-text-1) tw:md:text-4xl'
+// A card of the home page: a surface, a border, and a soft shadow.
+const card = 'tw:rounded-2xl tw:border tw:border-(--bfm-card-border) tw:bg-(--bfm-card-bg) tw:shadow-(--bfm-shadow)'
+const heading ='tw:font-(family-name:--bfm-font-family-title) tw:text-3xl tw:font-semibold tw:tracking-tight tw:text-balance tw:text-(--vp-c-text-1) tw:md:text-4xl'
 const prose = 'tw:[&_a]:font-medium tw:[&_a]:text-(--vp-c-brand-1) tw:[&_a]:underline tw:[&_a]:decoration-1 tw:[&_a]:underline-offset-3 tw:[&_a:hover]:decoration-2 '
     + 'tw:[&_:not(pre)>code]:rounded tw:[&_:not(pre)>code]:bg-(--vp-code-bg) tw:[&_:not(pre)>code]:px-1.5 tw:[&_:not(pre)>code]:py-0.5 tw:[&_:not(pre)>code]:font-(family-name:--vp-font-family-mono) tw:[&_:not(pre)>code]:text-[0.875em] tw:[&_:not(pre)>code]:text-(--vp-code-color)'
-const code = 'tw:rounded-xl tw:bg-(--vp-code-block-bg) tw:px-5 tw:py-4 tw:font-(family-name:--vp-font-family-mono) tw:text-sm tw:leading-6 tw:text-(--vp-c-text-1) tw:whitespace-pre-wrap tw:wrap-anywhere'
+const code = 'tw:rounded-xl tw:border tw:border-(--bfm-card-border) tw:bg-(--vp-c-bg) tw:px-5 tw:py-4 tw:font-(family-name:--vp-font-family-mono) tw:text-sm tw:leading-6 tw:text-(--vp-c-text-1) tw:whitespace-pre-wrap tw:wrap-anywhere'
 </script>
 
 <template>
@@ -75,7 +77,7 @@ const code = 'tw:rounded-xl tw:bg-(--vp-code-block-bg) tw:px-5 tw:py-4 tw:font-(
                 :class="['tw:max-w-3xl', prose,
                          'tw:[&_h2]:font-(family-name:--bfm-font-family-title) tw:[&_h2]:text-2xl tw:[&_h2]:font-semibold tw:[&_h2]:tracking-tight tw:md:[&_h2]:text-3xl',
                          'tw:[&_p]:mt-4 tw:[&_p]:max-w-[64ch] tw:[&_p]:leading-7 tw:[&_p]:text-(--vp-c-text-2)',
-                         'tw:[&_pre]:my-6 tw:[&_pre]:w-fit tw:[&_pre]:max-w-full tw:[&_pre]:rounded-3xl tw:[&_pre]:rounded-bl-md tw:[&_pre]:bg-(--vp-c-brand-soft) tw:[&_pre]:px-6 tw:[&_pre]:py-4 tw:[&_pre]:font-(family-name:--vp-font-family-base) tw:[&_pre]:text-lg tw:[&_pre]:leading-7 tw:[&_pre]:font-medium tw:[&_pre]:whitespace-pre-wrap tw:[&_pre]:text-(--vp-c-text-1) tw:[&_pre_code]:font-[inherit]']"
+                         'tw:[&_pre]:my-6 tw:[&_pre]:w-fit tw:[&_pre]:max-w-full tw:[&_pre]:rounded-3xl tw:[&_pre]:rounded-bl-md tw:[&_pre]:bg-(--vp-c-brand-soft) tw:[&_pre]:px-6 tw:[&_pre]:py-4 tw:[&_pre]:shadow-(--bfm-shadow) tw:[&_pre]:font-(family-name:--vp-font-family-base) tw:[&_pre]:text-lg tw:[&_pre]:leading-7 tw:[&_pre]:font-medium tw:[&_pre]:whitespace-pre-wrap tw:[&_pre]:text-(--vp-c-text-1) tw:[&_pre_code]:font-[inherit]']"
             >
                 <slot name="example" />
             </div>
@@ -83,8 +85,8 @@ const code = 'tw:rounded-xl tw:bg-(--vp-code-block-bg) tw:px-5 tw:py-4 tw:font-(
 
         <section data-section="features" aria-labelledby="home-features" class="tw:py-14">
             <h2 id="home-features" :class="heading">Features</h2>
-            <ul role="list" class="tw:mt-10 tw:grid tw:list-none tw:gap-x-10 tw:gap-y-10 tw:p-0 tw:sm:grid-cols-2 tw:lg:grid-cols-3">
-                <li v-for="feature in features" :key="feature.title" class="tw:border-t tw:border-(--vp-c-divider) tw:pt-6">
+            <ul role="list" class="tw:mt-10 tw:grid tw:list-none tw:gap-6 tw:p-0 tw:sm:grid-cols-2 tw:lg:grid-cols-3">
+                <li v-for="feature in features" :key="feature.title" :class="['tw:p-6', card]">
                     <h3 class="tw:font-(family-name:--bfm-font-family-title) tw:text-xl tw:font-semibold tw:tracking-tight tw:[&_a]:text-(--vp-c-text-1) tw:[&_a:hover]:text-(--vp-c-brand-1) tw:[&_a:hover]:underline tw:[&_a:hover]:underline-offset-3">
                         <a v-if="feature.link" :href="feature.link">{{ feature.title }}</a>
                         <template v-else>{{ feature.title }}</template>
@@ -97,8 +99,8 @@ const code = 'tw:rounded-xl tw:bg-(--vp-code-block-bg) tw:px-5 tw:py-4 tw:font-(
 
         <section data-section="install" aria-labelledby="home-install" class="tw:py-14">
             <h2 id="home-install" :class="heading">Install in {{ data.steps.length }} steps</h2>
-            <ol role="list" class="tw:mt-10 tw:grid tw:max-w-3xl tw:list-none tw:gap-8 tw:p-0">
-                <li v-for="(step, index) in data.steps" :key="index" class="tw:grid tw:grid-cols-[2.5rem_minmax(0,1fr)] tw:gap-x-4">
+            <ol role="list" class="tw:mt-10 tw:grid tw:max-w-3xl tw:list-none tw:gap-5 tw:p-0">
+                <li v-for="(step, index) in data.steps" :key="index" :class="['tw:grid tw:grid-cols-[2.5rem_minmax(0,1fr)] tw:gap-x-4 tw:p-5 tw:md:p-6', card]">
                     <span aria-hidden="true" class="tw:flex tw:size-10 tw:items-center tw:justify-center tw:rounded-full tw:bg-(--vp-c-brand-soft) tw:font-semibold tw:text-(--vp-c-brand-1)">{{ index + 1 }}</span>
                     <div class="tw:min-w-0 tw:pt-1.5">
                         <p :class="['tw:leading-7', prose]" v-html="step.html" />
@@ -116,7 +118,7 @@ const code = 'tw:rounded-xl tw:bg-(--vp-code-block-bg) tw:px-5 tw:py-4 tw:font-(
             <ul role="list" class="tw:mt-8 tw:flex tw:list-none tw:flex-wrap tw:gap-3 tw:p-0">
                 <li v-for="badge in data.badges" :key="badge.image">
                     <a :href="badge.href" class="tw:flex tw:min-h-6 tw:items-center">
-                        <img :src="badge.image" :alt="badge.label" height="20" class="tw:h-5 tw:w-auto">
+                        <img :src="badge.image" :alt="badge.label" height="20" class="tw:h-5 tw:w-auto tw:rounded-[3px] tw:shadow-(--bfm-shadow)">
                     </a>
                 </li>
             </ul>
