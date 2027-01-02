@@ -11,19 +11,28 @@ const frameRate = 25
 const gifFrameRates = [10, 8, 6]
 
 // Texts that change on their own while the content stays the same. Each rule
-// replaces only the part that changes, so that a new line or a new title
-// still changes the image.
-const terminalParts = [
-    // The status line of Claude Code while it works: its sign turns, and the
-    // seconds, the tokens and the thinking state in its parentheses change.
-    [/^(\s*)\S(\s+\S+…)(?:\s+\([^()]*\))?$/u, '$1$2'],
-    // The sign in front of a tool that runs blinks.
-    [/^●(?=\s)/u, ' '],
-    // The counter of the calls to an MCP server: "Calling bookstack-demo…",
-    // then "Calling bookstack-demo 2 times…".
-    [/(\b[Cc]alling \S+?)(?: \d+ times)?(?=…|,|$)/gu, '$1 N times'],
-    // The hint of the status bar while Claude Code works.
-    [/\s+·\s+esc to interrupt/u, ''],
+// is for one kind of line of Claude Code 2.1.352, and replaces only the part
+// that changes, so that a new line or a new title still changes the image. A
+// line of another kind stays whole.
+//
+// The status line while Claude Code works, for example
+// "✢ Deliberating… (1m 5s · ↓ 2.3k tokens · thinking)": its sign turns, and
+// the time, the tokens and the thinking state in its parentheses change.
+const statusLine = /^(\s*)[·✢*✶✻✽](\s+[^\s…]+…)(?: \((?:\d+m )?\d+s(?: · [↑↓] [\d.]+k? tokens)?(?: · (?:thinking|thought for \d+s))?\))?$/u
+// A tool line, for example "● Reading 1 file, calling bookstack-demo 2 times…".
+// Each part starts with a verb of Claude Code, and a long tool line continues
+// on the next line.
+const toolVerb = '(?:[Cc]alling|[Ll]isting|[Rr]eading|[Rr]ecalling|[Rr]unning|[Ss]earching)'
+const toolLine = new RegExp(`^\\s*(?:● )?${toolVerb} [^,…]+(?:, ${toolVerb}(?: [^,…]+)?)*[,…]?$`, 'u')
+// The status bar, with the hint that Claude Code shows while it works.
+const statusBar = /^(\s*⏵⏵ .*?) · esc to interrupt$/u
+const terminalLines = [
+    { line: statusLine, parts: [[statusLine, '$1$2']] },
+    // The sign in front of a tool that runs blinks, and the counter of the
+    // calls to an MCP server grows: "Calling bookstack-demo…", then
+    // "Calling bookstack-demo 2 times…".
+    { line: toolLine, parts: [[/^(\s*)●/u, '$1 '], [/(\b[Cc]alling [^\s,…]+?)(?: \d+ times)?(?=[,…]|$)/gu, '$1 N times']] },
+    { line: statusBar, parts: [[statusBar, '$1']] },
 ]
 // BookStack gives dates as a time from now, for example "17 seconds ago".
 const dateParts = [[/\b\d+ (?:second|minute|hour|day|week|month|year)s? ago\b/gu, 'some time ago']]
@@ -37,7 +46,10 @@ function still(text, parts) {
 
 // The terminal screen without the texts that change on their own.
 export function stillScreen(lines) {
-    return lines.map((line) => still(line, terminalParts)).join('\n')
+    return lines.map((line) => {
+        const kind = terminalLines.find(({ line: pattern }) => pattern.test(line))
+        return kind ? still(line, kind.parts) : line
+    }).join('\n')
 }
 
 // Runs in the BookStack page, with dateMarks. Gives the text of the page, for
