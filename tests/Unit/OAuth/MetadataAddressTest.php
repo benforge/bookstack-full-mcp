@@ -11,21 +11,25 @@ use BookStackFullMcp\OAuth\MetadataAddress;
  * connects only to the address that it checked.
  */
 
-it('connects to the first address of a host whose addresses are all public', function (array $addresses, string $chosen): void {
-    expect(MetadataAddress::choose($addresses))->toBe($chosen);
+/*
+ * Each data set gives the addresses of a host, separated by spaces.
+ */
+
+it('connects to the first address of a host whose addresses are all public', function (string $addresses, string $chosen): void {
+    expect(MetadataAddress::choose(explode(' ', $addresses)))->toBe($chosen);
 })->with([
-    'one IPv4 address' => [['93.184.215.14'], '93.184.215.14'],
-    'two IPv4 addresses' => [['93.184.215.14', '8.8.8.8'], '93.184.215.14'],
-    'one IPv6 address' => [['2606:4700:4700::1111'], '2606:4700:4700::1111'],
+    'one IPv4 address' => ['93.184.215.14', '93.184.215.14'],
+    'two IPv4 addresses' => ['93.184.215.14 8.8.8.8', '93.184.215.14'],
+    'one IPv6 address' => ['2606:4700:4700::1111', '2606:4700:4700::1111'],
 ]);
 
-it('refuses a host with an internal address, in any position', function (array $addresses): void {
-    expect(fn (): string => MetadataAddress::choose($addresses))
+it('refuses a host with an internal address, in any position', function (string $addresses): void {
+    expect(fn (): string => MetadataAddress::choose(explode(' ', $addresses)))
         ->toThrow(InvalidClientMetadata::class, 'Invalid client metadata: the host of the metadata URL has an internal address.');
 })->with([
-    'only' => [['127.0.0.1']],
-    'first' => [['10.0.0.1', '93.184.215.14']],
-    'last' => [['93.184.215.14', '8.8.8.8', '169.254.169.254']],
+    'only' => ['127.0.0.1'],
+    'first' => ['10.0.0.1 93.184.215.14'],
+    'last' => ['93.184.215.14 8.8.8.8 169.254.169.254'],
 ]);
 
 it('refuses a host without an address', function (): void {
