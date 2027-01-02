@@ -46,7 +46,7 @@ it('refuses each League call that the module replaces', function (Closure $call,
         'The refresh grant of the module consumes the refresh token through the grant store.',
     ],
     'check a client secret' => [
-        static fn () => (new ClientRepository(new ClientResolver(new DataFolder('/nonexistent'))))->validateClient('client', 'secret', 'authorization_code'),
+        static fn () => (new ClientRepository(new ClientResolver(new DataFolder('/nonexistent'), new ResourceContext())))->validateClient('client', 'secret', 'authorization_code'),
         'The module has public clients only, so no client secret is checked.',
     ],
     'read the path of the signing key' => [
