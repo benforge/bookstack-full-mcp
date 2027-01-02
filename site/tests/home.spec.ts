@@ -111,6 +111,8 @@ async function walkTheHome(page: Page) {
         await expect(question).toHaveAttribute('open', '')
         await expect(question.locator('a[href]').first()).toBeVisible()
     }
+    // The walk starts when the answers are open in full, after their transition.
+    await settle(page)
     await walk('Tab')
     await walk('Shift+Tab')
 }
@@ -186,15 +188,39 @@ async function pointerTargets(page: Page): Promise<{ name: string, hover: Locato
     return [...cards, ...buttons, ...badges]
 }
 
-// The CSS transitions that run now on the content of a question, which the browser shows in ::details-content.
-function answerTransitions(question: Locator): Promise<{ property: string, duration: number }[]> {
-    return question.evaluate((node) => document.getAnimations()
-        .filter((animation): animation is CSSTransition => animation instanceof CSSTransition)
-        .filter((animation) => {
-            const effect = animation.effect as KeyframeEffect
-            return effect.target === node && effect.pseudoElement === '::details-content'
-        })
-        .map((animation) => ({ property: animation.transitionProperty, duration: Number(animation.effect!.getComputedTiming().duration) })))
+// Clicks a question, then gives the height of the question at each frame of the next 600 ms, from the click on.
+// Chrome runs the transition of ::details-content, but document.getAnimations() does not list it: the check reads
+// the rendered height.
+async function heightsAfterClick(question: Locator): Promise<{ before: number, frames: { time: number, height: number }[] }> {
+    const before = (await question.boundingBox())!.height
+    await question.evaluate((node) => {
+        const record = { clicked: Number.NaN, frames: [] as { time: number, height: number }[], done: false }
+        Object.assign(window, { heightRecord: record })
+        node.querySelector('summary')!.addEventListener('click', () => {
+            record.clicked = performance.now()
+            const frame = (time: number) => {
+                record.frames.push({ time: time - record.clicked, height: node.getBoundingClientRect().height })
+                if (time - record.clicked < 600) requestAnimationFrame(frame)
+                else record.done = true
+            }
+            requestAnimationFrame(frame)
+        }, { once: true })
+    })
+    await question.locator('summary').click()
+    await question.page().waitForFunction(() => (window as unknown as { heightRecord: { done: boolean } }).heightRecord.done)
+    const frames = await question.evaluate(() => (window as unknown as { heightRecord: { frames: { time: number, height: number }[] } }).heightRecord.frames)
+    return { before, frames }
+}
+
+// Fails unless the height of the question goes from its first to its last value through several frames, in 400 ms
+// at most: a smooth change, not a jump.
+function expectSmoothChange({ before, frames }: { before: number, frames: { time: number, height: number }[] }, name: string) {
+    const after = frames.at(-1)!.height
+    expect(Math.abs(after - before), `Change of the height of ${name}`).toBeGreaterThan(8)
+    const between = frames.filter((frame) => Math.min(before, after) + 1 < frame.height && frame.height < Math.max(before, after) - 1)
+    expect(between.length, `Frames between the two heights of ${name}`).toBeGreaterThanOrEqual(3)
+    const end = frames.find((frame) => Math.abs(frame.height - after) < 0.5)!.time
+    expect(end, `Time of the change of ${name}, in ms`).toBeLessThanOrEqual(400)
 }
 
 // The URL of a link of the README on the site: a site page, or the file on GitHub.
@@ -459,18 +485,12 @@ for (const width of widths) {
                 }
             })
 
-            test('opens and closes each question in a short CSS transition', async ({ page }) => {
+            test('opens and closes each question in a short, smooth change of its height', async ({ page }) => {
                 await page.goto(base, { waitUntil: 'networkidle' })
                 for (const question of await part(page, 'faq').locator('details').all()) {
                     const summary = question.locator('summary')
                     for (const opens of [true, false]) {
-                        await summary.click()
-                        const transitions = await answerTransitions(question)
-                        expect(transitions.map((transition) => transition.property), `Transition of ${await summary.textContent()}`).toContain('height')
-                        for (const { duration } of transitions) {
-                            expect(duration).toBeGreaterThan(0)
-                            expect(duration).toBeLessThanOrEqual(400)
-                        }
+                        expectSmoothChange(await heightsAfterClick(question), `${await summary.textContent()}`)
                         await settle(page)
                         if (opens) {
                             await expect(question).toHaveAttribute('open', '')
@@ -568,7 +588,13 @@ test.describe('home with reduced motion', () => {
             await element.focus()
         }
         for (const card of [...await featureCards(page).all(), ...await stepCards(page).all()]) await card.hover()
-        for (const question of await part(page, 'faq').locator('summary').all()) await question.click()
+        // Each question opens at once: no frame shows a height between the closed and the open question.
+        for (const question of await part(page, 'faq').locator('details').all()) {
+            const { before, frames } = await heightsAfterClick(question)
+            const after = frames.at(-1)!.height
+            expect(after, 'Height of the open question').toBeGreaterThan(before)
+            expect(frames.filter((frame) => before + 1 < frame.height && frame.height < after - 1), 'Frames of an opening').toEqual([])
+        }
         // Each element and each of its parts that can move: its ::before and ::after, and the content of a question.
         const moving = await page.evaluate(() => [...document.querySelectorAll('#home, #home *')].flatMap((node) => {
             const parts = [null, '::before', '::after', ...(node.tagName === 'DETAILS' ? ['::details-content'] : [])]

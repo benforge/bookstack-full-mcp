@@ -108,11 +108,24 @@ export function backgroundBehind(element: Locator): Promise<Color> {
     }).then((layers) => layers.map(parseColor).reduceRight((below, layer) => over(layer, below), { r: 255, g: 255, b: 255, a: 1 }))
 }
 
-// Waits until each CSS animation and transition of the page that has an end is over.
+// Waits until each CSS animation and transition of the page that has an end is over. document.getAnimations() does
+// not list the transition of ::details-content in Chrome: the wait also lasts until the height of each question stays
+// the same for two frames.
 export async function settle(page: Page) {
-    await page.evaluate(() => Promise.all(document.getAnimations()
-        .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
-        .map((animation) => animation.finished)))
+    await page.evaluate(async () => {
+        await Promise.all(document.getAnimations()
+            .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+            .map((animation) => animation.finished))
+        const heights = () => [...document.querySelectorAll('details')].map((node) => node.getBoundingClientRect().height).join()
+        const frame = () => new Promise((done) => requestAnimationFrame(done))
+        for (let last = '', step = 0; step < 120; step++) {
+            await frame()
+            await frame()
+            const now = heights()
+            if (now === last) break
+            last = now
+        }
+    })
 }
 
 // True when the element shows an outline, such as a focus ring.
