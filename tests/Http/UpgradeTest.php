@@ -52,12 +52,11 @@ function httpWriteSettings(string $file, array $settings): void
 }
 
 /*
- * Settings of an earlier version have no native_client_ids. A preregistered
- * client with a plain HTTP loopback redirect URI is then a client without the
- * exception. The install step names it, and the administrator lists its exact
- * client_id as native.
+ * Settings without native_client_ids let every client use a plain HTTP
+ * loopback redirect URI. Settings with the list keep it for the exact
+ * client_id values that it holds: the install step names another client.
  */
-it('refuses settings of an earlier version with a plain HTTP loopback redirect URI until the exact client_id is listed as native', function (): void {
+it('accepts a plain HTTP loopback redirect URI of a preregistered client without native_client_ids, and with the list only for its exact client_id', function (): void {
     $file = Installation::get()->dataPath() . '/settings.json';
     $current = (string) file_get_contents($file);
     $settings = json_decode($current, true, flags: JSON_THROW_ON_ERROR);
@@ -69,7 +68,12 @@ it('refuses settings of an earlier version with a plain HTTP loopback redirect U
     assert(is_array($settings));
 
     try {
-        $refused = expectMissingNativeClientRejection($file, $settings, $install, $authorize, $refusal);
+        unset($settings['native_client_ids']);
+        httpWriteSettings($file, $settings);
+        $openOutput = $install();
+        $open = $authorize();
+
+        $refused = expectOtherNativeClientRejection($file, $settings, $install, $authorize, $refusal);
 
         $settings['native_client_ids'] = [$native->id];
         httpWriteSettings($file, $settings);
@@ -79,6 +83,7 @@ it('refuses settings of an earlier version with a plain HTTP loopback redirect U
         file_put_contents($file, $current);
     }
 
+    expectLoopbackUpgradeResults($refused, $openOutput, $open);
     expectLoopbackUpgradeResults($refused, $output, $accepted);
 });
 
@@ -117,19 +122,13 @@ function expectReplacedModuleFiles(Installation $installation, string $output, s
  * @param Closure(): string $install
  * @param Closure(): HttpResponse $authorize
  */
-function expectMissingNativeClientRejection(string $file, array $settings, Closure $install, Closure $authorize, string $refusal): HttpResponse
+function expectOtherNativeClientRejection(string $file, array $settings, Closure $install, Closure $authorize, string $refusal): HttpResponse
 {
-    unset($settings['native_client_ids']);
-    httpWriteSettings($file, $settings);
-
-    expect($install)->toThrow(RuntimeException::class, $refusal);
-    $refused = $authorize();
-
     // The client_id of the other preregistered client differs only by case.
     $settings['native_client_ids'] = [Fixtures::get()->webClient()->id];
     httpWriteSettings($file, $settings);
 
     expect($install)->toThrow(RuntimeException::class, $refusal);
 
-    return $refused;
+    return $authorize();
 }

@@ -28,7 +28,7 @@ it('creates no table at boot and installs the schema with an explicit and idempo
     expect($installation->secondInstallOutput())->not->toContain('created');
 });
 
-it('writes an empty disabled_tool_families list in new settings and keeps settings without the key', function (): void {
+it('writes an empty disabled_tool_families list and no client list in new settings, and keeps settings without the key', function (): void {
     $file = Installation::get()->dataPath() . '/settings.json';
     $original = (string) file_get_contents($file);
     $instance = Fixtures::get()->instancePath();
@@ -50,6 +50,8 @@ it('writes an empty disabled_tool_families list in new settings and keeps settin
         ->and($original)->not->toContain('disabled_tool_families')
         ->and($kept)->toContain('kept settings')
         ->and($unchanged)->toBe($original);
+    expect($written)->not->toHaveKey('client_metadata_origins');
+    expect($written)->not->toHaveKey('native_client_ids');
 });
 
 it('keeps the module data outside the module folder, with private file modes', function (): void {
