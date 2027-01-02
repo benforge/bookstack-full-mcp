@@ -165,6 +165,10 @@ it('lists no tool of a disabled family, and the other tools with the same schema
 
         return $entry->scope !== 'mcp:write' && !str_starts_with($entry->operation->path, 'users');
     }));
+    // Without the write family, the role list description has no referral to the tool to choose.
+    $expected = array_map(static fn (array $tool): array => Json::string($tool, 'name') === 'bookstack_roles_list'
+        ? array_replace($tool, ['description' => Catalog::find('bookstack_roles_list')->description ?? ''])
+        : $tool, $expected);
 
     expect($kept)->toEqual($expected)
         ->and(count($kept))->toBe(54);
