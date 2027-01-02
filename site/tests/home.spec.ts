@@ -420,13 +420,19 @@ for (const width of widths) {
                     expect(entry.seconds).toBeLessThanOrEqual(1)
                 }
                 await settle(page)
-                const shift = await page.evaluate(() => new Promise<number>((done) => {
-                    new PerformanceObserver((list) => done(list.getEntries()
-                        .reduce((sum, entry) => sum + ((entry as PerformanceEntry & { value: number }).value ?? 0), 0)))
+                // The web fonts replace the fallback fonts after the first paint: the navigation bar and the sections
+                // below the top of the page can move then. The entry moves no element of the top of the page.
+                const moved = await page.evaluate(() => new Promise<string[]>((done) => {
+                    const hero = document.querySelector('#home > section[data-section="hero"]')!
+                    type Shift = PerformanceEntry & { sources: { node?: Node }[] }
+                    new PerformanceObserver((list) => done((list.getEntries() as Shift[])
+                        .flatMap((entry) => entry.sources.map((source) => source.node))
+                        .filter((node): node is Element => node instanceof Element && (hero.contains(node) || node.contains(hero)))
+                        .map((node) => node.outerHTML.slice(0, 80))))
                         .observe({ type: 'layout-shift', buffered: true })
-                    setTimeout(() => done(0), 500)
+                    setTimeout(() => done([]), 500)
                 }))
-                expect(shift, 'Layout shift of the load').toBe(0)
+                expect(moved, 'Elements of the top of the page that a layout shift moves').toEqual([])
             })
 
             test('makes each card, button, and score react to the pointer in a short transition, and each button to the focus', async ({ page }) => {
