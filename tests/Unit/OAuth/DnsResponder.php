@@ -12,10 +12,12 @@ use RuntimeException;
  *
  * An answer is an array with these optional keys: "records" (a list of
  * [owner, type, data]: an IP address for the types 1 and 28, a name for the
- * type 5), "rcode" (0 by default), "truncated" (true sets the TC bit),
- * "delay" (milliseconds before the reply), "silent" (true: no reply) and
- * "raw" (the bytes after the question, as hexadecimal, instead of the
- * records) with "count" (the answer count of the header).
+ * types 2 and 5), "authority" and "additional" (the records of these
+ * sections, in the same form), "rcode" (0 by default), "truncated" (true
+ * sets the TC bit), "delay" (milliseconds before the reply), "silent" (true:
+ * no reply), "raw" (the bytes after the question, as hexadecimal, instead of
+ * the records), and "count", "nscount" and "arcount" (the record counts of
+ * the header, instead of the counts of the records).
  * A name and type without an answer get NXDOMAIN.
  *
  * The server writes its address, then the name and type of each query, one
@@ -112,15 +114,16 @@ final class DnsResponder
      */
     private static function reply(string $question, array $answer): string
     {
-        $records = is_array($answer['records'] ?? null) ? $answer['records'] : [];
+        $sections = array_map(static fn (string $key): array => is_array($answer[$key] ?? null) ? $answer[$key] : [], ['records', 'authority', 'additional']);
         $flags = 0x8180 | (($answer['truncated'] ?? false) === true ? 0x0200 : 0) | (is_int($answer['rcode'] ?? null) ? $answer['rcode'] : 0);
-        $head = substr($question, 0, 2) . pack('n4', $flags, 1, is_int($answer['count'] ?? null) ? $answer['count'] : count($records), 0) . "\0\0" . substr($question, 12);
+        $counts = array_map(static fn (string $key, array $records): int => is_int($answer[$key] ?? null) ? $answer[$key] : count($records), ['count', 'nscount', 'arcount'], $sections);
+        $head = substr($question, 0, 2) . pack('n5', $flags, 1, ...$counts) . substr($question, 12);
 
         if (is_string($answer['raw'] ?? null)) {
             return $head . (string) hex2bin($answer['raw']);
         }
 
-        return $head . implode('', array_map(self::record(...), $records));
+        return $head . implode('', array_map(self::record(...), array_merge(...$sections)));
     }
 
     /**
@@ -133,7 +136,7 @@ final class DnsResponder
         }
 
         [$owner, $type, $data] = [$record[0], $record[1], $record[2]];
-        $data = $type === 5 ? self::name($data) : (string) inet_pton($data);
+        $data = in_array($type, [2, 5], true) ? self::name($data) : (string) inet_pton($data);
 
         return self::name($owner) . pack('nnNn', $type, 1, 60, strlen($data)) . $data;
     }

@@ -95,8 +95,9 @@ it('follows the CNAME chain of the name, and keeps only the addresses of its las
     $chain = [
         ['www.example.test', 5, 'Edge.Example.Test'],
         ['other.example.test', 1, '1.1.1.1'],
-        ['www.example.test', 1, '9.9.9.9'],
         ['edge.example.test', 5, 'last.example.test'],
+        // A copy of a record is the same data (RFC 2181, section 5).
+        ['Edge.example.test', 5, 'LAST.example.test'],
         ['LAST.example.test', 1, '93.184.215.14'],
         ['last.example.test', 28, '2606:4700:4700::1111'],
     ];
@@ -107,6 +108,26 @@ it('follows the CNAME chain of the name, and keeps only the addresses of its las
         expect(addressesFrom($servers, 'www.example.test'))->toBe(['93.184.215.14', '2606:4700:4700::1111']);
     });
 });
+
+it('refuses a name with a CNAME and other data, or with two CNAME targets (RFC 2181, section 10.1)', function (array $records): void {
+    $records[] = ['edge.example.test', 1, '93.184.215.14'];
+    $records[] = ['other.example.test', 1, '1.1.1.1'];
+    withDnsServers([[
+        'www.example.test 1' => ['records' => $records],
+        'www.example.test 28' => ['records' => []],
+    ]], function (array $servers): void {
+        expect(fn (): array => addressesFrom($servers, 'www.example.test'))
+            ->toThrow(InvalidClientMetadata::class, dnsRefusal('the name server gives an invalid answer for the host of the metadata URL'));
+    });
+})->with([
+    'a CNAME, then an A record' => [[['www.example.test', 5, 'edge.example.test'], ['www.example.test', 1, '9.9.9.9']]],
+    'an A record, then a CNAME' => [[['www.example.test', 1, '9.9.9.9'], ['www.example.test', 5, 'edge.example.test']]],
+    'a CNAME, then an AAAA record' => [[['www.example.test', 5, 'edge.example.test'], ['WWW.example.test', 28, '2001:db8::9']]],
+    'an AAAA record, then a CNAME' => [[['www.example.test', 28, '2001:db8::9'], ['www.example.test', 5, 'edge.example.test']]],
+    'two CNAME targets' => [[['www.example.test', 5, 'edge.example.test'], ['www.example.test', 5, 'other.example.test']]],
+    'two CNAME targets, in the other order' => [[['www.example.test', 5, 'other.example.test'], ['www.example.test', 5, 'edge.example.test']]],
+    'a CNAME and an A record on the next name of the chain' => [[['www.example.test', 5, 'edge.example.test'], ['edge.example.test', 5, 'other.example.test']]],
+]);
 
 /**
  * A chain of CNAME records from c0.example.test to the name c<links>, which
@@ -192,6 +213,22 @@ it('refuses the name when no name server answers before the deadline', function 
     });
 });
 
+it('sends no query when no time remains', function (int $count): void {
+    withDnsServers(array_fill(0, $count, ['late.example.test 1' => ['silent' => true], 'late.example.test 28' => ['silent' => true]]), function (array $servers): void {
+        $started = microtime(true);
+
+        expect(fn (): array => addressesFrom($servers, 'late.example.test', 0))
+            ->toThrow(InvalidClientMetadata::class, dnsRefusal('the name resolution of the metadata URL takes longer than the response timeout'));
+        expect(microtime(true) - $started)->toBeLessThan(0.05);
+        // The time for a query on the loopback interface to arrive.
+        usleep(100_000);
+
+        foreach ($servers as $server) {
+            expect($server->queries())->toBe([]);
+        }
+    });
+})->with(['one name server' => [1], 'two name servers' => [2]]);
+
 /**
  * Runs the check with the error handler of Laravel, which turns a warning
  * of PHP into an exception, as in BookStack.
@@ -271,6 +308,49 @@ it('refuses an answer whose record goes past the end of the message', function (
             ->toThrow(InvalidClientMetadata::class, dnsRefusal('the name server gives an invalid answer for the host of the metadata URL'));
     });
 });
+
+it('reads the authority and additional sections to their end, and never uses their addresses', function (): void {
+    $answer = static fn (int $type, string $address): array => [
+        'records' => [['host.example.test', $type, $address]],
+        'authority' => [['example.test', 2, 'ns.example.test']],
+        'additional' => [['ns.example.test', 1, '192.0.2.53'], ['host.example.test', 1, '6.6.6.6'], ['host.example.test', 28, '2001:db8::6']],
+    ];
+    withDnsServers([[
+        'host.example.test 1' => $answer(1, '93.184.215.14'),
+        'host.example.test 28' => $answer(28, '2606:4700:4700::1111'),
+    ]], function (array $servers): void {
+        expect(addressesFrom($servers, 'host.example.test'))->toBe(['93.184.215.14', '2606:4700:4700::1111']);
+    });
+});
+
+it('refuses an answer whose authority or additional section has fewer records than its count', function (string $section, string $count, int $records): void {
+    $answer = [
+        'records' => [['host.example.test', 1, '93.184.215.14']],
+        $section => array_fill(0, $records, ['example.test', 2, 'ns.example.test']),
+        $count => $records + 1,
+    ];
+    withDnsServers([['host.example.test 1' => $answer, 'host.example.test 28' => ['records' => []]]], function (array $servers): void {
+        expect(fn (): array => addressesFrom($servers, 'host.example.test'))
+            ->toThrow(InvalidClientMetadata::class, dnsRefusal('the name server gives an invalid answer for the host of the metadata URL'));
+    });
+})->with([
+    'an empty authority section that counts one record' => ['authority', 'nscount', 0],
+    'an empty additional section that counts one record' => ['additional', 'arcount', 0],
+    'an authority section with one record of two' => ['authority', 'nscount', 1],
+    'an additional section with one record of two' => ['additional', 'arcount', 1],
+]);
+
+it('refuses an answer with an additional record past the end of the message, or with bytes after its last record', function (string $after, int $additional): void {
+    $record = bin2hex("\xC0\x0C" . pack('nnNn', 1, 1, 60, 4) . "\x5d\xb8\xd7\x0e");
+    withDnsServers([['cut.example.test 1' => ['raw' => $record . $after, 'count' => 1, 'arcount' => $additional], 'cut.example.test 28' => ['records' => []]]], function (array $servers): void {
+        expect(fn (): array => addressesFrom($servers, 'cut.example.test'))
+            ->toThrow(InvalidClientMetadata::class, dnsRefusal('the name server gives an invalid answer for the host of the metadata URL'));
+    });
+})->with([
+    // An additional A record whose data length says 4 bytes, but that has 2.
+    'a cut additional record' => [bin2hex("\xC0\x0C" . pack('nnNn', 1, 1, 60, 4)) . '5db8', 1],
+    'a byte after the last record' => ['00', 0],
+]);
 
 it('reads the name servers of a resolv.conf file in its order, and ignores an entry that it cannot read', function (): void {
     $file = sys_get_temp_dir() . '/bsfm-resolv-' . bin2hex(random_bytes(8));
