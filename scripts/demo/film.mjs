@@ -19,20 +19,36 @@ const gifFrameRates = [10, 8, 6]
 // "✢ Deliberating… (1m 5s · ↓ 2.3k tokens · thinking)": its sign turns, and
 // the time, the tokens and the thinking state in its parentheses change.
 const statusLine = /^(\s*)[·✢*✶✻✽](\s+[^\s…]+…)(?: \((?:\d+m )?\d+s(?: · [↑↓] [\d.]+k? tokens)?(?: · (?:thinking|thought for \d+s))?\))?$/u
-// A tool line, for example "● Reading 1 file, calling bookstack-demo 2 times…".
-// Each part starts with a verb of Claude Code, and a long tool line continues
-// on the next line.
-const toolVerb = '(?:[Cc]alling|[Ll]isting|[Rr]eading|[Rr]ecalling|[Rr]unning|[Ss]earching)'
-const toolLine = new RegExp(`^\\s*(?:● )?${toolVerb} [^,…]+(?:, ${toolVerb}(?: [^,…]+)?)*[,…]?$`, 'u')
+// A tool summary line, for example
+// "● Reading 1 file, listing 1 directory, calling bookstack-demo 2 times,".
+// The whole line is a list of parts, and each part has one of the forms
+// below. A long line continues on the next line, and can end between two
+// words of a part: "…, running 1", then "shell command…". A line that has
+// another text, for example a sentence that starts with "Reading", is not a
+// tool summary line.
+const toolPart = '(?:[Cc]alling [^\\s,…]+(?: \\d+ times)?|[Rr]eading \\d+ files?|[Ll]isting \\d+ director(?:y|ies)|' +
+    '[Ss]earching for \\d+ patterns?|[Rr]unning \\d+ shell commands?|[Rr]ecalling \\d+ memor(?:y|ies))'
+const cutToolPart = '(?:[Cc]alling(?: [^\\s,…]+(?: \\d+)?)?|[Rr]eading(?: \\d+)?|[Ll]isting(?: \\d+)?|' +
+    '[Ss]earching(?: for(?: \\d+)?)?|[Rr]unning(?: \\d+(?: shell)?)?|[Rr]ecalling(?: \\d+)?)'
+const toolLine = new RegExp(`^(\\s*)(● )?((?:${toolPart}, )*(?:${toolPart}[,…]?|${cutToolPart}))$`, 'u')
+// The counter of the calls to an MCP server in one part of a tool summary
+// line. It grows while the tool runs: "Calling bookstack-demo…", then
+// "Calling bookstack-demo 2 times…".
+const callPart = /^([Cc]alling [^\s,…]+)(?: \d+ times)?([,…]?)$/u
 // The status bar, with the hint that Claude Code shows while it works.
 const statusBar = /^(\s*⏵⏵ .*?) · esc to interrupt$/u
+
+// The sign in front of a tool that runs blinks, and the call counters change.
+function stillToolLine(line) {
+    const [, indent, sign, parts] = line.match(toolLine)
+    const still = parts.split(', ').map((part) => part.replace(callPart, '$1 N times$2'))
+    return `${indent}${sign ? '  ' : ''}${still.join(', ')}`
+}
+
 const terminalLines = [
-    { line: statusLine, parts: [[statusLine, '$1$2']] },
-    // The sign in front of a tool that runs blinks, and the counter of the
-    // calls to an MCP server grows: "Calling bookstack-demo…", then
-    // "Calling bookstack-demo 2 times…".
-    { line: toolLine, parts: [[/^(\s*)●/u, '$1 '], [/(\b[Cc]alling [^\s,…]+?)(?: \d+ times)?(?=[,…]|$)/gu, '$1 N times']] },
-    { line: statusBar, parts: [[statusBar, '$1']] },
+    { line: statusLine, still: (line) => line.replace(statusLine, '$1$2') },
+    { line: toolLine, still: stillToolLine },
+    { line: statusBar, still: (line) => line.replace(statusBar, '$1') },
 ]
 // BookStack gives dates as a time from now, for example "17 seconds ago".
 const dateParts = [[/\b\d+ (?:second|minute|hour|day|week|month|year)s? ago\b/gu, 'some time ago']]
@@ -48,7 +64,7 @@ function still(text, parts) {
 export function stillScreen(lines) {
     return lines.map((line) => {
         const kind = terminalLines.find(({ line: pattern }) => pattern.test(line))
-        return kind ? still(line, kind.parts) : line
+        return kind ? kind.still(line) : line
     }).join('\n')
 }
 
