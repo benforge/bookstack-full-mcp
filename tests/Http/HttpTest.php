@@ -125,7 +125,9 @@ function checkSilentWorker(string $state, string $reason, string $target): void
         stream_set_timeout($socket, 0, 100_000);
         expect(fn () => Http::readBytes($socket))->toThrow(function (RuntimeException $error) use ($pid, $reason, $state): void {
             expect($error->getMessage())->toContain($reason, "worker $pid $state", 'POST /mcp');
-            expect($error->getMessage())->not->toContain('private', '/other', '127.0.0.1:1 ');
+            expect($error->getMessage())->not->toContain('private');
+            expect($error->getMessage())->not->toContain('/other');
+            expect($error->getMessage())->not->toContain('127.0.0.1:1 ');
         });
     } finally {
         if (is_resource($worker)) {
