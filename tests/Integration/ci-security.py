@@ -30,6 +30,7 @@ FULL_SHA_PIN = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
 DEPENDABOT_UPDATES = {
     ("github-actions", "/"): None,
     ("composer", "/"): "lockfile-only",
+    ("composer", "/release"): "lockfile-only",
     ("npm", "/site"): "increase",
     ("npm", "/tests/Conformance"): "increase",
 }
@@ -148,7 +149,7 @@ class ZizmorWorkflow(TestCase):
 
 class Workflows(TestCase):
     def test_every_action_is_pinned_to_a_full_sha(self):
-        for path in sorted(WORKFLOWS.glob("*.yml")):
+        for path in sorted(WORKFLOWS.glob("*.y*ml")):
             text = path.read_text(encoding="utf-8")
             for line in re.findall(r"^\s*(?:-\s+)?uses:\s*(.+)$", text, re.M):
                 reference, _, comment = line.partition("#")
@@ -156,8 +157,19 @@ class Workflows(TestCase):
                     self.assertRegex(reference.strip(), FULL_SHA_PIN)
                     self.assertRegex(comment.strip(), r"^v?\d", "Expected the version after the SHA")
 
-    def test_every_job_has_read_access_at_most_and_no_privileged_trigger(self):
-        for path in sorted(WORKFLOWS.glob("*.yml")):
+    def test_only_the_badge_publisher_can_write(self):
+        self.assertTrue((WORKFLOWS / "badges.yml").is_file())
+        for path in WORKFLOWS.glob("*.y*ml"):
+            workflow = load(path)
+            self.assertFalse(set(workflow.get("permissions", {}).values()) - {"read"})
+            for name, job in workflow["jobs"].items():
+                if (path.name, name) == ("badges.yml", "publish"):
+                    self.assertEqual(job["permissions"], {"contents": "write", "actions": "read"})
+                else:
+                    self.assertFalse(set(job.get("permissions", {}).values()) - {"read"})
+
+    def test_jobs_have_only_the_required_access_and_no_privileged_trigger(self):
+        for path in sorted(WORKFLOWS.glob("*.y*ml")):
             workflow = load(path)
             with self.subTest(file=path.name):
                 self.assertFalse({"pull_request_target", "workflow_run"} & set(workflow["on"]))
@@ -165,9 +177,11 @@ class Workflows(TestCase):
                 with self.subTest(file=path.name, job=name):
                     permissions = job.get("permissions", workflow.get("permissions"))
                     self.assertIsInstance(permissions, dict, "Expected explicit permissions for each job")
+                    if (path.name, name) == ("badges.yml", "publish"):
+                        continue
                     self.assertEqual(set(permissions.values()) - {"read"}, set())
                     self.assertNotIn("actions", workflow.get("permissions") or {})
-                    if name == "previous":
+                    if name == "previous" or (path.name, name) == ("badges.yml", "calculate"):
                         self.assertEqual(job.get("permissions"), {"actions": "read", "contents": "read"})
                     else:
                         self.assertNotIn("actions", permissions)
@@ -203,17 +217,23 @@ class Dependabot(TestCase):
         self.assertEqual(folders, npm_folders())
 
     def test_checks_each_entry_weekly_after_the_cooldown_in_one_group(self):
+        groups = {("composer", "/"): "composer", ("composer", "/release"): "release",
+                  ("github-actions", "/"): "github-actions", ("npm", "/site"): "site",
+                  ("npm", "/tests/Conformance"): "conformance-suite"}
         for key, update in self.entries():
             with self.subTest(entry=key):
+                self.assertEqual(update["groups"], {groups[key]: {"patterns": ["*"]}})
                 self.assertEqual(update["schedule"], {"interval": "weekly"})
                 self.assertEqual(update["cooldown"], {"default-days": "7"})
-                self.assertEqual(len(update["groups"]), 1)
-                self.assertEqual(list(update["groups"].values()), [{"patterns": ["*"]}])
 
     def test_gives_each_entry_its_versioning_strategy(self):
         for key, update in self.entries():
             with self.subTest(entry=key):
                 self.assertEqual(update.get("versioning-strategy"), DEPENDABOT_UPDATES.get(key))
+
+    def test_tracks_transitive_packages_in_the_release_lock(self):
+        release = dict(self.entries())[("composer", "/release")]
+        self.assertEqual(release["allow"], [{"dependency-type": "all"}])
 
     def test_npm_manifests_pin_exact_versions(self):
         for folder in sorted(npm_folders()):

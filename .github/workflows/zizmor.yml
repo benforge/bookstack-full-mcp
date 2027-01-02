@@ -3,16 +3,14 @@ name: zizmor
 on:
   pull_request:
     paths:
-      - '.github/workflows/**'
-      - '.github/dependabot.yml'
+      - '.github/**'
   push:
     branches:
       - main
       # The branches of the candidates for main.
       - 'DEV-*'
     paths:
-      - '.github/workflows/**'
-      - '.github/dependabot.yml'
+      - '.github/**'
 
 permissions: {}
 

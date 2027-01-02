@@ -1,0 +1,10 @@
+{
+    "name": "From incident notes to a book",
+    "start": "/shelves/operations",
+    "requests": [
+        {
+            "text": "Turn these incident notes into a Disaster recovery book, with one chapter per phase and a checklist in each. Put it on the Operations shelf.",
+            "show": ["/shelves/operations", "/books/disaster-recovery"]
+        }
+    ]
+}

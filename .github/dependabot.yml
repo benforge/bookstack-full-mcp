@@ -24,6 +24,21 @@ updates:
         patterns:
           - '*'
 
+  # Include transitive packages that appear only in the release lock.
+  - package-ecosystem: composer
+    directory: /release
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    versioning-strategy: lockfile-only
+    allow:
+      - dependency-type: all
+    groups:
+      release:
+        patterns:
+          - '*'
+
   # The package.json files pin exact versions. increase writes the new version in their place.
   - package-ecosystem: npm
     directory: /site

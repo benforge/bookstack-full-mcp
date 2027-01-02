@@ -297,3 +297,8 @@ it('names the first failed test of the log', function (): void {
 
     expect((new Report(mutationReport('1 tested'), $records))->problems('example', 2, 100.0))->toBe([]);
 });
+
+it('exports tested and total mutants including uncovered and untested mutants', function (): void {
+    $report = new Report(mutationReport('1 untested, 2 uncovered, 6 tested'), mutationRecordsOf(1, 6));
+    expect($report->badgeCounts())->toBe([6, 9]);
+});

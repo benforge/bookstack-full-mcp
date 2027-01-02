@@ -8,3 +8,4 @@
 /site/.vitepress/dist/
 /site/test-results/
 /site/captures/
+/scripts/badges/node_modules/

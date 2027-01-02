@@ -183,9 +183,23 @@ class Integration(TestCase):
         self.sha = self.commit(".github/dependabot.yml")
         self.assertIn("zizmor runs", self.invoke("check"))
         self.push(self.sha)
-        self.sha = self.commit(".github/other")
+        self.sha = self.commit("outside")
         self.assertIn("zizmor unchanged", self.invoke("check"))
         self.assertNotEqual(self.sha, self.head())
+
+    def test_check_reports_an_audit_for_any_github_file(self):
+        self.push(self.sha)
+        self.sha = self.commit(".github/other")
+        self.assertIn("zizmor runs", self.invoke("check"))
+
+    def test_ci_waits_for_the_candidate_audit_for_any_github_file(self):
+        self.push(self.sha)
+        self.sha = self.commit(".github/other")
+        self.assertIn("timeout", self.invoke("ci", "--timeout", "1", status=75))
+        self.jobs.append(job(AUDIT, 14))
+        report = self.invoke("ci")
+        self.assertIn("zizmor runs", report)
+        self.assertIn(self.jobs[-1]["html_url"], report)
 
     def test_06_pushes_only_candidate(self):
         self.assertIn("trunk", self.invoke("ci", branch="trunk", status=2))

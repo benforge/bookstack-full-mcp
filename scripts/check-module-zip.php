@@ -30,6 +30,28 @@ function fail(string $message): never
     exit(1);
 }
 
+/** @return list<array{string, string}> */
+function packageVersions(ZipArchive $zip, string $path): array
+{
+    $data = json_decode((string) $zip->getFromName($path), true);
+    if (! is_array($data) || ! is_array($data['packages'] ?? null) || ! array_is_list($data['packages'])) {
+        fail("Missing or invalid package list in $path.");
+    }
+
+    $versions = [];
+    foreach ($data['packages'] as $package) {
+        if (! is_array($package) || ! is_string($package['name'] ?? null) || ! is_string($package['version'] ?? null)) {
+            fail("Invalid package in $path.");
+        }
+
+        $versions[] = [$package['name'], $package['version']];
+    }
+
+    sort($versions);
+
+    return $versions;
+}
+
 $arguments = array_slice($argv ?? [], 1);
 $file = array_shift($arguments);
 $forbidden = [];
@@ -127,7 +149,6 @@ foreach ($names as $index => $name) {
 }
 
 $manifest = json_decode((string) $zip->getFromName($manifestName), true);
-$zip->close();
 
 // The same rules as BookStack\Theming\ThemeModule::fromJson().
 if (
@@ -139,6 +160,13 @@ if (
 ) {
     fail("The $manifestName file needs a name, a description and a semantic version.");
 }
+
+$locked = packageVersions($zip, $folder . '/composer.lock');
+if (packageVersions($zip, $folder . '/vendor/composer/installed.json') !== $locked) {
+    fail('vendor/composer/installed.json differs from composer.lock.');
+}
+
+$zip->close();
 
 echo json_encode([
     'folder' => $folder,
