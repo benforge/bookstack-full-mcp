@@ -65,25 +65,36 @@ function tokenMarkers(string $source, string $path): iterable
 }
 
 /** @param array<Node\Arg> $args */
-function hasSingleArrayItem(array $args): bool
+function negativeArrayReason(array $args, string $method): ?string
 {
     foreach ($args as $arg) {
         if ($arg->name?->toString() === 'message') {
             continue;
         }
 
-        return ! $arg->unpack && $arg->value instanceof Expr\Array_
-            && count($arg->value->items) === 1 && ! $arg->value->items[0]->unpack;
+        if ($arg->unpack || ! $arg->value instanceof Expr\Array_ || count($arg->value->items) !== 1) {
+            break;
+        }
+
+        $item = $arg->value->items[0];
+        if ($item->unpack) {
+            break;
+        }
+
+        // Only toHaveKeys() expands a nested array into separate key paths.
+        return $method === 'tohavekeys' && $item->value instanceof Expr\Array_
+            ? 'Use one negative toHaveKey() call per key' : null;
     }
 
-    return false;
+    return 'Use a literal array with one item';
 }
 
 function isNegativeExpectation(Expr\CallLike $call, string $path): bool
 {
     return str_starts_with($path, 'tests/')
         && ($call instanceof Expr\MethodCall || $call instanceof Expr\NullsafeMethodCall)
-        && $call->var instanceof Expr\PropertyFetch && $call->var->name instanceof Identifier
+        && ($call->var instanceof Expr\PropertyFetch || $call->var instanceof Expr\NullsafePropertyFetch)
+        && $call->var->name instanceof Identifier
         && $call->var->name->toString() === 'not' && ! $call->isFirstClassCallable();
 }
 
@@ -100,8 +111,7 @@ function negativeExpectationMarkers(Expr\CallLike $call, Identifier $method, str
     $reason = match ($method->toLowerString()) {
         'tocontain', 'tocontainequal' => count($args) > 1 || ($args[0]->unpack ?? false)
             ? 'Use one negative expectation per value' : null,
-        'tohavekeys', 'tohaveproperties', 'tomatcharray' => hasSingleArrayItem($args)
-            ? null : 'Use a literal array with one item',
+        'tohavekeys', 'tohaveproperties', 'tomatcharray' => negativeArrayReason($args, $method->toLowerString()),
         default => null,
     };
     if ($reason !== null) {
