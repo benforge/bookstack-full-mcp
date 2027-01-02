@@ -206,6 +206,27 @@ class PinnedVersions(TestCase):
             ("`requests`", "2.32.3", "not in .github/pinned-versions.json: requirements.txt:1", True),
         })
 
+    def test_a_pip_requirement_after_a_redirection_is_a_pin_and_another_operator_fails(self):
+        files = {"ci.yml": ("steps:\n"
+                            "  - run: python -m pip install >pip.log 'requests == 2.32.3'\n"
+                            "  - run: python -m pip install >pip.log 'requests>=2.32.3'\n"
+                            "  - run: python -m pip >pip.log install 2>&1 'requests == 2.32.3'\n"
+                            "  - run: pip install &>>pip.log 'requests == 2.32.3' | tee out.txt\n"
+                            "  - run: pip install -r <(echo requests) 'attrs>=25'\n"
+                            "  - run: pip install < list.txt 'requests == 2.32.3'\n"
+                            "  - run: pip install 'requests == 2.32.3' >/dev/null 2>&1 && echo done\n")}
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, {**files, ".github/pinned-versions.json": pin_list([])})
+            pinned, findings = WATCH["read_pins"](Path(folder))
+        self.assertEqual(pinned, [])
+        self.assertEqual({(row.element, row.version, row.verdict, row.fails) for row in findings}, {
+            *(("`requests`", "2.32.3", f"not in .github/pinned-versions.json: ci.yml:{line}", True)
+              for line in (2, 4, 5, 8)),
+            ("`requests>=2.32.3`", "—", "unsupported pip requirement at ci.yml:3", True),
+            ("`<(`", "—", "unsupported pip requirement at ci.yml:6", True),
+            ("`<`", "—", "unsupported pip requirement at ci.yml:7", True),
+        })
+
     def test_a_listed_line_that_pins_another_name_fails(self):
         files = {"ci.yml": ("steps:\n"
                             "  - run: |\n"
@@ -331,6 +352,9 @@ class Registry:
         self.docker_count = None
         # The other files of a PyPI release, for each name and version.
         self.pypi_files = {}
+        # The Link header of a path, the payload of another path, the fields that replace the fields of the
+        # first Docker Hub page (... removes the field), and the version_normalized of a Packagist version.
+        self.links, self.pages, self.docker_page, self.normalized = {}, {}, {}, {}
 
     def set_release(self, data, downloads, url=None):
         self.downloads["/release/bookstack-full-mcp-v9.9.9.zip"] = data
@@ -345,6 +369,8 @@ class Registry:
             return 500, {"message": "Server Error"}
         if kind == "downloads":
             return (200, self.downloads[path]) if path in self.downloads else (404, b"")
+        if path in self.pages:
+            return 200, self.pages[path]
         for pattern, answer in self.routes():
             match = re.fullmatch(pattern, path)
             if match:
@@ -368,11 +394,7 @@ class Registry:
                     "metadata": False, "api-url": f"{self.api}/packagist/api/security-advisories/"}})),
             (r"/packagist/api/security-advisories/", lambda m, q: (200, {"advisories": self.packagist_advisories})),
             (r"/packagist/p2/([\w.-]+/[\w.-]+)\.json", self.packagist_versions),
-            (r"/docker/v2/namespaces/library/repositories/mysql/tags", lambda m, q: (200, {
-                "count": len(self.docker) if self.docker_count is None else self.docker_count, "previous": None,
-                "next": f"{self.api}/docker/next-page" if self.docker_next else None,
-                "results": [{"name": name, "last_updated": days and stamp(days), "tag_last_pushed": days and stamp(days)}
-                            for name, days in self.docker]})),
+            (r"/docker/v2/namespaces/library/repositories/mysql/tags", lambda m, q: (200, self.docker_tags())),
             (r"/node/index.json", lambda m, q: (200, [
                 {"version": f"v{version}", "date": days and stamp(days)[:10], "lts": "Krypton", "security": security}
                 for version, days, security in self.node] + [
@@ -380,13 +402,22 @@ class Registry:
             (r"/pypi/pypi/([\w.-]+)/json", self.pypi_versions),
         ]
 
+    def docker_tags(self):
+        page = {"count": len(self.docker) if self.docker_count is None else self.docker_count, "previous": None,
+                "next": f"{self.api}/docker/next-page" if self.docker_next else None,
+                "results": [{"name": name, "last_updated": days and stamp(days), "tag_last_pushed": days and stamp(days)}
+                            for name, days in self.docker]}
+        page.update(self.docker_page)
+        return {key: item for key, item in page.items() if item is not ...}
+
     def packagist_versions(self, match, query):
         versions = self.packagist.get(match[1])
         if versions is None:
             return 404, {"message": "Not Found"}
         # Each entry: the version, its age in days and its PHP constraint.
         return 200, {"minified": "composer/2.0", "packages": {match[1]: [
-            {"name": match[1], "version": version, "version_normalized": normalized(version), "time": stamp(days),
+            {"name": match[1], "version": version,
+             "version_normalized": self.normalized.get((match[1], version), normalized(version)), "time": stamp(days),
              "require": {"php": php[0] if php else "^8.2"}, "type": "library"}
             for version, days, *php in versions]}}
 
@@ -419,6 +450,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
+        if url.path in registry.links:
+            self.send_header("Link", registry.links[url.path])
         self.end_headers()
         self.wfile.write(data)
 
@@ -890,6 +923,112 @@ class LocalRegistries(TestCase):
         version, latest, advisory, verdict = rows["`library/mysql` (Docker Hub)"]
         self.assertEqual((version, latest, advisory), ("8.4.13", "8.4.14", "not checked"))
         self.assertRegex(verdict, r"^error: future date '[^']+' for 8\.4\.14$")
+
+    def test_an_advisory_identity_without_its_format_is_an_incomplete_check(self):
+        first = JWT_ADVISORIES[0]
+
+        def targets(package, ranges=None):
+            return [{**item, "package": {**item["package"], **package},
+                     **({"vulnerable_version_range": ranges} if ranges else {})} for item in first["vulnerabilities"]]
+
+        unknown = {key: item for key, item in first.items() if key != "withdrawn_at"}
+        cases = [({**first, "vulnerabilities": targets({"ecosystem": " "})}, "invalid ecosystem ' '"),
+                 ({**first, "vulnerabilities": targets({"ecosystem": "Composer"})}, "invalid ecosystem 'Composer'"),
+                 ({**first, "vulnerabilities": targets({"name": "lcobucci/jwt "})}, "invalid package name 'lcobucci/jwt '"),
+                 ({**unknown, "vulnerabilities": targets({}, "< 5.6.2")}, "no withdrawn_at")]
+        self.use_release([package("lcobucci/jwt", "5.6.2", JWT_SOURCE)])
+        for item, error in cases:
+            with self.subTest(error=error):
+                self.registry.repository_advisories["lcobucci/jwt"] = [item]
+                result, rows = self.run_check()
+                self.assertIncomplete(result)
+                self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"][2:], (
+                    "—", "new version under 7 days; latest installable: 5.6.3; "
+                         f"error: advisories of lcobucci/jwt: GHSA-fj46-qx9r-97pg: {error}"))
+        self.registry.repository_advisories.clear()
+        self.registry.global_advisories[("pip", "PyYAML@6.0.3")] = [{"ghsa_id": "GHSA-1111-2222-3333"}]
+        result, rows = self.run_check()
+        self.assertIncomplete(result)
+        self.assertEqual(rows["`PyYAML` (PyPI)"], (
+            "6.0.3", "6.0.3", "—", "up to date; error: global advisories: GHSA-1111-2222-3333: no withdrawn_at"))
+
+    def test_a_github_link_header_that_the_check_cannot_read_is_an_incomplete_check(self):
+        page = f"{self.urls['api']}/github/page2"
+        advisories, jwt = "/github/repos/lcobucci/jwt/security-advisories", "`lcobucci/jwt` (ZIP v9.9.9)"
+        self.use_release([package("lcobucci/jwt", "5.6.2", JWT_SOURCE)])
+        self.registry.pages["/github/page2"] = JWT_ADVISORIES
+        # The Link header of GitHub gives the next page and the last page.
+        self.registry.links[advisories] = f'<{page}>; rel="next", <{page}>; rel="last"'
+        result, rows = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(rows[jwt][2], "GHSA-fj46-qx9r-97pg")
+        self.assertNotIn("Incomplete check", result.stdout)
+        for link in (f'<{page}>; rel="next', f"<{page}>; rel=next"):
+            for first in ([], JWT_ADVISORIES[:1]):
+                with self.subTest(link=link, first=first):
+                    self.registry.requests.clear()
+                    self.registry.links = {advisories: link}
+                    self.registry.repository_advisories["lcobucci/jwt"] = first
+                    result, rows = self.run_check()
+                    self.assertIncomplete(result)
+                    self.assertEqual(rows[jwt][2], "GHSA-fj46-qx9r-97pg" if first else "—")
+                    self.assertIn("error: unknown Link header", rows[jwt][3])
+                    self.assertNotIn("/github/page2", {path for _, _, path, _ in self.registry.requests})
+        # The same reader gives the global advisories and the GitHub releases.
+        self.registry.repository_advisories.clear()
+        self.registry.global_advisories[("pip", "PyYAML@6.0.3")] = ["GHSA-1111-2222-3333"]
+        link = f'<{page}>; rel="next'
+        for path, element, expected in [
+                ("/github/advisories", "`PyYAML` (PyPI)", r"^GHSA-1111-2222-3333 \| vulnerable; up to date; "
+                                                          r"error: unknown Link header "),
+                ("/github/repos/composer/composer/releases", "`composer/composer` (GitHub releases)",
+                 r"^[^|]+ \| error: unknown Link header ")]:
+            with self.subTest(path=path):
+                self.registry.links = {path: link}
+                result, rows = self.run_check()
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertRegex(" | ".join(rows[element][2:]), expected)
+                self.assertRegex(result.stdout, r"\nIncomplete check: \d+ row\(s\) with a source error\.\n")
+
+    def test_docker_hub_metadata_that_changes_or_ends_without_next_is_an_incomplete_check(self):
+        tags = list(self.registry.docker)
+        last = {"count": 6, "next": None, "results": [{"name": "8.4.11", "last_updated": stamp(40),
+                                                       "tag_last_pushed": stamp(40)}]}
+        self.registry.pages["/docker/page2"] = last
+        cases = [({"count": 7, "next": f"{self.urls['api']}/docker/page2"}, [],
+                  ("8.4.13", "8.4.13", "not checked", "error: the count changes from 7 to 6 between the pages")),
+                 ({"next": ...}, [], ("8.4.13", "8.4.13", "not checked", "error: no valid next")),
+                 ({}, [("", 40)], ("8.4.13", "8.4.13", "not checked", "error: invalid name ''")),
+                 # The tags of a page stay when its metadata is not valid.
+                 ({"count": ...}, [("8.4.14", 10)], ("8.4.13", "8.4.14", "not checked", "outdated; error: no valid count"))]
+        for page, extra, expected in cases:
+            with self.subTest(page=page, extra=extra):
+                self.registry.docker_page, self.registry.docker = page, tags + extra
+                result, rows = self.run_check()
+                self.assertIncomplete(result)
+                self.assertEqual(rows["`library/mysql` (Docker Hub)"], expected)
+
+    def test_a_packagist_entry_whose_two_versions_differ_is_an_incomplete_check(self):
+        self.registry.packagist["laravel/mcp"].append(("1.5.0", 10))
+        self.registry.normalized.update({("laravel/mcp", "1.5.0"): "1.4.0.0", ("lcobucci/jwt", "5.6.3"): "5.6.2.0"})
+        result, rows = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r"\nIncomplete check: \d+ row\(s\) with a source error\.\n")
+        for element, version, normalized in [("`laravel/mcp` (Packagist)", "1.5.0", "1.4.0.0"),
+                                             ("`lcobucci/jwt` (ZIP v9.9.9)", "5.6.3", "5.6.2.0")]:
+            with self.subTest(element=element):
+                verdict = rows[element][3]
+                self.assertIn(f"error: version '{version}' does not match version_normalized '{normalized}'", verdict)
+                self.assertNotIn("up to date", verdict)
+
+    def test_a_release_tag_that_differs_from_the_version_of_the_zip_name_is_an_incomplete_check(self):
+        self.registry.release["tag_name"] = "v9.9.8"
+        result, rows = self.run_check()
+        self.assertIncomplete(result)
+        self.assertEqual(rows["Module ZIP"], ("—", "—", "—", "error: the tag 'v9.9.8' of the latest release does not "
+                                                              "match the ZIP bookstack-full-mcp-v9.9.9.zip"))
+        self.assertEqual(rows["`lcobucci/jwt` (ZIP bookstack-full-mcp-v9.9.9.zip)"],
+                         ("5.6.3", "5.7.2", "none", "up to date; latest installable: 5.6.3"))
 
 
 class Logic(TestCase):
