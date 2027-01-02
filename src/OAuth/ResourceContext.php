@@ -11,13 +11,18 @@ use League\OAuth2\Server\Exception\OAuthServerException;
  */
 final class ResourceContext
 {
-    public bool $forConsent = false;
+    public bool $forConsent;
 
     public ?string $cimdTokenClientId = null;
 
     public ?string $resource = null;
 
     public ?string $authorization = null;
+
+    public function __construct()
+    {
+        $this->forConsent = false;
+    }
 
     /**
      * @throws OAuthServerException
