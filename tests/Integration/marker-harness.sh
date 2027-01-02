@@ -64,6 +64,23 @@ failures=0
 probe() {
     witness "$@" || failures=1
 }
+for method in toContain toContainEqual; do
+    for args in '"a", "b"' '...$values'; do
+        probe tests/Negative.php $'<?php\nexpect($value)->not\n    ->'"$method($args);" \
+            "tests/Negative.php:3 Use one negative expectation per value ($method)"
+    done
+    probe tests/Negative.php '<?php expect($value)->not->'"$method"'("a,b")->not->'"$method"'("c");' ''
+done
+for method in toHaveKeys toHaveProperties toMatchArray; do
+    for args in '[]' '["a", "b"]' '$values' '[...$values]' '...$values'; do
+        probe tests/Negative.php '<?php expect($value)->not->'"$method($args);" \
+            "tests/Negative.php:1 Use a literal array with one item ($method)"
+    done
+    probe tests/Negative.php '<?php expect($value)->not->'"$method"'(["a" => 1], "message");' ''
+done
+probe tests/Positive.php '<?php expect($value)->toContain("a", "b")->toHaveKeys($keys);' ''
+probe src/Other.php '<?php $other->not->toContain("a", "b");' ''
+
 probe tests/Ignore.php '<?php arch("fixture")->ignoring("example");' 'targeted analysis exclusion'
 probe tests/Only.php '<?php it("fixture")->only();' 'exclusive test selection'
 probe src/Ignore.php '<?php #[CodeCoverageIgnore] function sample(): void {}' 'analysis suppression'
