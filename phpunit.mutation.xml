@@ -151,6 +151,7 @@
             <file>tests/Unit/Http/PsrTest.php</file>
             <file>tests/Http/DiscoveryTest.php</file>
             <file>tests/Http/AuthorizationTest.php</file>
+            <file>tests/Http/OpenClientsTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>
             <file>tests/Http/OAuthRateLimitTest.php</file>
             <file>tests/Http/ClientMetadataCacheTest.php</file>
@@ -166,6 +167,8 @@
             <file>tests/Http/ModuleTablesTest.php</file>
         </testsuite>
         <testsuite name="oauth-metadata-fetch">
+            <file>tests/Unit/OAuth/InternalAddressTest.php</file>
+            <file>tests/Unit/OAuth/MetadataAddressTest.php</file>
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
             <file>tests/Unit/OAuth/MetadataFetchInitTest.php</file>
             <file>tests/Unit/OAuth/MetadataFetchTest.php</file>

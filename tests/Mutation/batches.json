@@ -117,6 +117,8 @@
             "mode": 0,
             "min": 100.00,
             "files": [
+                "src/OAuth/InternalAddress.php",
+                "src/OAuth/MetadataAddress.php",
                 "src/OAuth/MetadataFetch.php",
                 "src/OAuth/MetadataTransfer.php"
             ]
