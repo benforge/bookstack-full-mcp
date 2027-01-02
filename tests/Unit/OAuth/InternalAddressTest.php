@@ -139,7 +139,9 @@ it('admits a public IPv6 address, also next to each internal range', function (s
     'after documentation 3fff::/20' => ['3fff:1000::'],
     'global unicast, last' => ['3fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'],
     'IPv4-mapped public' => ['::ffff:8.8.8.8'],
+    'IPv4-mapped public, above 128.0.0.0' => ['::ffff:198.20.0.1'],
     'NAT64 public' => ['64:ff9b::8.8.8.8'],
+    'NAT64 public, above 128.0.0.0' => ['64:ff9b::203.0.114.1'],
 ]);
 
 it('counts a value that is not an IP address as internal', function (string $value): void {
