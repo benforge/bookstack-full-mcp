@@ -21,6 +21,7 @@ with an error never give "none".
 
 import datetime
 import io
+import itertools
 import json
 import os
 import re
@@ -43,7 +44,7 @@ BASES = {"GITHUB_API_URL": "https://api.github.com", "PACKAGIST_URL": "https://r
          "DOCKER_HUB_URL": "https://hub.docker.com", "NODE_DIST_URL": "https://nodejs.org/dist",
          "PYPI_URL": "https://pypi.org"}
 MODULE = "bookstack-full-mcp/"
-MODULE_ZIP = re.compile(r"bookstack-full-mcp-.+\.zip")
+MODULE_ZIP = re.compile(r"bookstack-full-mcp-(?P<version>.+)\.zip")
 # The GitHub repository in the source URL, the archive URL or the support.source URL of a package.
 GITHUB_REPOSITORY = (re.compile(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?(?:/.*)?"),
                      re.compile(r"https://api\.github\.com/repos/([\w.-]+/[\w.-]+)/(?:zipball|tarball)/.*"))
@@ -55,8 +56,13 @@ CONSTRAINT = re.compile(rf"(<=|>=|<|>|==|=|!=)?\s*({VERSION.pattern})")
 UNSTABLE = re.compile(r"dev-.+|.+-dev|\d+(?:\.\d+){3}-(?:alpha|beta|RC)\d*")
 PYPI_UNSTABLE = re.compile(r"\d+(?:\.\d+)*(?:[-_.]?(?:a|b|c|rc|alpha|beta|pre|preview)[-_.]?\d*)?(?:[-_.]?dev[-_.]?\d*)?",
                            re.IGNORECASE)
-# The ID of a GitHub advisory.
+# The ID of a GitHub advisory, the ecosystem and the name of an affected package, and a Docker Hub tag.
 GHSA = re.compile(r"GHSA(?:-[0-9a-z]{4}){3}")
+ECOSYSTEM = re.compile(r"[a-z]+")
+PACKAGE = re.compile(r"\S+")
+DOCKER_TAG = re.compile(r"\w[\w.-]*")
+# A link of the Link header of GitHub: its URL and its relations.
+LINK = re.compile(r'<([^<>\s]+)>;\s*rel="([a-z]+(?: [a-z]+)*)"')
 # Any error of a source, for example a ZIP that does not decompress, fails its row, never the whole report.
 ERRORS = (Exception,)
 PIN_LIST = ".github/pinned-versions.json"
@@ -115,6 +121,11 @@ EXACT = re.compile(r"(?P<name>[A-Za-z0-9](?:[\w.-]*[A-Za-z0-9])?)\s*(?:\[[\w\s.,
 # A word of the shell: quoted text, escaped characters and other characters. Or an operator.
 WORD = re.compile(r"""(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\;&|<>()])+|[;&|<>()]+""")
 OPERATOR = re.compile(r"[;&|<>()]+")
+# The operators that end a command, and the redirections of its output: the next word is their target,
+# and the arguments of the command continue after it. An other operator, such as an input redirection
+# or a process substitution, is a requirement of another form.
+END = re.compile(r"[;&|)]+")
+OUTPUT = {">", ">>", ">|", "&>", "&>>", ">&"}
 QUOTED = re.compile(r"""'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)""")
 
 
@@ -194,17 +205,50 @@ def requirement(path, line, text):
     return Pin(path, line, match["name"], match["version"]) if match else Pin(path, line, text, None)
 
 
+def command_words(path, words, numbers):
+    """Return the arguments of a shell command up to its end, the end line of its here-document, and
+    a pin without a version for an operator that the check does not read.
+
+    The output redirections and their targets are not arguments."""
+    arguments, heredoc, target = [], None, False
+    for index, (word, start) in enumerate(words):
+        following = words[index + 1] if index + 1 < len(words) else None
+        if target:
+            target = False
+        elif not OPERATOR.fullmatch(word):
+            # The number of a file descriptor before a redirection, as in 2>&1, is not an argument.
+            if not (word.isdigit() and following and following[1] == start + len(word)
+                    and (following[0] in OUTPUT or following[0].startswith("<"))):
+                arguments.append((word, start))
+        elif END.fullmatch(word):
+            break
+        elif (word in OUTPUT or word == "<<") and following:
+            heredoc = unquote(following[0]).lstrip("-") if word == "<<" else heredoc
+            target = True
+        else:
+            return arguments, heredoc, [Pin(path, numbers[start], word, None)]
+    return arguments, heredoc, []
+
+
+def subcommand(words):
+    """Return the position of the command of pip after its general options, None without a command."""
+    option = False
+    for position, (item, _) in enumerate(words):
+        item = unquote(item)
+        if option or item.startswith("-"):
+            option = not option and item in PIP_VALUES
+            continue
+        return position
+    return None
+
+
 def pip_arguments(path, words, numbers):
-    """Return the pins of the arguments of a pip command, and the end line of its here-document.
+    """Return the pins of the arguments of a pip command.
 
     A requirement file that the check does not read is a requirement of another form."""
-    pins, heredoc, option = [], None, None
-    for index, (word, start) in enumerate(words):
+    pins, option = [], None
+    for word, start in words:
         text, line = unquote(word), numbers[start]
-        if OPERATOR.fullmatch(word):
-            if word == "<<" and index + 1 < len(words):
-                heredoc = unquote(words[index + 1][0]).lstrip("-")
-            break
         match = None if option else PIP_FILE.fullmatch(text)
         source = text if option in PIP_FILE_OPTIONS else match["file"] if match else None
         remote = source and "://" in source
@@ -214,27 +258,27 @@ def pip_arguments(path, words, numbers):
             option = text if not option and text in PIP_VALUES else None
             continue
         pins.append(requirement(path, line, text))
-    return pins, heredoc
+    return pins
 
 
 def pip_command(path, text, numbers):
-    """Return the pins of each pip command of a line that reads requirements, and the end line of its here-document."""
+    """Return the pins of each pip command of a line that reads requirements, and the end line of its here-document.
+
+    An operator that the check does not read fails a command that reads requirements, or a command
+    that has no command of pip before the operator."""
     words = [(match[0], match.start()) for match in WORD.finditer(text)] if "pip" in text else []
     pins, heredoc = [], None
     for index, (word, _) in enumerate(words):
         if not PIP.fullmatch(unquote(word)):
             continue
-        rest, option = words[index + 1:], False
+        rest, found, problems = command_words(path, words[index + 1:], numbers)
         # The general options come before the command.
-        for position, (item, _) in enumerate(rest):
-            item = unquote(item)
-            if option or item.startswith("-"):
-                option = not option and item in PIP_VALUES
-                continue
-            if item in PIP_COMMANDS:
-                found, heredoc = pip_arguments(path, rest[position + 1:], numbers)
-                pins += found
-            break
+        position = subcommand(rest)
+        if position is None:
+            pins += problems
+        elif unquote(rest[position][0]) in PIP_COMMANDS:
+            pins += pip_arguments(path, rest[position + 1:], numbers) + problems
+            heredoc = found
     return pins, heredoc
 
 
@@ -246,7 +290,7 @@ def listed_requirement(path, text, numbers):
         return []
     if content.lstrip().startswith("-"):
         words = [(match[0], match.start()) for match in WORD.finditer(content)]
-        return pip_arguments(path, words, numbers)[0]
+        return pip_arguments(path, itertools.takewhile(lambda item: not OPERATOR.fullmatch(item[0]), words), numbers)
     return [requirement(path, numbers[start], re.split(r"\s+-", content.strip(), maxsplit=1)[0])]
 
 
@@ -496,7 +540,10 @@ def packagist_releases(payload, name):
             if UNSTABLE.fullmatch(normalized):
                 return None
             raise ValueError(f"invalid version_normalized {normalized!r}")
-        return release(data.get("version"), [data.get("time")], required=False)
+        found = release(data.get("version"), [data.get("time")], required=False)
+        if version_key(found.version) != version_key(normalized):
+            raise ValueError(f"version {found.version!r} does not match version_normalized {normalized!r}")
+        return found
 
     return releases_of(versions, read)
 
@@ -510,6 +557,8 @@ def docker_releases(tags, pinned):
 
     def read(tag):
         name = field(tag, "name")
+        if not DOCKER_TAG.fullmatch(name):
+            raise ValueError(f"invalid name {name!r}")
         if not re.fullmatch(rf"{series}(?:\.\d+)*", name):
             return None
         return release(name, [tag.get(key) for key in ("last_updated", "tag_last_pushed")], required=False)
@@ -601,26 +650,46 @@ def get_json(url):
         return json.load(response)
 
 
-def get_pages(url, results=None):
-    """Read each page of a list: a GitHub list and its Link header, or the results of a Docker Hub page and its next URL.
+def next_link(header, url):
+    """Return the URL of the next page that the Link header of a GitHub page gives, None without a next page.
 
-    Return the items of the pages that it read, and the error of the page that fails. An error on the
-    first page is the error of the call."""
-    items, pages, count = [], 0, None
+    A header that the check does not read in full is an error."""
+    if header is None:
+        return None
+    links = [LINK.fullmatch(part.strip()) for part in header.split(",")]
+    following = [link[1] for link in links if link and "next" in link[2].split()]
+    if not all(links) or len(following) > 1:
+        raise ValueError(f"unknown Link header {header!r} from {url}")
+    return following[0] if following else None
+
+
+def docker_page(page, count):
+    """Return the next URL of a Docker Hub page, and the number of results of all the pages.
+
+    Each page must give its next URL, null on the last page, and the same number of results."""
+    if "next" not in page or not isinstance(page["next"], (str, type(None))):
+        raise ValueError("no valid next")
+    total = field(page, "count", int)
+    if count is not None and total != count:
+        raise ValueError(f"the count changes from {count} to {total} between the pages")
+    return page["next"], total
+
+
+def get_pages(url, results=None):
+    """Read each page of a list: a GitHub list and its Link header, or the results of a Docker Hub page and its metadata.
+
+    Return the items of the pages that it read, and the error of the page or of the metadata that
+    fails. Without an item, the error is the error of the call."""
+    items, count = [], None
     try:
         while url:
             with request(url) as response:
                 page = json.load(response)
-                link = re.search(r'<([^>]+)>;\s*rel="next"', response.headers.get("Link", ""))
+                link = response.headers.get("Link")
             items += as_list(page if results is None else field(page, results, list))
-            url = (link[1] if link else None) if results is None else page.get("next")
-            if url is not None and not isinstance(url, str):
-                raise ValueError("no valid next")
-            # Docker Hub gives the number of results of all the pages.
-            count = None if results is None else field(page, "count", int)
-            pages += 1
+            url, count = (next_link(link, url), None) if results is None else docker_page(page, count)
     except ERRORS as error:
-        if not pages:
+        if not items:
             raise
         return Found(tuple(items), (str(error),))
     if count is not None and count != len(items):
@@ -629,11 +698,16 @@ def get_pages(url, results=None):
 
 
 def advisory_identity(advisory):
-    """Return the ID of a GitHub advisory, and tell if it is withdrawn. An ID or a withdrawal date that is not valid is an error."""
+    """Return the ID of a GitHub advisory, and tell if it is withdrawn.
+
+    An ID that is not valid, a missing withdrawal date or a withdrawal date that is not valid is an error.
+    Only null tells that the advisory is not withdrawn."""
     ghsa = field(advisory, "ghsa_id")
     if not GHSA.fullmatch(ghsa):
         raise ValueError(f"invalid ghsa_id {ghsa!r}")
-    withdrawn = advisory.get("withdrawn_at")
+    if "withdrawn_at" not in advisory:
+        raise ValueError(f"{ghsa}: no withdrawn_at")
+    withdrawn = advisory["withdrawn_at"]
     if withdrawn is not None:
         try:
             parse_date(withdrawn)
@@ -682,6 +756,10 @@ def applicable(advisory, package):
             problems.append("no affected package")
         elif not isinstance(target.get("ecosystem"), str) or not target["ecosystem"]:
             problems.append("no valid ecosystem")
+        elif not ECOSYSTEM.fullmatch(target["ecosystem"]):
+            problems.append(f"invalid ecosystem {target['ecosystem']!r}")
+        elif not PACKAGE.fullmatch(target["name"]):
+            problems.append(f"invalid package name {target['name']!r}")
         elif (target["ecosystem"], target["name"].lower()) != ("composer", package["name"].lower()):
             continue
         elif not isinstance(ranges, str) or not ranges.strip():
@@ -831,7 +909,8 @@ def http_url(url):
 def zip_location():
     """Return the URL of the module ZIP, its label, and the errors of the release that gives it.
 
-    Without a valid tag, the name of the ZIP gives the label."""
+    The tag must be the version in the name of the ZIP, as scripts/build-release.php names it.
+    Without a valid tag, or with another tag, the name of the ZIP gives the label."""
     url = os.environ.get("ZIP", "")
     if url:
         return http_url(url), f"ZIP {Path(urllib.parse.urlsplit(url).path).name}", ()
@@ -839,10 +918,12 @@ def zip_location():
     assets = [asset for asset in field(latest, "assets", list) if MODULE_ZIP.fullmatch(field(asset, "name"))]
     if len(assets) != 1:
         raise ValueError("Expected one module ZIP in the latest release")
-    url, tag = http_url(field(assets[0], "browser_download_url")), latest.get("tag_name")
-    if isinstance(tag, str) and VERSION.fullmatch(tag):
-        return url, f"ZIP {tag}", ()
-    return url, f"ZIP {assets[0]['name']}", (f"the latest release has no valid tag_name: {tag!r}",)
+    url, tag, name = http_url(field(assets[0], "browser_download_url")), latest.get("tag_name"), assets[0]["name"]
+    if not isinstance(tag, str) or not VERSION.fullmatch(tag):
+        return url, f"ZIP {name}", (f"the latest release has no valid tag_name: {tag!r}",)
+    if tag != MODULE_ZIP.fullmatch(name)["version"]:
+        return url, f"ZIP {name}", (f"the tag {tag!r} of the latest release does not match the ZIP {name}",)
+    return url, f"ZIP {tag}", ()
 
 
 def extract(data, folder):
