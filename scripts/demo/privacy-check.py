@@ -20,7 +20,10 @@ NUL character between two screens. The check does not join two screens.
 A JSON string can write a character as an escape, for example \\u0061 for
 "a", or a pair of surrogates for a character outside the Basic Multilingual
 Plane. The check decodes the escapes of each line and of each screen, also the
-escapes of an escaped JSON text, before it searches.
+escapes of an escaped JSON text, before it searches. A quote that comes from an
+escape, for example \\" or \\u0022, is a character of the string: it does not
+close the string (RFC 8259, section 7). So the check refuses a value that
+starts with an escaped quote.
 
 It prints the file, the line and the kind of each finding, never the value.
 Exit code: 0 when all captures are clean, 1 when a capture has a finding, 2
@@ -31,6 +34,7 @@ import re
 import sys
 from bisect import bisect_right
 from pathlib import Path
+from typing import NamedTuple
 
 ADDRESS = re.compile(r"[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b")
 FICTITIOUS_DOMAIN = re.compile(r"(?:.+\.)?example\.com", re.I)
@@ -45,10 +49,10 @@ TOKENS = {
     "token parameter": re.compile(
         r"(?i)[?&#](?:code|token|access_token|refresh_token|id_token|client_secret)=[^&\s]+"),
     # A JSON field, also escaped in a JSON string, or a "name: value" pair. Each string value of a JSON field is
-    # refused, whatever its characters: only its closing quote just after its opening quote (an empty value) is not.
+    # refused, whatever its characters: only an empty value is not (see empty_value). The group is the opening quote.
     "secret field": re.compile(
         r"(?i)\\?[\"'](?:access_token|refresh_token|id_token|client_secret|api_key|password|secret|token|code)"
-        r"\\?[\"']\s*:\s*(\\?[\"'])(?!\1)."
+        r"\\?[\"']\s*:\s*(\\?[\"'])."
         r"|\b(?:access_token|refresh_token|id_token|client_secret)\b\s*[:=]\s*[^\s\"',}&]{6,}"),
     # A long string with lower case, upper case and digits: a random secret.
     # Hexadecimal hashes and UUIDs have no upper case, so they stay accepted.
@@ -71,8 +75,25 @@ SURROGATES = range(0xD800, 0xE000)
 DECODE_ROUNDS = 4
 
 
-def matches(text, kinds=None):
-    """Yield (match, kind) for each real address and each token of the text."""
+def empty_value(match, levels):
+    """True when the secret field of the match has an empty string value.
+
+    The closing quote of an empty value is just after its opening quote, and at the same level: a quote that comes
+    from more escapes than the opening quote, or from fewer, is not its closing quote.
+    """
+    quote = match.group(1)
+    if quote is None:
+        return False
+    start, end = match.span(1)
+    closing = slice(end, end + len(quote))
+    return match.string[closing] == quote and levels[closing] == levels[start:end]
+
+
+def matches(text, levels, kinds=None):
+    """Yield (match, kind) for each real address and each token of the text.
+
+    The levels give, for each character of the text, the number of escapes that it comes from.
+    """
     if kinds is None:
         for match in ADDRESS.finditer(text):
             if not FICTITIOUS_DOMAIN.fullmatch(match.group(1)):
@@ -80,7 +101,8 @@ def matches(text, kinds=None):
     for kind, pattern in TOKENS.items():
         if kinds is None or kind in kinds:
             for match in pattern.finditer(text):
-                yield match, kind
+                if not (kind == "secret field" and empty_value(match, levels)):
+                    yield match, kind
 
 
 def decoded(escape):
@@ -114,16 +136,28 @@ def decode_once(text):
     return "".join(parts), positions
 
 
+class Decoding(NamedTuple):
+    """A text, the position in the first text of each of its characters, and the level of each of its characters:
+    the number of escapes that the character comes from, 0 for a character of the first text."""
+    text: str
+    positions: list
+    levels: list
+
+
 def decodings(text):
-    """Yield the text, then each different decoding of its JSON escapes, with the position map of each."""
-    positions = list(range(len(text)))
-    yield text, positions
+    """Yield the text, then each different decoding of its JSON escapes."""
+    decoding = Decoding(text, list(range(len(text))), [0] * len(text))
+    yield decoding
     for _ in range(DECODE_ROUNDS):
-        decoded, inner = decode_once(text)
-        if decoded == text:
+        decoded, inner = decode_once(decoding.text)
+        if decoded == decoding.text:
             return
-        text, positions = decoded, [positions[position] for position in inner]
-        yield text, positions
+        # An escape has two characters or more, and each other character of the text stays one character: a
+        # character of the result comes from an escape when the next character comes from two characters later or more.
+        ends = inner[1:] + [len(decoding.text)]
+        decoding = Decoding(decoded, [decoding.positions[start] for start in inner],
+                            [decoding.levels[start] + (end - start > 1) for start, end in zip(inner, ends)])
+        yield decoding
 
 
 def is_fictitious_address(text):
@@ -148,13 +182,15 @@ def hidden_by_cut(kind, head, tail, start):
 
 
 def cut_findings(first, second):
-    """Yield the kind of each finding that starts in the first line and ends in the second line."""
-    head, tail = first.rstrip(), second.lstrip()
+    """Yield the kind of each finding that starts in the first line and ends in the second line (two decodings)."""
+    head, tail = first.text.rstrip(), second.text.lstrip()
     if not head or not tail:
         return
+    head_levels, tail_levels = first.levels[:len(head)], second.levels[len(second.text) - len(tail):]
     kinds = set()
-    for joined in (head + tail, head + " " + tail):
-        for match, kind in matches(joined):
+    for joined, levels in ((head + tail, head_levels + tail_levels),
+                           (head + " " + tail, head_levels + [0] + tail_levels)):
+        for match, kind in matches(joined, levels):
             if match.start() < len(head) and match.end() > len(joined) - len(tail) \
                     and hidden_by_cut(kind, head, tail, match.start()):
                 kinds.add(kind)
@@ -162,9 +198,9 @@ def cut_findings(first, second):
 
 
 def line_findings(lines):
-    """Yield (index, kind) for each finding of a line, and of a line with the next line."""
+    """Yield (index, kind) for each finding of a line, and of a line with the next line (decodings of the lines)."""
     for index, line in enumerate(lines):
-        for _, kind in matches(line):
+        for _, kind in matches(line.text, line.levels):
             yield index, kind
         if index + 1 < len(lines):
             for kind in cut_findings(line, lines[index + 1]):
@@ -178,8 +214,8 @@ def joined_findings(lines):
     for part in parts:
         starts.append(length)
         length += len(part)
-    for text, positions in decodings("".join(parts)):
-        for match, kind in matches(text, JOINED_KINDS):
+    for text, positions, levels in decodings("".join(parts)):
+        for match, kind in matches(text, levels, JOINED_KINDS):
             yield bisect_right(starts, positions[match.start()]) - 1, kind
 
 
@@ -199,7 +235,7 @@ def findings(text):
         for index, kind in joined_findings(lines):
             found.add((first + index + 1, kind))
         # The lines as they are, then after each round of decoding.
-        steps = [[decoding for decoding, _ in decodings(line)] for line in lines]
+        steps = [list(decodings(line)) for line in lines]
         for round_ in range(max(map(len, steps), default=0)):
             for index, kind in line_findings([step[min(round_, len(step) - 1)] for step in steps]):
                 found.add((first + index + 1, kind))
