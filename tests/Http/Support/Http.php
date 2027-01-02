@@ -108,7 +108,7 @@ final class Http
     public static function connect(string $server, string $clientAddress)
     {
         ClientAddress::waitUntilFree($clientAddress);
-        $logStart = LogLines::size(self::logPath());
+        $logStart = BookStackLog::size();
         $context = stream_context_create(['socket' => ['bindto' => $clientAddress]]);
         $socket = stream_socket_client('tcp://' . $server, $errorCode, $errorMessage, 10, STREAM_CLIENT_CONNECT, $context);
 
@@ -222,24 +222,10 @@ final class Http
 
         if ($timedOut || $raw === '') {
             $reason = $timedOut ? 'HTTP read timed out' : 'Empty HTTP response';
-            throw new RuntimeException(sprintf('%s (%d bytes, client %s). BookStack log: %s', $reason, strlen($raw), $address, self::serverEvents($address, $logStart)));
+            throw new RuntimeException(sprintf('%s (%d bytes, client %s). BookStack log: %s', $reason, strlen($raw), $address, BookStackLog::serverEvents($address, $logStart)));
         }
 
         return $raw;
-    }
-
-    private static function logPath(): string
-    {
-        return Fixtures::get()->runPath() . '/bookstack.log';
-    }
-
-    private static function serverEvents(string $address, int $logStart): string
-    {
-        // Only show connection events. Request URLs can contain private data.
-        $pattern = '/^(?:\[\d+\] )?\[[a-zA-Z0-9 :]+\] ' . preg_quote($address, '/') . ' (Accepted|Closing)$/';
-        $events = array_filter(LogLines::after(self::logPath(), $logStart), static fn (string $line): bool => preg_match($pattern, $line) === 1);
-
-        return $events !== [] ? implode(' | ', $events) : 'no matching connection events';
     }
 
     private static function decodeChunked(string $content): string

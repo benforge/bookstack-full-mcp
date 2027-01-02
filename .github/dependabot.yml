@@ -38,3 +38,43 @@ updates:
       release:
         patterns:
           - '*'
+
+  # The package.json files pin exact versions. increase writes the new version in their place.
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    versioning-strategy: increase
+    groups:
+      site:
+        patterns:
+          - '*'
+
+  # A pull request for this folder is the review of a new release of the conformance suite.
+  - package-ecosystem: npm
+    directory: /tests/Conformance
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    versioning-strategy: increase
+    groups:
+      conformance-suite:
+        patterns:
+          - '*'
+
+  # The badge renderer. A pull request for this folder starts only the required checks: badges.yml has no
+  # pull_request trigger.
+  - package-ecosystem: npm
+    directory: /scripts/badges
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    versioning-strategy: increase
+    groups:
+      badges:
+        patterns:
+          - '*'

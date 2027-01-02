@@ -16,7 +16,10 @@
 // Usage: node scripts/demo/record.mjs <scenario.json> <output-folder>
 //
 // The scenario file has a name, the BookStack path to show first ("start") and
-// the requests: [{"text": "...", "show": "/optional/path/to/show"}].
+// the requests: [{"text": "...", "show": "/optional/path/to/show"}]. "show" can
+// also be a list of paths: the recorder shows the last path of the list that
+// BookStack finds, else the first. For example, the shelf until the request
+// creates the book, then the book.
 //
 // ttyd runs only during the film, on the loopback interface (-i lo), for one
 // client (-o): the page of the recorder. The recorder stops it at the end of
@@ -43,7 +46,7 @@ import { createRequire } from 'node:module'
 import { connect, createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { findWaits, makeFilm } from './film.mjs'
+import { dateMarks, findWaits, frameKey, makeFilm, readPage, stillScreen } from './film.mjs'
 import { JsonFileError, readJsonFile } from './json-file.mjs'
 
 const require = createRequire(new URL('../../site/package.json', import.meta.url))
@@ -61,10 +64,8 @@ const timeout = Number(process.env.DEMO_TIMEOUT ?? 600) * 1000
 const folder = resolve(outputFolder)
 const width = 1280
 const height = 720
-// The status line of Claude Code while it works. Its counters change all the
-// time, so the wait detection ignores it.
+// The status bar of Claude Code while it works.
 const busy = /esc to interrupt/i
-const spinner = /^\s*\S\s+\S+…/
 
 const sleep = (milliseconds) => new Promise((done) => setTimeout(done, milliseconds))
 
@@ -182,14 +183,14 @@ class Sampler {
     constructor(terminalFrame, siteFrame, startedAt) {
         Object.assign(this, { terminalFrame, siteFrame, startedAt, samples: [], terminalScreens: new Set(), siteTexts: new Set() })
         this.screen = ''
-        this.siteText = ''
+        this.pageKey = ''
         this.changedAt = Date.now()
         this.queue = Promise.resolve()
         this.running = this.loop()
     }
 
-    // Runs one read or one page change at a time, so that a read never meets a page that loads. The caller gets the
-    // result or the error of the action.
+    // Runs one read of the page or one page change at a time, so that a read never meets a page that loads. The caller
+    // gets the result or the error of the action.
     exclusive(action) {
         const run = this.queue.then(action)
         this.queue = run.then(() => undefined, () => undefined)
@@ -200,35 +201,60 @@ class Sampler {
         const lines = await this.terminalFrame.evaluate(screenLines).catch(() => {
             throw new FilmError('the capture of the terminal is incomplete')
         })
-        // The whole screen, before the recorder removes the busy lines: the privacy check reads its lines together,
-        // and so also a value that a line cut hides or a JSON field on several lines.
+        // The whole screen, before the recorder masks the texts that change on their own: the privacy check reads its
+        // lines together, and so also a value that a line cut hides or a JSON field on several lines.
         const visible = lines.join('\n')
         if (visible.trim()) this.terminalScreens.add(visible)
-        const screen = lines.filter((line) => !busy.test(line) && !spinner.test(line)).join('\n')
+        const screen = stillScreen(lines)
         if (screen !== this.screen) this.changedAt = Date.now()
         this.screen = screen
         this.busy = lines.some((line) => busy.test(line))
-        const text = await this.siteFrame.evaluate(() => document.body?.innerText ?? '').catch(() => {
+        // While a page loads, the sample keeps the page before it, and the capture of the terminal goes on.
+        if (!this.loading) await this.exclusive(() => this.readPage())
+        this.samples.push({ time: (Date.now() - this.startedAt) / 1000, key: frameKey(lines, this.pageKey) })
+    }
+
+    async readPage() {
+        const { text, key } = await this.siteFrame.evaluate(readPage, dateMarks).catch(() => {
             throw new FilmError('the capture of BookStack is incomplete')
         })
-        // A page that loads has no text yet: keep the previous text.
+        // A page that loads has no text yet: keep the previous page.
         if (text.trim()) {
-            this.siteText = text
+            this.pageKey = key
             this.siteTexts.add(`${this.siteFrame.url()}\n${text}`)
         }
-        this.samples.push({ time: (Date.now() - this.startedAt) / 1000, key: `${screen}\n\0\n${this.siteText}` })
     }
 
     async loop() {
         while (!this.stopped && !this.error) {
-            await this.exclusive(() => this.read()).catch((error) => { this.error = error })
+            await this.read().catch((error) => { this.error = error })
             await sleep(250)
         }
     }
 
-    show(path) {
-        if (!path) return undefined
-        return this.exclusive(() => this.siteFrame.goto(new URL(path, site).href))
+    // Shows the last path of the list that BookStack finds, else the first. A request with the session of the page
+    // checks each path first, so that the film never shows a page that BookStack does not find. The capture goes on
+    // during the checks and while the page loads.
+    async show(show) {
+        const paths = [show ?? []].flat()
+        if (paths.length === 0) return
+        const request = this.siteFrame.page().context().request
+        let shown = paths[0]
+        for (const path of paths.slice(1).reverse()) {
+            const response = await request.get(new URL(path, site).href)
+            const found = response.ok()
+            await response.dispose()
+            if (found) {
+                shown = path
+                break
+            }
+        }
+        this.loading = true
+        try {
+            await this.exclusive(() => this.siteFrame.goto(new URL(shown, site).href))
+        } finally {
+            this.loading = false
+        }
     }
 
     settled() {
