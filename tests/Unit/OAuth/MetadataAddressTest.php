@@ -34,13 +34,12 @@ it('refuses a host with an internal address, in any position', function (string 
 
 it('refuses a host without an address', function (): void {
     expect(fn (): string => MetadataAddress::choose([]))
-        ->toThrow(InvalidClientMetadata::class, 'Invalid client metadata: the host of the metadata URL has no IPv4 address.');
+        ->toThrow(InvalidClientMetadata::class, 'Invalid client metadata: the host of the metadata URL has no address.');
 });
 
 it('resolves the host of a metadata URL', function (string $host, array $addresses): void {
     expect(MetadataAddress::resolve($host))->toBe($addresses);
 })->with([
-    'localhost' => ['localhost', ['127.0.0.1']],
     'a short IPv4 form' => ['127.1', ['127.0.0.1']],
     'an IPv4 address' => ['93.184.215.14', ['93.184.215.14']],
     'an IPv6 address in brackets' => ['[2606:4700:4700::1111]', ['2606:4700:4700::1111']],
@@ -49,6 +48,25 @@ it('resolves the host of a metadata URL', function (string $host, array $address
     'an invalid name' => ['bad_name!.example.test', []],
     'empty' => ['', []],
 ]);
+
+/*
+ * The hosts file of a machine can give localhost more than one entry, in
+ * each family. The module guarantees only loopback addresses.
+ */
+it('resolves localhost to loopback addresses only', function (): void {
+    $addresses = MetadataAddress::resolve('localhost');
+
+    expect($addresses)->not->toBeEmpty();
+
+    foreach ($addresses as $address) {
+        expect($address === '::1' || str_starts_with($address, '127.'))->toBeTrue();
+    }
+});
+
+it('refuses a metadata URL whose host name has no address in either family', function (): void {
+    expect(fn (): string => MetadataAddress::checked('https://no-client.invalid/client.json'))
+        ->toThrow(InvalidClientMetadata::class, 'Invalid client metadata: the host of the metadata URL has no address.');
+});
 
 it('resolves a host name longer than a DNS name without a PHP warning', function (): void {
     set_error_handler(static function (int $severity, string $message): never {
@@ -82,5 +100,5 @@ it('refuses a metadata URL whose host is internal', function (string $url): void
 
 it('refuses a metadata URL without a host', function (): void {
     expect(fn (): string => MetadataAddress::checked('client.json'))
-        ->toThrow(InvalidClientMetadata::class, 'Invalid client metadata: the host of the metadata URL has no IPv4 address.');
+        ->toThrow(InvalidClientMetadata::class, 'Invalid client metadata: the host of the metadata URL has no address.');
 });
