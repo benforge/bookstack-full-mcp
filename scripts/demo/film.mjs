@@ -26,7 +26,10 @@ const terminalParts = [
     [/\s+·\s+esc to interrupt/u, ''],
 ]
 // BookStack gives dates as a time from now, for example "17 seconds ago".
-const pageParts = [[/\b\d+ (?:second|minute|hour|day|week|month|year)s? ago\b/gu, 'some time ago']]
+const dateParts = [[/\b\d+ (?:second|minute|hour|day|week|month|year)s? ago\b/gu, 'some time ago']]
+// The marks around the text of a BookStack date in the key of a page.
+export const dateMarks = ['\u{E000}', '\u{E001}']
+const markedDate = new RegExp(`${dateMarks[0]}([^${dateMarks.join('')}]*)${dateMarks[1]}`, 'gu')
 
 function still(text, parts) {
     return parts.reduce((result, [pattern, replacement]) => result.replace(pattern, replacement), text)
@@ -37,10 +40,34 @@ export function stillScreen(lines) {
     return lines.map((line) => still(line, terminalParts)).join('\n')
 }
 
+// Runs in the BookStack page, with dateMarks. Gives the text of the page, for
+// the privacy check, and the key of the page, for the wait detection: each
+// visible text on its line, with the text of each BookStack date between the
+// marks. BookStack writes a date as a time from now in an element whose title
+// has the absolute date, in the format "Y-m-d H:i:s T" of
+// DateFormatter::absolute.
+export function readPage([open, close]) {
+    const body = document.body
+    if (!body) return { text: '', key: '' }
+    const texts = []
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        const text = node.data.trim()
+        const element = node.parentElement
+        if (text === '' || !element?.checkVisibility({ visibilityProperty: true })) continue
+        const date = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \S+$/u.test(element.closest('[title]')?.title ?? '')
+        texts.push(date ? `${open}${text}${close}` : text)
+    }
+    return { text: body.innerText, key: texts.join('\n') }
+}
+
 // The image of one sample, for the wait detection: the terminal screen and
-// the text of the BookStack page, without the texts that change on their own.
-export function frameKey(lines, pageText) {
-    return `${stillScreen(lines)}\n\0\n${still(pageText, pageParts)}`
+// the key of the BookStack page, without the texts that change on their own.
+// Only the dates of BookStack lose their relative time: a title or a
+// paragraph stays as it is.
+export function frameKey(lines, pageKey) {
+    const page = pageKey.replace(markedDate, (date) => still(date, dateParts))
+    return `${stillScreen(lines)}\n\0\n${page}`
 }
 
 // A static part of the film longer than minWait seconds is a wait. The film

@@ -46,7 +46,7 @@ import { createRequire } from 'node:module'
 import { connect, createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { findWaits, frameKey, makeFilm, stillScreen } from './film.mjs'
+import { dateMarks, findWaits, frameKey, makeFilm, readPage, stillScreen } from './film.mjs'
 import { JsonFileError, readJsonFile } from './json-file.mjs'
 
 const require = createRequire(new URL('../../site/package.json', import.meta.url))
@@ -183,7 +183,7 @@ class Sampler {
     constructor(terminalFrame, siteFrame, startedAt) {
         Object.assign(this, { terminalFrame, siteFrame, startedAt, samples: [], terminalScreens: new Set(), siteTexts: new Set() })
         this.screen = ''
-        this.siteText = ''
+        this.pageKey = ''
         this.changedAt = Date.now()
         this.queue = Promise.resolve()
         this.running = this.loop()
@@ -209,15 +209,15 @@ class Sampler {
         if (screen !== this.screen) this.changedAt = Date.now()
         this.screen = screen
         this.busy = lines.some((line) => busy.test(line))
-        const text = await this.siteFrame.evaluate(() => document.body?.innerText ?? '').catch(() => {
+        const { text, key } = await this.siteFrame.evaluate(readPage, dateMarks).catch(() => {
             throw new FilmError('the capture of BookStack is incomplete')
         })
-        // A page that loads has no text yet: keep the previous text.
+        // A page that loads has no text yet: keep the previous page.
         if (text.trim()) {
-            this.siteText = text
+            this.pageKey = key
             this.siteTexts.add(`${this.siteFrame.url()}\n${text}`)
         }
-        this.samples.push({ time: (Date.now() - this.startedAt) / 1000, key: frameKey(lines, this.siteText) })
+        this.samples.push({ time: (Date.now() - this.startedAt) / 1000, key: frameKey(lines, this.pageKey) })
     }
 
     async loop() {
