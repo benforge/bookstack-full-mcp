@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { findWaits, frameKey } from '../../scripts/demo/film.mjs'
+import { findWaits, frameKey, stillScreen } from '../../scripts/demo/film.mjs'
 
 // The wait detection of the demonstration films, scripts/demo/film.mjs, with samples of Claude Code CLI 2.1.352 and
 // BookStack v26.12.1, as the recorder reads them every 250 ms.
@@ -89,6 +89,17 @@ test.describe('wait detection of the demonstration films', () => {
         expect(findWaits(samples(frames))).toEqual([{ from: 0.5, to: 3.25 }])
     })
 
+    test('sees one image when a tool summary line ends between two words of a part', () => {
+        // Claude Code 2.1.352 wraps a long tool summary line at a space, also inside a part.
+        const frames = seconds((index) => ({
+            screen: screen('  shell command…', calling[index % calling.length].status,
+                [`${index % 2 ? ' ' : '●'} Reading 1 file, listing 1 directory, calling bookstack-demo, running 1`]),
+            page: page(17 + index),
+        }))
+        expect(new Set(frames.map((frame) => frameKey(frame.screen, frame.page))).size).toBe(1)
+        expect(findWaits(samples(frames))).toEqual([{ from: 0.5, to: 3.25 }])
+    })
+
     const changes: { kind: string, frame: (index: number) => Frame }[] = [
         {
             kind: 'a new page title in BookStack',
@@ -130,6 +141,15 @@ test.describe('wait detection of the demonstration films', () => {
             frame: (index) => ({ screen: screen(calling[0].tool, calling[0].status, [`● I tried calling Support ${index % 2 ? 22 : 17} times, without success.`]), page: page(17) }),
         },
         {
+            // Sentences that start with a verb of a tool summary line, but whose text is not a part of that line.
+            kind: 'a counter of calls that changes in a sentence that starts like a tool line',
+            frame: (index) => ({ screen: screen(calling[0].tool, calling[0].status, [`● Reading the report shows we tried calling Support ${index % 2 ? 22 : 17} times`]), page: page(17) }),
+        },
+        {
+            kind: 'a counter of calls that changes in a sentence that starts and ends like a tool line',
+            frame: (index) => ({ screen: screen(calling[0].tool, calling[0].status, [`● Running late after calling Support ${index % 2 ? 22 : 17} times…`]), page: page(17) }),
+        },
+        {
             kind: 'a hint to interrupt in a sentence of the conversation',
             frame: (index) => ({ screen: screen(calling[0].tool, calling[0].status, [`● Stop the restore with Enter${index % 2 ? ' · esc to interrupt' : ''}`]), page: page(17) }),
         },
@@ -143,6 +163,10 @@ test.describe('wait detection of the demonstration films', () => {
             const frames = seconds(frame)
             expect(frameKey(frames[1].screen, frames[1].page)).not.toBe(frameKey(frames[0].screen, frames[0].page))
             expect(findWaits(samples(frames))).toEqual([])
+            // The recorder waits for the end of a request until the screen, as stillScreen gives it, stops changing.
+            if (frames[1].screen.join('\n') !== frames[0].screen.join('\n')) {
+                expect(stillScreen(frames[1].screen)).not.toBe(stillScreen(frames[0].screen))
+            }
         })
     }
 })
