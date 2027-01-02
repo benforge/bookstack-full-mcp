@@ -1005,8 +1005,9 @@ HOST_SECONDS = {("8.3", "locked"): 580, ("8.3", "latest"): 560, ("8.4", "locked"
                 ("8.4", "latest"): 687, ("8.5", "locked"): 1143, ("8.5", "latest"): 552}
 # The mutation estimate uses the 8 minutes of a Composer job until its first batch, then its batch:
 # the longest batch, oauth-authorize, takes 1067 seconds with 1 CPU. The manifest estimate uses
-# 11 seconds for setup, checkout and setup-php in a Composer job.
-COMPOSER_MINUTES = 12 + 10 / 60
+# 11 seconds for setup, checkout and setup-php in a Composer job. CONTRIBUTING.md, section Time limits of
+# both HTTP modes, gives the source of the Composer harness job duration.
+COMPOSER_MINUTES = 18 + 4 / 60
 MUTATION_MINUTES = 8 + SINGLE_CPU_SECONDS / 60
 PLAN_MINUTES = 11 / 60
 NO_BATCH_EVENTS = (Event("push", CANDIDATE, SOURCE_CHANGE), Event("push", MAIN, SOURCE_CHANGE),
@@ -1144,9 +1145,10 @@ class ComposerCoverage(TestCase):
         self.assertNotIn("coverage", workflows()["composer.yml"]["on"]["workflow_dispatch"]["inputs"])
 
 
-# Coverage durations in seconds. See scripts/check-coverage.sh for the sources.
+# Coverage durations in seconds. See scripts/check-coverage.sh for the unit source, and CONTRIBUTING.md,
+# section Time limits of both HTTP modes, for the HTTP source.
 UNIT_COVERAGE_SECONDS = 10.54
-HTTP_MODES_SECONDS = 445.056
+HTTP_MODES_SECONDS = 686.4
 
 
 class TimeLimits(TestCase):
