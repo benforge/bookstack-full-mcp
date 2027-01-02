@@ -81,7 +81,10 @@ it('keeps the lock file of the host and installs only the packages that the host
         ->and($moduleVendor['laravel/mcp'] ?? null)->toBe('v1.4.0')
         ->and($moduleVendor['league/oauth2-server'] ?? null)->toBe('9.5.0')
         ->and(array_intersect(array_keys($moduleVendor), array_keys($hostVendor)))->toBe([]);
-    expect(array_keys($moduleVendor))->not->toContain('pestphp/pest', 'phpstan/phpstan', 'rector/rector');
+    $packageNames = array_keys($moduleVendor);
+    expect($packageNames)->not->toContain('pestphp/pest');
+    expect($packageNames)->not->toContain('phpstan/phpstan');
+    expect($packageNames)->not->toContain('rector/rector');
 });
 
 /**
