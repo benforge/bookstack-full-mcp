@@ -1,6 +1,7 @@
 # BookStack REST routes and MCP tools
 
 Use this matrix to find the MCP tools, permissions and HTTP parity tests for each route in the [pinned inventory](../tests/Fixtures/bookstack-api.json).
+The [API badge](../scripts/badges.py) counts routes with a test reference in this table and checks that the tests passed.
 Each row shows the input options and the successful MCP result. The path supplies the item ID where applicable.
 
 - Every call requires BookStack API access and `mcp:read`. The scope column includes any additional consent.

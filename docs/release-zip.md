@@ -24,19 +24,23 @@ php scripts/build-release.php BOOKSTACK_FOLDER OUTPUT_FOLDER
 ```
 
 Set `BOOKSTACK_FOLDER` to the installed BookStack folder and `OUTPUT_FOLDER` to a new output folder.
-The script defaults to `locked`. Pass `latest` as the third argument to use the latest resolution for the ZIP.
+Use the default `locked` mode for a release.
+The build copies both Composer files from [release/](../release/) and runs `composer install --no-dev`.
+The ZIP includes the installed packages. Deployment needs no Composer command.
+Use `latest` or `lowest` as the third argument only for dependency tests.
 
 The script refuses a Git working tree with changes.
 It extracts the tracked files of the commit with `git archive` and builds the ZIP from this copy only.
 Ignored and untracked files of the working tree never go into the ZIP.
-The build scripts and `composer.json` also come from the commit.
+The build scripts also come from the commit.
 `tests/Integration/release-provenance.py` checks this in a clone and in a detached worktree.
-It compares the files of `src/`, `module/` and `LICENSE` in the ZIP with the files of the commit.
+It compares the files of `src/`, `module/`, `release/` and `LICENSE` in the ZIP with the files of the commit.
 
 The script checks the ZIP with `scripts/check-module-zip.php`:
 
 - The uncompressed size is the sum of the sizes of all entries, as the BookStack installer measures it.
   The script refuses more than 52,428,800 bytes (50 × 1024²), the limit of `php artisan bookstack:install-module`.
+- The package names and versions in `vendor/composer/installed.json` match `composer.lock`.
 - All entries are in the `bookstack-full-mcp/` folder, with a valid `bookstack-module.json`.
 - The ZIP has no `.env`, `auth.json` or `.git` entry, and no file that contains the path of the repository, the host or the output folder.
 
@@ -53,7 +57,7 @@ The ZIP of the v0.2.0 release has the earlier name, `bookstack-full-mcp-v0.2.0-<
 
 The repository is public.
 GitHub lets each account with read access download the artifacts of its runs.
-CI keeps no artifact.
+CI keeps only the [badge images and their measurements](../CONTRIBUTING.md#checks) as artifacts.
 It keeps one type of cache only: the Composer archives of public packages.
 GitHub deletes a cache entry after 7 days without access.
 The section [Composer cache](#composer-cache) gives the full rule of the cache.
@@ -82,8 +86,8 @@ Two builds of one commit with the same module packages give the same ZIP in each
 Two builds have different umasks and time zones, and the third build has its output folder in a Git checkout.
 The same test checks that the script refuses an output folder with `:` in a Git checkout.
 
-Composer resolves the module packages when the build runs, so a new version of a package can change the ZIP.
-Thus the SHA-256 of a job can differ from the SHA-256 of another job or a local build.
+Only the dependency tests resolve packages during the build.
+For a release, [refresh the lock](../CONTRIBUTING.md#prepare-the-release-lock) before you build the ZIP.
 Compare the SHA-256 of a job only with the `Module ZIP:` line of the same job.
 
 ### Composer cache

@@ -1,6 +1,7 @@
 # MCP conformance
 
 The `MCP conformance` workflow runs the official MCP conformance suite against the installed module.
+The [official tests badge](../scripts/badges.py) shows whether all [configured profiles](../tests/Conformance/profiles.json) passed.
 Pull requests and pushes to `main` or a [candidate branch](../CONTRIBUTING.md#checks) use the pinned suite.
 On a push to `main`, a successful push or pull request run of this workflow on the same commit lets CI skip the suite.
 The jobs then check the Composer cache keys and fill any missing caches.

@@ -28,7 +28,8 @@ it('gives the refresh tokens of the code grant and of the refresh grant a lifeti
     $store = (new ReflectionClass(GrantStore::class))->newInstanceWithoutConstructor();
 
     try {
-        $server = ServerFactory::make($data, new ClientRepository(new ClientResolver($data)), $store, new ResourceContext());
+        $context = new ResourceContext();
+        $server = ServerFactory::make($data, new ClientRepository(new ClientResolver($data, $context)), $store, $context);
     } finally {
         unlink($data->file(DataFolder::ENCRYPTION_KEY));
         rmdir($folder);

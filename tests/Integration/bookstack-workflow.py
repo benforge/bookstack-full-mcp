@@ -40,11 +40,12 @@ if not job["services"].get("mysql") or job["runs-on"] != "ubuntu-24.04":
     raise SystemExit("Expected a fresh MySQL service on a GitHub-hosted runner.")
 
 # The release ZIP stays on the runner of the job that builds and tests it.
-# tests/Integration/composer-cache.py refuses the artifacts and each cache except
+# tests/Integration/composer-cache.py limits the artifacts and each cache except
 # the Composer cache of package archives. The only job outputs are the suite
 # release, the mutation batch names, the list of stable BookStack tags and
-# the lookup result for previous runs.
+# the lookup result for previous runs. Badge publication requires the exact main ref.
 allowed_outputs = {
+    ("badges.yml", "calculate"): {"main"},
     ("conformance.yml", "latest"): {"version", "sha"},
     ("composer.yml", "batches"): {"batches"},
     ("bookstack-watch.yml", "discover"): {"tags"},

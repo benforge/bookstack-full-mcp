@@ -41,10 +41,10 @@ class BuildFailures(TestCase):
         }))
         self.output = self.work / "out"
 
-    def refusal(self, script, output, diagnostic, **options):
+    def refusal(self, script, output, diagnostic, *arguments, **options):
         result = subprocess.run(
             [shutil.which("php"), "-d", "display_errors=stderr", "-d", f"open_basedir={self.work}",
-             f"scripts/build-{script}.php", self.host, output],
+             f"scripts/build-{script}.php", self.host, output, *arguments],
             cwd=self.repo, capture_output=True, text=True, timeout=5, env=dict(os.environ, PATH=str(self.work)),
             **options,
         )
@@ -95,6 +95,58 @@ class BuildFailures(TestCase):
                 self.assertIn("Cannot write " + str(output) + "/" + target, result.stderr)
                 self.assertNotIn('"module"', result.stdout)
 
+    def test_build_keeps_the_release_versions_until_the_next_refresh(self):
+        (self.repo / "tests/Fixtures").mkdir(parents=True)
+        (self.repo / "tests/Fixtures/bookstack-api.json").write_text('{"version":"test"}')
+        manifest = json.loads((self.repo / "composer.json").read_text())
+        manifest.update(require={"test/runtime": "^1.0"}, autoload={"psr-4": {"Test\\": "src/"}})
+        (self.repo / "composer.json").write_text(json.dumps(manifest))
+        installed = self.host / "vendor/composer/installed.json"
+        package = {"name": "test/host", "version_normalized": "1.0.0.0", "provide": {"test/api": "self.version"}}
+        installed.write_text(json.dumps({"packages": [package]}))
+
+        def publish(version):
+            runtime = {"name": "test/runtime", "type": "metapackage", "version": version, "require": {"php": "^8.3"}}
+            (self.work / "config.json").write_text(json.dumps({"repositories": [
+                {"type": "package", "package": runtime}, {"packagist.org": False},
+            ]}))
+
+        def build(target):
+            result = subprocess.run(
+                ["php", "scripts/build-module.php", self.host, target], cwd=self.repo, capture_output=True,
+                text=True, timeout=30, env=dict(os.environ, COMPOSER_HOME=str(self.work), COMPOSER_DISABLE_NETWORK="1"),
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        publish("1.0.0")
+        build("--refresh-lock")
+        release = self.repo / "release"
+        lock = (release / "composer.lock").read_bytes()
+        self.assertEqual(json.loads(lock)["platform-overrides"], {"php": "8.3.0"})
+        self.assertEqual(json.loads((release / "composer.json").read_text())["replace"], {"test/host": "1.0.0.0"})
+
+        # A later release appears in the repository. A compatibility run also changes the host.
+        for index, version in enumerate(("1.0.0", "1.1.0", "1.1.0")):
+            publish(version)
+            if index == 2:
+                (self.host / "version").write_text("another")
+                package["version_normalized"] = "1.1.0.0"
+                installed.write_text(json.dumps({"packages": [package]}))
+            output = self.work / f"build-{index}"
+            build(output)
+            self.assertEqual((output / "composer.lock").read_bytes(), lock)
+            packages = json.loads((output / "vendor/composer/installed.json").read_text())["packages"]
+            self.assertEqual([(p["name"], p["version"]) for p in packages], [("test/runtime", "1.0.0")])
+
+    def test_refresh_requires_the_reference_host(self):
+        (self.repo / "tests/Fixtures").mkdir(parents=True)
+        (self.repo / "tests/Fixtures/bookstack-api.json").write_text('{"version":"v1.2.3"}')
+        self.refusal("module", "--refresh-lock", "Expected BookStack v1.2.3")
+        self.assertFalse((self.repo / "release").exists())
+
+    def test_module_requires_the_release_lock_before_composer_runs(self):
+        self.refusal("module", self.output, "release/composer.lock")
+
     def test_module_directory(self):
         self.refusal("module", self.host / "version/out", "Cannot create")
 
@@ -109,7 +161,7 @@ class BuildFailures(TestCase):
         self.refusal("module", self.output, "Cannot list")
 
     def test_module_manifest(self):
-        self.refusal("module", self.output, "Cannot write", preexec_fn=limit_writes)
+        self.refusal("module", self.output, "Cannot write", "latest", preexec_fn=limit_writes)
 
 
 if __name__ == "__main__":
