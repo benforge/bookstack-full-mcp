@@ -309,6 +309,48 @@ it('refuses an answer whose record goes past the end of the message', function (
     });
 });
 
+/**
+ * The answer of size.example.test to a query of the asked type: one record
+ * of this type with its address, then one record of the other type with
+ * this number of bytes.
+ *
+ * @return array<string, array<string, mixed>>
+ */
+function sizedAnswer(int $asked, int $other, int $size): array
+{
+    $address = $asked === 1 ? "\x5d\xb8\xd7\x0e" : (string) inet_pton('2606:4700:4700::1111');
+    $record = static fn (int $type, string $data): string => "\xC0\x0C" . pack('nnNn', $type, 1, 60, strlen($data)) . $data;
+
+    return [
+        'size.example.test ' . $asked => ['raw' => bin2hex($record($asked, $address) . $record($other, str_repeat("\x01", $size))), 'count' => 2],
+        'size.example.test ' . $other => ['records' => []],
+    ];
+}
+
+it('keeps only the addresses of the asked type when each A and AAAA record has its size', function (int $asked, int $other, int $size, string $address): void {
+    withDnsServers([sizedAnswer($asked, $other, $size)], function (array $servers) use ($address): void {
+        expect(addressesFrom($servers, 'size.example.test'))->toBe([$address]);
+    });
+})->with([
+    'an AAAA record of 16 bytes in the answer to an A query' => [1, 28, 16, '93.184.215.14'],
+    'an A record of 4 bytes in the answer to an AAAA query' => [28, 1, 4, '2606:4700:4700::1111'],
+]);
+
+it('refuses an A or AAAA record of the wrong size in the answer section, also when it has the other type', function (int $asked, int $other, int $size): void {
+    withDnsServers([sizedAnswer($asked, $other, $size)], function (array $servers): void {
+        expect(fn (): array => addressesFrom($servers, 'size.example.test'))
+            ->toThrow(InvalidClientMetadata::class, dnsRefusal('the name server gives an invalid answer for the host of the metadata URL'));
+    });
+})->with([
+    'an AAAA record of 4 bytes in the answer to an A query' => [1, 28, 4],
+    'an AAAA record of 0 bytes in the answer to an A query' => [1, 28, 0],
+    'an AAAA record of 15 bytes in the answer to an A query' => [1, 28, 15],
+    'an AAAA record of 17 bytes in the answer to an A query' => [1, 28, 17],
+    'an A record of 16 bytes in the answer to an AAAA query' => [28, 1, 16],
+    'an A record of 3 bytes in the answer to an AAAA query' => [28, 1, 3],
+    'an A record of 5 bytes in the answer to an AAAA query' => [28, 1, 5],
+]);
+
 it('refuses an answer whose ID is the ID of no query', function (): void {
     withDnsServers([[
         'stray.example.test 1' => ['records' => [['stray.example.test', 1, '93.184.215.14']], 'strangerId' => true],
