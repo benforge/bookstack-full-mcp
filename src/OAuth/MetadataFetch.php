@@ -10,11 +10,15 @@ use CurlHandle;
  * Fetches a Client ID Metadata Document over HTTPS with the curl extension
  * of PHP.
  *
- * One timeout of 5 seconds bounds the whole transfer: the name resolution,
- * the TCP connection, the TLS handshake, the request, the response headers
- * and the body. libcurl bounds the name resolution only with an asynchronous
- * resolver (the AsynchDNS feature), because the module turns off the signals
- * of libcurl. The client uses HTTPS only, checks the certificate and the host
+ * One deadline bounds the whole transfer: the TCP connection, the TLS
+ * handshake, the request, the response headers and the body. The caller
+ * makes the deadline before it resolves the host (ClientResolver), so the
+ * transfer gets only the time that remains, and no transfer starts when no
+ * time remains. For a listed origin, libcurl also resolves the host within
+ * this time, but only with an asynchronous resolver (the AsynchDNS feature),
+ * because the module turns off the signals of libcurl.
+ *
+ * The client uses HTTPS only, checks the certificate and the host
  * name of the server, does not follow a redirect and does not use a proxy.
  * It asks for the document without a content coding. MetadataTransfer checks
  * the response while it comes. With a checked address (MetadataAddress), the
@@ -31,10 +35,10 @@ final class MetadataFetch
      *
      * @throws InvalidClientMetadata with a reason that the module writes itself
      */
-    public static function document(string $url, ?string $address = null): string
+    public static function document(string $url, Deadline $deadline, ?string $address = null): string
     {
         $transfer = new MetadataTransfer(5120);
-        $handle = self::configure(curl_init(), $url, $transfer, $address);
+        $handle = self::configure(curl_init(), $url, $transfer, $deadline, $address);
 
         curl_exec($handle);
 
@@ -45,9 +49,17 @@ final class MetadataFetch
      * The curl options of the request.
      *
      * @return array<int, mixed>
+     *
+     * @throws InvalidClientMetadata when no time remains, because curl reads 0 as no timeout
      */
-    public static function options(string $url, MetadataTransfer $transfer, ?string $address = null): array
+    public static function options(string $url, MetadataTransfer $transfer, Deadline $deadline, ?string $address = null): array
     {
+        $timeout = $deadline->remaining();
+
+        if ($timeout === 0) {
+            throw MetadataTransfer::failure(CURLE_OPERATION_TIMEDOUT);
+        }
+
         return self::connectTo($address) + [
             CURLOPT_URL => $url,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
@@ -63,7 +75,7 @@ final class MetadataFetch
             // not decode a content coding, because CURLOPT_ACCEPT_ENCODING is not set.
             CURLOPT_HTTPHEADER => ['Accept: application/json', 'Accept-Encoding: identity'],
             CURLOPT_USERAGENT => 'BookStack-Full-MCP',
-            CURLOPT_TIMEOUT_MS => 5000,
+            CURLOPT_TIMEOUT_MS => $timeout,
             CURLOPT_NOSIGNAL => true,
             CURLOPT_HEADERFUNCTION => $transfer->header(...),
             CURLOPT_WRITEFUNCTION => $transfer->write(...),
@@ -85,9 +97,9 @@ final class MetadataFetch
         return [CURLOPT_CONNECT_TO => ['::' . (str_contains($address, ':') ? '[' . $address . ']' : $address) . ':']];
     }
 
-    private static function configure(CurlHandle|false $handle, string $url, MetadataTransfer $transfer, ?string $address = null): CurlHandle
+    private static function configure(CurlHandle|false $handle, string $url, MetadataTransfer $transfer, Deadline $deadline, ?string $address = null): CurlHandle
     {
-        if ($handle === false || !curl_setopt_array($handle, self::options($url, $transfer, $address))) {
+        if ($handle === false || !curl_setopt_array($handle, self::options($url, $transfer, $deadline, $address))) {
             throw MetadataTransfer::failure(CURLE_FAILED_INIT);
         }
 

@@ -134,6 +134,7 @@
             <file>tests/Http/RevocationTest.php</file>
         </testsuite>
         <testsuite name="oauth-client-resolver">
+            <file>tests/Unit/OAuth/ClientResolverTest.php</file>
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>
             <file>tests/Unit/OAuth/MetadataFetchTest.php</file>
             <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
@@ -167,6 +168,9 @@
             <file>tests/Http/ModuleTablesTest.php</file>
         </testsuite>
         <testsuite name="oauth-metadata-fetch">
+            <file>tests/Unit/OAuth/DeadlineTest.php</file>
+            <file>tests/Unit/OAuth/DnsQueryTest.php</file>
+            <file>tests/Unit/OAuth/NameResolverTest.php</file>
             <file>tests/Unit/OAuth/InternalAddressTest.php</file>
             <file>tests/Unit/OAuth/MetadataAddressTest.php</file>
             <file>tests/Unit/OAuth/ClientMetadataDocumentTest.php</file>

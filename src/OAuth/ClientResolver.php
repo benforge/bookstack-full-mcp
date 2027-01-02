@@ -13,10 +13,12 @@ use Illuminate\Support\Facades\Log;
  * then as a Client ID Metadata Document over HTTPS.
  *
  * The document is fetched only from an allowed origin, with the rules of
- * MetadataFetch. When the settings list no origin, the module first checks
- * the host of the document (MetadataAddress), also before it uses a cached
- * copy, and connects only to the checked address. A validated document stays
- * in the BookStack cache for 5 minutes. Each refusal goes to the log.
+ * MetadataFetch, within one deadline of 5 seconds. When the settings list no
+ * origin, the module first resolves and checks the host of the document
+ * (MetadataAddress) within this deadline, also before it uses a cached copy,
+ * and connects only to the checked address. The transfer gets only the time
+ * that remains. A validated document stays in the BookStack cache for 5
+ * minutes. Each refusal goes to the log.
  */
 final class ClientResolver
 {
@@ -25,9 +27,13 @@ final class ClientResolver
      */
     private array $resolved = [];
 
+    /**
+     * @param list<string>|null $nameServers the name servers of the address check (see NameResolver), or null for the name servers of /etc/resolv.conf
+     */
     public function __construct(
         private readonly DataFolder $data,
         private readonly ResourceContext $context,
+        private readonly ?array $nameServers = null,
     ) {}
 
     public function resolve(string $clientId): ?ClientMetadata
@@ -62,16 +68,17 @@ final class ClientResolver
     private function document(string $clientId): ?ClientMetadata
     {
         $key = 'bookstack-full-mcp:client-metadata:' . hash('sha256', $clientId);
+        $deadline = Deadline::in(5000);
 
         try {
-            $address = $this->address($clientId);
+            $address = $this->address($clientId, $deadline);
             $cached = $this->cached($clientId, $key);
 
             if ($cached instanceof ClientMetadata) {
                 return $cached;
             }
 
-            $document = MetadataFetch::document($clientId, $address);
+            $document = MetadataFetch::document($clientId, $deadline, $address);
             $metadata = $this->parse($clientId, $document);
         } catch (InvalidClientMetadata $exception) {
             return $this->refuse($clientId, $exception->getMessage());
@@ -88,9 +95,11 @@ final class ClientResolver
      *
      * @throws InvalidClientMetadata
      */
-    private function address(string $clientId): ?string
+    private function address(string $clientId, Deadline $deadline): ?string
     {
-        return $this->data->settings()->clientMetadataOrigins === null ? MetadataAddress::checked($clientId) : null;
+        return $this->data->settings()->clientMetadataOrigins === null
+            ? MetadataAddress::checked($clientId, new NameResolver($this->nameServers), $deadline)
+            : null;
     }
 
     private function cached(string $clientId, string $key): ?ClientMetadata

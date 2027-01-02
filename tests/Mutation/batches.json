@@ -117,10 +117,14 @@
             "mode": 0,
             "min": 100.00,
             "files": [
+                "src/OAuth/Deadline.php",
+                "src/OAuth/DnsQuery.php",
+                "src/OAuth/DnsReader.php",
                 "src/OAuth/InternalAddress.php",
                 "src/OAuth/MetadataAddress.php",
                 "src/OAuth/MetadataFetch.php",
-                "src/OAuth/MetadataTransfer.php"
+                "src/OAuth/MetadataTransfer.php",
+                "src/OAuth/NameResolver.php"
             ]
         },
         {
