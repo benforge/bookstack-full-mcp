@@ -32,9 +32,12 @@ final class AuthorizeController
     /** The pending authorizations of the session, by key, the oldest first. */
     private const string SESSION_KEY = 'bookstack-full-mcp.authorization';
 
+    /**
+     * The consent page. RequireSignIn runs first, so the visitor has a
+     * BookStack account.
+     */
     public function show(Request $request, AuthorizationServer $server, ResourceContext $context): Response
     {
-        // RequireSignIn runs first, so the visitor has a BookStack account.
         $user = $request->user() ?? throw new AuthenticationException();
         $context->forConsent = true;
         $psr = Psr::request($request);
