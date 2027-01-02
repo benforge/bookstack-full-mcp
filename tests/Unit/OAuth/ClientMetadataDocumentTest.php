@@ -74,6 +74,28 @@ it('accepts an HTTPS client identifier with a path from an allowed origin', func
     'not a URL' => ['example-client', false],
 ]);
 
+it('accepts a metadata URL of any HTTPS origin when the settings list no origin', function (string $clientId, bool $accepted): void {
+    expect(ClientMetadataDocument::acceptsUrl($clientId, null))->toBe($accepted);
+})->with([
+    'an origin' => [CLIENT_ID, true],
+    'an origin with its port' => ['https://attacker.example.test:8443/client.json', true],
+    'an address' => ['https://127.0.0.1:8444/client.json', true],
+    'plain HTTP' => ['http://client.example.test/oauth/client.json', false],
+    'no path' => ['https://client.example.test', false],
+    'root path' => ['https://client.example.test/', false],
+    'fragment' => ['https://client.example.test/client.json#x', false],
+    'user information' => ['https://user@client.example.test/client.json', false],
+    'not a URL' => ['example-client', false],
+]);
+
+it('gives the redirect URI rule of a native client and of another client', function (bool $native, string $rule): void {
+    expect(fn (): mixed => ClientMetadataDocument::parse(CLIENT_ID, clientDocument(['redirect_uris' => ['http://client.example.test/callback']]), $native))
+        ->toThrow(InvalidClientMetadata::class, 'Invalid client metadata: ' . $rule . '.');
+})->with([
+    'native' => [true, 'redirect_uris must be absolute HTTPS URIs, or plain HTTP URIs on 127.0.0.1, [::1] or localhost'],
+    'not native' => [false, 'redirect_uris must be absolute HTTPS URIs; plain HTTP is allowed only on 127.0.0.1, [::1] or localhost, for a client in native_client_ids'],
+]);
+
 it('reads a valid public client document of a native client', function (): void {
     $metadata = ClientMetadataDocument::parse(CLIENT_ID, clientDocument(), true);
 
