@@ -33,6 +33,7 @@ DEPENDABOT_UPDATES = {
     ("composer", "/release"): "lockfile-only",
     ("npm", "/site"): "increase",
     ("npm", "/tests/Conformance"): "increase",
+    ("npm", "/scripts/badges"): "increase",
 }
 EXACT_VERSION = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
 # The folders that hold installed or generated files, not manifests of the repository.
@@ -219,7 +220,7 @@ class Dependabot(TestCase):
     def test_checks_each_entry_weekly_after_the_cooldown_in_one_group(self):
         groups = {("composer", "/"): "composer", ("composer", "/release"): "release",
                   ("github-actions", "/"): "github-actions", ("npm", "/site"): "site",
-                  ("npm", "/tests/Conformance"): "conformance-suite"}
+                  ("npm", "/tests/Conformance"): "conformance-suite", ("npm", "/scripts/badges"): "badges"}
         for key, update in self.entries():
             with self.subTest(entry=key):
                 self.assertEqual(update["groups"], {groups[key]: {"patterns": ["*"]}})

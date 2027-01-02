@@ -67,7 +67,8 @@ SITE_CHANGES = (("site/index.md",), ("docs/guide/install.md",), ("scripts/demo/r
 SITE_COMMANDS = ["npm ci", "npm audit", "npm run build", "npx playwright install --with-deps chromium",
                  "sudo apt-get update", "sudo apt-get install --yes --no-install-recommends ffmpeg ttyd", "npm test"]
 # The checks that a Dependabot pull request must start for each npm folder of .github/dependabot.yml.
-NPM_CHECKS = {"/site": SITE, "/tests/Conformance": CONFORMANCE}
+# badges.yml has no pull_request trigger: a change of /scripts/badges starts only the required checks.
+NPM_CHECKS = {"/site": SITE, "/tests/Conformance": CONFORMANCE, "/scripts/badges": set()}
 # The install of the pinned conformance suite from tests/Conformance/package-lock.json.
 PINNED_INSTALL = "npm ci --ignore-scripts --no-audit --no-fund"
 # The checks of CONTRIBUTING.md that need a host or a test environment, each as one command line of a step.
