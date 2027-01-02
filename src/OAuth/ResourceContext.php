@@ -7,11 +7,14 @@ namespace BookStackFullMcp\OAuth;
 use League\OAuth2\Server\Exception\OAuthServerException;
 
 /**
- * The MCP resource (RFC 8707) that the current OAuth request is about, and
- * the authorization of the refresh token that it rotates, if any.
+ * The MCP resource (RFC 8707), client and authorization of this OAuth request.
  */
 final class ResourceContext
 {
+    public bool $forConsent = false;
+
+    public ?string $cimdTokenClientId = null;
+
     public ?string $resource = null;
 
     public ?string $authorization = null;

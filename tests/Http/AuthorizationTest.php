@@ -10,7 +10,6 @@ use BookStackFullMcp\Tests\Http\Support\Client;
 use BookStackFullMcp\Tests\Http\Support\ConsentSignIn;
 use BookStackFullMcp\Tests\Http\Support\Database;
 use BookStackFullMcp\Tests\Http\Support\Fixtures;
-use BookStackFullMcp\Tests\Http\Support\Http;
 use BookStackFullMcp\Tests\Http\Support\HttpResponse;
 use BookStackFullMcp\Tests\Http\Support\Html;
 use BookStackFullMcp\Tests\Http\Support\Json;
@@ -405,17 +404,19 @@ it('refuses client metadata within 6 s when the TCP connection and the TLS hands
     $log = Fixtures::get()->runPath() . '/cimd-slow-transfers.jsonl';
     clearstatcache(true, $log);
     $from = is_file($log) ? (int) filesize($log) : 0;
-    $fields = OAuth::exchangeFields('not-a-code', OAuth::pkce()['verifier'], ['client_id' => Fixtures::get()->otherCimdClientId('slow_cimd')]);
-    $endpoint = OAuth::endpoint('token_endpoint');
+    $browser = Browser::signedIn('writer');
+    $url = OAuth::authorizationUrl([
+        'client_id' => Fixtures::get()->otherCimdClientId('slow_cimd'),
+        'code_challenge' => OAuth::pkce()['challenge'],
+    ]);
 
     // The server frees its accept queue 3.5 s after the trigger, so the TCP
     // connection ends about 4 s after the start. The TLS handshake starts 4 s
     // later, then the header lines come one per second. The 5 s timeout
-    // counts from the start of the connection. The token request reads the
-    // document as the authorization request does.
+    // counts from the start of the connection.
     touch(Fixtures::get()->runPath() . '/cimd-slow.trigger');
     $started = microtime(true);
-    $response = Http::send('POST', $endpoint, ['Accept' => 'application/json'], $fields);
+    $response = $browser->get($url);
     $elapsed = microtime(true) - $started;
     $accepted = array_values(array_filter(httpSlowCimdEvents($from), static fn (array $event): bool => ($event['event'] ?? null) === 'accepted'));
 

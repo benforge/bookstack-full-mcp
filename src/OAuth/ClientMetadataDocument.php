@@ -60,6 +60,7 @@ final class ClientMetadataDocument
 
     /**
      * @param list<string> $allowedOrigins
+     * @phpstan-assert-if-true non-empty-string $clientId
      */
     public static function acceptsUrl(string $clientId, array $allowedOrigins): bool
     {
