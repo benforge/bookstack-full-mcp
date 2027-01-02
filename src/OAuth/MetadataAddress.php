@@ -28,7 +28,8 @@ final class MetadataAddress
 
     /**
      * The addresses of the host of a URL. An IPv6 address keeps no brackets.
-     * A value that is not a valid host name has no address.
+     * A value with a character that a host name cannot have, or with more
+     * than 253 characters, has no address.
      *
      * @return list<string>
      */
@@ -36,11 +37,12 @@ final class MetadataAddress
     {
         $literal = trim($host, '[]');
 
-        if (filter_var($literal, FILTER_VALIDATE_IP) !== false) {
+        if (inet_pton($literal) !== false) {
             return [$literal];
         }
 
-        if (filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false) {
+        // The resolver warns about a name longer than 255 characters.
+        if (preg_match('/^[a-z0-9.-]{1,253}$/i', $host) !== 1) {
             return [];
         }
 
