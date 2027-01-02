@@ -8,14 +8,18 @@ GitHub and in the advisories of their source repository on GitHub.
 its name, its official source, the file and line of each pin and the other names of its pins.
 
 A version that is less than 7 days old does not fail the check. Each row that fails the check
-counts as a finding, and the check exits with code 1. A source that fails, or that does not give
-the data that the check needs, makes the check incomplete: its row keeps what the check read and fails.
-Each entry of a source is read alone: an entry that the check cannot read adds its error to the row,
-and the row keeps the other entries.
+counts as a finding, and the check exits with code 1.
+
+The check fails closed. It validates each field of a source that it uses: its presence, its type,
+its format, a date that is not in the future, a complete list of pages, the ID, the ecosystem and
+the withdrawal of an advisory, and the tag of the release. A value that is missing, not valid or
+not consistent, and any error of a source, make the row incomplete: the row gives the error and
+fails. The row keeps the values that the check validated, such as an advisory or a proven delay.
+A release list with an error proves a delay only: it never gives "up to date". Advisory sources
+with an error never give "none".
 """
 
 import datetime
-import http.client
 import io
 import json
 import os
@@ -46,8 +50,15 @@ GITHUB_REPOSITORY = (re.compile(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git
 # A version with an optional SemVer prerelease, for example 1.0.0-beta.1.
 VERSION = re.compile(r"v?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.]+))?")
 CONSTRAINT = re.compile(rf"(<=|>=|<|>|==|=|!=)?\s*({VERSION.pattern})")
-# The errors of the data that a source gives. An error of this kind fails a row, never the whole report.
-ERRORS = (OSError, ValueError, LookupError, TypeError, AttributeError, zipfile.BadZipFile, http.client.HTTPException)
+# The versions that a source gives and that the check does not compare: a Composer prerelease or
+# development version, and a PEP 440 prerelease or development release. An other form is an error.
+UNSTABLE = re.compile(r"dev-.+|.+-dev|\d+(?:\.\d+){3}-(?:alpha|beta|RC)\d*")
+PYPI_UNSTABLE = re.compile(r"\d+(?:\.\d+)*(?:[-_.]?(?:a|b|c|rc|alpha|beta|pre|preview)[-_.]?\d*)?(?:[-_.]?dev[-_.]?\d*)?",
+                           re.IGNORECASE)
+# The ID of a GitHub advisory.
+GHSA = re.compile(r"GHSA(?:-[0-9a-z]{4}){3}")
+# Any error of a source, for example a ZIP that does not decompress, fails its row, never the whole report.
+ERRORS = (Exception,)
 PIN_LIST = ".github/pinned-versions.json"
 SOURCES = {"packagist": "Packagist", "docker-hub": "Docker Hub", "node": "Node.js",
            "github-releases": "GitHub releases", "pypi": "PyPI"}
@@ -77,20 +88,42 @@ FORMS = [
     # The version input of an action. The action of the step gives its name.
     (None, re.compile("version:"), re.compile(r"^\s*version:\s*['\"]?(?P<version>v?\d+\.\d+\.\d+)")),
 ]
-# A pip install command, and the start of its here-document, for example <<'REQUIREMENTS'.
-PIP_INSTALL = re.compile(r"\bpip3?\s+install\b")
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1")
-# In a pip command or in its here-document, a requirement can also have spaces, as pip allows:
-# NAME [EXTRA] == VERSION. The arbitrary equality === gives an exact version too.
-PIP_REQUIREMENT = re.compile(r"(?<![\w.$=-])(?P<name>[A-Za-z0-9][\w.-]*)\s*(?:\[[^\]]*\]\s*)?===?\s*"
-                             r"(?P<version>\d(?:[\w.]*\w)?)")
+# The program of pip, and its commands that read requirements.
+PIP = re.compile(r"(?:\S*/)?pip(?:\d+(?:\.\d+)*)?")
+PIP_COMMANDS = {"install", "download", "wheel", "lock"}
+# The options of pip that take a value in the next word (pip 26.3.1, pip/_internal/cli/cmdoptions.py
+# and pip/_internal/commands/install.py). An other option is a flag.
+PIP_VALUES = frozenset("""
+    --abi --all-releases --build-constraint --cache-dir --cert --client-cert --config-settings --constraint
+    --default-timeout --editable --exclude --extra-index-url --find-links --group --hash --implementation
+    --index-url --keyring-provider --local-log --log --log-file --no-binary --only-binary --only-final --path
+    --platform --prefix --progress-bar --proxy --pypi-url --python --python-version --refresh-package --report
+    --requirement --requirements-from-script --resume-retries --retries --root --root-user-action --source
+    --source-dir --source-directory --src --target --timeout --trusted-host --upgrade-strategy
+    --uploaded-prior-to --use-deprecated --use-feature -C -c -e -f -i -r -t""".split())
+# The options that give a requirement file, with the file in the next word or in the same word.
+PIP_FILE = re.compile(r"(?:-r|-c|--requirement=|--constraint=)(?P<file>.+)")
+PIP_FILE_OPTIONS = {"-r", "-c", "--requirement", "--constraint"}
+# A requirement file that the check reads, for example requirements.txt or ci-constraints.txt, and
+# the standard input, which a here-document gives. A file at a URL is not read.
+REQUIREMENT_FILE = re.compile(r"(?:[\w.-]*[-_.])?(?:requirements|constraints)(?:[-_.][\w.-]*)?\.(?:txt|in)")
+STANDARD_INPUT = {"-", "/dev/stdin"}
+# The only form of a pip requirement that the check reads: NAME [EXTRA] == VERSION, or ===, with
+# optional spaces. An other requirement fails the check.
+EXACT = re.compile(r"(?P<name>[A-Za-z0-9](?:[\w.-]*[A-Za-z0-9])?)\s*(?:\[[\w\s.,-]*\]\s*)?===?\s*"
+                   r"(?P<version>\d(?:[\w.]*\w)?)")
+# A word of the shell: quoted text, escaped characters and other characters. Or an operator.
+WORD = re.compile(r"""(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\;&|<>()])+|[;&|<>()]+""")
+OPERATOR = re.compile(r"[;&|<>()]+")
+QUOTED = re.compile(r"""'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)""")
 
 
 class Pin(NamedTuple):
+    """A pin of a version. A pip requirement of another form has its text as name, and no version."""
     path: str
     line: int
     name: str
-    version: str
+    version: str | None
 
 
 class Pinned(NamedTuple):
@@ -135,42 +168,128 @@ def files(root):
                 yield path
 
 
-def requirements(line, heredoc):
-    """Tell if the line holds pip requirements: a pip install command or a line of its here-document.
+def logical_lines(lines):
+    """Join each line that ends with a backslash and the next line, as the shell and pip do.
 
-    heredoc is the end line of the open here-document, None if no here-document is open.
-    Return the end line of the here-document that stays open, and the answer."""
-    if heredoc:
-        return (None, False) if line.strip() == heredoc else (heredoc, True)
-    if PIP_INSTALL.search(line):
-        match = HEREDOC.search(line)
-        return match[2] if match else None, True
-    return None, False
+    Yield the text, and the number of the line of each character of the text."""
+    text, numbers = "", []
+    for number, line in enumerate(lines, 1):
+        continued = re.search(r"(?<!\\)(?:\\\\)*\\$", line)
+        part = line[:-1] if continued else line
+        text, numbers = text + part, numbers + [number] * len(part)
+        if not continued:
+            yield text, numbers
+            text, numbers = "", []
+    if text:
+        yield text, numbers
+
+
+def unquote(word):
+    return QUOTED.sub(lambda match: next(part for part in match.groups() if part is not None), word)
+
+
+def requirement(path, line, text):
+    """Return the pin of a pip requirement, or a pin without a version for a requirement of another form."""
+    match = EXACT.fullmatch(text)
+    return Pin(path, line, match["name"], match["version"]) if match else Pin(path, line, text, None)
+
+
+def pip_arguments(path, words, numbers):
+    """Return the pins of the arguments of a pip command, and the end line of its here-document.
+
+    A requirement file that the check does not read is a requirement of another form."""
+    pins, heredoc, option = [], None, None
+    for index, (word, start) in enumerate(words):
+        text, line = unquote(word), numbers[start]
+        if OPERATOR.fullmatch(word):
+            if word == "<<" and index + 1 < len(words):
+                heredoc = unquote(words[index + 1][0]).lstrip("-")
+            break
+        match = None if option else PIP_FILE.fullmatch(text)
+        source = text if option in PIP_FILE_OPTIONS else match["file"] if match else None
+        remote = source and "://" in source
+        if source and source not in STANDARD_INPUT and (remote or not REQUIREMENT_FILE.fullmatch(Path(source).name)):
+            pins.append(Pin(path, line, f"{option} {source}" if option else text, None))
+        if option or text.startswith("-"):
+            option = text if not option and text in PIP_VALUES else None
+            continue
+        pins.append(requirement(path, line, text))
+    return pins, heredoc
+
+
+def pip_command(path, text, numbers):
+    """Return the pins of each pip command of a line that reads requirements, and the end line of its here-document."""
+    words = [(match[0], match.start()) for match in WORD.finditer(text)] if "pip" in text else []
+    pins, heredoc = [], None
+    for index, (word, _) in enumerate(words):
+        if not PIP.fullmatch(unquote(word)):
+            continue
+        rest, option = words[index + 1:], False
+        # The general options come before the command.
+        for position, (item, _) in enumerate(rest):
+            item = unquote(item)
+            if option or item.startswith("-"):
+                option = not option and item in PIP_VALUES
+                continue
+            if item in PIP_COMMANDS:
+                found, heredoc = pip_arguments(path, rest[position + 1:], numbers)
+                pins += found
+            break
+    return pins, heredoc
+
+
+def listed_requirement(path, text, numbers):
+    """Return the pins of a line of a requirement file: a requirement and its options, or options only."""
+    content = re.sub(r"(?:^|\s)#.*", "", text)
+    start = len(content) - len(content.lstrip())
+    if not content.strip():
+        return []
+    if content.lstrip().startswith("-"):
+        words = [(match[0], match.start()) for match in WORD.finditer(content)]
+        return pip_arguments(path, words, numbers)[0]
+    return [requirement(path, numbers[start], re.split(r"\s+-", content.strip(), maxsplit=1)[0])]
+
+
+def pip_pins(path, lines):
+    """Return the pins of the pip commands, of their here-documents and of the requirement files."""
+    pins, heredoc = [], None
+    listing = REQUIREMENT_FILE.fullmatch(Path(path).name)
+    for text, numbers in logical_lines(lines):
+        if heredoc and text.strip() == heredoc:
+            heredoc = None
+        elif heredoc or listing:
+            pins += listed_requirement(path, text, numbers)
+        else:
+            found, heredoc = pip_command(path, text, numbers)
+            pins += found
+    return pins
+
+
+def form_pins(path, lines):
+    pins = []
+    forms = [(when, pattern) for name, when, pattern in FORMS if name in (None, Path(path).name)]
+    action = None
+    for number, line in enumerate(lines, 1):
+        action = None if STEP.match(line) else action
+        action = (ACTION.search(line) or {"action": action})["action"]
+        for when, pattern in forms:
+            if not when or when.search(line):
+                pins += [Pin(path, number, match.groupdict().get("name") or action or "version", match["version"])
+                         for match in pattern.finditer(line)]
+    return pins
 
 
 def scan(root):
-    pins = []
+    """Return each pin once: a pip requirement can match two forms."""
+    pins = {}
     for path in files(root):
         try:
-            text = (root / path).read_text(encoding="utf-8")
+            lines = (root / path).read_text(encoding="utf-8").splitlines()
         except UnicodeDecodeError:
             continue
-        forms = [(when, pattern) for name, when, pattern in FORMS if name in (None, Path(path).name)]
-        action = heredoc = None
-        for number, line in enumerate(text.splitlines(), 1):
-            action = None if STEP.match(line) else action
-            action = (ACTION.search(line) or {"action": action})["action"]
-            heredoc, pip = requirements(line, heredoc)
-            spans = set()
-            for when, pattern in forms + ([(None, PIP_REQUIREMENT)] if pip else []):
-                if when and not when.search(line):
-                    continue
-                for match in pattern.finditer(line):
-                    if match.span() not in spans:
-                        spans.add(match.span())
-                        name = match.groupdict().get("name") or action or "version"
-                        pins.append(Pin(path, number, name, match["version"]))
-    return pins
+        for pin in form_pins(path, lines) + pip_pins(path, lines):
+            pins.setdefault((pin.path, pin.line, canonical(pin.name), pin.version), pin)
+    return list(pins.values())
 
 
 def canonical(name):
@@ -180,10 +299,14 @@ def canonical(name):
 
 def read_pins(root):
     """Return the listed pins with their version, and a failed row for each gap of the list."""
-    found = {}
+    found, findings = {}, []
     for pin in scan(root):
-        found.setdefault(f"{pin.path}:{pin.line}", []).append(pin)
-    listed, pinned, findings = set(), [], []
+        location = f"{pin.path}:{pin.line}"
+        if pin.version is None:
+            findings.append(Row(f"`{pin.name}`", "—", "—", "—", f"unsupported pip requirement at {location}", True))
+        else:
+            found.setdefault(location, []).append(pin)
+    listed, pinned = set(), []
     for entry in field(json.loads((root / PIN_LIST).read_text(encoding="utf-8")), "pins", list):
         name, source, locations = entry["name"], entry["source"], entry["locations"]
         if source not in SOURCES:
@@ -258,14 +381,17 @@ def version_key(version):
 
 
 def parse_date(text):
-    """Read an ISO 8601 date. A date without a time zone is in UTC."""
+    """Read an ISO 8601 date. A date without a time zone is in UTC. A date in the future is an error."""
     try:
         date = datetime.datetime.fromisoformat(text.replace("Z", "+00:00")) if isinstance(text, str) else None
     except ValueError:
         date = None
     if date is None:
         raise ValueError(f"invalid date {text!r}")
-    return date if date.tzinfo else date.replace(tzinfo=UTC)
+    date = date if date.tzinfo else date.replace(tzinfo=UTC)
+    if date > datetime.datetime.now(UTC):
+        raise ValueError(f"future date {text!r}")
+    return date
 
 
 def release(version, dates, required=True, security=False):
@@ -318,14 +444,14 @@ def affected(version, ranges):
 def version_verdict(current, releases, now, installable=None):
     """Return the verdict of the current version, and an error for each date that it needs and does not have.
 
-    The source must list the current version. Without an installable version, each newer release
+    The source must list the current version. Otherwise, the verdict keeps the latest release and
+    a proven delay only, with an error. Without an installable version, each newer release
     counts. With it, only the latest installable release counts: the 7 days start at its date.
     A release that counts and has no date gives an error, and a verdict only if another release
     proves the delay."""
     key = version_key(current)
-    if not any(version_key(item.version) == key for item in releases):
-        raise ValueError(f"the source does not list {current}")
-    latest = max([current] + [item.version for item in releases], key=version_key)
+    listed = any(version_key(item.version) == key for item in releases)
+    latest = max(([current] if listed else []) + [item.version for item in releases], key=version_key, default="—")
     if installable is None:
         newer = [item for item in releases if version_key(item.version) > key]
     elif version_key(installable) <= key:
@@ -338,8 +464,11 @@ def version_verdict(current, releases, now, installable=None):
     undated = [item for item in newer if item.date is None]
     # A release with a source error already gives its error.
     missing = sorted({item.version for item in undated if not item.error}, key=version_key)
-    state = "outdated" if late else None if undated else "new version under 7 days" if newer else "up to date"
-    return Found(Verdict(latest, state, late), ("no release date for " + ", ".join(missing),) if missing else ())
+    state = "outdated" if late else None if undated or not listed else "new version under 7 days" if newer \
+        else "up to date"
+    errors = ([] if listed else [f"the source does not list {current}"]) + \
+        (["no release date for " + ", ".join(missing)] if missing else [])
+    return Found(Verdict(latest, state, late), tuple(errors))
 
 
 def expand(versions):
@@ -362,8 +491,11 @@ def packagist_releases(payload, name):
         versions = expand(versions)
 
     def read(data):
-        if not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", field(data, "version_normalized")):
-            return None
+        normalized = field(data, "version_normalized")
+        if not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", normalized):
+            if UNSTABLE.fullmatch(normalized):
+                return None
+            raise ValueError(f"invalid version_normalized {normalized!r}")
         return release(data.get("version"), [data.get("time")], required=False)
 
     return releases_of(versions, read)
@@ -386,27 +518,47 @@ def docker_releases(tags, pinned):
 
 
 def node_releases(index, pinned):
-    """Keep the LTS releases of the major version of the pinned release."""
+    """Keep the LTS releases of the major version of the pinned release.
+
+    A release without a valid security flag has the flag None: the security releases give its error."""
     major = version_key(pinned)[0]
 
     def read(entry):
         version = field(entry, "version")
-        if not field(entry, "lts", (str, bool)) or not re.fullmatch(r"v\d+\.\d+\.\d+", version) \
-                or version_key(version)[0] != major:
+        if not VERSION.fullmatch(version):
+            raise ValueError(f"invalid version {version!r}")
+        if version_key(version)[0] != major:
             return None
-        return release(version[1:], [entry.get("date")], security=field(entry, "security", bool))
+        lts = entry.get("lts")
+        if lts is not False and not (isinstance(lts, str) and lts):
+            raise ValueError(f"no valid lts for {version}")
+        if not lts:
+            return None
+        if not re.fullmatch(r"v\d+\.\d+\.\d+", version):
+            raise ValueError(f"invalid version {version!r}")
+        security = entry.get("security")
+        return release(version[1:], [entry.get("date")], security=security if isinstance(security, bool) else None)
 
     return releases_of(index, read)
 
 
 def pypi_releases(payload):
-    """Keep the final releases that have a file that is not yanked. The first upload gives the date."""
+    """Keep the final releases that have a file that is not yanked. The first upload gives the date.
+
+    A file without a valid yanked flag can be the file that is not yanked: it keeps its release, with an error."""
 
     def read(pair):
         version, items = pair
-        if not re.fullmatch(r"\d+(?:\.\d+)*", version) or all([field(item, "yanked", bool) for item in as_list(items)]):
+        if not re.fullmatch(r"\d+(?:\.\d+)*", version):
+            if PYPI_UNSTABLE.fullmatch(version):
+                return None
+            raise ValueError(f"invalid version {version!r}")
+        flags = [item.get("yanked") if isinstance(item, dict) else None for item in as_list(items)]
+        if all(flag is True for flag in flags):
             return None
-        return release(version, [item.get("upload_time_iso_8601") for item in items])
+        found = release(version, [item.get("upload_time_iso_8601") if isinstance(item, dict) else None for item in items])
+        errors = [f"no valid yanked for {version}"] if any(not isinstance(flag, bool) for flag in flags) else []
+        return found._replace(error="; ".join(errors + ([found.error] if found.error else [])) or None)
 
     return releases_of(list(field(payload, "releases", dict).items()), read)
 
@@ -414,7 +566,10 @@ def pypi_releases(payload):
 def github_releases(items):
     def read(item):
         tag = field(item, "tag_name")
-        if field(item, "draft", bool) or field(item, "prerelease", bool) or not re.fullmatch(r"v?\d+(?:\.\d+)*", tag):
+        match = VERSION.fullmatch(tag)
+        if not match:
+            raise ValueError(f"invalid tag_name {tag!r}")
+        if field(item, "draft", bool) or field(item, "prerelease", bool) or match[2]:
             return None
         return release(tag.removeprefix("v"), [item.get("published_at")])
 
@@ -451,7 +606,7 @@ def get_pages(url, results=None):
 
     Return the items of the pages that it read, and the error of the page that fails. An error on the
     first page is the error of the call."""
-    items, pages = [], 0
+    items, pages, count = [], 0, None
     try:
         while url:
             with request(url) as response:
@@ -459,12 +614,32 @@ def get_pages(url, results=None):
                 link = re.search(r'<([^>]+)>;\s*rel="next"', response.headers.get("Link", ""))
             items += as_list(page if results is None else field(page, results, list))
             url = (link[1] if link else None) if results is None else page.get("next")
+            if url is not None and not isinstance(url, str):
+                raise ValueError("no valid next")
+            # Docker Hub gives the number of results of all the pages.
+            count = None if results is None else field(page, "count", int)
             pages += 1
     except ERRORS as error:
         if not pages:
             raise
         return Found(tuple(items), (str(error),))
+    if count is not None and count != len(items):
+        return Found(tuple(items), (f"the pages give {len(items)} of {count} results",))
     return Found(tuple(items))
+
+
+def advisory_identity(advisory):
+    """Return the ID of a GitHub advisory, and tell if it is withdrawn. An ID or a withdrawal date that is not valid is an error."""
+    ghsa = field(advisory, "ghsa_id")
+    if not GHSA.fullmatch(ghsa):
+        raise ValueError(f"invalid ghsa_id {ghsa!r}")
+    withdrawn = advisory.get("withdrawn_at")
+    if withdrawn is not None:
+        try:
+            parse_date(withdrawn)
+        except ValueError:
+            raise ValueError(f"{ghsa}: invalid withdrawn_at {withdrawn!r}") from None
+    return ghsa, withdrawn is not None
 
 
 def global_advisories(ecosystem, name, version):
@@ -474,11 +649,11 @@ def global_advisories(ecosystem, name, version):
     ids, errors = set(), list(items.errors)
     for item in items.value:
         try:
-            ghsa = field(item, "ghsa_id")
-        except ValueError as error:
+            ghsa, withdrawn = advisory_identity(item)
+        except ERRORS as error:
             errors.append(f"global advisories: {error}")
         else:
-            ids |= set() if item.get("withdrawn_at") else {ghsa}
+            ids |= set() if withdrawn else {ghsa}
     return Found(frozenset(ids), tuple(errors))
 
 
@@ -495,17 +670,19 @@ def applicable(advisory, package):
 
     An advisory that does not give each affected package and its version range cannot tell: it is an
     error, unless another of its ranges holds the version."""
-    ghsa = field(advisory, "ghsa_id")
-    if advisory.get("withdrawn_at"):
+    ghsa, withdrawn = advisory_identity(advisory)
+    if withdrawn:
         return set()
     vulnerabilities = advisory.get("vulnerabilities")
     problems = [] if isinstance(vulnerabilities, list) and vulnerabilities else ["no affected package"]
     for vulnerability in vulnerabilities if isinstance(vulnerabilities, list) else []:
         target = vulnerability.get("package") if isinstance(vulnerability, dict) else None
         ranges = vulnerability.get("vulnerable_version_range") if isinstance(vulnerability, dict) else None
-        if not isinstance(target, dict) or not isinstance(target.get("name"), str):
+        if not isinstance(target, dict) or not isinstance(target.get("name"), str) or not target["name"]:
             problems.append("no affected package")
-        elif (target.get("ecosystem"), target["name"].lower()) != ("composer", package["name"].lower()):
+        elif not isinstance(target.get("ecosystem"), str) or not target["ecosystem"]:
+            problems.append("no valid ecosystem")
+        elif (target["ecosystem"], target["name"].lower()) != ("composer", package["name"].lower()):
             continue
         elif not isinstance(ranges, str) or not ranges.strip():
             problems.append(f"no version range for {package['name']}")
@@ -563,11 +740,12 @@ def value(result):
 
 
 def security_releases(current, releases):
-    """Return the newer Node.js releases that fix a vulnerability."""
+    """Return the newer Node.js releases that fix a vulnerability, and an error for each newer release without a flag."""
     if releases is None:
         raise ValueError("no release list for the security releases")
-    return {f"security release {item.version}" for item in releases
-            if item.security and version_key(item.version) > version_key(current)}
+    newer = [item for item in releases if version_key(item.version) > version_key(current)]
+    return Found(frozenset(f"security release {item.version}" for item in newer if item.security),
+                 tuple(f"no valid security for {item.version}" for item in newer if item.security is None))
 
 
 def with_pages(pages, found):
@@ -593,14 +771,15 @@ def latest_versions(pin):
     return pypi_releases(get_json(f"{base('PYPI_URL')}/pypi/{pin.name}/json"))
 
 
-def checked(element, version, now, releases, advisories=None, installable=None):
+def checked(element, version, now, releases, advisories=None, installable=None, listed_advisories=False):
     """Build the row of an element.
 
     releases returns its releases. advisories lists the calls that return its advisories from the
-    releases, None if nothing checks them. installable returns the latest version that the PHP
-    platform can install. A call returns its value, or a Found with its value and its errors. Each
-    error goes to the row, and the row keeps what the calls read. Without the installable version
-    that it needs, the row gives the latest release and no verdict."""
+    releases, None if nothing checks them. listed_advisories tells if the advisories come from the
+    releases. installable returns the latest version that the PHP platform can install. A call
+    returns its value, or a Found with its value and its errors. Each error goes to the row, and the
+    row keeps what the calls read. Without the installable version that it needs, the row gives the
+    latest release and no verdict. A release list with an error proves a delay only."""
     errors = []
 
     def read(call):
@@ -613,19 +792,21 @@ def checked(element, version, now, releases, advisories=None, installable=None):
         return found.value
 
     listed = read(releases)
+    partial = bool(errors)
     allowed = read(installable) if installable and listed is not None else None
     blind = installable is not None and allowed is None
     result = None if listed is None else read(lambda: version_verdict(version, listed, now, version if blind else allowed))
     latest, state, late = result or ("—", None, False)
     state, late = (None, False) if blind else (state, late)
-    count = len(errors)
+    state = state if state == "outdated" or not partial else None
+    count = 0 if listed_advisories else len(errors)
     found = None if advisories is None else set().union(*[read(lambda call=call: call(listed)) or ()
                                                           for call in advisories])
     unread = len(errors) > count
     advisory = "not checked" if found is None else ", ".join(sorted(found)) or ("—" if unread else "none")
     labels = {"abandoned" if item.startswith("abandoned") else "vulnerable" for item in found or ()}
     parts = sorted(labels, reverse=True) + ([state] if state else [])
-    if result and allowed and version_key(allowed) != version_key(latest):
+    if result and allowed and latest != "—" and version_key(allowed) != version_key(latest):
         parts.append(f"latest installable: {allowed}")
     verdict = "; ".join(parts + errors)
     return Row(element, version, latest, advisory, verdict, late or bool(found) or bool(errors), bool(errors))
@@ -637,7 +818,7 @@ def pin_row(pin, ceilings, now):
         advisories = [lambda listed: security_releases(pin.version, listed)]
     installable = (lambda: value(ceilings).get(pin.name, pin.version)) if pin.source == "packagist" else None
     return checked(f"`{pin.name}` ({SOURCES[pin.source]})", pin.version, now, lambda: latest_versions(pin),
-                   advisories, installable)
+                   advisories, installable, pin.source == "node")
 
 
 def http_url(url):
@@ -648,14 +829,20 @@ def http_url(url):
 
 
 def zip_location():
+    """Return the URL of the module ZIP, its label, and the errors of the release that gives it.
+
+    Without a valid tag, the name of the ZIP gives the label."""
     url = os.environ.get("ZIP", "")
     if url:
-        return http_url(url), f"ZIP {Path(urllib.parse.urlsplit(url).path).name}"
+        return http_url(url), f"ZIP {Path(urllib.parse.urlsplit(url).path).name}", ()
     latest = get_json(f"{base('GITHUB_API_URL')}/repos/{os.environ['GITHUB_REPOSITORY']}/releases/latest")
-    assets = [asset for asset in latest["assets"] if MODULE_ZIP.fullmatch(asset["name"])]
+    assets = [asset for asset in field(latest, "assets", list) if MODULE_ZIP.fullmatch(field(asset, "name"))]
     if len(assets) != 1:
-        raise ValueError(f"Expected one module ZIP in release {latest['tag_name']}")
-    return http_url(assets[0]["browser_download_url"]), f"ZIP {latest['tag_name']}"
+        raise ValueError("Expected one module ZIP in the latest release")
+    url, tag = http_url(field(assets[0], "browser_download_url")), latest.get("tag_name")
+    if isinstance(tag, str) and VERSION.fullmatch(tag):
+        return url, f"ZIP {tag}", ()
+    return url, f"ZIP {assets[0]['name']}", (f"the latest release has no valid tag_name: {tag!r}",)
 
 
 def extract(data, folder):
@@ -767,43 +954,54 @@ def pin_ceilings(pinned, root):
         return installable(Path(folder))
 
 
+def failed(element, errors):
+    return Row(element, "—", "—", "—", "; ".join(f"error: {item}" for item in errors), True, True)
+
+
 def zip_rows(now):
     try:
-        url, label = zip_location()
+        url, label, provenance = zip_location()
         with tempfile.TemporaryDirectory() as folder, request(url) as response:
             extract(response.read(), Path(folder))
             packages = zip_packages(Path(folder))
             audit = outcome(composer_audit, Path(folder))
             ceilings = outcome(installable, Path(folder))
     except ERRORS as error:
-        return [Row("Module ZIP", "—", "—", "—", f"error: {error}", True, True)]
+        return [failed("Module ZIP", [error])]
 
     def row(item):
         try:
             name, version = field(item, "name"), field(item, "version")
         except ValueError as error:
-            return Row(f"Package ({label})", "—", "—", "—", f"error: {error}", True, True)
+            return failed(f"Package ({label})", [error])
         return checked(f"`{name}` ({label})", version, now, lambda: packagist_versions(name),
                        [lambda _: value(audit).get(name, set()), lambda _: repository_advisories(item),
                         lambda _: global_advisories("composer", name, version)],
                        lambda: value(ceilings).get(name, version))
 
-    rows = [row(item) for item in packages]
-    if rows:
-        return rows
+    rows = [guarded(f"Package ({label})", row, item) for item in packages]
     # No row can give the errors of composer audit and composer outdated: the ZIP row gives them.
-    errors = ["the ZIP lists no package"] + [str(item) for item in (audit, ceilings) if isinstance(item, Exception)]
-    return [Row("Module ZIP", "—", "—", "—", "; ".join(f"error: {item}" for item in errors), True, True)]
+    errors = list(provenance) + ([] if rows else ["the ZIP lists no package"] +
+                                 [item for item in (audit, ceilings) if isinstance(item, Exception)])
+    return ([failed("Module ZIP", errors)] if errors else []) + rows
 
 
 def pin_rows(now, root=ROOT):
     try:
         pinned, findings = read_pins(root)
     except ERRORS as error:
-        return [Row("Pinned versions", "—", "—", "—", f"error: {PIN_LIST}: {error}", True, True)]
+        return [failed("Pinned versions", [f"{PIN_LIST}: {error}"])]
     ceilings = outcome(pin_ceilings, pinned, root) if any(pin.source == "packagist" for pin in pinned) else {}
-    rows = [pin_row(pin, ceilings, now) for pin in pinned] + findings
-    return rows or [Row("Pinned versions", "—", "—", "—", f"error: {PIN_LIST} lists no version", True, True)]
+    rows = [guarded(f"`{pin.name}` ({SOURCES[pin.source]})", pin_row, pin, ceilings, now) for pin in pinned] + findings
+    return rows or [failed("Pinned versions", [f"{PIN_LIST} lists no version"])]
+
+
+def guarded(element, build, *arguments):
+    """Build a row. An error that the row does not catch fails this row only."""
+    try:
+        return build(*arguments)
+    except ERRORS as error:
+        return failed(element, [error])
 
 
 def cell(text):
@@ -822,7 +1020,10 @@ def render(rows):
 
 def main():
     now = datetime.datetime.now(UTC)
-    rows = zip_rows(now) + pin_rows(now)
+    rows = []
+    for element, build in (("Module ZIP", zip_rows), ("Pinned versions", pin_rows)):
+        found = guarded(element, build, now)
+        rows += found if isinstance(found, list) else [found]
     report = render(rows)
     print(report, end="")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
