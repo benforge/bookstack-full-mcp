@@ -64,3 +64,17 @@ updates:
       conformance-suite:
         patterns:
           - '*'
+
+  # The badge renderer. A pull request for this folder starts only the required checks: badges.yml has no
+  # pull_request trigger.
+  - package-ecosystem: npm
+    directory: /scripts/badges
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    versioning-strategy: increase
+    groups:
+      badges:
+        patterns:
+          - '*'
