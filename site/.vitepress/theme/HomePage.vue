@@ -27,8 +27,14 @@ const page = (link: string) => withBase(link.replace(/^([^#]*?)(?:\.html)?(#.*)?
 const features = computed(() => data.features?.map((feature) => ({ ...feature, link: undefined, text: undefined }))
     ?? (frontmatter.value.features as PageFeature[]).map((feature) => ({ title: feature.title, html: undefined, text: feature.details, link: page(feature.link) })))
 
-// A card of the home page: a surface, a border, and a soft shadow.
-const card = 'tw:rounded-2xl tw:border tw:border-(--bfm-card-border) tw:bg-(--bfm-card-bg) tw:shadow-(--bfm-shadow)'
+// A card of the home page: a surface, a border, and a soft shadow, which rise a little under the pointer.
+// The hover variant of Tailwind CSS applies only on a screen that can hover: a touch leaves no hover state.
+const card = 'tw:rounded-2xl tw:border tw:border-(--bfm-card-border) tw:bg-(--bfm-card-bg) tw:shadow-(--bfm-shadow) '
+    + 'tw:motion-safe:transition-[translate,box-shadow] tw:motion-safe:duration-200 tw:motion-safe:ease-out '
+    + 'tw:hover:shadow-(--bfm-shadow-lift) tw:motion-safe:hover:-translate-y-0.5'
+// A button rises the same way under the pointer and with the focus of the keyboard.
+const lift = 'tw:motion-safe:transition-[background-color,border-color,translate,box-shadow] tw:motion-safe:duration-200 tw:motion-safe:ease-out '
+    + 'tw:hover:shadow-(--bfm-shadow-lift) tw:focus-visible:shadow-(--bfm-shadow-lift) tw:motion-safe:hover:-translate-y-0.5 tw:motion-safe:focus-visible:-translate-y-0.5'
 const heading ='tw:font-(family-name:--bfm-font-family-title) tw:text-3xl tw:font-semibold tw:tracking-tight tw:text-balance tw:text-(--vp-c-text-1) tw:md:text-4xl'
 const prose = 'tw:[&_a]:font-medium tw:[&_a]:text-(--vp-c-brand-1) tw:[&_a]:underline tw:[&_a]:decoration-1 tw:[&_a]:underline-offset-3 tw:[&_a:hover]:decoration-2 '
     + 'tw:[&_:not(pre)>code]:rounded tw:[&_:not(pre)>code]:bg-(--vp-code-bg) tw:[&_:not(pre)>code]:px-1.5 tw:[&_:not(pre)>code]:py-0.5 tw:[&_:not(pre)>code]:font-(family-name:--vp-font-family-mono) tw:[&_:not(pre)>code]:text-[0.875em] tw:[&_:not(pre)>code]:text-(--vp-code-color)'
@@ -59,10 +65,10 @@ const code = 'tw:rounded-xl tw:border tw:border-(--bfm-card-border) tw:bg-(--vp-
                         v-for="(action, index) in data.actions"
                         :key="action.href"
                         :href="action.href"
-                        :class="['action tw:inline-flex tw:min-h-12 tw:items-center tw:rounded-full tw:border tw:px-6 tw:text-base tw:font-semibold tw:motion-safe:transition-[background-color,border-color] tw:motion-safe:duration-200',
+                        :class="['action tw:inline-flex tw:min-h-12 tw:items-center tw:rounded-full tw:border tw:px-6 tw:text-base tw:font-semibold', lift,
                                  index === 0
-                                     ? 'tw:border-transparent tw:bg-(--vp-button-brand-bg) tw:text-(--vp-button-brand-text) tw:hover:bg-(--vp-button-brand-hover-bg)'
-                                     : 'tw:border-(--vp-c-divider) tw:bg-(--vp-c-bg-soft) tw:text-(--vp-c-text-1) tw:hover:border-(--vp-c-brand-1)']"
+                                     ? 'tw:border-transparent tw:bg-(--vp-button-brand-bg) tw:text-(--vp-button-brand-text) tw:hover:bg-(--vp-button-brand-hover-bg) tw:focus-visible:bg-(--vp-button-brand-hover-bg)'
+                                     : 'tw:border-(--vp-c-divider) tw:bg-(--vp-c-bg-soft) tw:text-(--vp-c-text-1) tw:hover:border-(--vp-c-brand-1) tw:focus-visible:border-(--vp-c-brand-1)']"
                     >{{ action.text }}</a>
                 </div>
             </div>
@@ -122,8 +128,12 @@ const code = 'tw:rounded-xl tw:border tw:border-(--bfm-card-border) tw:bg-(--vp-
             <h2 id="home-scores" :class="heading">Quality checks</h2>
             <ul role="list" class="tw:mt-8 tw:flex tw:list-none tw:flex-wrap tw:gap-3 tw:p-0">
                 <li v-for="badge in data.badges" :key="badge.image">
-                    <a :href="badge.href" class="tw:flex tw:min-h-6 tw:items-center">
-                        <img :src="badge.image" :alt="badge.label" height="20" class="tw:h-5 tw:w-auto tw:rounded-[3px] tw:shadow-(--bfm-shadow)">
+                    <a :href="badge.href" class="tw:group tw:flex tw:min-h-6 tw:items-center">
+                        <img
+                            :src="badge.image" :alt="badge.label" height="20"
+                            class="tw:h-5 tw:w-auto tw:rounded-[3px] tw:shadow-(--bfm-shadow) tw:motion-safe:transition-[translate,box-shadow] tw:motion-safe:duration-200 tw:motion-safe:ease-out
+                                tw:group-hover:shadow-(--bfm-shadow-lift) tw:motion-safe:group-hover:-translate-y-0.5"
+                        >
                     </a>
                 </li>
             </ul>
