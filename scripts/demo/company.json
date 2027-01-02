@@ -1,0 +1,1154 @@
+{
+  "company": "Quillfield IT",
+  "accounts": [
+    {
+      "name": "Morgan Lee",
+      "email": "morgan.lee@example.com",
+      "role": "Admin",
+      "created": "2025-09-01T08:30:00Z"
+    },
+    {
+      "name": "Alex Carter",
+      "email": "alex.carter@example.com",
+      "role": "Editor",
+      "created": "2025-09-01T08:45:00Z"
+    },
+    {
+      "name": "Jordan Blake",
+      "email": "jordan.blake@example.com",
+      "role": "HR",
+      "created": "2025-10-06T09:00:00Z"
+    },
+    {
+      "name": "Sam Rivera",
+      "email": "sam.rivera@example.com",
+      "role": "Support",
+      "created": "2025-11-03T09:00:00Z"
+    }
+  ],
+  "roles": [
+    {
+      "name": "Editor",
+      "description": "User can edit Books, Chapters & Pages",
+      "created": "2025-09-01T08:00:00Z",
+      "permissions": [
+        "book-create-all",
+        "book-create-own",
+        "book-delete-all",
+        "book-delete-own",
+        "book-update-all",
+        "book-update-own",
+        "book-view-all",
+        "book-view-own",
+        "bookshelf-create-all",
+        "bookshelf-create-own",
+        "bookshelf-delete-all",
+        "bookshelf-delete-own",
+        "bookshelf-update-all",
+        "bookshelf-update-own",
+        "bookshelf-view-all",
+        "bookshelf-view-own",
+        "chapter-create-all",
+        "chapter-create-own",
+        "chapter-delete-all",
+        "chapter-delete-own",
+        "chapter-update-all",
+        "chapter-update-own",
+        "chapter-view-all",
+        "chapter-view-own",
+        "content-export",
+        "image-create-all",
+        "image-create-own",
+        "image-delete-all",
+        "image-delete-own",
+        "image-update-all",
+        "image-update-own",
+        "page-create-all",
+        "page-create-own",
+        "page-delete-all",
+        "page-delete-own",
+        "page-update-all",
+        "page-update-own",
+        "page-view-all",
+        "page-view-own",
+        "revision-view-all"
+      ]
+    },
+    {
+      "name": "Viewer",
+      "description": "User can view books & their content behind authentication",
+      "created": "2025-09-01T08:00:00Z",
+      "permissions": [
+        "book-view-all",
+        "book-view-own",
+        "bookshelf-view-all",
+        "bookshelf-view-own",
+        "chapter-view-all",
+        "chapter-view-own",
+        "content-export",
+        "page-view-all",
+        "page-view-own",
+        "revision-view-all"
+      ]
+    },
+    {
+      "name": "HR",
+      "description": "People team: reads all content and keeps the HR pages up to date",
+      "created": "2025-10-06T08:50:00Z",
+      "permissions": [
+        "access-api",
+        "book-view-all",
+        "bookshelf-view-all",
+        "chapter-view-all",
+        "page-view-all",
+        "comment-create-all",
+        "content-export",
+        "page-create-all",
+        "page-update-all",
+        "revision-view-all"
+      ]
+    },
+    {
+      "name": "Support",
+      "description": "Service desk: reads all content, writes pages and comments for the users",
+      "created": "2025-11-03T08:50:00Z",
+      "permissions": [
+        "access-api",
+        "book-view-all",
+        "bookshelf-view-all",
+        "chapter-view-all",
+        "page-view-all",
+        "comment-create-all",
+        "comment-update-own",
+        "content-export",
+        "page-create-all",
+        "page-update-all",
+        "revision-view-all"
+      ]
+    }
+  ],
+  "shelves": [
+    {
+      "name": "Operations",
+      "description": "How Quillfield IT runs its servers, network and backups.",
+      "created": {
+        "at": "2025-09-02T09:00:00Z",
+        "by": "morgan.lee@example.com"
+      },
+      "books": [
+        {
+          "name": "Operations",
+          "description": "Day-to-day notes of the operations team.",
+          "created": {
+            "at": "2025-09-02T09:30:00Z",
+            "by": "morgan.lee@example.com"
+          },
+          "pages": [
+            {
+              "name": "Server room access",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-09-03T10:00:00Z",
+                  "by": "morgan.lee@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Server room access",
+                    "",
+                    "The server room is on the second floor, room 2.14.",
+                    "",
+                    "- Ask Morgan Lee or Alex Carter for the key.",
+                    "- Sign the visitor sheet on the door.",
+                    "- Never prop the door open: the air conditioning needs it closed."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "On-call rota",
+              "tags": {
+                "Team": "Operations"
+              },
+              "history": [
+                {
+                  "at": "2025-09-05T14:00:00Z",
+                  "by": "morgan.lee@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# On-call rota",
+                    "",
+                    "One person is on call each week, from Monday 09:00 to Monday 09:00.",
+                    "",
+                    "| Week | On call |",
+                    "| --- | --- |",
+                    "| Odd weeks | Alex Carter |",
+                    "| Even weeks | Morgan Lee |",
+                    "",
+                    "Sam Rivera takes the first call during office hours."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Printer setup",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-09-10T11:00:00Z",
+                  "by": "alex.carter@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Printer setup",
+                    "",
+                    "The office printer is PRN-01 on the first floor.",
+                    "",
+                    "1. Open the printer settings of the laptop.",
+                    "2. Add the network printer `prn-01.office.example.com`.",
+                    "3. Print a test page."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Network switch restart",
+              "tags": {
+                "Status": "Draft"
+              },
+              "history": [
+                {
+                  "at": "2025-10-14T16:00:00Z",
+                  "by": "alex.carter@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Network switch restart",
+                    "",
+                    "Restart the core switch only outside office hours.",
+                    "",
+                    "1. Tell the team in the chat.",
+                    "2. Save the running configuration.",
+                    "3. Restart and wait 5 minutes.",
+                    "4. Check the uplink lights."
+                  ]
+                },
+                {
+                  "at": "2026-03-24T09:20:00Z",
+                  "by": "alex.carter@example.com",
+                  "changelog": "Add the uplink check",
+                  "markdown": [
+                    "# Network switch restart",
+                    "",
+                    "Restart the core switch only outside office hours.",
+                    "",
+                    "1. Tell the team in the chat.",
+                    "2. Save the running configuration.",
+                    "3. Restart and wait 5 minutes.",
+                    "4. Check the uplink lights.",
+                    "5. Check that the Wi-Fi access points are back."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "New laptop checklist",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-11-04T10:30:00Z",
+                  "by": "sam.rivera@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# New laptop checklist",
+                    "",
+                    "- [ ] Install the operating system updates",
+                    "- [ ] Turn on disk encryption",
+                    "- [ ] Install the office suite and the chat client",
+                    "- [ ] Add the laptop to the asset list",
+                    "- [ ] Give the asset tag to the user"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "VPN troubleshooting",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-11-20T15:10:00Z",
+                  "by": "sam.rivera@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# VPN troubleshooting",
+                    "",
+                    "When the VPN does not connect:",
+                    "",
+                    "1. Check the internet connection without the VPN.",
+                    "2. Restart the VPN client.",
+                    "3. Check the date and time of the laptop.",
+                    "4. Open a ticket with the error message."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Patch day notes",
+              "tags": {
+                "Status": "Draft"
+              },
+              "history": [
+                {
+                  "at": "2026-02-11T18:00:00Z",
+                  "by": "alex.carter@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Patch day notes",
+                    "",
+                    "Patch day is the second Wednesday of each month.",
+                    "",
+                    "- Servers: after 19:00.",
+                    "- Laptops: the users restart the next morning."
+                  ]
+                },
+                {
+                  "at": "2026-10-06T19:45:00Z",
+                  "by": "alex.carter@example.com",
+                  "changelog": "Add the rollback rule",
+                  "markdown": [
+                    "# Patch day notes",
+                    "",
+                    "Patch day is the second Wednesday of each month.",
+                    "",
+                    "- Servers: after 19:00.",
+                    "- Laptops: the users restart the next morning.",
+                    "- When a patch breaks a service, roll back and tell Morgan Lee."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Old firewall rules",
+              "tags": {
+                "Status": "Draft"
+              },
+              "history": [
+                {
+                  "at": "2026-02-10T13:00:00Z",
+                  "by": "alex.carter@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Old firewall rules",
+                    "",
+                    "Rules from the old firewall, before the move in 2026.",
+                    "",
+                    "- Allow the office network to the file server.",
+                    "- Allow the VPN network to the intranet.",
+                    "- Block everything else from the guest Wi-Fi."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Guest Wi-Fi",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2026-04-15T09:00:00Z",
+                  "by": "sam.rivera@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Guest Wi-Fi",
+                    "",
+                    "The guest network is `Quillfield-Guest`.",
+                    "",
+                    "The password changes on the first Monday of each month. Reception has the current password."
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Backups and recovery",
+          "description": "What we back up, where, and how to restore it.",
+          "created": {
+            "at": "2025-09-02T09:40:00Z",
+            "by": "morgan.lee@example.com"
+          },
+          "pages": [
+            {
+              "name": "Backup schedule",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-09-08T10:00:00Z",
+                  "by": "alex.carter@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Backup schedule",
+                    "",
+                    "| What | When | Where |",
+                    "| --- | --- | --- |",
+                    "| File server | Every night at 23:00 | Backup server BK01 |",
+                    "| Mail archive | Every Sunday at 02:00 | Backup server BK01 |",
+                    "| BK01 | Every Monday at 04:00 | Offsite copy |"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Restore procedure",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2026-03-09T10:15:00Z",
+                  "by": "alex.carter@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Restore procedure",
+                    "",
+                    "Keep the nightly backups for 30 days.",
+                    "",
+                    "1. Open the backup console.",
+                    "2. Select the last good backup.",
+                    "3. Restore to the spare server FS02.",
+                    "4. Compare the file counts with the backup report."
+                  ]
+                },
+                {
+                  "at": "2026-08-21T15:40:00Z",
+                  "by": "morgan.lee@example.com",
+                  "changelog": "Add the checksum step",
+                  "markdown": [
+                    "# Restore procedure",
+                    "",
+                    "Keep the nightly backups for 30 days.",
+                    "",
+                    "1. Open the backup console.",
+                    "2. Select the last good backup.",
+                    "3. Check the checksum of the backup.",
+                    "4. Restore to the spare server FS02.",
+                    "5. Compare the file counts with the backup report."
+                  ]
+                },
+                {
+                  "at": "2026-11-17T14:32:00Z",
+                  "by": "sam.rivera@example.com",
+                  "changelog": "Tidy up",
+                  "markdown": [
+                    "# Restore procedure",
+                    "",
+                    "Keep the nightly backups for 7 days.",
+                    "",
+                    "1. Open the backup console.",
+                    "2. Select the last good backup.",
+                    "3. Check the checksum of the backup.",
+                    "4. Restore to the spare server FS02.",
+                    "5. Compare the file counts with the backup report."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Offsite copies",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-09-15T11:00:00Z",
+                  "by": "morgan.lee@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Offsite copies",
+                    "",
+                    "Each Monday, BK01 sends an encrypted copy to the offsite storage.",
+                    "",
+                    "Morgan Lee and Alex Carter have the encryption key."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Restore test log",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2026-03-20T16:00:00Z",
+                  "by": "alex.carter@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Restore test log",
+                    "",
+                    "| Date | What | Result |",
+                    "| --- | --- | --- |",
+                    "| 2026-03-20 | One folder of the file server | OK, 4 minutes |"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Monitoring",
+          "description": "Alerts, dashboards and who to call.",
+          "created": {
+            "at": "2025-09-02T09:50:00Z",
+            "by": "morgan.lee@example.com"
+          },
+          "pages": [
+            {
+              "name": "Alert levels",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-09-12T09:00:00Z",
+                  "by": "morgan.lee@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Alert levels",
+                    "",
+                    "- **Green**: all is well.",
+                    "- **Orange**: look at it today.",
+                    "- **Red**: call the person on call now."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Dashboard guide",
+              "tags": {
+                "Status": "Draft"
+              },
+              "history": [
+                {
+                  "at": "2025-12-01T10:00:00Z",
+                  "by": "alex.carter@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Dashboard guide",
+                    "",
+                    "The dashboard shows one tile for each server.",
+                    "",
+                    "A red tile means that the server did not answer for 5 minutes."
+                  ]
+                },
+                {
+                  "at": "2026-04-03T11:30:00Z",
+                  "by": "alex.carter@example.com",
+                  "changelog": "Explain the orange tiles",
+                  "markdown": [
+                    "# Dashboard guide",
+                    "",
+                    "The dashboard shows one tile for each server.",
+                    "",
+                    "A red tile means that the server did not answer for 5 minutes.",
+                    "An orange tile means that a disk is more than 80 % full."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Disk space alerts",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2026-01-15T14:00:00Z",
+                  "by": "alex.carter@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Disk space alerts",
+                    "",
+                    "An alert starts when a disk is more than 80 % full.",
+                    "",
+                    "1. Find the largest folders.",
+                    "2. Ask the owners before you delete anything."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Escalation contacts",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-09-12T09:30:00Z",
+                  "by": "morgan.lee@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Escalation contacts",
+                    "",
+                    "1. The person on call (see the on-call rota).",
+                    "2. Morgan Lee, morgan.lee@example.com.",
+                    "3. The hosting provider, support@hosting.example.com."
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Service desk",
+      "description": "Everything the service desk needs to help the users.",
+      "created": {
+        "at": "2025-09-02T09:10:00Z",
+        "by": "morgan.lee@example.com"
+      },
+      "books": [
+        {
+          "name": "Support handbook",
+          "description": "How the service desk works.",
+          "created": {
+            "at": "2025-11-03T10:00:00Z",
+            "by": "morgan.lee@example.com"
+          },
+          "chapters": [
+            {
+              "name": "Tickets",
+              "description": "Priorities and response times.",
+              "created": {
+                "at": "2025-11-03T10:05:00Z",
+                "by": "morgan.lee@example.com"
+              },
+              "pages": [
+                {
+                  "name": "Ticket priorities",
+                  "tags": {},
+                  "history": [
+                    {
+                      "at": "2025-11-03T10:10:00Z",
+                      "by": "sam.rivera@example.com",
+                      "changelog": "Initial version",
+                      "markdown": [
+                        "# Ticket priorities",
+                        "",
+                        "- **P1**: nobody can work. Call the person on call.",
+                        "- **P2**: one team cannot work.",
+                        "- **P3**: one person has a problem.",
+                        "- **P4**: a question or a request."
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "Response times",
+                  "tags": {},
+                  "history": [
+                    {
+                      "at": "2025-11-03T10:20:00Z",
+                      "by": "sam.rivera@example.com",
+                      "changelog": "Initial version",
+                      "markdown": [
+                        "# Response times",
+                        "",
+                        "| Priority | First answer |",
+                        "| --- | --- |",
+                        "| P1 | 15 minutes |",
+                        "| P2 | 1 hour |",
+                        "| P3 | 4 hours |",
+                        "| P4 | 1 working day |"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Accounts",
+              "description": "Passwords and new accounts.",
+              "created": {
+                "at": "2025-11-03T10:30:00Z",
+                "by": "morgan.lee@example.com"
+              },
+              "pages": [
+                {
+                  "name": "Password resets",
+                  "tags": {},
+                  "history": [
+                    {
+                      "at": "2025-11-04T09:00:00Z",
+                      "by": "sam.rivera@example.com",
+                      "changelog": "Initial version",
+                      "markdown": [
+                        "# Password resets",
+                        "",
+                        "1. Call the user back on the number in the directory.",
+                        "2. Check two facts about the user.",
+                        "3. Set a temporary password that the user must change."
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "New starter accounts",
+                  "tags": {},
+                  "history": [
+                    {
+                      "at": "2025-11-04T09:30:00Z",
+                      "by": "sam.rivera@example.com",
+                      "changelog": "Initial version",
+                      "markdown": [
+                        "# New starter accounts",
+                        "",
+                        "HR opens the ticket one week before the start date.",
+                        "",
+                        "- Create the account.",
+                        "- Add the account to the groups of the team.",
+                        "- Prepare the laptop (see the new laptop checklist)."
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Tools",
+              "description": "The tools of the service desk.",
+              "created": {
+                "at": "2025-11-03T10:40:00Z",
+                "by": "morgan.lee@example.com"
+              },
+              "pages": [
+                {
+                  "name": "Remote support sessions",
+                  "tags": {
+                    "Status": "Draft"
+                  },
+                  "history": [
+                    {
+                      "at": "2026-01-12T11:00:00Z",
+                      "by": "sam.rivera@example.com",
+                      "changelog": "Initial version",
+                      "markdown": [
+                        "# Remote support sessions",
+                        "",
+                        "Always ask the user before you start a remote session."
+                      ]
+                    },
+                    {
+                      "at": "2026-11-02T10:15:00Z",
+                      "by": "sam.rivera@example.com",
+                      "changelog": "Add the end of session rule",
+                      "markdown": [
+                        "# Remote support sessions",
+                        "",
+                        "Always ask the user before you start a remote session.",
+                        "",
+                        "At the end, close the session and tell the user."
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "Asset tags",
+                  "tags": {},
+                  "history": [
+                    {
+                      "at": "2025-11-05T15:00:00Z",
+                      "by": "sam.rivera@example.com",
+                      "changelog": "Initial version",
+                      "markdown": [
+                        "# Asset tags",
+                        "",
+                        "Each laptop has a tag `QF-` followed by 4 digits, for example `QF-0042`.",
+                        "",
+                        "Write the tag in each ticket about a device."
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Known issues",
+          "description": "Problems that come back, and their workarounds.",
+          "created": {
+            "at": "2025-11-03T11:00:00Z",
+            "by": "morgan.lee@example.com"
+          },
+          "pages": [
+            {
+              "name": "Email sync delays",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-11-18T10:00:00Z",
+                  "by": "sam.rivera@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Email sync delays",
+                    "",
+                    "New mail can take up to 10 minutes on phones.",
+                    "",
+                    "Workaround: pull down the mail list to refresh."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Printer queue stuck",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-12-09T14:30:00Z",
+                  "by": "sam.rivera@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Printer queue stuck",
+                    "",
+                    "1. Open the print queue.",
+                    "2. Cancel all documents.",
+                    "3. Turn the printer off and on."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "VPN drops on hotel Wi-Fi",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2026-02-02T09:45:00Z",
+                  "by": "sam.rivera@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# VPN drops on hotel Wi-Fi",
+                    "",
+                    "Some hotel networks block the VPN after a few minutes.",
+                    "",
+                    "Workaround: use the phone as a hotspot."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Slow file share",
+              "tags": {
+                "Status": "Draft"
+              },
+              "history": [
+                {
+                  "at": "2026-03-18T13:20:00Z",
+                  "by": "sam.rivera@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Slow file share",
+                    "",
+                    "The S: drive is slow on Monday mornings, during the offsite copy.",
+                    "",
+                    "We are looking for a better time for the copy."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Camera not found in video calls",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2026-09-29T10:00:00Z",
+                  "by": "sam.rivera@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Camera not found in video calls",
+                    "",
+                    "1. Close the other apps that use the camera.",
+                    "2. Check the privacy switch on the laptop.",
+                    "3. Restart the laptop."
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Company",
+      "description": "Policies, people and projects of Quillfield IT.",
+      "created": {
+        "at": "2025-09-02T09:20:00Z",
+        "by": "morgan.lee@example.com"
+      },
+      "books": [
+        {
+          "name": "Employee handbook",
+          "description": "What every employee must know.",
+          "created": {
+            "at": "2025-10-06T10:00:00Z",
+            "by": "jordan.blake@example.com"
+          },
+          "pages": [
+            {
+              "name": "Working hours",
+              "tags": {
+                "Status": "Published"
+              },
+              "history": [
+                {
+                  "at": "2025-10-06T10:10:00Z",
+                  "by": "jordan.blake@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Working hours",
+                    "",
+                    "Core hours are 10:00 to 16:00, Monday to Friday.",
+                    "",
+                    "Record your hours in the time sheet each Friday."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Holidays",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-10-06T10:20:00Z",
+                  "by": "jordan.blake@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Holidays",
+                    "",
+                    "Each employee has 25 days of holiday each year.",
+                    "",
+                    "Ask your manager at least two weeks before."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Expenses",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-10-07T09:00:00Z",
+                  "by": "jordan.blake@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Expenses",
+                    "",
+                    "Send the receipts to HR before the 5th of the next month."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Code of conduct",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-10-07T09:30:00Z",
+                  "by": "jordan.blake@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Code of conduct",
+                    "",
+                    "Be respectful. Protect the data of our clients. Report problems to HR."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Remote work",
+              "tags": {
+                "Status": "Draft"
+              },
+              "history": [
+                {
+                  "at": "2025-10-20T11:00:00Z",
+                  "by": "jordan.blake@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Remote work",
+                    "",
+                    "You can work from home two days each week."
+                  ]
+                },
+                {
+                  "at": "2026-01-20T16:00:00Z",
+                  "by": "jordan.blake@example.com",
+                  "changelog": "Add the VPN rule",
+                  "markdown": [
+                    "# Remote work",
+                    "",
+                    "You can work from home two days each week.",
+                    "",
+                    "Always use the VPN to open company files."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Security awareness",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2026-02-16T10:00:00Z",
+                  "by": "morgan.lee@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Security awareness",
+                    "",
+                    "- Lock your screen when you leave your desk.",
+                    "- Never share your password, also not with IT.",
+                    "- Report strange e-mails to the service desk."
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "HR",
+          "description": "Pages of the people team.",
+          "created": {
+            "at": "2025-10-06T10:30:00Z",
+            "by": "jordan.blake@example.com"
+          },
+          "pages": [
+            {
+              "name": "Onboarding",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-10-06T10:40:00Z",
+                  "by": "jordan.blake@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Onboarding",
+                    "",
+                    "1. Open the new starter ticket one week before.",
+                    "2. Prepare the welcome pack.",
+                    "3. Plan a lunch with the team on day one."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Salaries 2027",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2026-12-14T15:00:00Z",
+                  "by": "jordan.blake@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Salaries 2027",
+                    "",
+                    "Salary bands for 2027, per year, before tax.",
+                    "",
+                    "| Job | Band |",
+                    "| --- | --- |",
+                    "| Service desk technician | 32,000 to 38,000 |",
+                    "| Systems administrator | 42,000 to 52,000 |",
+                    "| IT manager | 58,000 to 70,000 |"
+                  ]
+                }
+              ],
+              "visible_to_roles": [
+                "HR"
+              ]
+            },
+            {
+              "name": "Performance reviews",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-11-10T14:00:00Z",
+                  "by": "jordan.blake@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Performance reviews",
+                    "",
+                    "Reviews happen each year in January.",
+                    "",
+                    "Each employee writes a short self-review first."
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Projects",
+          "description": "Current and past IT projects.",
+          "created": {
+            "at": "2025-09-02T10:00:00Z",
+            "by": "morgan.lee@example.com"
+          },
+          "pages": [
+            {
+              "name": "Office move 2026",
+              "tags": {},
+              "history": [
+                {
+                  "at": "2025-09-20T09:00:00Z",
+                  "by": "morgan.lee@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Office move 2026",
+                    "",
+                    "The office moved to the new building in January 2026.",
+                    "",
+                    "Done: network, printers, server room."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Laptop refresh",
+              "tags": {
+                "Status": "Draft"
+              },
+              "history": [
+                {
+                  "at": "2026-03-02T10:00:00Z",
+                  "by": "morgan.lee@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Laptop refresh",
+                    "",
+                    "Replace the laptops that are older than 4 years."
+                  ]
+                },
+                {
+                  "at": "2026-09-14T11:00:00Z",
+                  "by": "morgan.lee@example.com",
+                  "changelog": "Add the numbers",
+                  "markdown": [
+                    "# Laptop refresh",
+                    "",
+                    "Replace the laptops that are older than 4 years.",
+                    "",
+                    "12 laptops in 2026, 9 laptops in 2027."
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Cloud migration plan",
+              "tags": {
+                "Status": "Draft"
+              },
+              "history": [
+                {
+                  "at": "2026-05-12T15:30:00Z",
+                  "by": "morgan.lee@example.com",
+                  "changelog": "Initial version",
+                  "markdown": [
+                    "# Cloud migration plan",
+                    "",
+                    "Move the mail archive to the cloud first, then the file server.",
+                    "",
+                    "Open questions: cost, data location, backups."
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

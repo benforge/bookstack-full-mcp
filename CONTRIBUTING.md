@@ -86,6 +86,7 @@ You can also run each file on its own.
 - `tests/Integration/build-failures.py`
 - `tests/Integration/ci-security.py`
 - `tests/Integration/ci-triggers.py`
+- `tests/Integration/demo-privacy.py`
 - `tests/Integration/composer-cache.py`
 - `tests/Integration/composer-workflow.py`
 - `tests/Integration/conformance-runner.py`
@@ -236,6 +237,8 @@ npm ci
 npx playwright install chromium
 npm test
 ```
+
+`npm test` also checks the recorder of the [demonstration films](#demonstration-films), so it needs `ttyd` and `ffmpeg`.
 
 `npm test` builds the site, serves it on `http://localhost:4173/bookstack-full-mcp/`, and checks it with [Playwright](https://playwright.dev/docs/intro).
 On Linux, `npx playwright install --with-deps chromium` also installs the system libraries of the browser.
@@ -450,6 +453,109 @@ On a push to `main` of a commit with a successful run, the job skips them, as it
 - `tests/Integration/run-installed.sh` needs the BookStack folder and the test database of the [HTTP checks](#http-checks-of-the-installed-module). Its header lists its settings. The `BookStack host (PHP 8.4, locked)` job runs it.
 - `tests/Integration/release-provenance.py` needs the BookStack folder of the HTTP checks in `HTTP_TEST_BOOKSTACK`. Its header lists its settings. The `Composer harness (PHP 8.5, locked)` job runs it.
 - `tests/Integration/provision-worktree.sh` runs `composer install` in a Git worktree without a `vendor` folder. Run it from the root of such a worktree. The `Composer harness (PHP 8.5, locked)` job runs it in a new worktree of its checkout.
+
+## Demonstration films
+
+The films of the demonstrations show real requests in Claude Code CLI, with the module in a real BookStack.
+The scripts in `scripts/demo` recreate the data and film a demonstration.
+You need:
+
+- PHP, MySQL and a BookStack v26.12.1 folder with its production dependencies, as for the [HTTP checks](#http-checks-of-the-installed-module);
+- Node.js, npm and the Playwright of the site (`npm ci`, then `npx playwright install chromium` in `site`);
+- [Claude Code CLI](https://code.claude.com/docs/en/setup), [ttyd](https://github.com/tsl0922/ttyd) and [ffmpeg](https://ffmpeg.org/download.html).
+
+Do not enable or start a `ttyd` service.
+The recorder starts `ttyd` for each film, on the loopback interface only and for one client, its own page.
+It stops `ttyd` at the end of the film, also after a failure.
+
+### Recreate the data
+
+`scripts/demo/company.json` is a fictitious IT company, Quillfield IT: 3 shelves, 8 books, 40 pages, tags, dated revisions, 4 accounts and the roles HR and Support.
+All the names are fictitious, and all the addresses are under `example.com`.
+The rights of the page "Salaries 2027" let only the role HR see it.
+BookStack always gives the system role Admin access to all the content, so Morgan Lee, the Admin account, also sees the page.
+`scripts/demo/incident-notes.md` is the input of the first demonstration.
+
+`scripts/demo/bench.sh up` builds a BookStack instance with the module when the work folder has none, then runs `scripts/demo/seed.php` and starts BookStack on `127.0.0.1`.
+The header of `bench.sh` lists its settings. Run the commands of this section from the root of the repository. For example:
+
+```sh
+cd /path/to/repository
+export DEMO_BOOKSTACK=/path/to/bookstack DEMO_PORT=8080
+export DB_DATABASE=bsfm_demo DB_USERNAME=demo DB_PASSWORD=...
+scripts/demo/bench.sh up /path/to/work
+```
+
+`scripts/demo/bench.sh down /path/to/work` stops BookStack.
+It stops only the server of this work folder: when `bookstack.pid` names another process, it sends no signal and says so.
+When the server does not stop in time, it keeps `bookstack.pid` and exits with 1.
+When BookStack does not answer in `DEMO_START_TIMEOUT` seconds after `bench.sh up` starts it, `bench.sh up` stops it and exits with 1.
+This also applies to a server that accepts the connection but does not answer.
+
+Each run of `seed.php` gives the same state.
+It removes all the content and the audit log, then creates the data again with fixed dates.
+It keeps the IDs of the accounts, so their OAuth connections stay valid.
+The passwords of the accounts are in `/path/to/work/accounts.json`.
+To film a new version of the module, run `bench.sh down`, remove `/path/to/work/instance`, then run `bench.sh up` with `DEMO_MODULE_ZIP` set to the release ZIP.
+
+### Connect Claude Code
+
+BookStack must run: start it with `bench.sh up`.
+Use a separate profile and a working folder that contains only a copy of `scripts/demo/incident-notes.md`:
+
+```sh
+export CLAUDE_CONFIG_DIR=/path/to/profile
+claude auth login --claudeai
+cd /path/to/stage
+claude mcp add --scope local --transport http bookstack-demo http://127.0.0.1:8080/mcp
+node /path/to/repository/scripts/demo/connect.mjs bookstack-demo /path/to/work/accounts.json morgan.lee@example.com
+claude
+```
+
+`connect.mjs` signs in to BookStack as the account and approves the consent in a headless browser.
+It prints only the step and the exit code of `claude mcp login`, never its output, the URL or a token.
+Then start `claude` once in the working folder and trust the folder.
+`claude mcp list` must show `bookstack-demo` as connected.
+Then stop BookStack:
+
+```sh
+cd /path/to/repository
+scripts/demo/bench.sh down /path/to/work
+```
+
+### Film a demonstration
+
+`scripts/demo/scenarios` has the requests of each demonstration, in English.
+`bench.sh run` recreates the data, starts BookStack, runs the recorder with the scenario and an output folder, then stops BookStack, also when the recorder fails.
+It keeps the instance for the next film, and exits with the exit code of the recorder:
+
+```sh
+cd /path/to/repository
+export DEMO_STAGE=/path/to/stage DEMO_EMAIL=morgan.lee@example.com
+scripts/demo/bench.sh run /path/to/work node scripts/demo/record.mjs scripts/demo/scenarios/1-notes-to-book.json /path/to/film
+```
+
+`bench.sh run` gives the URL of BookStack and the accounts file to the recorder in `DEMO_URL` and `DEMO_ACCOUNTS`.
+
+The recorder opens one page of 1280x720 pixels: Claude Code in `ttyd` on the left, BookStack on the right.
+It types each request, waits until Claude Code is idle, and shows the BookStack page of the scenario.
+Claude Code runs with the tools of `bookstack-demo` allowed, without the account and the folder on the screen, and without the MCP servers of the claude.ai account.
+The header of `record.mjs` lists its settings.
+
+Then the recorder:
+
+1. writes the text of the terminal and of BookStack in `terminal.txt` and `bookstack.txt`. The terminal text has each screen with all its lines, and a line that the terminal cuts stays one line;
+2. runs `scripts/demo/privacy-check.py` on them. It refuses an address outside `example.com`, a token and a secret JSON field, also when a line cut hides them, when a JSON field has its key, its colon and its value on different lines of one screen, or when a JSON escape such as `\u0061` writes a character. It also refuses an empty capture;
+3. cuts the waits: each part of the film that does not change for more than 2 s keeps 1 s;
+4. writes `film.mp4` and `film.gif`. The GIF must be under 10 MB, the limit of GitHub. It lists the cut waits and their length, also in `cuts.txt`.
+
+The log of the recorder gives only the steps, the lengths and the reason of a failure, never a request or a captured text.
+After each failure, also a refusal, a request that does not end in `DEMO_TIMEOUT` seconds or a read of the page that fails, the recorder runs the privacy check on what it captured, then removes the captures, the raw video and the film.
+It removes them also when the privacy check fails. When it cannot remove an output, it gives the name of the output and the error code, and exits with 1.
+When the scenario, the accounts file or `DEMO_TERMINAL` is not valid JSON, the recorder and `connect.mjs` exit with 1 and give only the name of the file or of the variable, and the reason.
+
+Write under the image that the waits are shorter.
+Before you publish a film, look at each frame for an address, a token or a real name.
 
 ## Publish a release to the MCP Registry
 
