@@ -60,6 +60,8 @@ PYPI_UNSTABLE = re.compile(r"\d+(?:\.\d+)*(?:[-_.]?(?:a|b|c|rc|alpha|beta|pre|pr
 GHSA = re.compile(r"GHSA(?:-[0-9a-z]{4}){3}")
 ECOSYSTEM = re.compile(r"[a-z]+")
 PACKAGE = re.compile(r"\S+")
+# The name of a Composer package: the pattern of the name in composer-schema.json of Composer 2.11.4.
+COMPOSER_PACKAGE = re.compile(r"[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*", re.IGNORECASE)
 DOCKER_TAG = re.compile(r"\w[\w.-]*")
 # A link of the Link header of GitHub: its URL and its relations.
 LINK = re.compile(r'<([^<>\s]+)>;\s*rel="([a-z]+(?: [a-z]+)*)"')
@@ -536,13 +538,19 @@ def packagist_releases(payload, name):
 
     def read(data):
         normalized = field(data, "version_normalized")
+        version = data.get("version")
+        mismatch = ValueError(f"version {version!r} does not match version_normalized {normalized!r}")
         if not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", normalized):
-            if UNSTABLE.fullmatch(normalized):
-                return None
-            raise ValueError(f"invalid version_normalized {normalized!r}")
-        found = release(data.get("version"), [data.get("time")], required=False)
+            if not UNSTABLE.fullmatch(normalized):
+                raise ValueError(f"invalid version_normalized {normalized!r}")
+            # A stable version never has an unstable version_normalized.
+            stable = VERSION.fullmatch(version) if isinstance(version, str) else None
+            if stable and stable[2] is None:
+                raise mismatch
+            return None
+        found = release(version, [data.get("time")], required=False)
         if version_key(found.version) != version_key(normalized):
-            raise ValueError(f"version {found.version!r} does not match version_normalized {normalized!r}")
+            raise mismatch
         return found
 
     return releases_of(versions, read)
@@ -666,9 +674,11 @@ def next_link(header, url):
 def docker_page(page, count):
     """Return the next URL of a Docker Hub page, and the number of results of all the pages.
 
-    Each page must give its next URL, null on the last page, and the same number of results."""
+    Each page must give its next URL on Docker Hub, null on the last page, and the same number of results."""
     if "next" not in page or not isinstance(page["next"], (str, type(None))):
         raise ValueError("no valid next")
+    if page["next"] is not None and not page["next"].startswith(base("DOCKER_HUB_URL") + "/"):
+        raise ValueError(f"invalid next {page['next']!r}")
     total = field(page, "count", int)
     if count is not None and total != count:
         raise ValueError(f"the count changes from {count} to {total} between the pages")
@@ -685,7 +695,9 @@ def get_pages(url, results=None):
         while url:
             with request(url) as response:
                 page = json.load(response)
-                link = response.headers.get("Link")
+                # GitHub can give the links in several Link fields: together, they are one list.
+                fields = response.headers.get_all("Link")
+                link = None if fields is None else ", ".join(fields)
             items += as_list(page if results is None else field(page, results, list))
             url, count = (next_link(link, url), None) if results is None else docker_page(page, count)
     except ERRORS as error:
@@ -758,7 +770,7 @@ def applicable(advisory, package):
             problems.append("no valid ecosystem")
         elif not ECOSYSTEM.fullmatch(target["ecosystem"]):
             problems.append(f"invalid ecosystem {target['ecosystem']!r}")
-        elif not PACKAGE.fullmatch(target["name"]):
+        elif not (COMPOSER_PACKAGE if target["ecosystem"] == "composer" else PACKAGE).fullmatch(target["name"]):
             problems.append(f"invalid package name {target['name']!r}")
         elif (target["ecosystem"], target["name"].lower()) != ("composer", package["name"].lower()):
             continue
