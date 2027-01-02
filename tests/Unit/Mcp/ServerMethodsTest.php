@@ -102,7 +102,9 @@ it('lists the tools allowed by the settings file on the HTTP transport', functio
             $tools = Json::array((array) $answer, 'result.tools');
 
             expect($tools)->toHaveCount(54)
-                ->and(array_column($tools, 'name'))->not->toContain('bookstack_users_list', 'bookstack_pages_delete');
+                ->and(array_column($tools, 'name'))
+                ->not->toContain('bookstack_users_list')
+                ->not->toContain('bookstack_pages_delete');
         });
     } finally {
         unlink($data->file(DataFolder::SETTINGS));

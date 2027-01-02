@@ -263,6 +263,11 @@ function contentExportCheckPdfText(string $resource, string $bytes): void
         expect($text)->toContain($visible);
     }
 
+    expectNoHiddenExportText($text);
+}
+
+function expectNoHiddenExportText(string $text): void
+{
     foreach (CONTENT_EXPORT_HIDDEN as $hidden) {
         expect($text)->not->toContain($hidden);
     }
@@ -383,16 +388,16 @@ it('returns the native chapter or book export in a private tool result', functio
 
     expect($native->status)->toBe(200)
         ->and($native->header('Content-Type'))->toBe('application/octet-stream')
-        ->and(Json::get($result, 'isError'))->toBeFalse()
-        ->and($native->body)->not->toContain(...CONTENT_EXPORT_HIDDEN);
+        ->and(Json::get($result, 'isError'))->toBeFalse();
+    expectNoHiddenExportText($native->body);
 
     if ($mime === null) {
         $actual = Json::string($result, 'content.0.text');
         expect(Json::array($result, 'content'))->toHaveCount(1)
             ->and(Json::get($result, 'structuredContent'))->toBeNull()
             ->and(contentExportNormalize($format, $actual))->toBe(contentExportNormalize($format, $native->body))
-            ->and($actual)->toContain(...contentExportPages($resource))
-            ->and($actual)->not->toContain(...CONTENT_EXPORT_HIDDEN);
+            ->and($actual)->toContain(...contentExportPages($resource));
+        expectNoHiddenExportText($actual);
 
         return;
     }
@@ -509,7 +514,9 @@ it('refuses a chapter or book export when the account can see it but has no expo
     $native = $fixtures->nativeReadAs('reader', "$resource/$id/export/$format");
     $response = contentExportCall('reader', "bookstack_{$resource}_export_$format", ['id' => $id]);
     contentExportRefused(Mcp::result($response), $native, 403);
-    expect(contentExportJson($response->json()))->not->toContain('Export test', 'Visible text');
+    expect(contentExportJson($response->json()))
+        ->not->toContain('Export test')
+        ->not->toContain('Visible text');
 })->with('content resources')->with(array_keys(CONTENT_EXPORT_FORMATS));
 
 it('refuses chapter and book export arguments outside the closed schema', function (string $resource): void {
@@ -576,8 +583,8 @@ function expectBinaryExportContents(HttpResponse $native, string $bytes, string 
     $zip = contentExportZipData($bytes, $fixtures->runPath());
     expect($zip)->toBe(contentExportZipData($native->body, $fixtures->runPath()))
         ->and(Json::get($zip, ($resource === 'books' ? 'book' : 'chapter') . '.id'))->toBe($id)
-        ->and(contentExportZipPages($resource, $zip))->toBe(contentExportPages($resource))
-        ->and(contentExportJson($zip))->not->toContain(...CONTENT_EXPORT_HIDDEN);
+        ->and(contentExportZipPages($resource, $zip))->toBe(contentExportPages($resource));
+    expectNoHiddenExportText(contentExportJson($zip));
 }
 
 function expectExportGuideProcedure(): void
@@ -585,7 +592,9 @@ function expectExportGuideProcedure(): void
     $guide = (string) file_get_contents(dirname(__DIR__, 2) . '/docs/guide/use.md');
     $procedure = contentExportMatch('/^## Export\n(.*?)(?=^## |\z)/ms', $guide)[1];
     expect($procedure)->toContain('**Export**', '**' . CONTENT_EXPORT_MENU['pdf'] . '**', '**' . CONTENT_EXPORT_MENU['zip'] . '**');
-    expect($procedure)->not->toContain('```sh', 'python');
+    expect($procedure)
+        ->not->toContain('```sh')
+        ->not->toContain('python');
 }
 
 function expectNativeExportMenuLinks(Browser $browser, string $menu, string $resource, Fixtures $fixtures, int $id, string $path): void

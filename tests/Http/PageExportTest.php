@@ -74,7 +74,9 @@ it('returns a link to the native export of a PDF or ZIP file, in text only', fun
         ->and(Json::get($result, 'structuredContent'))->toBeNull()
         ->and(Json::array($result, 'content'))->toHaveCount(1)
         ->and(Json::get($result, 'content.0.type'))->toBe('text')
-        ->and($mcp->body)->not->toContain($token, 'base64');
+        ->and($mcp->body)
+        ->not->toContain($token)
+        ->not->toContain('base64');
 
     // The checks below use the link that the tool returns, not the expected one.
     $text = Json::string($result, 'content.0.text');
@@ -124,7 +126,10 @@ it('keeps the native refusal for a page hidden from an account that can export',
         ->and(Json::get($result, 'structuredContent'))->toBeNull()
         ->and(Json::array($result, 'content'))->toHaveCount(1)
         ->and(Json::string($result, 'content.0.text'))->toContain(Json::string($native->json(), 'error.message'))
-        ->and($mcp->body)->not->toContain('Writer only test page', 'Visible to the HTTP Writer role only.', '/export/');
+        ->and($mcp->body)
+        ->not->toContain('Writer only test page')
+        ->not->toContain('Visible to the HTTP Writer role only.')
+        ->not->toContain('/export/');
 })->with('page export formats');
 
 it('gives no link for a draft page, which has no native web export', function (string $format): void {
@@ -144,7 +149,9 @@ it('gives no link for a draft page, which has no native web export', function (s
         expect(Json::get($result, 'isError'))->toBeTrue()
             ->and(Json::get($result, 'structuredContent'))->toBeNull()
             ->and(Json::string($result, 'content.0.text'))->toBe('BookStack has no export link for this page.')
-            ->and($mcp->body)->not->toContain('/export/', '/draft/');
+            ->and($mcp->body)
+            ->not->toContain('/export/')
+            ->not->toContain('/draft/');
     } finally {
         Script::run('new-draft.php', [$fixtures->instancePath(), 'destroy', (string) $draft]);
     }
