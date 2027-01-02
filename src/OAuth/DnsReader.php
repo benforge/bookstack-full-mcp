@@ -8,7 +8,8 @@ namespace BookStackFullMcp\OAuth;
  * Reads a DNS message (RFC 1035, section 4). Each read checks that the
  * message has the bytes that it reads. A name can end with a compression
  * pointer: the module follows at most 16 pointers in one name, and each one
- * must point to an earlier byte.
+ * must point to an earlier byte. The message must have each record that its
+ * header counts, and no byte after the last record.
  */
 final readonly class DnsReader
 {
@@ -34,6 +35,32 @@ final readonly class DnsReader
         $bytes = $this->bytes($offset, 2);
 
         return ord($bytes[0]) << 8 | ord($bytes[1]);
+    }
+
+    /**
+     * Reads the records of the answer, authority and additional sections,
+     * which start at this offset, to the end of the message.
+     *
+     * @return list<DnsRecord> the records of the answer section
+     *
+     * @throws InvalidClientMetadata when a record is not complete, or when bytes follow the last record
+     */
+    public function records(int $offset): array
+    {
+        $records = [];
+
+        for ($index = $this->number(6) + $this->number(8) + $this->number(10); $index > 0; $index--) {
+            [$owner, $offset] = $this->name($offset);
+            $end = $offset + 10 + $this->number($offset + 8);
+            $records[] = new DnsRecord(strtolower($owner), $this->number($offset), $this->number($offset + 2), $offset + 10, $this->bytes($offset + 10, $end - $offset - 10));
+            $offset = $end;
+        }
+
+        if ($offset !== strlen($this->message)) {
+            throw self::invalid();
+        }
+
+        return array_slice($records, 0, $this->number(6));
     }
 
     /**

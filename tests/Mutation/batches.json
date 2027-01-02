@@ -120,6 +120,7 @@
                 "src/OAuth/Deadline.php",
                 "src/OAuth/DnsQuery.php",
                 "src/OAuth/DnsReader.php",
+                "src/OAuth/DnsRecord.php",
                 "src/OAuth/InternalAddress.php",
                 "src/OAuth/MetadataAddress.php",
                 "src/OAuth/MetadataFetch.php",

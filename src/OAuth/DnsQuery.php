@@ -51,10 +51,10 @@ final readonly class DnsQuery
             throw InvalidClientMetadata::because('the name server gives a truncated answer for the host of the metadata URL');
         }
 
-        $offset = $this->question($reply);
+        $records = $reply->records($this->question($reply));
 
         return match ($flags & 0x000F) {
-            0 => $this->addresses($reply, $offset),
+            0 => $this->addresses($reply, $records),
             3 => [],
             2, 5 => null,
             default => throw DnsReader::invalid(),
@@ -78,30 +78,23 @@ final readonly class DnsQuery
     }
 
     /**
+     * @param list<DnsRecord> $records the records of the answer section
+     *
      * @return list<string>
      *
      * @throws InvalidClientMetadata
      */
-    private function addresses(DnsReader $reply, int $offset): array
+    private function addresses(DnsReader $reply, array $records): array
     {
         $aliases = [];
         $addresses = [];
 
-        for ($index = $reply->number(6); $index > 0; $index--) {
-            [$owner, $offset] = $reply->name($offset);
-            $owner = strtolower($owner);
-            $type = $reply->number($offset);
-            $class = $reply->number($offset + 2);
-            $end = $offset + 10 + $reply->number($offset + 8);
-            $data = $reply->bytes($offset + 10, $end - $offset - 10);
-
-            if ($class === 1 && $type === 5) {
-                $aliases[$owner] = self::alias($reply, $offset + 10, $end);
-            } elseif ($class === 1 && $type === $this->type) {
-                $addresses[$owner][] = $this->address($data);
+        foreach ($records as $record) {
+            if ($record->is(5)) {
+                $aliases[$record->owner] = self::alias($reply, $record);
+            } elseif ($record->is($this->type)) {
+                $addresses[$record->owner][] = $this->address($record->data);
             }
-
-            $offset = $end;
         }
 
         return $addresses[$this->lastName($aliases)] ?? [];
@@ -112,11 +105,11 @@ final readonly class DnsQuery
      *
      * @throws InvalidClientMetadata
      */
-    private static function alias(DnsReader $reply, int $offset, int $end): string
+    private static function alias(DnsReader $reply, DnsRecord $record): string
     {
-        [$target, $after] = $reply->name($offset);
+        [$target, $after] = $reply->name($record->offset);
 
-        return $after === $end ? strtolower($target) : throw DnsReader::invalid();
+        return $after === $record->offset + strlen($record->data) ? strtolower($target) : throw DnsReader::invalid();
     }
 
     /**
