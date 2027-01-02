@@ -72,6 +72,8 @@
             "python3 tests/Integration/build-failures.py",
             "python3 tests/Integration/ci-security.py",
             "python3 tests/Integration/ci-triggers.py",
+            "python3 tests/Integration/demo-bench.py",
+            "python3 tests/Integration/demo-privacy.py",
             "python3 tests/Integration/composer-cache.py",
             "python3 tests/Integration/composer-workflow.py",
             "python3 tests/Integration/conformance-runner.py",

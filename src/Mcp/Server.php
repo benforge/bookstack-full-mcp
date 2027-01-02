@@ -34,9 +34,7 @@ final class Server extends McpServer
 {
     protected string $name = 'BookStack Full MCP';
 
-    protected string $version = '1.0.0';
-
-    protected string $instructions = 'Tools act on BookStack with the rights of the signed-in account.';
+    protected string $version = '1.0.1';
 
     private readonly JsonArguments $arguments;
 
@@ -87,6 +85,8 @@ final class Server extends McpServer
             Container::getInstance()->make(RoutingGateway::class),
             ...array_map(static fn (CatalogEntry $entry) => $entry->operation, $entries),
         );
+
+        $this->instructions = ToolGuidance::instructions($registry);
 
         $arguments = $this->arguments;
         $this->tools = array_map(static fn (CatalogEntry $entry): CatalogTool => new CatalogTool($entry, $registry, $arguments), $entries);
