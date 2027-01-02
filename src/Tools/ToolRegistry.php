@@ -30,6 +30,11 @@ final readonly class ToolRegistry
         $this->operations = $catalog;
     }
 
+    public function has(string $toolName): bool
+    {
+        return array_key_exists($toolName, $this->operations);
+    }
+
     /**
      * @param array<string, mixed> $arguments
      *
