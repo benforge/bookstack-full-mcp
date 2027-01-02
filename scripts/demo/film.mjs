@@ -64,9 +64,9 @@ export function stillScreen(lines) {
 }
 
 // Runs in the BookStack page, with dateMarks. Gives the text of the page, for
-// the privacy check, and the key of the page, for the wait detection: each
-// visible text on its line, with the relative time of each BookStack date
-// between the marks.
+// the privacy check, and the key of the page, for the wait detection: the
+// same rendered text, with the relative time of each BookStack date between
+// the marks.
 export function readPage([open, close]) {
     const body = document.body
     if (!body) return { text: '', key: '' }
@@ -82,16 +82,26 @@ export function readPage([open, close]) {
         '.activity-list-item > div > span.text-muted[title], .grid-card-footer > p > span[title]'
     const absolute = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \S+$/u
     const relative = /\b\d+ (?:second|minute|hour|day|week|month|year)s? ago\b/u
-    const texts = []
-    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
-    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-        const text = node.data.trim()
-        const element = node.parentElement
-        if (text === '' || !element?.checkVisibility({ visibilityProperty: true })) continue
-        const date = absolute.test(element.closest(dates)?.title ?? '')
-        texts.push(date ? text.replace(relative, `${open}$&${close}`) : text)
+    const text = body.innerText
+    // The marks go in the text of the dates for the time of one read of
+    // innerText. The page changes back before it can show them, because the
+    // browser paints the page only after this function.
+    const marked = []
+    for (const element of body.querySelectorAll(dates)) {
+        if (!absolute.test(element.title)) continue
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+        for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+            if (!relative.test(node.data)) continue
+            marked.push([node, node.data])
+            node.data = node.data.replace(relative, `${open}$&${close}`)
+            break
+        }
     }
-    return { text: body.innerText, key: texts.join('\n') }
+    try {
+        return { text, key: body.innerText }
+    } finally {
+        for (const [node, data] of marked) node.data = data
+    }
 }
 
 // The image of one sample, for the wait detection: the terminal screen and
