@@ -9,3 +9,39 @@
 
 @source "./HomePage.vue";
 @source "../../index.md";
+
+/* The halo of the top of the page: a teal light around the logo, and an amber light behind the texts. Each light is
+   a blurred shape of one color, not a gradient: axe cannot give a contrast on a background image, but it composes a
+   background color with the text. The amber light covers the whole block of the texts, so axe composes its color
+   with each text at full strength. The teal light stays clear of the texts. Each light takes no pointer events, and
+   comes before the positioned elements that show in front of it. */
+#home .bfm-halo {
+    position: absolute;
+    border-radius: 9999px;
+    pointer-events: none;
+    filter: blur(32px);
+}
+
+#home .bfm-halo-teal {
+    inset: -1rem;
+    background-color: var(--bfm-halo-teal);
+}
+
+#home .bfm-halo-amber {
+    inset: -1.5rem -1rem;
+    background-color: var(--bfm-halo-amber);
+}
+
+@media (min-width: 768px) {
+    #home .bfm-halo {
+        filter: blur(56px);
+    }
+
+    #home .bfm-halo-teal {
+        inset: -2.5rem;
+    }
+
+    #home .bfm-halo-amber {
+        inset: -2.5rem -2rem;
+    }
+}

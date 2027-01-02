@@ -23,6 +23,11 @@
     --bfm-card-border: var(--vp-c-divider);
     --bfm-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.07);
     --bfm-shadow-lift: 0 2px 4px rgba(15, 23, 42, 0.06), 0 12px 28px rgba(15, 23, 42, 0.12);
+
+    /* The halo of the top of the home page: the teal and the amber of the brand, light enough for an AA contrast
+       of each text on it. */
+    --bfm-halo-teal: rgba(11, 95, 90, 0.16);
+    --bfm-halo-amber: rgba(246, 195, 91, 0.24);
 }
 
 .dark {
@@ -36,6 +41,9 @@
     --bfm-card-border: #37383e;
     --bfm-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 14px rgba(0, 0, 0, 0.3);
     --bfm-shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.4), 0 12px 28px rgba(0, 0, 0, 0.5);
+
+    --bfm-halo-teal: rgba(111, 214, 204, 0.16);
+    --bfm-halo-amber: rgba(246, 195, 91, 0.07);
 }
 
 /* The header: the name in the title face over an amber rule. */

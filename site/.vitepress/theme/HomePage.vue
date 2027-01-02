@@ -43,13 +43,18 @@ const code = 'tw:rounded-xl tw:border tw:border-(--bfm-card-border) tw:bg-(--vp-
             tw:[&_summary:focus-visible]:rounded-md tw:[&_summary:focus-visible]:outline-3 tw:[&_summary:focus-visible]:outline-offset-2 tw:[&_summary:focus-visible]:outline-(--bfm-focus)"
     >
         <section data-section="hero" aria-labelledby="home-title" class="tw:grid tw:items-center tw:gap-6 tw:pt-6 tw:pb-14 tw:md:grid-cols-[minmax(0,1fr)_auto] tw:md:gap-16 tw:md:pt-20 tw:md:pb-20">
-            <img :src="withBase('/logo.svg')" alt="" width="208" height="208" class="tw:size-14 tw:rounded-[22%] tw:shadow-lg tw:shadow-(color:--vp-c-brand-soft) tw:md:order-last tw:md:size-52">
-            <div>
-                <h1 id="home-title" class="tw:font-(family-name:--bfm-font-family-title) tw:text-4xl tw:font-bold tw:tracking-tight tw:text-balance tw:text-(--vp-c-brand-1) tw:sm:text-5xl tw:lg:text-6xl">
+            <!-- The halo: a teal light around the logo, an amber light behind the texts (see home.css). -->
+            <div class="tw:relative tw:w-fit tw:md:order-last">
+                <span aria-hidden="true" class="bfm-halo bfm-halo-teal" />
+                <img :src="withBase('/logo.svg')" alt="" width="208" height="208" class="tw:relative tw:block tw:size-14 tw:rounded-[22%] tw:shadow-lg tw:shadow-(color:--vp-c-brand-soft) tw:md:size-52">
+            </div>
+            <div class="tw:relative">
+                <span aria-hidden="true" class="bfm-halo bfm-halo-amber" />
+                <h1 id="home-title" class="tw:relative tw:font-(family-name:--bfm-font-family-title) tw:text-4xl tw:font-bold tw:tracking-tight tw:text-balance tw:text-(--vp-c-brand-1) tw:sm:text-5xl tw:lg:text-6xl">
                     {{ data.title }}
                 </h1>
-                <p :class="['tw:mt-5 tw:max-w-[64ch] tw:leading-7 tw:md:mt-6 tw:md:text-lg tw:md:leading-8 tw:text-pretty tw:text-(--vp-c-text-2)', prose]" v-html="data.hook" />
-                <div class="tw:mt-8 tw:flex tw:flex-wrap tw:gap-3">
+                <p :class="['tw:relative tw:mt-5 tw:max-w-[64ch] tw:leading-7 tw:md:mt-6 tw:md:text-lg tw:md:leading-8 tw:text-pretty tw:text-(--vp-c-text-2)', prose]" v-html="data.hook" />
+                <div class="tw:relative tw:mt-8 tw:flex tw:flex-wrap tw:gap-3">
                     <a
                         v-for="(action, index) in data.actions"
                         :key="action.href"
