@@ -43,7 +43,7 @@ import { createRequire } from 'node:module'
 import { connect, createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { findWaits, makeFilm } from './film.mjs'
+import { findWaits, frameKey, makeFilm, stillScreen } from './film.mjs'
 import { JsonFileError, readJsonFile } from './json-file.mjs'
 
 const require = createRequire(new URL('../../site/package.json', import.meta.url))
@@ -61,10 +61,8 @@ const timeout = Number(process.env.DEMO_TIMEOUT ?? 600) * 1000
 const folder = resolve(outputFolder)
 const width = 1280
 const height = 720
-// The status line of Claude Code while it works. Its counters change all the
-// time, so the wait detection ignores it.
+// The status bar of Claude Code while it works.
 const busy = /esc to interrupt/i
-const spinner = /^\s*\S\s+\S+…/
 
 const sleep = (milliseconds) => new Promise((done) => setTimeout(done, milliseconds))
 
@@ -200,11 +198,11 @@ class Sampler {
         const lines = await this.terminalFrame.evaluate(screenLines).catch(() => {
             throw new FilmError('the capture of the terminal is incomplete')
         })
-        // The whole screen, before the recorder removes the busy lines: the privacy check reads its lines together,
-        // and so also a value that a line cut hides or a JSON field on several lines.
+        // The whole screen, before the recorder masks the texts that change on their own: the privacy check reads its
+        // lines together, and so also a value that a line cut hides or a JSON field on several lines.
         const visible = lines.join('\n')
         if (visible.trim()) this.terminalScreens.add(visible)
-        const screen = lines.filter((line) => !busy.test(line) && !spinner.test(line)).join('\n')
+        const screen = stillScreen(lines)
         if (screen !== this.screen) this.changedAt = Date.now()
         this.screen = screen
         this.busy = lines.some((line) => busy.test(line))
@@ -216,7 +214,7 @@ class Sampler {
             this.siteText = text
             this.siteTexts.add(`${this.siteFrame.url()}\n${text}`)
         }
-        this.samples.push({ time: (Date.now() - this.startedAt) / 1000, key: `${screen}\n\0\n${this.siteText}` })
+        this.samples.push({ time: (Date.now() - this.startedAt) / 1000, key: frameKey(lines, this.siteText) })
     }
 
     async loop() {

@@ -10,6 +10,39 @@ const frameRate = 25
 // Frame rates to try for the GIF, from the best to the smallest file.
 const gifFrameRates = [10, 8, 6]
 
+// Texts that change on their own while the content stays the same. Each rule
+// replaces only the part that changes, so that a new line or a new title
+// still changes the image.
+const terminalParts = [
+    // The status line of Claude Code while it works: its sign turns, and the
+    // seconds, the tokens and the thinking state in its parentheses change.
+    [/^(\s*)\S(\s+\S+…)(?:\s+\([^()]*\))?$/u, '$1$2'],
+    // The sign in front of a tool that runs blinks.
+    [/^●(?=\s)/u, ' '],
+    // The counter of the calls to an MCP server: "Calling bookstack-demo…",
+    // then "Calling bookstack-demo 2 times…".
+    [/(\b[Cc]alling \S+?)(?: \d+ times)?(?=…|,|$)/gu, '$1 N times'],
+    // The hint of the status bar while Claude Code works.
+    [/\s+·\s+esc to interrupt/u, ''],
+]
+// BookStack gives dates as a time from now, for example "17 seconds ago".
+const pageParts = [[/\b\d+ (?:second|minute|hour|day|week|month|year)s? ago\b/gu, 'some time ago']]
+
+function still(text, parts) {
+    return parts.reduce((result, [pattern, replacement]) => result.replace(pattern, replacement), text)
+}
+
+// The terminal screen without the texts that change on their own.
+export function stillScreen(lines) {
+    return lines.map((line) => still(line, terminalParts)).join('\n')
+}
+
+// The image of one sample, for the wait detection: the terminal screen and
+// the text of the BookStack page, without the texts that change on their own.
+export function frameKey(lines, pageText) {
+    return `${stillScreen(lines)}\n\0\n${still(pageText, pageParts)}`
+}
+
 // A static part of the film longer than minWait seconds is a wait. The film
 // keeps keep seconds of it, half at its start and half at its end.
 export function findWaits(samples, { minWait = 2, keep = 1 } = {}) {
