@@ -64,7 +64,7 @@ function tokenMarkers(string $source, string $path): iterable
     }
 }
 
-/** @param list<Node\Arg> $args */
+/** @param array<Node\Arg> $args */
 function hasSingleArrayItem(array $args): bool
 {
     foreach ($args as $arg) {

@@ -338,10 +338,10 @@ function expectShelfDeletion(Fixtures $fixtures, string $token, int $mcpId, int 
             ->and(AuditLog::entries('bookshelf', $id))->toBe([...$audit, ['bookshelf_delete', $writer]]);
     }
     expect($fixtures->nativeReadAs('writer', 'books/' . $first)->status)->toBe(200)
-        ->and($fixtures->nativeApi('GET', 'books/' . $hidden)->status)->toBe(200)
-        ->and(array_column(Json::array(organizationRead('books', $first), 'shelves'), 'id'))
-        ->not->toContain($mcpId)
-        ->not->toContain($restId);
+        ->and($fixtures->nativeApi('GET', 'books/' . $hidden)->status)->toBe(200);
+    $shelfIds = array_column(Json::array(organizationRead('books', $first), 'shelves'), 'id');
+    expect($shelfIds)->not->toContain($mcpId);
+    expect($shelfIds)->not->toContain($restId);
 }
 
 function expectShelfLinkUpdates(Fixtures $fixtures, string $token, int $mcpId, int $restId, int $first, int $second, int $third, int $hidden): void

@@ -514,9 +514,9 @@ it('refuses a chapter or book export when the account can see it but has no expo
     $native = $fixtures->nativeReadAs('reader', "$resource/$id/export/$format");
     $response = contentExportCall('reader', "bookstack_{$resource}_export_$format", ['id' => $id]);
     contentExportRefused(Mcp::result($response), $native, 403);
-    expect(contentExportJson($response->json()))
-        ->not->toContain('Export test')
-        ->not->toContain('Visible text');
+    $body = contentExportJson($response->json());
+    expect($body)->not->toContain('Export test');
+    expect($body)->not->toContain('Visible text');
 })->with('content resources')->with(array_keys(CONTENT_EXPORT_FORMATS));
 
 it('refuses chapter and book export arguments outside the closed schema', function (string $resource): void {
@@ -592,9 +592,8 @@ function expectExportGuideProcedure(): void
     $guide = (string) file_get_contents(dirname(__DIR__, 2) . '/docs/guide/use.md');
     $procedure = contentExportMatch('/^## Export\n(.*?)(?=^## |\z)/ms', $guide)[1];
     expect($procedure)->toContain('**Export**', '**' . CONTENT_EXPORT_MENU['pdf'] . '**', '**' . CONTENT_EXPORT_MENU['zip'] . '**');
-    expect($procedure)
-        ->not->toContain('```sh')
-        ->not->toContain('python');
+    expect($procedure)->not->toContain('```sh');
+    expect($procedure)->not->toContain('python');
 }
 
 function expectNativeExportMenuLinks(Browser $browser, string $menu, string $resource, Fixtures $fixtures, int $id, string $path): void
