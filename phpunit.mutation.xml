@@ -67,6 +67,7 @@
             <file>tests/Unit/OAuth/MetadataHeadTest.php</file>
             <file>tests/Unit/OAuth/MetadataTransferTest.php</file>
             <file>tests/Unit/OAuth/OpaqueTokenResponseTest.php</file>
+            <file>tests/Unit/OAuth/RedirectSiteTest.php</file>
             <file>tests/Unit/OAuth/RedirectUriMatcherTest.php</file>
             <file>tests/Unit/OAuth/ResourceContextTest.php</file>
             <file>tests/Unit/OAuth/ScopesTest.php</file>
@@ -265,6 +266,7 @@
             <file>tests/Unit/Http/PendingAuthorizationSessionTest.php</file>
             <file>tests/Http/DiscoveryTest.php</file>
             <file>tests/Http/AuthorizationTest.php</file>
+            <file>tests/Http/ConsentRedirectSiteTest.php</file>
             <file>tests/Http/TokenLifecycleTest.php</file>
             <file>tests/Http/OAuthRateLimitTest.php</file>
             <file>tests/Http/ClientMetadataCacheTest.php</file>

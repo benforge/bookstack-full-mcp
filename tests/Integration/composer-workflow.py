@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -166,4 +167,15 @@ wrong_tools = [
 if wrong_tools:
     raise SystemExit("Expected tool constraints for the lowest harness job:\n" + "\n".join(wrong_tools))
 
-print("Composer workflow triggers, tool constraints, permissions and resolution verdict passed.")
+# The slowest measured harness job took about 550 s outside both HTTP modes: see the measures in CONTRIBUTING.md.
+JOB_TIME_OUTSIDE_HTTP_MODES = 550
+coverage_script = (root / "scripts/check-coverage.sh").read_text(encoding="utf-8")
+http_limits = re.findall(r"timeout --kill-after=\S+ (\d+)s scripts/run-parallel\.sh", coverage_script)
+if len(http_limits) != 1:
+    raise SystemExit("Expected one time limit for both HTTP modes in scripts/check-coverage.sh.")
+job_limit = int(workflow["jobs"]["check"]["timeout-minutes"]) * 60
+if job_limit < int(http_limits[0]) + JOB_TIME_OUTSIDE_HTTP_MODES:
+    raise SystemExit(f"Expected the harness job limit ({job_limit} s) to allow the limit of both HTTP modes "
+                     f"({http_limits[0]} s) plus {JOB_TIME_OUTSIDE_HTTP_MODES} s for the other steps.")
+
+print("Composer workflow triggers, tool constraints, permissions, resolution verdict and time limits passed.")

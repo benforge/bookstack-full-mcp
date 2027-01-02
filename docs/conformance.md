@@ -13,7 +13,14 @@ The workflow has one job for each profile:
 - `2025-06-18`, with `initialize`, for Codex.
 
 When the suite runs, each job builds a disposable BookStack v26.12.1 instance with test accounts and test content, on PHP 8.5.
-It writes the suite version, source commit, profile status and scenario verdicts to the job summary.
+It writes the suite version, profile status and scenario verdicts to the job summary.
+The summary also has a source field for the suite:
+
+- For the latest npm release, it gives the `gitHead` of this release.
+  If the workflow cannot get the version or the `gitHead`, the summary gives `unavailable` in place of that value.
+- For the reviewed pinned version, it gives the reviewed source commit.
+- For another pinned version, it gives no source commit and says that the source is to verify.
+
 The public summary omits check details and raw suite output.
 
 ## The pinned suite
@@ -28,7 +35,12 @@ Before the pin, we examined these sources:
 - Its `gitHead` is `42652fa94e5797dab97380c765564ecb2d4ccbbe`. The tag `v0.2.0` of [modelcontextprotocol/conformance](https://github.com/modelcontextprotocol/conformance) points to the same commit.
 - We read the server scenarios, the authorization server scenarios and the requirement sets of this commit.
 
-A change of the pinned version is a change to review. Update the source commit in the workflow with the pin.
+A change of the pinned version is a change to review.
+The workflow keeps the reviewed version and its source commit.
+For another pinned version, the job summary gives no source commit and says that the source is to verify.
+After the review, update the reviewed version and its source commit in the workflow with the pin.
+Each week, [Dependabot](../.github/dependabot.yml) looks for a release that is at least 7 days old, and opens a pull request that changes the pin.
+This pull request runs the pinned suite with the new release.
 The weekly run selects one release for all three profiles and installs that exact version in each job.
 It uses the same scenario decisions as the pinned run. A new scenario needs a review.
 

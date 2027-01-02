@@ -16,6 +16,11 @@
         @endforeach
     </ul>
 
+    <p id="redirect-site">After you approve, BookStack sends you to this site: <strong>{{ $redirectHost }}</strong></p>
+    @if ($localRedirect)
+        <p id="local-redirect-warning">Warning: this site is an application on this computer. Approve only if you started this connection from an application on this computer a short time ago.</p>
+    @endif
+
     <form method="POST" action="{{ $action }}" data-decision="approve">
         <input type="hidden" name="_token" value="{{ csrf_token() }}">
         @foreach ($approve as $name => $value)

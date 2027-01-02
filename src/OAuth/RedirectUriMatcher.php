@@ -85,7 +85,7 @@ final class RedirectUriMatcher
     }
 
     /** @return list<string> */
-    private static function loopbackHosts(): array
+    public static function loopbackHosts(): array
     {
         return ['127.0.0.1', '[::1]', 'localhost'];
     }
