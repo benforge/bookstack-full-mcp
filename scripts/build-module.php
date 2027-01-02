@@ -11,7 +11,8 @@ declare(strict_types=1);
  * keeps the versions of the host lock file and installs nothing over them.
  * The development tools of the repository are never installed.
  *
- * The default build uses PHP 8.3 as the Composer platform for the release.
+ * The default build installs the release lock. Refresh it for PHP 8.3 with
+ * php scripts/build-module.php <bookstack-folder> --refresh-lock.
  * The lowest and latest CI modes use the real PHP platform of the job.
  *
  * Usage: php scripts/build-module.php <bookstack-folder> <output-folder> [locked|lowest|latest]
@@ -85,50 +86,6 @@ foreach ($packages as $package) {
     addConstraints($provide, is_array($package) ? ($package['provide'] ?? null) : null, $identity['version']);
 }
 
-if (is_dir($output)) {
-    fwrite(STDERR, "The output folder exists already: $output\n");
-    exit(2);
-}
-
-function createFolder(string $path): void
-{
-    if (! mkdir($path, 0755, true)) {
-        throw new RuntimeException("Cannot create $path.");
-    }
-}
-
-createFolder($output);
-
-$copy = static function (string $from, string $to) use (&$copy): void {
-    if (is_dir($from)) {
-        createFolder($to);
-
-        $entries = scandir($from);
-        if ($entries === false) {
-            throw new RuntimeException("Cannot list $from.");
-        }
-
-        foreach ($entries as $entry) {
-            if ($entry !== '.' && $entry !== '..') {
-                $copy($from . '/' . $entry, $to . '/' . $entry);
-            }
-        }
-
-        return;
-    }
-
-    if (! copy($from, $to)) {
-        throw new RuntimeException("Cannot copy $from to $to.");
-    }
-};
-
-foreach (['bookstack-module.json', 'functions.php', 'templates'] as $entry) {
-    $copy($repository . '/module/' . $entry, $output . '/' . $entry);
-}
-
-$copy($repository . '/src', $output . '/src');
-$copy($repository . '/LICENSE', $output . '/LICENSE');
-
 foreach (['name', 'description', 'license', 'require', 'autoload'] as $field) {
     if (! array_key_exists($field, $manifest)) {
         throw new RuntimeException("The repository manifest has no $field.");
@@ -157,28 +114,118 @@ if ($resolution === 'locked') {
 }
 
 $json = json_encode($moduleManifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
-if (file_put_contents($output . '/composer.json', $json) !== strlen($json)) {
+
+function createFolder(string $path): void
+{
+    if (! mkdir($path, 0755, true)) {
+        throw new RuntimeException("Cannot create $path.");
+    }
+}
+
+function copyTree(string $from, string $to): void
+{
+    if (is_dir($from)) {
+        createFolder($to);
+
+        $entries = scandir($from);
+        if ($entries === false) {
+            throw new RuntimeException("Cannot list $from.");
+        }
+
+        foreach ($entries as $entry) {
+            if ($entry !== '.' && $entry !== '..') {
+                copyTree($from . '/' . $entry, $to . '/' . $entry);
+            }
+        }
+
+        return;
+    }
+
+    if (! copy($from, $to)) {
+        throw new RuntimeException("Cannot copy $from to $to.");
+    }
+}
+
+function referenceVersion(string $repository): string
+{
+    $version = readManifest($repository . '/tests/Fixtures/bookstack-api.json')['version'] ?? null;
+    if (! is_string($version) || $version === '') {
+        throw new RuntimeException('Missing BookStack reference version.');
+    }
+
+    return $version;
+}
+
+$release = $repository . '/release';
+$refresh = $output === '--refresh-lock';
+if ($refresh) {
+    $reference = referenceVersion($repository);
+    if ($resolution !== 'locked') {
+        throw new RuntimeException('Refresh the lock with the reference version and the release platform.');
+    }
+
+    if (trim((string) file_get_contents($host . '/version')) !== $reference) {
+        throw new RuntimeException("Expected BookStack $reference for the release lock.");
+    }
+
+    $output = $release;
+    if (! is_dir($output)) {
+        createFolder($output);
+    }
+} else {
+    if (is_dir($output)) {
+        fwrite(STDERR, "The output folder exists already: $output\n");
+        exit(2);
+    }
+
+    createFolder($output);
+
+    foreach (['bookstack-module.json', 'functions.php', 'templates'] as $entry) {
+        copyTree($repository . '/module/' . $entry, $output . '/' . $entry);
+    }
+
+    copyTree($repository . '/src', $output . '/src');
+    copyTree($repository . '/LICENSE', $output . '/LICENSE');
+}
+
+$install = $resolution === 'locked' && ! $refresh;
+if ($install) {
+    foreach (['composer.lock', 'composer.json'] as $file) {
+        if (! is_file($release . '/' . $file) || ! copy($release . '/' . $file, $output . '/' . $file)) {
+            throw new RuntimeException("Cannot copy $release/$file.");
+        }
+    }
+
+    // Compatibility jobs test the release unchanged on another BookStack version.
+    if (
+        trim((string) file_get_contents($host . '/version')) === referenceVersion($repository)
+        && file_get_contents($output . '/composer.json') !== $json
+    ) {
+        throw new RuntimeException('The release manifest differs from the reference host or repository. Refresh the release lock.');
+    }
+} elseif (file_put_contents($output . '/composer.json', $json) !== strlen($json)) {
     throw new RuntimeException("Cannot write $output/composer.json.");
 }
 
 $flags = match ($resolution) {
     'lowest' => ' --prefer-lowest --prefer-stable',
     'latest' => ' --prefer-stable',
-    default => '',
+    default => $refresh ? ' --no-install' : '',
 };
 echo "Module Composer resolution: $resolution\n";
 
 $command = sprintf(
-    'cd %s && composer update --no-dev --no-interaction --no-progress --no-plugins --no-scripts%s 2>&1',
+    'cd %s && composer %s --no-dev --no-interaction --no-progress --no-plugins --no-scripts%s 2>&1',
     escapeshellarg($output),
+    $install ? 'install' : 'update',
     $flags,
 );
 
 passthru($command, $exit);
 
 if ($exit !== 0) {
-    fwrite(STDERR, "Composer could not resolve the module packages on this host.\n");
+    fwrite(STDERR, "Composer could not prepare the module packages.\n");
     exit(1);
 }
 
-echo "Module built in $output\n";
+echo $refresh ? "Updated $release/composer.lock\n" : "Module built in $output\n";
