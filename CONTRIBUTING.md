@@ -157,17 +157,17 @@ Dependabot follows the actions of the workflows and `composer.lock`.
 The [Dependency watch](.github/workflows/dependency-watch.yml) workflow checks the rest each Tuesday at 05:41 UTC.
 Its `packages` job runs `scripts/dependency-watch.py`:
 
-- It downloads the module ZIP of the latest release and reads its `composer.lock`. If the ZIP has no lock, it reads `vendor/composer/installed.json`. If the ZIP lists no package, a `Module ZIP` row makes the check incomplete.
+- It downloads the module ZIP of the latest release and reads its `composer.lock`. If the ZIP has no lock, it reads `vendor/composer/installed.json`. If the ZIP lists no package, does not decompress, or comes from a release without a valid tag, a `Module ZIP` row makes the check incomplete. Without a valid tag, the name of the ZIP labels its packages.
 - It looks for the advisories of each package with `composer audit`, in the [global advisory database](https://docs.github.com/en/rest/security-advisories/global-advisories) of GitHub and in the [advisories of the source repository](https://docs.github.com/en/rest/security-advisories/repository-advisories). An advisory of the source repository can be missing from the two databases. The source URL, the GitHub archive URL or the `support.source` URL of the package gives its repository. If none of them is a GitHub repository, the check is incomplete.
-- An advisory of the source repository that does not give its affected package or its version range makes the check incomplete. The verdict gives its ID.
+- An advisory without a valid ID, a valid withdrawal date or the ecosystem of each affected package makes the check incomplete. An advisory of the source repository that does not give its affected package or its version range also makes the check incomplete. The verdict gives its ID when the advisory has a valid one.
 - It compares each package with its latest stable release on Packagist.
 - It compares each version of `.github/pinned-versions.json` with the latest release of its source: Packagist, Docker Hub in the same series (for example `8.4`), the Node.js LTS releases of the same major version, the GitHub releases of Composer, and PyPI.
-- The source must list the current version. Otherwise, the check is incomplete.
+- The source must list the current version. Otherwise, the check is incomplete. The row keeps the latest release that the source gives, and `outdated` if a newer release is 7 days old or more.
 - A newer release fails the check 7 days after its release date, as Dependabot does. Before that, it shows in the report only.
 - For a Packagist package, only the latest release that the PHP platform can install counts: the check fails 7 days after its release date. A newer release that the PHP platform cannot install shows in the `Latest` column, but it does not fail the check: no action is possible on it.
 - Docker Hub gives the date of the last update and of the last push of a tag, not the date of its first push. The check counts the 7 days from the older of these two dates. When Docker Hub pushes a tag again, its 7 days start again.
 - A newer release without a date makes the check incomplete. If another newer release is 7 days old or more, the verdict gives `outdated` and the missing date.
-- Packagist and Docker Hub can leave out a date. A date in another format, or a date that Node.js, PyPI or GitHub does not give, makes the check incomplete.
+- Packagist and Docker Hub can leave out a date. A date in another format, a date in the future, or a date that Node.js, PyPI or GitHub does not give, makes the check incomplete.
 
 Its `zizmor` job runs zizmor with the online audits, such as `known-vulnerable-actions`. GitHub sends no alert for an action that a workflow pins by SHA.
 
@@ -177,7 +177,9 @@ The verdict `outdated`, `new version under 7 days` or `up to date` counts the re
 If `composer outdated` fails, the row gives the latest release and the error, without this verdict.
 An advisory makes the run fail, whatever `VERSION` is.
 An outdated version, a gap in the list or an incomplete check also makes the run fail.
-A check is incomplete when a source fails or does not give the data that the check needs. The check reads each repository, page and entry of a source alone. The row keeps what the check read, and a line under the table counts the incomplete rows.
+The check fails closed. It validates each field of a source that it uses: its presence, its type, its format, a date that is not in the future, a complete list of Docker Hub pages, the ID, the ecosystem and the withdrawal of an advisory, and the tag of the release.
+A value that is missing, not valid or not consistent, and any error of a source, make the check incomplete. The check reads each repository, page, entry and PyPI file of a source alone. The row gives the error and keeps the values that the check validated, such as an advisory or a proven delay. A line under the table counts the incomplete rows.
+A release list with an error never gives `up to date` or `new version under 7 days`. An advisory source with an error never gives `none`. For Node.js, the release list gives the security releases.
 An empty or unreadable `.github/pinned-versions.json` gives a `Pinned versions` row that makes the check incomplete.
 
 Each entry of `.github/pinned-versions.json` gives the name at the source, the source, and the `file:line` of each pin.
@@ -186,7 +188,8 @@ When you add, move or remove a version that you pin by hand, update the list.
 `tests/Integration/dependency-watch.py` fails if a pin is not in the list, if a listed line has no pin or the pin of another name, or if an entry has two versions.
 Names compare as pip does: the case and the runs of `-`, `_` and `.` do not count.
 It finds these pins: an exact constraint in `composer.json`, an image tag, a `*-version` input with a full version, a `tools` entry of setup-php, a pip requirement with `==` and optional extras, and the `version` input of an action. The action of its step gives the name of a `version` input.
-In a `pip install` command and in its here-document, a pip requirement can also have spaces, as in `NAME [EXTRA] == VERSION`, or `===`.
+It reads the requirements of the `install`, `download`, `wheel` and `lock` commands of pip, after the general options of pip, of their here-documents, and of the files named like `requirements.txt` or `ci-constraints.txt`. It joins a line that ends with a backslash and the next line.
+There, the only form of a requirement is `NAME [EXTRA] == VERSION` or `===`, with optional spaces and optional extras. Another form, such as `NAME>=VERSION`, `NAME (==VERSION)`, an environment marker or a variable, makes the test fail. A requirement file that the check does not read, such as `-r tools.txt` or a file at a URL, also makes the test fail.
 It does not read the folders of `.gitignore` or the fixtures in `tests/Integration/`.
 
 To check another ZIP, for example a test ZIP, give its URL:
