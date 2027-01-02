@@ -61,7 +61,7 @@ final class MetadataAddress
     public static function choose(array $addresses): string
     {
         if ($addresses === []) {
-            throw InvalidClientMetadata::because('the host of the metadata URL has no IPv4 address');
+            throw InvalidClientMetadata::because('the host of the metadata URL has no address');
         }
 
         foreach ($addresses as $address) {
