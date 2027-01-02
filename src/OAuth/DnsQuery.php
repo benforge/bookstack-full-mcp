@@ -125,7 +125,9 @@ final readonly class DnsQuery
     }
 
     /**
-     * The address of an A or AAAA record, when it has the asked type.
+     * The address of an A or AAAA record, when it has the asked type. Each A
+     * record must have 4 bytes, and each AAAA record 16 bytes (RFC 1035,
+     * section 3.4.1; RFC 3596, section 2.2), also when it has the other type.
      *
      * @return list<string>
      *
@@ -133,13 +135,13 @@ final readonly class DnsQuery
      */
     private function address(DnsRecord $record): array
     {
-        if ($record->type !== $this->type) {
-            return [];
+        $address = strlen($record->data) === ($record->type === 1 ? 4 : 16) ? inet_ntop($record->data) : false;
+
+        if ($address === false) {
+            throw DnsReader::invalid();
         }
 
-        $address = strlen($record->data) === ($this->type === 1 ? 4 : 16) ? inet_ntop($record->data) : false;
-
-        return $address === false ? throw DnsReader::invalid() : [$address];
+        return $record->type === $this->type ? [$address] : [];
     }
 
     /**
