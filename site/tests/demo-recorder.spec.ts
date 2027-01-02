@@ -52,6 +52,18 @@ const passwords = [
     { kind: 'a first character as a JSON surrogate pair', value: '\\ud83d\\ude00q7rT2mK9pLxW3sN8dQa4zYb', parts: ['ud83d', 'ude00', 'q7rT2mK9', 'dQa4zYb'] },
     { kind: 'a passphrase of four short words', value: 'alpha beta gamma delta', parts: ['alpha', 'beta', 'gamma', 'delta'] },
 ]
+// After each line, writes the text of FIELD as it is.
+const textShell = [
+    'bash', '--norc', '--noprofile', '-c',
+    'echo "Fake assistant ready"; while IFS= read -r line; do printf "%s\\n" "$FIELD"; done',
+]
+// A JSON password field whose key has a JSON Unicode escape and whose fictitious value starts with an escaped quote,
+// as json.dumps writes it. The privacy check accepted it before.
+const escapedQuoteField = '{"\\u0070assword": "\\"quiet harbor lantern"}'
+const escapedQuoteFields = [
+    { layout: 'on one line', field: escapedQuoteField },
+    { layout: 'on three lines', field: escapedQuoteField.replace(': ', '\n:\n') },
+]
 // Answers each line at once.
 const quickShell = ['bash', '--norc', '--noprofile', '-c', 'echo "Fake assistant ready"; while IFS= read -r line; do echo "Done"; done']
 // A fictitious value that has the shape of a real address.
@@ -241,6 +253,16 @@ test.describe('demonstration recorder', () => {
             expect(await run.exit, run.output()).toBe(1)
             expect(run.output()).toMatch(/terminal\.txt:\d+: secret field/)
             for (const part of parts) expect(run.output()).not.toContain(part)
+            expectNoOutput(run)
+        })
+    }
+
+    for (const { layout, field } of escapedQuoteFields) {
+        test(`refuses a film where the terminal shows a JSON password with an escaped key and an escaped quote ${layout}, and keeps no output`, async () => {
+            const run = record(textShell, ['Show the login'], { FIELD: field })
+            expect(await run.exit, run.output()).toBe(1)
+            expect(run.output()).toMatch(/terminal\.txt:\d+: secret field/)
+            for (const part of ['quiet', 'harbor', 'lantern']) expect(run.output()).not.toContain(part)
             expectNoOutput(run)
         })
     }
