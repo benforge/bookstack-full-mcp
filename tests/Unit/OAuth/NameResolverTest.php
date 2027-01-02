@@ -309,6 +309,16 @@ it('refuses an answer whose record goes past the end of the message', function (
     });
 });
 
+it('refuses an answer whose ID is the ID of no query', function (): void {
+    withDnsServers([[
+        'stray.example.test 1' => ['records' => [['stray.example.test', 1, '93.184.215.14']], 'strangerId' => true],
+        'stray.example.test 28' => ['records' => []],
+    ]], function (array $servers): void {
+        expect(fn (): array => addressesFrom($servers, 'stray.example.test'))
+            ->toThrow(InvalidClientMetadata::class, dnsRefusal('the name server gives an invalid answer for the host of the metadata URL'));
+    });
+});
+
 it('reads the authority and additional sections to their end, and never uses their addresses', function (): void {
     $answer = static fn (int $type, string $address): array => [
         'records' => [['host.example.test', $type, $address]],

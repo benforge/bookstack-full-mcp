@@ -16,8 +16,9 @@ use RuntimeException;
  * sections, in the same form), "rcode" (0 by default), "truncated" (true
  * sets the TC bit), "delay" (milliseconds before the reply), "silent" (true:
  * no reply), "raw" (the bytes after the question, as hexadecimal, instead of
- * the records), and "count", "nscount" and "arcount" (the record counts of
- * the header, instead of the counts of the records).
+ * the records), "count", "nscount" and "arcount" (the record counts of the
+ * header, instead of the counts of the records), and "strangerId" (true: the
+ * reply has the ID of the query with its first bit changed).
  * A name and type without an answer get NXDOMAIN.
  *
  * The server writes its address, then the name and type of each query, one
@@ -117,7 +118,8 @@ final class DnsResponder
         $sections = array_map(static fn (string $key): array => is_array($answer[$key] ?? null) ? $answer[$key] : [], ['records', 'authority', 'additional']);
         $flags = 0x8180 | (($answer['truncated'] ?? false) === true ? 0x0200 : 0) | (is_int($answer['rcode'] ?? null) ? $answer['rcode'] : 0);
         $counts = array_map(static fn (string $key, array $records): int => is_int($answer[$key] ?? null) ? $answer[$key] : count($records), ['count', 'nscount', 'arcount'], $sections);
-        $head = substr($question, 0, 2) . pack('n5', $flags, 1, ...$counts) . substr($question, 12);
+        $id = chr(ord($question[0]) ^ (($answer['strangerId'] ?? false) === true ? 0x80 : 0)) . $question[1];
+        $head = $id . pack('n5', $flags, 1, ...$counts) . substr($question, 12);
 
         if (is_string($answer['raw'] ?? null)) {
             return $head . (string) hex2bin($answer['raw']);
