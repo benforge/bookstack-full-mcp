@@ -370,12 +370,14 @@ for (const width of widths) {
                     probe.remove()
                     return color
                 }))
-                // Each color of each gradient of the top of the page is a brand color, in any opacity.
-                const gradients = await hero.evaluate((node) => [node, ...node.querySelectorAll('*')]
-                    .map((element) => getComputedStyle(element).backgroundImage).filter((image) => image.includes('gradient')))
-                expect(gradients.length, 'Gradients of the top of the page').toBeGreaterThan(0)
-                const stops = gradients.flatMap((image) => image.match(/rgba?\([^)]*\)/g) ?? []).map(parseColor).filter((color) => color.a > 0)
-                expect(stops.length).toBeGreaterThan(0)
+                // Each color of the decorative layers of the top of the page, which hide from assistive technologies,
+                // is a brand color, in any opacity: their background colors, gradients, and shadows.
+                const paints = await hero.evaluate((node) => [...node.querySelectorAll('[aria-hidden="true"]')].flatMap((element) => {
+                    const style = getComputedStyle(element)
+                    return [style.backgroundColor, style.backgroundImage, style.boxShadow]
+                }))
+                const stops = paints.flatMap((paint) => paint.match(/rgba?\([^)]*\)/g) ?? []).map(parseColor).filter((color) => color.a > 0)
+                expect(stops.length, 'Colors of the halo').toBeGreaterThan(0)
                 const brandColors = brand.map(parseColor)
                 for (const stop of stops) {
                     expect(brandColors.some((color) => color.r === stop.r && color.g === stop.g && color.b === stop.b), `Color ${JSON.stringify(stop)} of the halo`).toBe(true)
