@@ -17,21 +17,24 @@ use CurlHandle;
  * of libcurl. The client uses HTTPS only, checks the certificate and the host
  * name of the server, does not follow a redirect and does not use a proxy.
  * It asks for the document without a content coding. MetadataTransfer checks
- * the response while it comes.
+ * the response while it comes. With a checked address (MetadataAddress), the
+ * client connects only to this address, whatever the host name resolves to.
+ * The TLS checks and the Host header still use the host of the URL.
  */
 final class MetadataFetch
 {
     /**
      * @param string $url an HTTPS URL that ClientMetadataDocument::acceptsUrl() accepts
+     * @param string|null $address the only IP address to connect to, or null to resolve the host
      *
      * @return string the body of the document
      *
      * @throws InvalidClientMetadata with a reason that the module writes itself
      */
-    public static function document(string $url): string
+    public static function document(string $url, ?string $address = null): string
     {
         $transfer = new MetadataTransfer(5120);
-        $handle = self::configure(curl_init(), $url, $transfer);
+        $handle = self::configure(curl_init(), $url, $transfer, $address);
 
         curl_exec($handle);
 
@@ -43,9 +46,9 @@ final class MetadataFetch
      *
      * @return array<int, mixed>
      */
-    public static function options(string $url, MetadataTransfer $transfer): array
+    public static function options(string $url, MetadataTransfer $transfer, ?string $address = null): array
     {
-        return [
+        return self::connectTo($address) + [
             CURLOPT_URL => $url,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
             CURLOPT_FOLLOWLOCATION => false,
@@ -67,9 +70,24 @@ final class MetadataFetch
         ];
     }
 
-    private static function configure(CurlHandle|false $handle, string $url, MetadataTransfer $transfer): CurlHandle
+    /**
+     * An empty host and port match every request. An empty port keeps the
+     * port of the URL.
+     *
+     * @return array<int, list<string>>
+     */
+    private static function connectTo(?string $address): array
     {
-        if ($handle === false || !curl_setopt_array($handle, self::options($url, $transfer))) {
+        if ($address === null) {
+            return [];
+        }
+
+        return [CURLOPT_CONNECT_TO => ['::' . (str_contains($address, ':') ? '[' . $address . ']' : $address) . ':']];
+    }
+
+    private static function configure(CurlHandle|false $handle, string $url, MetadataTransfer $transfer, ?string $address = null): CurlHandle
+    {
+        if ($handle === false || !curl_setopt_array($handle, self::options($url, $transfer, $address))) {
             throw MetadataTransfer::failure(CURLE_FAILED_INIT);
         }
 

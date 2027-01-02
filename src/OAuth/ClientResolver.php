@@ -13,8 +13,10 @@ use Illuminate\Support\Facades\Log;
  * then as a Client ID Metadata Document over HTTPS.
  *
  * The document is fetched only from an allowed origin, with the rules of
- * MetadataFetch. A validated document stays in the BookStack cache for 5
- * minutes. Each refusal goes to the log.
+ * MetadataFetch. When the settings list no origin, the module first checks
+ * the host of the document (MetadataAddress), also before it uses a cached
+ * copy, and connects only to the checked address. A validated document stays
+ * in the BookStack cache for 5 minutes. Each refusal goes to the log.
  */
 final class ClientResolver
 {
@@ -60,14 +62,16 @@ final class ClientResolver
     private function document(string $clientId): ?ClientMetadata
     {
         $key = 'bookstack-full-mcp:client-metadata:' . hash('sha256', $clientId);
-        $cached = $this->cached($clientId, $key);
-
-        if ($cached instanceof ClientMetadata) {
-            return $cached;
-        }
 
         try {
-            $document = MetadataFetch::document($clientId);
+            $address = $this->address($clientId);
+            $cached = $this->cached($clientId, $key);
+
+            if ($cached instanceof ClientMetadata) {
+                return $cached;
+            }
+
+            $document = MetadataFetch::document($clientId, $address);
             $metadata = $this->parse($clientId, $document);
         } catch (InvalidClientMetadata $exception) {
             return $this->refuse($clientId, $exception->getMessage());
@@ -76,6 +80,17 @@ final class ClientResolver
         Cache::put($key, $document, 300);
 
         return $metadata;
+    }
+
+    /**
+     * The only address to connect to for an origin that the settings do not
+     * list, or null when the administrator listed the origins.
+     *
+     * @throws InvalidClientMetadata
+     */
+    private function address(string $clientId): ?string
+    {
+        return $this->data->settings()->clientMetadataOrigins === null ? MetadataAddress::checked($clientId) : null;
     }
 
     private function cached(string $clientId, string $key): ?ClientMetadata
