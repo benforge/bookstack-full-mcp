@@ -167,6 +167,45 @@ class PinnedVersions(TestCase):
             ("`requests`", "2.32.3", f"not in .github/pinned-versions.json: ci.yml:{line}", True)
             for line in (2, 3, 6, 7, 8)})
 
+    def test_a_pip_requirement_on_a_continued_line_after_a_general_option_or_in_a_requirement_file_is_a_pin(self):
+        files = {"ci.yml": ("steps:\n"
+                            "  - run: |\n"
+                            "      python -m pip install \\\n"
+                            "        'requests == 2.32.3'\n"
+                            "      python -m pip --disable-pip-version-check install 'requests == 2.32.3'\n"
+                            "      python -m pip --log /tmp/pip.log install --no-deps \\\n"
+                            "        --index-url https://pypi.org/simple 'requests [socks] == 2.32.3'\n"),
+                 "requirements.txt": "requests == 2.32.3\n",
+                 "tools/ci-requirements.txt": "# Tools\nrequests[socks] == 2.32.3 \\\n    --hash=sha256:0123\n"}
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, {**files, ".github/pinned-versions.json": pin_list([])})
+            pinned, findings = WATCH["read_pins"](Path(folder))
+        self.assertEqual(pinned, [])
+        self.assertEqual({(row.element, row.version, row.verdict, row.fails) for row in findings}, {
+            ("`requests`", "2.32.3", f"not in .github/pinned-versions.json: {location}", True)
+            for location in ("ci.yml:4", "ci.yml:5", "ci.yml:7", "requirements.txt:1", "tools/ci-requirements.txt:2")})
+
+    def test_a_pip_requirement_of_another_form_fails(self):
+        files = {"ci.yml": ("steps:\n"
+                            "  - run: python -m pip install 'requests (==2.32.3)'\n"
+                            "  - run: pip install requests\n"
+                            "  - run: pip3 install \"zizmor==${VERSION}\" -r tools.txt\n"
+                            "  - run: python -m pip download 'attrs>=25'\n"),
+                 "requirements.txt": "requests==2.32.3; python_version < '3.14'\n"}
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, {**files, ".github/pinned-versions.json": pin_list([])})
+            pinned, findings = WATCH["read_pins"](Path(folder))
+        self.assertEqual(pinned, [])
+        self.assertEqual({(row.element, row.version, row.verdict, row.fails) for row in findings}, {
+            ("`requests (==2.32.3)`", "—", "unsupported pip requirement at ci.yml:2", True),
+            ("`requests`", "—", "unsupported pip requirement at ci.yml:3", True),
+            ("`zizmor==${VERSION}`", "—", "unsupported pip requirement at ci.yml:4", True),
+            ("`-r tools.txt`", "—", "unsupported pip requirement at ci.yml:4", True),
+            ("`attrs>=25`", "—", "unsupported pip requirement at ci.yml:5", True),
+            ("`requests==2.32.3; python_version < '3.14'`", "—", "unsupported pip requirement at requirements.txt:1", True),
+            ("`requests`", "2.32.3", "not in .github/pinned-versions.json: requirements.txt:1", True),
+        })
+
     def test_a_listed_line_that_pins_another_name_fails(self):
         files = {"ci.yml": ("steps:\n"
                             "  - run: |\n"
@@ -239,9 +278,9 @@ def package(name, version, source):
     return {"name": name, "version": version, "source": source, "type": "library"}
 
 
-def module_zip(lock=None, installed=None, manifest=True):
+def module_zip(lock=None, installed=None, manifest=True, compression=zipfile.ZIP_STORED):
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
+    with zipfile.ZipFile(buffer, "w", compression) as archive:
         if manifest:
             archive.writestr("bookstack-full-mcp/composer.json", json.dumps(
                 {"name": "benforge/bookstack-full-mcp", "config": {"platform": {"php": "8.3.0"}}}))
@@ -252,6 +291,22 @@ def module_zip(lock=None, installed=None, manifest=True):
                              json.dumps({"packages": installed, "dev": False, "dev-package-names": []}))
         archive.writestr("bookstack-full-mcp/src/Module.php", "<?php\n")
     return buffer.getvalue()
+
+
+def damaged(data, name, method=None):
+    """Damage the first byte of the compressed data of an entry, or give the entry an unknown compression method."""
+    data = bytearray(data)
+    offset = zipfile.ZipFile(io.BytesIO(bytes(data))).getinfo(name).header_offset
+    if method is None:
+        start = offset + 30 + int.from_bytes(data[offset + 26:offset + 28], "little") \
+            + int.from_bytes(data[offset + 28:offset + 30], "little")
+        data[start] = 255
+        return bytes(data)
+    central = data.find(b"PK\x01\x02")
+    while data[central + 46:central + 46 + int.from_bytes(data[central + 28:central + 30], "little")] != name.encode():
+        central = data.find(b"PK\x01\x02", central + 1)
+    data[central + 10:central + 12] = method.to_bytes(2, "little")
+    return bytes(data)
 
 
 class Registry:
@@ -272,6 +327,10 @@ class Registry:
         self.api = ""
         # When it is set, the tag list of Docker Hub gives a next page that is not found.
         self.docker_next = False
+        # The number of tags that Docker Hub announces, None for the number of tags that it gives.
+        self.docker_count = None
+        # The other files of a PyPI release, for each name and version.
+        self.pypi_files = {}
 
     def set_release(self, data, downloads, url=None):
         self.downloads["/release/bookstack-full-mcp-v9.9.9.zip"] = data
@@ -310,7 +369,7 @@ class Registry:
             (r"/packagist/api/security-advisories/", lambda m, q: (200, {"advisories": self.packagist_advisories})),
             (r"/packagist/p2/([\w.-]+/[\w.-]+)\.json", self.packagist_versions),
             (r"/docker/v2/namespaces/library/repositories/mysql/tags", lambda m, q: (200, {
-                "count": len(self.docker), "previous": None,
+                "count": len(self.docker) if self.docker_count is None else self.docker_count, "previous": None,
                 "next": f"{self.api}/docker/next-page" if self.docker_next else None,
                 "results": [{"name": name, "last_updated": days and stamp(days), "tag_last_pushed": days and stamp(days)}
                             for name, days in self.docker]})),
@@ -336,7 +395,8 @@ class Registry:
         if versions is None:
             return 404, {"message": "Not Found"}
         return 200, {"info": {"version": versions[-1][0]}, "releases": {
-            version: [{"upload_time_iso_8601": stamp(days), "yanked": False}] for version, days in versions}}
+            version: [{"upload_time_iso_8601": stamp(days), "yanked": False}, *self.pypi_files.get((match[1], version), [])]
+            for version, days in versions}}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -528,7 +588,9 @@ class LocalRegistries(TestCase):
         self.registry.packagist["laravel/mcp"] = [("1.3.0", 40), ("2.0.0", 30, ">=8.4")]
         result, rows = self.run_check()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertEqual(rows["`laravel/mcp` (Packagist)"][1:], ("—", "none", "error: the source does not list 1.4.0"))
+        # The row keeps the latest release that the source gives.
+        self.assertEqual(rows["`laravel/mcp` (Packagist)"][1:],
+                         ("2.0.0", "none", "latest installable: 1.3.0; error: the source does not list 1.4.0"))
 
     def test_a_release_that_the_lowest_php_cannot_install_shows_without_a_failure(self):
         for days in (3, 30):
@@ -673,8 +735,8 @@ class LocalRegistries(TestCase):
         result, rows = self.run_check()
         self.assertIncomplete(result)
         self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"][2], "GHSA-fj46-qx9r-97pg")
-        self.assertEqual(rows["`node` (Node.js)"], ("24.24.0", "24.24.0", "none",
-                                                    "up to date; error: invalid date None for 24.24.0"))
+        # The release list is incomplete: it proves neither the verdict nor the security releases.
+        self.assertEqual(rows["`node` (Node.js)"], ("24.24.0", "24.24.0", "—", "error: invalid date None for 24.24.0"))
 
     def test_the_7_days_count_from_the_date_of_the_latest_installable_release_only(self):
         for days, code, verdict in [(1, 0, "new version under 7 days"), (7, 1, "outdated")]:
@@ -738,6 +800,97 @@ class LocalRegistries(TestCase):
         self.assertIncomplete(result)
         self.assertEqual(rows["Module ZIP"], ("—", "—", "—", "error: Expected an http or https URL for the ZIP"))
 
+    def test_an_advisory_with_an_invalid_identity_is_an_incomplete_check(self):
+        first = JWT_ADVISORIES[0]
+        unknown = [{**item, "package": {"name": "lcobucci/jwt"}} for item in first["vulnerabilities"]]
+        future = stamp(-30)
+        cases = [({**first, "vulnerabilities": unknown}, "GHSA-fj46-qx9r-97pg: no valid ecosystem"),
+                 ({**first, "withdrawn_at": "invalid"}, "GHSA-fj46-qx9r-97pg: invalid withdrawn_at 'invalid'"),
+                 ({**first, "withdrawn_at": future}, f"GHSA-fj46-qx9r-97pg: invalid withdrawn_at '{future}'"),
+                 ({**first, "ghsa_id": ""}, "invalid ghsa_id ''")]
+        self.use_release([package("lcobucci/jwt", "5.6.2", JWT_SOURCE)])
+        for item, error in cases:
+            with self.subTest(error=error):
+                self.registry.repository_advisories["lcobucci/jwt"] = [item]
+                result, rows = self.run_check()
+                self.assertIncomplete(result)
+                self.assertEqual(rows["`lcobucci/jwt` (ZIP v9.9.9)"][2:], (
+                    "—", f"new version under 7 days; latest installable: 5.6.3; error: advisories of lcobucci/jwt: {error}"))
+        self.registry.repository_advisories.clear()
+        cases = [({"ghsa_id": "", "withdrawn_at": None}, "invalid ghsa_id ''"),
+                 ({"ghsa_id": "GHSA-1111-2222-3333", "withdrawn_at": "invalid"},
+                  "GHSA-1111-2222-3333: invalid withdrawn_at 'invalid'")]
+        for item, error in cases:
+            with self.subTest(error=error):
+                self.registry.global_advisories[("pip", "PyYAML@6.0.3")] = [item]
+                result, rows = self.run_check()
+                self.assertIncomplete(result)
+                self.assertEqual(rows["`PyYAML` (PyPI)"],
+                                 ("6.0.3", "6.0.3", "—", f"up to date; error: global advisories: {error}"))
+
+    def test_a_zip_that_does_not_decompress_keeps_the_table_and_the_pinned_versions(self):
+        data = module_zip([package("lcobucci/jwt", "5.6.3", JWT_SOURCE)], compression=zipfile.ZIP_DEFLATED)
+        self.registry.docker.append(("8.4.14", 10))
+        cases = [(damaged(data, "bookstack-full-mcp/composer.lock"), r"error: Error -3 while decompressing data"),
+                 (damaged(data, "bookstack-full-mcp/composer.lock", method=99),
+                  r"error: That compression method is not supported")]
+        for archive, verdict in cases:
+            with self.subTest(verdict=verdict):
+                self.registry.set_release(archive, self.urls["downloads"])
+                result, rows = self.run_check()
+                self.assertIncomplete(result)
+                self.assertRegex(rows["Module ZIP"][3], f"^{verdict}")
+                self.assertEqual(rows["`library/mysql` (Docker Hub)"], ("8.4.13", "8.4.14", "not checked", "outdated"))
+                self.assertIn("\n2 finding(s).\n", result.stdout)
+
+    def test_invalid_node_and_pypi_data_keeps_the_newer_version_and_its_delay(self):
+        node = list(self.registry.node)
+        cases = [("node", node + [("24.25.x", 30, True)], "`node` (Node.js)",
+                  ("24.24.0", "24.24.0", "—", "error: invalid version 'v24.25.x'")),
+                 ("node", node + [("24.25.0", 10, None)], "`node` (Node.js)",
+                  ("24.24.0", "24.25.0", "—", "outdated; error: no valid security for 24.25.0")),
+                 ("pypi", [("6.0.3", 40), ("6.0.5", 15)], "`PyYAML` (PyPI)",
+                  ("6.0.3", "6.0.5", "none", "outdated; error: no valid yanked for 6.0.5; invalid date None for 6.0.5"))]
+        self.registry.pypi_files[("PyYAML", "6.0.5")] = [{}]
+        for source, releases, element, expected in cases:
+            with self.subTest(releases=releases):
+                self.registry.node = releases if source == "node" else node
+                self.registry.pypi["PyYAML"] = releases if source == "pypi" else [("6.0.3", 40)]
+                result, rows = self.run_check()
+                self.assertIncomplete(result)
+                self.assertEqual(rows[element], expected)
+
+    def test_an_incomplete_docker_tag_list_keeps_the_newer_tag_and_its_delay(self):
+        self.registry.docker_count = len(self.registry.docker) + 1
+        result, rows = self.run_check()
+        self.assertIncomplete(result)
+        self.assertEqual(rows["`library/mysql` (Docker Hub)"],
+                         ("8.4.13", "8.4.13", "not checked", "error: the pages give 5 of 6 results"))
+        self.registry.docker_count, self.registry.docker, self.registry.docker_next = None, [("8.4.14", 10)], True
+        result, rows = self.run_check()
+        self.assertIncomplete(result)
+        self.assertEqual(rows["`library/mysql` (Docker Hub)"], (
+            "8.4.13", "8.4.14", "not checked", f"outdated; error: HTTP 404 from {self.urls['api']}/docker/next-page; "
+                                               "error: the source does not list 8.4.13"))
+
+    def test_a_release_without_a_valid_tag_keeps_its_zip_and_is_an_incomplete_check(self):
+        for tag in (None, "", "latest"):
+            with self.subTest(tag=tag):
+                self.registry.release["tag_name"] = tag
+                result, rows = self.run_check()
+                self.assertIncomplete(result)
+                self.assertEqual(rows["Module ZIP"], ("—", "—", "—", f"error: the latest release has no valid tag_name: {tag!r}"))
+                self.assertEqual(rows["`lcobucci/jwt` (ZIP bookstack-full-mcp-v9.9.9.zip)"],
+                                 ("5.6.3", "5.7.2", "none", "up to date; latest installable: 5.6.3"))
+
+    def test_a_docker_date_in_the_future_is_an_incomplete_check(self):
+        self.registry.docker.append(("8.4.14", -30))
+        result, rows = self.run_check()
+        self.assertIncomplete(result)
+        version, latest, advisory, verdict = rows["`library/mysql` (Docker Hub)"]
+        self.assertEqual((version, latest, advisory), ("8.4.13", "8.4.14", "not checked"))
+        self.assertRegex(verdict, r"^error: future date '[^']+' for 8\.4\.14$")
+
 
 class Logic(TestCase):
     def test_version_ranges_of_github_advisories(self):
@@ -796,11 +949,15 @@ class Logic(TestCase):
     def test_a_verdict_without_a_reference_or_a_date_is_an_error(self):
         release = WATCH["Release"]
         now = datetime.datetime(2027, 1, 1, tzinfo=UTC)
-        cases = [("v2.4.0", [], "the source does not list v2.4.0"),
-                 ("8.4.13", [release("8.4.12", now - 40 * DAY)], "the source does not list 8.4.13")]
-        for current, releases, message in cases:
-            with self.subTest(current=current, releases=releases), self.assertRaisesRegex(ValueError, f"^{message}$"):
-                WATCH["version_verdict"](current, releases, now)
+        # Without the current version, the verdict keeps the latest release and a proven delay only.
+        cases = [("v2.4.0", [], ("—", None, False)),
+                 ("8.4.13", [release("8.4.12", now - 40 * DAY)], ("8.4.12", None, False)),
+                 ("8.4.13", [release("8.4.14", now - DAY)], ("8.4.14", None, False)),
+                 ("8.4.13", [release("8.4.14", now - 8 * DAY)], ("8.4.14", "outdated", True))]
+        for current, releases, expected in cases:
+            with self.subTest(current=current, releases=releases):
+                self.assertEqual(WATCH["version_verdict"](current, releases, now),
+                                 (expected, (f"the source does not list {current}",)))
         cases = [([release("8.4.13", None), release("8.4.13.1", None)], "8.4.13.1", "no release date for 8.4.13.1"),
                  ([release("8.4.13", None), release("8.4.13.1", now - DAY), release("8.4.14", None)], "8.4.14",
                   "no release date for 8.4.14"),
